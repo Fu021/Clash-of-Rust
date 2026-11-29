@@ -75,7 +75,7 @@ Windows CI 的[旧/新安装器对照](workflows/install-validation.md#平台范
 
 启动记录使用固定字段，保存最近结果和最近失败各一份。字段不含配置正文、订阅地址、节点、密钥或原始异常文本。引擎准备阶段和应用窗口状态另见[桌面启动与托盘](#桌面启动与托盘)。
 
-macOS 的 `data.local_evidence.network_helper_log` 读取 `/Library/PrivilegedHelperTools/org.clashofrust.network.<UID>/network-service.log` 的末尾，最多读取 64 KiB，标记大小、修改时间和截断，并使用后台日志相同的脱敏规则。`collected` 表示可读取；`missing` 表示日志不存在；`permission_denied` 表示当前用户无读取权限；`unavailable` 表示文件类型或读取异常；`withheld` 表示凭据文件异常而暂不附正文。导出只读当前 UID 的日志，沿用现有文件权限，不执行提权、启动助手或发送请求。新版助手在 stderr 标记 UTC 时间、进程和关键操作耗时，可对照客户端或系统的启动时间；旧助手日志可能没有这些标记。
+macOS 的 `data.local_evidence.network_helper_log` 读取 `/Library/PrivilegedHelperTools/org.clashofrust.network.<UID>/network-service.log` 的末尾，最多读取 64 KiB，标记大小、修改时间和截断，并使用后台日志相同的脱敏规则。`collected` 表示可读取；`missing` 表示日志不存在；`permission_denied` 表示当前用户无读取权限；`unavailable` 表示文件类型或读取异常；`withheld` 表示凭据文件异常而暂不附正文。导出只读当前 UID 的日志，沿用现有文件权限，不执行提权、启动助手或发送请求。新版助手在 stderr 标记 UTC 时间、进程和关键操作耗时，可对照客户端或系统的启动时间；旧助手日志可能没有这些标记。重新授权安装助手会替换其目录，旧日志可能随之清理，仍可从应用数据目录读取最近启动失败记录。
 
 ## 桌面 TUN 启动与覆盖
 

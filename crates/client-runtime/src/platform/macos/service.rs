@@ -81,6 +81,7 @@ impl std::fmt::Display for ExchangeStage {
             "decode_response" => "无法解析网络助手响应",
             "validate_protocol" => "网络助手协议检查失败",
             "verify_core_digest" => "网络助手内核校验失败",
+            "authorize" => "网络助手授权或安装失败",
             _ => "网络助手操作失败",
         };
         write!(formatter, "{description}（{}）", self.operation)
@@ -176,11 +177,11 @@ fn socket_path(uid: u32) -> PathBuf {
     paths(uid).1.join("network.sock")
 }
 
-pub(in crate::platform) fn diagnostic_log_path() -> PathBuf {
+pub(crate) fn diagnostic_log_path() -> PathBuf {
     paths(unsafe { libc::getuid() }).1.join(LOG_NAME)
 }
 
-fn log_event(event: std::fmt::Arguments<'_>) {
+pub(super) fn log_event(event: std::fmt::Arguments<'_>) {
     let _ = writeln!(
         io::stderr(),
         "{} pid={} {event}",
@@ -290,7 +291,10 @@ pub fn ensure_available(interactive: bool) -> Result<()> {
         super::shell_quote(&launcher.to_string_lossy()),
         unsafe { libc::getuid() }
     ))
-    .context("网络助手授权或安装失败")?;
+    .context(ExchangeStage {
+        operation: "install",
+        stage: "authorize",
+    })?;
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         let Err(error) = check() else {

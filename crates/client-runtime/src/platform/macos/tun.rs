@@ -348,12 +348,12 @@ fn serve(socket: &Path, uid: u32, token: &str, idle_limit: Duration) -> Result<(
         "TUN 服务身份无效"
     );
     validate_session_path(socket, uid)?;
-    eprintln!("TUN session: preparing private core");
+    super::service::log_event(format_args!("TUN session: preparing private core"));
     let (source, expected) = core_path()?;
-    eprintln!(
+    super::service::log_event(format_args!(
         "TUN session: source verified in {:.3}s",
         started.elapsed().as_secs_f64()
-    );
+    ));
     // Freeze the authorized executable in a root-private directory. A later
     // user-space app replacement must never change what this lease executes.
     let frozen = tempfile::Builder::new()
@@ -365,10 +365,10 @@ fn serve(socket: &Path, uid: u32, token: &str, idle_limit: Duration) -> Result<(
         crate::assets::hash_file(&core)?.0 == expected,
         "授权过程中内核文件发生变化"
     );
-    eprintln!(
+    super::service::log_event(format_args!(
         "TUN session: private core ready in {:.3}s",
         started.elapsed().as_secs_f64()
-    );
+    ));
     let listener = UnixListener::bind(socket)?;
     std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))?;
     let cpath = std::ffi::CString::new(socket.as_os_str().as_encoded_bytes())?;
@@ -379,10 +379,10 @@ fn serve(socket: &Path, uid: u32, token: &str, idle_limit: Duration) -> Result<(
     listener.set_nonblocking(true)?;
     std::io::stdout().write_all(b"ready\n")?;
     std::io::stdout().flush()?;
-    eprintln!(
+    super::service::log_event(format_args!(
         "TUN session: socket ready in {:.3}s",
         started.elapsed().as_secs_f64()
-    );
+    ));
     serve_requests(&listener, socket, uid, token, &core, idle_limit)
 }
 fn serve_requests(
@@ -426,6 +426,12 @@ fn serve_requests(
             }
             "start" => {
                 if let Err(error) = run_core(stream.try_clone()?, request, uid, core) {
+                    let os_code = error
+                        .downcast_ref::<std::io::Error>()
+                        .and_then(std::io::Error::raw_os_error);
+                    super::service::log_event(format_args!(
+                        "TUN session: core request failed os_code={os_code:?}"
+                    ));
                     let _ = serde_json::to_writer(
                         &mut stream,
                         &Event {
