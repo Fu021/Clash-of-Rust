@@ -8,12 +8,18 @@ pub struct ConnectionPreview {
     pub count: usize,
 }
 
-fn sample<'de, D: serde::Deserializer<'de>>(
+pub(super) fn sample<'de, D, Row, const LIMIT: usize>(
     deserializer: D,
-) -> Result<(usize, Vec<Connection>), D::Error> {
-    struct Visitor;
-    impl<'de> serde::de::Visitor<'de> for Visitor {
-        type Value = (usize, Vec<Connection>);
+) -> Result<(usize, Vec<Row>), D::Error>
+where
+    D: serde::Deserializer<'de>,
+    Row: Deserialize<'de>,
+{
+    struct Visitor<Row, const LIMIT: usize>(std::marker::PhantomData<Row>);
+    impl<'de, Row: Deserialize<'de>, const LIMIT: usize> serde::de::Visitor<'de>
+        for Visitor<Row, LIMIT>
+    {
+        type Value = (usize, Vec<Row>);
         fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
             formatter.write_str("a connection array or null")
         }
@@ -25,9 +31,9 @@ fn sample<'de, D: serde::Deserializer<'de>>(
             mut sequence: A,
         ) -> Result<Self::Value, A::Error> {
             let mut count = 0;
-            let mut rows = Vec::with_capacity(CONNECTION_PREVIEW_LIMIT);
-            while rows.len() < CONNECTION_PREVIEW_LIMIT {
-                let Some(row) = sequence.next_element::<Connection>()? else {
+            let mut rows = Vec::with_capacity(LIMIT);
+            while rows.len() < LIMIT {
+                let Some(row) = sequence.next_element::<Row>()? else {
                     return Ok((count, rows));
                 };
                 rows.push(row);
@@ -39,7 +45,7 @@ fn sample<'de, D: serde::Deserializer<'de>>(
             Ok((count, rows))
         }
     }
-    deserializer.deserialize_any(Visitor)
+    deserializer.deserialize_any(Visitor::<Row, LIMIT>(std::marker::PhantomData))
 }
 
 impl<'de> Deserialize<'de> for ConnectionPreview {
@@ -51,7 +57,11 @@ impl<'de> Deserialize<'de> for ConnectionPreview {
             upload: u64,
             #[serde(rename = "downloadTotal", default)]
             download: u64,
-            #[serde(rename = "connections", default, deserialize_with = "sample")]
+            #[serde(
+                rename = "connections",
+                default,
+                deserialize_with = "sample::<_, Connection, CONNECTION_PREVIEW_LIMIT>"
+            )]
             sample: (usize, Vec<Connection>),
         }
         let document = Document::deserialize(deserializer)?;

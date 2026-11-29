@@ -84,6 +84,8 @@ CLI 顶层操作/参数错误、结构化结果中的部分失败，以及读到
 
 桌面报错通知、对话框校验错误及外部 TUN 提醒提供“导出诊断”和“新建 Issue”；报错保持到手动关闭，正常成功通知仍自动收起。日志页始终保留诊断入口，供没有明确报错的异常行为使用。桌面直接将报告写入实际数据目录的 `diagnostics/cor-diagnose-<时间>.json`，显示保存位置；后台未就绪或日志读取失败时仍保存其余现场并记录缺项。报告保留当前错误、最近 20 条界面报错和检测结果，不自动执行网络探测或修复。Android 的通知及日志页同样可导出诊断，使用系统文件选择器保存 `cor-diagnose.json`，另含系统版本、机型、VPN/内核状态及最近 20 条报错。iOS 只有共用界面原型，尚无可用的原生导出宿主。
 
+macOS 在 Finder 中按 `⌘⇧G`，输入 `~/Library/Application Support/org.clash-of-rust.ClashOfRust/diagnostics/`，可直达首次导出时创建的默认目录。自定义数据目录时使用应用显示的实际保存路径。
+
 ```sh
 cor diagnose --output cor-diagnose.json
 # 网络可检测时保存系统/代理检测、可读取的内核缓冲与本地现场。

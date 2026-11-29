@@ -710,6 +710,8 @@ async fn diagnose(args: &Args) -> Result<()> {
             );
             let mut report = report?;
             report["offline"] = json!(true);
+            report["connection_paths"] = clash_client_core::api::connection_paths(None).await;
+            report["outbound_dial_failures"] = clash_client_core::api::dial_attempts(None);
             report["host_routes"] = routes;
             return output::emit(args, report);
         }
@@ -748,8 +750,9 @@ async fn diagnose(args: &Args) -> Result<()> {
         ensure!(meta.running, "当前用户内核未运行");
         let api = Api::new(&meta.settings)?;
         let logs = async {
+            let not_sampled = clash_client_core::api::dial_attempts(None);
             if args.get("output").is_none() {
-                return json!({"state":"not_requested"});
+                return (json!({"state":"not_requested"}), not_sampled);
             }
             match tokio::time::timeout(
                 std::time::Duration::from_secs(5),
@@ -757,12 +760,21 @@ async fn diagnose(args: &Args) -> Result<()> {
             )
             .await
             {
-                Ok(Ok(lines)) => crate::diagnostics::core_logs(lines, &meta),
-                Ok(Err(error)) => json!({"state":"unavailable","error":format!("{error:#}")}),
-                Err(_) => json!({"state":"unavailable","error":"读取内核日志超过 5 秒"}),
+                Ok(Ok(lines)) => {
+                    let attempts = clash_client_core::api::dial_attempts(Some(&lines));
+                    (crate::diagnostics::core_logs(lines, &meta), attempts)
+                }
+                Ok(Err(error)) => (
+                    json!({"state":"unavailable","error":format!("{error:#}")}),
+                    not_sampled,
+                ),
+                Err(_) => (
+                    json!({"state":"unavailable","error":"读取内核日志超过 5 秒"}),
+                    not_sampled,
+                ),
             }
         };
-        let (core, http, v4, v6, logs) = tokio::join!(
+        let (core, http, v4, v6, paths, (core_logs, dial_failures)) = tokio::join!(
             bounded_probe(api.resolve_domain(host)),
             bounded_probe(clash_client_core::probe::website(
                 url.into(),
@@ -779,6 +791,7 @@ async fn diagnose(args: &Args) -> Result<()> {
                 meta.settings.mixed_port,
                 true
             )),
+            clash_client_core::api::connection_paths(Some(&api)),
             logs
         );
         Ok::<_, anyhow::Error>(json!({
@@ -786,7 +799,9 @@ async fn diagnose(args: &Args) -> Result<()> {
             "http":display(http),
             "ipv4":display(v4),
             "ipv6":display(v6),
-            "core_logs":logs,
+            "core_logs":core_logs,
+            "connection_paths":paths,
+            "outbound_dial_failures":dial_failures,
             "measurements":meta.measurements
         }))
     };
@@ -806,7 +821,13 @@ async fn diagnose(args: &Args) -> Result<()> {
     );
     let (backend, backend_error) = match backend_result {
         Ok(value) => (value, None),
-        Err(error) => (json!({}), Some(format!("{error:#}"))),
+        Err(error) => (
+            json!({
+                "connection_paths":clash_client_core::api::connection_paths(None).await,
+                "outbound_dial_failures":clash_client_core::api::dial_attempts(None)
+            }),
+            Some(format!("{error:#}")),
+        ),
     };
     let mut report = json!({
         "dns_host":host,
@@ -824,6 +845,8 @@ async fn diagnose(args: &Args) -> Result<()> {
         "ipv4":backend["ipv4"],
         "ipv6":backend["ipv6"],
         "core_logs":backend["core_logs"],
+        "connection_paths":backend["connection_paths"],
+        "outbound_dial_failures":backend["outbound_dial_failures"],
         "measurements":backend["measurements"],
         "backend_error":backend_error
     });

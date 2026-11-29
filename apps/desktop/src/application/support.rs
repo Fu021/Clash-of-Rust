@@ -136,7 +136,11 @@ impl App {
                 } else {
                     None
                 };
-                tokio::task::spawn_blocking(move || -> anyhow::Result<(String, Option<String>)> {
+                let api = engine
+                    .as_ref()
+                    .filter(|engine| engine.running())
+                    .map(|engine| engine.api.clone());
+                let local = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
                     let root = match &engine {
                         Some(engine) => engine.store.root.clone(),
                         None => Store::default_root()?,
@@ -149,7 +153,16 @@ impl App {
                         .as_ref()
                         .map(|engine| engine.api.measurement_diagnostics())
                         .unwrap_or_default();
-                    drop(engine);
+                    Ok((root, logs, measurements))
+                });
+                let (paths, local) = tokio::join!(
+                    clash_client_core::api::connection_paths(api.as_ref()),
+                    local
+                );
+                let (root, logs, measurements) = local
+                    .map_err(|error| format!("{error:#}"))?
+                    .map_err(|error| format!("{error:#}"))?;
+                tokio::task::spawn_blocking(move || -> anyhow::Result<(String, Option<String>)> {
                     let mut context = context;
                     context["desktop_startup"]["autostart"] = match platform::autostart_enabled() {
                         Ok(enabled) => json!({"state":"collected","enabled":enabled}),
@@ -161,6 +174,9 @@ impl App {
                             platform::desktop_startup_diagnostics();
                     }
                     context["measurements"] = json!(measurements);
+                    context["connection_paths"] = paths;
+                    context["outbound_dial_failures"] =
+                        clash_client_core::api::dial_attempts(logs.as_deref().ok());
                     if let Err(error) = &logs {
                         context["log_error"] = json!(error);
                     }

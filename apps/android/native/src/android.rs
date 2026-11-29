@@ -3506,7 +3506,7 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
         | MobileIntent::CopyDiagnostics
         | MobileIntent::ReportIssue => {
             let root = session.store.root.clone();
-            let context = json!({
+            let mut context = json!({
                 "error":a,"events":state.issue_events,"page":state.page,
                 "core_running":session.running,"vpn_connected":session.vpn,
                 "measurements":session.api.measurement_diagnostics(),
@@ -3516,7 +3516,7 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 "presentation":PRESENTATION.lock().map(|value|value.clone()).unwrap_or_default(),
                 "platform":session.native.request(json!({"op":"diagnostics"})).map_err(|error|format!("{error:#}")),
             });
-            let lines = state
+            let lines: Vec<_> = state
                 .logs
                 .iter()
                 .map(|(level, line)| {
@@ -3526,6 +3526,9 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                     )
                 })
                 .collect();
+            context["connection_paths"] =
+                api::connection_paths(session.running.then_some(&session.api)).await;
+            context["outbound_dial_failures"] = api::dial_attempts(Some(&lines));
             let report = tokio::task::spawn_blocking(move || {
                 core::support::issue_report(&root, context, lines)
             })

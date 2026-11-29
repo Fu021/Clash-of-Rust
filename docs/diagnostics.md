@@ -87,6 +87,20 @@ Linux 的桌面导出及 `cor diagnose`／`--offline` 另保存：
 
 普通覆盖检查优先当前 UID 的有效 TCP 样本，不借用 root 或未知样本；`auto-redirect` 的转发标记例外、旧报告兼容及查询边界见[跨用户路由检查](network-paths.md#跨用户路由检查)。`tun_configuration.auto_redirect` 保留生成配置开关。只有对照用户和策略表查询限于诊断导出；`policy_unavailable`、`policy_query_timeout`、`invalid_policy_response`、`policy_response_too_large`、`tcp_route_unavailable` 是取证标记，不直接弹窗。
 
+## 双栈连接路径
+
+桌面、Android 的诊断导出在 `data.context` 保存 `connection_paths` 和 `outbound_dial_failures`。CLI 使用 `cor diagnose --output cor-diagnose.json`，两个字段位于 `data` 下。从 TUI 可按诊断提示使用同一命令。采样为只读控制器查询，时限为 3 秒，每次最多保留 24 条当时活动的连接，`active` 和 `truncated` 标明覆盖范围。没有运行内核或 CLI 使用 `--offline` 时记为 `not_sampled`，查询失败或超时记为 `unknown`。
+
+| 字段 | 取证范围 |
+| --- | --- |
+| `entry`、`protocol` | 来自内核记录的 TUN、HTTP、CONNECT、SOCKS 等入口与 TCP/UDP。看到 HTTP 入口不能区分系统代理设置和应用自身的代理配置，活动列表里没有连接也不能证明绕过。 |
+| `outbound_chain` | 按内核顺序保留最多八跳。内置 `DIRECT`、`REJECT` 等保留名称，自定义节点和组仅以同报告内的数字代号区分。具体规则和节点可在设备上的「连接」详情查阅。 |
+| `reported_remote_family` | 只从内核的 `remoteDestination` 得到 IPv4 或 IPv6。域名和缺失值记为 `unknown`；不使用可能是 Fake-IP 的 `destinationIP` 代替。代理链中的远端值可能来自节点地址，不能推断节点向最终目标使用的地址族。 |
+| `observed_stage`、`traffic` | TCP/UDP 的跟踪器是否已创建，以及当时有无上传和下载字节。只有上传可作为收发卡住的线索，不能据此诊断 TLS、QUIC、服务端超时或确认上传内容已被收到。 |
+| `outbound_dial_failures` | 当前日志缓冲中匹配 TCP/UDP 出站初始化失败格式的行数。同一失败的重复记录或重试均可能增加计数，有些协议的初始握手也在这个阶段。计数独立于活动连接列表，不能对应到某一行连接。未读取日志时记为 `not_sampled`。 |
+
+新增字段只包含分类、计数和链路代号，不含连接 ID、完整域名、IP、节点名或日志正文。故障时先在「连接」详情查看是否有对应请求和实际策略，再及时导出诊断。对比同设备同网络的开关 TUN 或单项 IPv4 出站测试，记录时间和是否能重复出现。Clash of Rust 已默认打开 `tcp-concurrent`；握手竞速解决的是建连阶段。对原本走直连、已确认 IPv4 健康且反复出现 IPv6 握手后卡顿的域名，可试局部 `ipv4-prefer`，仍复现再用 `ipv4`。IPv6 字面地址和 UDP 没有可通用重放的回退路径。协议和字段依据见 [Mihomo 连接跟踪](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/tunnel/statistic/tracker.go)及[RFC 8305](https://www.rfc-editor.org/rfc/rfc8305.html#section-9)。
+
 ## 测速记录
 
 桌面和 Android 报告的 `data.context.measurements`、`cor diagnose` 的 `data.measurements` 保存当前进程/后台最近四次已完成的测速摘要。CLI 后台通过可选 `Meta.measurements` 传给附加前端；旧后台没有该字段时视为无记录。当前进程中重新应用设置或切换控制端口会保留记录，进程退出后不保证仍有这些内存记录。
