@@ -21,6 +21,8 @@ pub(super) enum Key {
     Check,
     Save,
     Toggle,
+    Copy,
+    Undo,
 }
 
 #[cfg(any(windows, test))]
@@ -115,6 +117,8 @@ impl Decoder {
                 11 if self.edit_paste_limit.is_some() => (1, Some(Key::Check)),
                 19 if self.edit_paste_limit.is_some() => (1, Some(Key::Save)),
                 21 => (1, Some(Key::Clear)),
+                25 if self.edit_paste_limit.is_some() => (1, Some(Key::Copy)),
+                26 if self.edit_paste_limit.is_some() => (1, Some(Key::Undo)),
                 27 => {
                     let since = *self.escape_since.get_or_insert(now);
                     if self.bytes.len() == 1 {

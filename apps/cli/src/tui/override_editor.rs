@@ -10,8 +10,18 @@ use clash_client_core::config::{
     overrides::{Change, Document, EDIT_LIMIT, revision},
 };
 use clash_client_runtime::control::{Command, Meta};
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 use unicode_width::UnicodeWidthChar;
+
+const UNDO_LIMIT: usize = 128;
+
+struct Edit {
+    start: usize,
+    inserted: usize,
+    removed: Option<char>,
+    cursor: usize,
+}
 
 struct Draft {
     original: Document,
@@ -19,6 +29,7 @@ struct Draft {
     enabled: bool,
     discarding: bool,
     status: Option<(String, Tone)>,
+    undo: VecDeque<Edit>,
 }
 
 impl Draft {
@@ -29,6 +40,7 @@ impl Draft {
             cursor: 0,
             discarding: false,
             status: None,
+            undo: VecDeque::new(),
         }
     }
 
@@ -59,9 +71,52 @@ impl Draft {
         if self.original.text.len() + text.len() > EDIT_LIMIT {
             return false;
         }
-        self.original.text.insert_str(self.cursor, text);
-        self.cursor += text.len();
+        if !text.is_empty() {
+            self.remember(Edit {
+                start: self.cursor,
+                inserted: text.len(),
+                removed: None,
+                cursor: self.cursor,
+            });
+            self.original.text.insert_str(self.cursor, text);
+            self.cursor += text.len();
+        }
         true
+    }
+
+    fn delete(&mut self, start: usize) {
+        if let Some(character) = self.original.text[start..].chars().next() {
+            self.remember(Edit {
+                start,
+                inserted: 0,
+                removed: Some(character),
+                cursor: self.cursor,
+            });
+            self.original
+                .text
+                .drain(start..start + character.len_utf8());
+            self.cursor = start;
+        }
+    }
+
+    fn remember(&mut self, edit: Edit) {
+        if self.undo.len() == UNDO_LIMIT {
+            self.undo.pop_front();
+        }
+        self.undo.push_back(edit);
+    }
+
+    fn undo(&mut self) {
+        if let Some(edit) = self.undo.pop_back() {
+            if let Some(character) = edit.removed {
+                self.original.text.insert(edit.start, character);
+            } else {
+                self.original
+                    .text
+                    .drain(edit.start..edit.start + edit.inserted);
+            }
+            self.cursor = edit.cursor;
+        }
     }
 
     fn previous(&self) -> usize {
@@ -135,17 +190,17 @@ impl Draft {
                 true
             }
             Key::Delete => {
-                if let Some(character) = self.original.text[self.cursor..].chars().next() {
-                    self.original
-                        .text
-                        .drain(self.cursor..self.cursor + character.len_utf8());
-                }
+                self.delete(self.cursor);
                 true
             }
             Key::Back => {
-                let previous = self.previous();
-                self.original.text.drain(previous..self.cursor);
-                self.cursor = previous;
+                if self.cursor != 0 {
+                    self.delete(self.previous());
+                }
+                true
+            }
+            Key::Undo => {
+                self.undo();
                 true
             }
             Key::Toggle => {
@@ -194,6 +249,10 @@ impl Draft {
         let shortcut = language.text(
             " Ctrl+K 校验  Ctrl+S 应用  Ctrl+E 启停  Esc 返回",
             " Ctrl+K Check  Ctrl+S Apply  Ctrl+E Toggle  Esc Back",
+        );
+        let edit_shortcuts = language.text(
+            " Ctrl+Z 撤销  Ctrl+Y 复制草稿",
+            " Ctrl+Z Undo  Ctrl+Y Copy draft",
         );
         let (status, tone) = if self.discarding {
             (
@@ -252,7 +311,11 @@ impl Draft {
         }
         if rows >= 3 {
             frame.resize_with(rows - 2, || render_line("", Tone::Plain));
-            frame.push(render_line(status, tone));
+            frame.push(if status.is_empty() {
+                render_line(edit_shortcuts, Tone::Muted)
+            } else {
+                render_line(status, tone)
+            });
             frame.push(render_line(shortcut, Tone::Muted));
         } else if rows == 2 {
             frame.push(if status.is_empty() {
@@ -313,6 +376,19 @@ pub(super) async fn open(args: &Args, terminal: &mut Terminal, demo: bool) -> Re
                         return Ok(false);
                     }
                     draft.discarding = true;
+                }
+                Key::Copy => {
+                    let (message, tone) = match terminal.copy(&draft.original.text) {
+                        Ok(()) => (
+                            language.text("已向终端发送复制请求", "Clipboard copy requested"),
+                            Tone::Muted,
+                        ),
+                        Err(_) => (
+                            language.text("无法发送复制请求", "Could not send clipboard copy"),
+                            Tone::Warning,
+                        ),
+                    };
+                    draft.status = Some((message.into(), tone));
                 }
                 Key::Check | Key::Save => {
                     let Some(remote) = &remote else {
@@ -399,5 +475,45 @@ mod tests {
             decoder.feed(b"6789\x1b[201~\x13", now),
             [Key::PasteTooLarge, Key::Save]
         );
+    }
+
+    #[test]
+    fn undo_restores_text_and_cursor_after_paste_and_unicode_deletion() {
+        let text = "# 测🌏\n";
+        let mut draft = Draft::new(Document {
+            text: text.into(),
+            enabled: true,
+            revision: revision(text),
+        });
+        let language = Language::English;
+        let mut decoder = Decoder::for_editor(EDIT_LIMIT);
+        let keys = decoder.feed(
+            b"\x1b[F\x1b[200~\r\n# pasted\x1b[201~\x1a\x7f\x1a",
+            Instant::now(),
+        );
+        for key in keys {
+            draft.input(key, language);
+        }
+        assert_eq!(draft.original.text, text);
+        assert_eq!(draft.cursor, text.len() - 1);
+        assert!(!draft.dirty());
+
+        for _ in 0..UNDO_LIMIT + 1 {
+            draft.input(Key::Char('x'), language);
+        }
+        for _ in 0..UNDO_LIMIT + 1 {
+            draft.input(Key::Undo, language);
+        }
+        assert_eq!(draft.original.text, "# 测🌏x\n");
+    }
+
+    #[test]
+    fn copy_and_undo_keys_are_only_captured_in_editor_mode() {
+        let now = Instant::now();
+        assert_eq!(
+            Decoder::for_editor(EDIT_LIMIT).feed(b"\x19\x1a", now),
+            [Key::Copy, Key::Undo]
+        );
+        assert!(Decoder::default().feed(b"\x19\x1a", now).is_empty());
     }
 }

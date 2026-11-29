@@ -689,6 +689,7 @@ name = "clash-cli"
 version = "0.7.4-dev.2.terminal-sync"
 dependencies = [
  "anyhow",
+ "base64",
  "chrono",
  "clash-client-core",
  "clash-client-runtime",

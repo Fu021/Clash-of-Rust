@@ -1,5 +1,6 @@
 use super::render::{Line, Tone};
 use anyhow::{Result, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use clash_client_core::config::Language;
 use std::io::Write;
 
@@ -43,6 +44,13 @@ impl Terminal {
 
     pub fn read(&mut self, language: Language) -> Result<Vec<u8>> {
         self.mode.read(language)
+    }
+
+    pub fn copy(&self, text: &str) -> Result<()> {
+        let mut output = std::io::stdout().lock();
+        write!(output, "\x1b]52;c;{}\x07", STANDARD.encode(text))?;
+        output.flush()?;
+        Ok(())
     }
 
     pub fn draw(&mut self, frame: &[Line]) -> Result<()> {

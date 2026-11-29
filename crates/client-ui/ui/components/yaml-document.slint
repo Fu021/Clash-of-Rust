@@ -372,12 +372,11 @@ export component YamlDocumentPanel inherits PageSurface {
                     selected: YamlDocument.hide-credentials;
                     clicked => { YamlDocument.toggle-credentials(); }
                 }
-                ActionButton {
-                    text: @tr("查找"); geometry-key: "yaml-find";
-                    icon: @image-url("../icons/search.svg"); icon-only: true;
-                    compact: true; quiet: true; selected: root.search-open; touch-height: root.touch-height;
-                    enabled: YamlDocument.loaded;
-                    clicked => { if root.search-open { YamlDocument.find-open = false; } else { root.open-find(); } }
+                if YamlDocument.mode == 1 && YamlDocument.external-editor && YamlDocument.external-open: ActionButton {
+                    text: @tr("切回内置编辑"); geometry-key: "yaml-stop-external";
+                    compact: true; quiet: true; touch-height: root.touch-height;
+                    enabled: !YamlDocument.writing;
+                    clicked => { YamlDocument.confirm-stop-external = true; }
                 }
                 if YamlDocument.mode == 1 && YamlDocument.external-editor: ActionButton {
                     text: YamlDocument.external-open ? @tr("重新打开外部编辑器") : @tr("外部编辑器"); geometry-key: "yaml-external-editor";
@@ -386,11 +385,12 @@ export component YamlDocumentPanel inherits PageSurface {
                     enabled: root.writable;
                     clicked => { YamlDocument.external(); }
                 }
-                if YamlDocument.external-open: ActionButton {
-                    text: @tr("切回内置编辑"); geometry-key: "yaml-stop-external";
-                    compact: true; quiet: true; touch-height: root.touch-height;
-                    enabled: !YamlDocument.writing;
-                    clicked => { YamlDocument.confirm-stop-external = true; }
+                ActionButton {
+                    text: @tr("查找"); geometry-key: "yaml-find";
+                    icon: @image-url("../icons/search.svg"); icon-only: true;
+                    compact: true; quiet: true; selected: root.search-open; touch-height: root.touch-height;
+                    enabled: YamlDocument.loaded;
+                    clicked => { if root.search-open { YamlDocument.find-open = false; } else { root.open-find(); } }
                 }
                 ActionButton {
                     text: @tr("复制"); geometry-key: "yaml-copy";

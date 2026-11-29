@@ -29,6 +29,8 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 
 `config override check` 与 `apply` 可用 `-` 读取 stdin。`apply` 省略 `--state` 时沿用当前启用状态，仅传 `--state off` 会停用并保留已保存文本。草稿上限 128 KiB，校验和应用均沿用[全局覆写事务与保护限制](../subscriptions.md#全局-yaml-覆写)。`show` 默认遮盖识别到的凭据，控制密钥始终遮盖。若需用自己的编辑器完整修改，可用 `cor config override show --show-secrets > draft.yaml` 保存到私有位置，再校验并应用该草稿。
 
+在交互终端运行 `cor config override edit` 可直接修改已保存的覆写，包括当前停用的覆写。按 `Ctrl+K` 校验，再用 `Ctrl+S` 应用。完整快捷键见[终端编辑](tui.md#设置与管理表单)。
+
 `config set` 支持 `mixed_port`、`secret`、`dark`、`theme_mode`、`accent_color`、`text_scale`、`tray_speed`、`update_prereleases`、`update_check_interval_minutes`、`dns_override`、`fake_ip`、`fake_ip_exclusions`、`fake_ip_disabled_defaults`、`ipv6`、`udp`、`delay_interval_minutes`、`subscription_update_interval_minutes`、`node_sort`、`tui_node_sort`、`proxy_groups_paginated`。值先按 JSON 解析，否则视为字符串，例如 `cor config set ipv6 false`、`cor config set theme_mode dark`。`proxy_groups_paginated` 默认为 `false`，桌面显示全部代理组；设为 `true` 改为每页四组，不影响组内节点分页、TUI 或 Android。控制端口由后台自动选择并处理冲突，不提供手动设置；混合端口仍可修改。枚举取值见 `config get`；模式、订阅、规则、保护必须使用各自命令，不能绕过保护锁定。
 
 `subscription_update_interval_minutes` 为远程订阅自动更新间隔，默认 360，允许 0–10080，0 关闭；不会更新本地 YAML，失败保留原状态，细则见[订阅自动更新](../subscriptions.md)。
