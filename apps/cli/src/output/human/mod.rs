@@ -827,6 +827,8 @@ fn network_notice(out: &mut dyn Write, value: &Value, language: Language) -> Res
 fn diagnose(out: &mut dyn Write, value: &Value, language: Language) -> Result<()> {
     use clash_client_core::probe::HTTP_HEADER_TIMING_EVIDENCE;
 
+    let evidence = &value["local_evidence"];
+    let helper_log = &evidence["network_helper_log"];
     if value["offline"] == true {
         for (label, key) in [
             (
@@ -842,20 +844,13 @@ fn diagnose(out: &mut dyn Write, value: &Value, language: Language) -> Result<()
         ] {
             field_in(out, label, &text_in(value, key, language), language)?;
         }
-        let log = &value["local_evidence"]["daemon_log"];
-        let log_state = match log["state"].as_str() {
-            Some("collected") => messages::output_diagnose_collected(language).to_owned(),
-            Some("missing") => messages::output_diagnose_missing(language).to_owned(),
-            Some("withheld") => messages::output_diagnose_withheld(language).to_owned(),
-            Some("unavailable") => messages::output_diagnose_unavailable(language).to_owned(),
-            _ => text_in(log, "state", language),
-        };
         field_in(
             out,
             messages::output_diagnose_log_capture(language),
-            &log_state,
+            &diagnose_log_state(&evidence["daemon_log"], language),
             language,
         )?;
+        show_helper_log(out, helper_log, language)?;
         network_notice(out, &value["host_routes"], language)?;
         return message(out, messages::output_diagnose_offline(language));
     }
@@ -952,7 +947,32 @@ fn diagnose(out: &mut dyn Write, value: &Value, language: Language) -> Result<()
             language,
         )?;
     }
+    show_helper_log(out, helper_log, language)?;
     network_notice(out, &value["host_routes"], language)
+}
+
+fn diagnose_log_state(log: &Value, language: Language) -> String {
+    match log["state"].as_str() {
+        Some("collected") => messages::output_diagnose_collected(language),
+        Some("missing") => messages::output_diagnose_missing(language),
+        Some("withheld") => messages::output_diagnose_withheld(language),
+        Some("unavailable") => messages::output_diagnose_unavailable(language),
+        Some("permission_denied") => messages::output_diagnose_permission_denied(language),
+        _ => return text_in(log, "state", language),
+    }
+    .to_owned()
+}
+
+fn show_helper_log(out: &mut dyn Write, log: &Value, language: Language) -> Result<()> {
+    if log.is_null() {
+        return Ok(());
+    }
+    field_in(
+        out,
+        messages::output_diagnose_helper_log_capture(language),
+        &diagnose_log_state(log, language),
+        language,
+    )
 }
 
 fn tun_configuration(value: &Value, language: Language) -> String {

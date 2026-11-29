@@ -97,7 +97,8 @@ pub(crate) async fn collect(args: &Args) -> Result<Value> {
         let resources = explicit_resources
             .map(Ok)
             .unwrap_or_else(clash_client_runtime::assets::discover);
-        let mut report = clash_client_core::support::collect(&root);
+        let helper_log = clash_client_runtime::platform::network_helper_log();
+        let mut report = clash_client_core::support::collect(&root, helper_log.as_deref());
         report["resources"] = json!(
             resources
                 .map(|path: PathBuf| path.to_string_lossy().into_owned())

@@ -56,14 +56,14 @@ impl MeasurementFailure {
         if let Some(failure) = error.downcast_ref::<Self>() {
             return *failure;
         }
-        if let Some(status) = error.downcast_ref::<ApiResponseError>() {
+        if let Some(status) = response_status(error) {
             return Self::new(
-                if matches!(status.0.as_u16(), 401 | 403) {
+                if matches!(status, 401 | 403) {
                     MeasurementCode::ControllerAuthentication
                 } else {
                     MeasurementCode::ControllerHttp
                 },
-                Some(status.0.as_u16()),
+                Some(status),
             );
         }
         let code = match error.downcast_ref::<reqwest::Error>() {

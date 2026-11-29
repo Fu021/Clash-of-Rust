@@ -1062,7 +1062,7 @@ async fn open_session(
                             .map_err(|error| format!("{error:#}")),
                     });
                     let report = tokio::task::spawn_blocking(move || {
-                        core::support::issue_report(&root, context, vec![])
+                        core::support::issue_report(&root, context, vec![], None)
                     })
                     .await?;
                     if request.intent == MobileIntent::ReportIssue {
@@ -3530,7 +3530,7 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 api::connection_paths(session.running.then_some(&session.api)).await;
             context["outbound_dial_failures"] = api::dial_attempts(Some(&lines));
             let report = tokio::task::spawn_blocking(move || {
-                core::support::issue_report(&root, context, lines)
+                core::support::issue_report(&root, context, lines, None)
             })
             .await?;
             if intent == MobileIntent::ReportIssue {

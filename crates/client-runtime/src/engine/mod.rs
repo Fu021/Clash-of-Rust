@@ -1,6 +1,7 @@
 mod control;
 pub(crate) mod downloads;
 mod recovery;
+mod startup;
 #[cfg(test)]
 pub(crate) mod test_support;
 use crate::control::Command as ControlCommand;
@@ -514,36 +515,52 @@ impl Engine {
             self.remote_mutate(ControlCommand::Start).await?;
             return Ok(());
         }
+        let mut trace = startup::Trace::new(&self.settings, false);
+        let result = self.start_local(&mut trace).await;
+        self.finish_startup(trace, &result).await;
+        result
+    }
+
+    async fn finish_startup(&mut self, trace: startup::Trace, result: &Result<()>) {
+        if trace.finish(self.store.root.clone(), result).await.is_err() {
+            append(&self.logs, "[客户端] 无法保存内核启动诊断记录");
+        }
+    }
+
+    async fn start_local(&mut self, trace: &mut startup::Trace) -> Result<()> {
         #[cfg(windows)]
         if !self.running()
             && (self.settings.proxy_mode == ProxyMode::Tun
                 || self.settings.claude_protection.is_some())
         {
+            trace.stage("prepare_network_helper");
             let interactive = !std::env::args_os().any(|arg| arg == "--background");
             self.ensure_windows_service(interactive).await?;
             self.windows_tun = true;
         }
 
-        let result = self.start_core().await;
+        let result = self.start_core(trace).await;
         #[cfg(target_os = "macos")]
         if std::mem::take(&mut self.retained_startup_proxy) {
-            return match result {
-                Err(error) => match platform::restore(&self.journal()) {
-                    Ok(_) => Err(error),
+            return result.map_err(|error| {
+                let restored = platform::restore(&self.journal()).map(drop);
+                trace.cleanup(&restored);
+                match restored {
+                    Ok(()) => error,
                     Err(restore) => {
-                        Err(error.context(format!("启动失败后恢复系统代理也失败：{restore:#}")))
+                        error.context(format!("启动失败后恢复系统代理也失败：{restore:#}"))
                     }
-                },
-                Ok(()) => Ok(()),
-            };
+                }
+            });
         }
         result
     }
 
-    async fn start_core(&mut self) -> Result<()> {
+    async fn start_core(&mut self, trace: &mut startup::Trace) -> Result<()> {
         if self.running() {
             bail!("内核已启动");
         }
+        trace.stage("inspect_host_network");
         let routes = tokio::task::spawn_blocking(platform::network::recovery_snapshot)
             .await?
             .ok();
@@ -556,6 +573,7 @@ impl Engine {
         {
             self.mac_tun = None;
         }
+        trace.stage("reserve_controller_port");
         let controller = crate::config::reserve_controller(
             self.settings.controller_port,
             self.settings.mixed_port,
@@ -571,6 +589,7 @@ impl Engine {
             self.view_revision = self.view_revision.wrapping_add(1);
             append(&self.logs, "[客户端] 已自动分配可用的内核控制端口");
         }
+        trace.stage("reserve_direct_port");
         let direct = if !needs_direct_listener(&self.settings) {
             None
         } else {
@@ -591,6 +610,7 @@ impl Engine {
                 self.settings = settings;
             }
         }
+        trace.stage("probe_mixed_port");
         {
             let port = self.settings.mixed_port;
             #[cfg(target_os = "macos")]
@@ -611,6 +631,7 @@ impl Engine {
             let _listener = std::net::TcpListener::bind(("127.0.0.1", port))
                 .with_context(|| format!("无法绑定端口 {port}，请检查占用或系统端口限制"))?;
         }
+        trace.stage("generate_config");
         let id = self
             .settings
             .active_profile
@@ -619,13 +640,16 @@ impl Engine {
         let raw = read_profile(&self.store.profile_path(id)?)?;
         let payload = self.profile_payload(&raw, &self.settings, id)?;
         drop(raw);
+        trace.stage("validate_config");
         self.validate(&payload).await?;
+        trace.stage("write_config");
         let path = self.store.runtime().join("config.yaml");
         atomic_write(&path, payload.as_bytes())?;
         self.node_root.lock().expect("header route lock").take();
         drop(payload);
         drop(controller);
         drop(direct);
+        trace.stage("launch_core");
         let mut child = self
             .command()?
             .arg("-d")
@@ -647,23 +671,34 @@ impl Engine {
                 .push(tokio::spawn(read_core_logs(stderr, logs)));
         }
         self.child = Some(child);
+        trace.stage("check_controller");
         for _ in 0..30 {
             if let Some(status) = self.child.as_mut().unwrap().try_wait()? {
+                trace.process_exit(status);
                 self.child = None;
-                for reader in self.readers.drain(..) {
-                    reader.abort();
+                for mut reader in self.readers.drain(..) {
+                    if tokio::time::timeout(Duration::from_millis(200), &mut reader)
+                        .await
+                        .is_err()
+                    {
+                        reader.abort();
+                    }
                 }
                 bail!("内核启动后退出：{status}，请查看日志");
             }
             // mihomo starts its controller before applying rules and listeners.
             // A responsive /version alone does not mean the profile is ready.
+            let mut probe = "version";
             let ready = async {
                 let version = self.healthy().await?;
+                probe = "configs";
                 let config: Value = self.api.get("configs").await?;
+                probe = "runtime_configuration";
                 if !startup_config_ready(&config, self.settings.mixed_port) {
                     bail!("内核代理端口或 TUN 配置仍在初始化");
                 }
                 if needs_direct_listener(&self.settings) {
+                    probe = "direct_listener";
                     tokio::net::TcpStream::connect((
                         "127.0.0.1",
                         self.settings.direct_download_port,
@@ -673,14 +708,21 @@ impl Engine {
                 }
                 Ok::<_, anyhow::Error>(version)
             };
-            if let Ok(Ok(version)) = tokio::time::timeout(Duration::from_millis(400), ready).await {
+            let result = tokio::time::timeout(Duration::from_millis(400), ready)
+                .await
+                .map_err(anyhow::Error::from)
+                .and_then(|result| result);
+            trace.probe(probe, result.as_ref().err());
+            if let Ok(version) = result {
                 self.version = version;
                 append(&self.logs, "[客户端] mihomo 已启动，控制接口可用");
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
-        self.stop().await?;
+        let cleanup = self.stop().await;
+        trace.cleanup(&cleanup);
+        cleanup?;
         bail!("内核未通过启动健康检查，请查看日志");
     }
 
@@ -689,6 +731,13 @@ impl Engine {
         if self.is_remote() {
             return self.start().await;
         }
+        let mut trace = startup::Trace::new(&self.settings, true);
+        let result = self.start_saved_network(&mut trace).await;
+        self.finish_startup(trace, &result).await;
+        result
+    }
+
+    async fn start_saved_network(&mut self, trace: &mut startup::Trace) -> Result<()> {
         #[cfg(target_os = "macos")]
         let mut opened_mac_session = false;
         let started = async {
@@ -706,10 +755,10 @@ impl Engine {
                 // Start with the same authorized identity that will own TUN.
                 self.mac_tun = None;
                 let interactive = !std::env::args_os().any(|arg| arg == "--background");
-                self.mac_tun = Some(Self::open_mac_tun(interactive).await?);
+                self.mac_tun = Some(Self::open_mac_tun(interactive, Some(&mut *trace)).await?);
                 opened_mac_session = true;
             }
-            self.start().await
+            self.start_local(trace).await
         }
         .await;
         #[cfg(target_os = "macos")]
@@ -717,16 +766,20 @@ impl Engine {
             if opened_mac_session && !self.running() {
                 self.mac_tun = None;
             }
-            if std::mem::take(&mut self.retained_startup_proxy)
-                && let Err(restore) = platform::restore(&self.journal())
-            {
-                return error.context(format!("启动失败后恢复系统代理也失败：{restore:#}"));
+            if std::mem::take(&mut self.retained_startup_proxy) {
+                let restored = platform::restore(&self.journal()).map(drop);
+                trace.cleanup(&restored);
+                if let Err(restore) = restored {
+                    return error.context(format!("启动失败后恢复系统代理也失败：{restore:#}"));
+                }
             }
             error
         });
         started?;
+        trace.stage("restore_network_mode");
         if let Err(error) = self.restore_proxy_mode().await {
             let stopped = self.stop().await;
+            trace.cleanup(&stopped);
             #[cfg(target_os = "macos")]
             if stopped.is_ok() && opened_mac_session {
                 self.mac_tun = None;
@@ -2319,18 +2372,33 @@ impl Engine {
     }
 
     pub async fn restore_proxy_mode(&mut self) -> Result<()> {
+        use startup::NetworkStage;
+
         if self.is_remote() {
             return Ok(());
         }
         if let Some(protection) = self.settings.claude_protection.clone() {
             let interactive = !std::env::args_os().any(|arg| arg == "--background");
-            self.prepare_protection_tun(interactive).await?;
-            self.mode(protection.run_mode()).await?;
-            self.proxy_mode(ProxyMode::Tun).await?;
+            self.prepare_protection_tun(interactive)
+                .await
+                .context(NetworkStage("prepare_protection_tun", "准备保护 TUN 失败"))?;
+            self.mode(protection.run_mode())
+                .await
+                .context(NetworkStage(
+                    "restore_protection_mode",
+                    "恢复保护分流模式失败",
+                ))?;
+            self.proxy_mode(ProxyMode::Tun)
+                .await
+                .context(NetworkStage("restore_protection_tun", "恢复保护 TUN 失败"))?;
             #[cfg(target_os = "linux")]
-            self.check_protection_tun_routes().await?;
+            self.check_protection_tun_routes()
+                .await
+                .context(NetworkStage("verify_protection_routes", "验证保护路由失败"))?;
             #[cfg(target_os = "macos")]
-            self.mac_protection_dns(true).await?;
+            self.mac_protection_dns(true)
+                .await
+                .context(NetworkStage("restore_protection_dns", "恢复保护 DNS 失败"))?;
             self.start_protection_guard();
             append(
                 &self.logs,
@@ -2344,25 +2412,35 @@ impl Engine {
         #[cfg(target_os = "macos")]
         if self.settings.proxy_mode == ProxyMode::System {
             let interactive = !std::env::args_os().any(|arg| arg == "--background");
-            self.prepare_mac_system(interactive).await?;
+            self.prepare_mac_system(interactive)
+                .await
+                .context(NetworkStage("prepare_system_proxy", "准备系统代理失败"))?;
         }
         #[cfg(windows)]
         if self.settings.proxy_mode == ProxyMode::Tun {
             let interactive = !std::env::args_os().any(|arg| arg == "--background");
-            self.prepare_windows_tun(interactive).await?;
+            self.prepare_windows_tun(interactive)
+                .await
+                .context(NetworkStage("prepare_tun", "准备 TUN 失败"))?;
         }
         #[cfg(target_os = "linux")]
         if self.settings.proxy_mode == ProxyMode::Tun {
             // Background startup must not repeatedly request administrator access.
             let interactive = !std::env::args_os().any(|arg| arg == "--background");
-            self.prepare_linux_tun(interactive).await?;
+            self.prepare_linux_tun(interactive)
+                .await
+                .context(NetworkStage("prepare_tun", "准备 TUN 失败"))?;
         }
         #[cfg(target_os = "macos")]
         if self.settings.proxy_mode == ProxyMode::Tun {
             let interactive = !std::env::args_os().any(|arg| arg == "--background");
-            self.prepare_mac_tun(interactive).await?;
+            self.prepare_mac_tun(interactive)
+                .await
+                .context(NetworkStage("prepare_tun", "准备 TUN 失败"))?;
         }
-        self.proxy_mode(self.settings.proxy_mode).await?;
+        self.proxy_mode(self.settings.proxy_mode)
+            .await
+            .context(NetworkStage("apply_proxy_mode", "应用代理模式失败"))?;
         Ok(())
     }
 
@@ -2378,11 +2456,20 @@ impl Engine {
     }
 
     #[cfg(target_os = "macos")]
-    async fn open_mac_tun(interactive: bool) -> Result<platform::macos::tun::Session> {
+    async fn open_mac_tun(
+        interactive: bool,
+        mut trace: Option<&mut startup::Trace>,
+    ) -> Result<platform::macos::tun::Session> {
+        if let Some(trace) = trace.as_mut() {
+            trace.stage("prepare_network_helper");
+        }
         tokio::task::spawn_blocking(move || {
             platform::macos::service::ensure_available(interactive)
         })
         .await??;
+        if let Some(trace) = trace {
+            trace.stage("prepare_tun_session");
+        }
         tokio::task::spawn_blocking(platform::macos::tun::Session::authorize).await?
     }
 
@@ -2396,7 +2483,7 @@ impl Engine {
             return Ok(());
         }
         self.mac_tun = None;
-        let session = Self::open_mac_tun(interactive).await?;
+        let session = Self::open_mac_tun(interactive, None).await?;
         let previous = self.restart_state().await?.context("请先启动内核")?;
         self.stop().await?;
         self.mac_tun = Some(session);

@@ -106,12 +106,15 @@ fn read_json(path: &Path) -> Result<Value> {
 }
 
 fn failure(error: anyhow::Error) -> Value {
-    let missing = error.chain().any(|cause| {
-        cause
-            .downcast_ref::<std::io::Error>()
-            .is_some_and(|cause| cause.kind() == std::io::ErrorKind::NotFound)
-    });
-    json!({"state":if missing {"missing"} else {"unavailable"},"error":format!("{error:#}")})
+    let io = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<std::io::Error>());
+    let state = match io.map(std::io::Error::kind) {
+        Some(std::io::ErrorKind::NotFound) => "missing",
+        Some(std::io::ErrorKind::PermissionDenied) => "permission_denied",
+        _ => "unavailable",
+    };
+    json!({"state":state,"error":format!("{error:#}")})
 }
 
 fn collect_secrets(value: &Value, secrets: &mut Vec<String>) {
@@ -185,25 +188,31 @@ pub fn core_logs(lines: Vec<String>, credentials: &Value) -> Value {
     collect_secrets(credentials, &mut secrets);
     secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
     secrets.dedup();
-    let contents = lines.join("\n");
-    let mut offset = contents.len().saturating_sub(LOG_LIMIT as usize);
-    while !contents.is_char_boundary(offset) {
-        offset += 1;
+    let mut start = lines.len();
+    let mut size = 0;
+    for line in lines.iter().rev() {
+        let bytes = line.len() + usize::from(start != lines.len());
+        if bytes > LOG_LIMIT as usize - size {
+            break;
+        }
+        start -= 1;
+        size += bytes;
     }
     json!({
-        "state":"collected","truncated":offset > 0,
-        "contents":sanitize_log(&contents[offset..], &secrets),
+        "state":"collected","truncated":start > 0,
+        "contents":sanitize_log(&lines[start..].join("\n"), &secrets),
         "note":"仅为当前最多 500 条、单条最多 1000 字符的缓冲，不含已淘汰的历史日志"
     })
 }
 
-fn daemon_log(root: &Path, secrets: &[String], redaction_ready: bool) -> Value {
+fn file_log(path: &Path, secrets: &[String], redaction_ready: bool) -> Value {
     if !redaction_ready {
         return json!({"state":"withheld","reason":"credential_files_unreadable"});
     }
     let result = (|| -> Result<Value> {
-        let mut file = open_regular(&root.join("daemon.log"))?;
-        let size = file.metadata()?.len();
+        let mut file = open_regular(path)?;
+        let metadata = file.metadata()?;
+        let size = metadata.len();
         let offset = size.saturating_sub(LOG_LIMIT);
         file.seek(SeekFrom::Start(offset))?;
         let mut bytes = Vec::new();
@@ -217,6 +226,7 @@ fn daemon_log(root: &Path, secrets: &[String], redaction_ready: bool) -> Value {
         }
         Ok(json!({
             "state":"collected","size":size,"truncated":offset > 0,
+            "modified_unix":metadata.modified().ok().and_then(|time|time.duration_since(UNIX_EPOCH).ok()).map(|time|time.as_secs()),
             "contents":sanitize_log(&String::from_utf8_lossy(&bytes), secrets)
         }))
     })();
@@ -247,7 +257,7 @@ fn file_inventory(directory: &Path, limit: usize) -> Value {
     result.unwrap_or_else(failure)
 }
 
-fn evidence(root: &Path) -> Value {
+fn evidence(root: &Path, helper_log: Option<&Path>) -> Value {
     let mut secrets = Vec::new();
     let mut redaction_ready = true;
     let mut credential_files = serde_json::Map::new();
@@ -296,16 +306,27 @@ fn evidence(root: &Path) -> Value {
     for name in ["geo-transaction.json", "geodata.json"] {
         geo.insert(name.into(), json_record(&runtime.join(name)));
     }
-    json!({
+    let mut evidence = json!({
         "credential_files":credential_files,
-        "daemon_log":daemon_log(root, &secrets, redaction_ready),
+        "daemon_log":file_log(&root.join("daemon.log"), &secrets, redaction_ready),
         "update_installation":json_record(&root.join("update-install.json")),
         "desktop_startup":json_record(&root.join("desktop-startup.json")),
         "previous_desktop_startup":json_record(&root.join("desktop-startup.previous.json")),
         "runtime_files":inventory,"geo_records":geo,"geo_recovery_files":recovery,
         "limits":{"daemon_log_bytes":LOG_LIMIT,"json_file_bytes":JSON_LIMIT,"runtime_entries":128,"recovery_entries":32},
         "note":"只读快照，采集中状态可能变化；日志已尽力脱敏，分享前仍须检查域名、IP、路径和第三方返回内容。未读取订阅正文或输出设置/控制凭据。"
-    })
+    });
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        evidence["core_startup"] = json_record(&root.join("core-startup.json"));
+        evidence["last_core_startup_failure"] =
+            json_record(&root.join("core-startup.failure.json"));
+    }
+    if let Some(path) = helper_log {
+        evidence["network_helper_log"] = file_log(path, &secrets, redaction_ready);
+        evidence["limits"]["network_helper_log_bytes"] = json!(LOG_LIMIT);
+    }
+    evidence
 }
 
 fn json_record(path: &Path) -> Value {
@@ -385,20 +406,25 @@ fn parse_tun_configuration(raw: &str) -> Value {
     })
 }
 
-pub fn collect(root: &Path) -> Value {
+pub fn collect(root: &Path, helper_log: Option<&Path>) -> Value {
     json!({
         "version":crate::VERSION,
         "os":std::env::consts::OS,"arch":std::env::consts::ARCH,
         "captured_at":timestamp(),
         "executable":std::env::current_exe().ok(),
         "data_directory":root,
-        "local_evidence":evidence(root),
+        "local_evidence":evidence(root, helper_log),
         "tun_configuration":tun_configuration(root)
     })
 }
 
-pub fn issue_report(root: &Path, context: Value, lines: Vec<String>) -> Value {
-    let mut report = collect(root);
+pub fn issue_report(
+    root: &Path,
+    context: Value,
+    lines: Vec<String>,
+    helper_log: Option<&Path>,
+) -> Value {
+    let mut report = collect(root, helper_log);
     let credentials =
         ["settings.json", "control.json", "profiles.json"].map(|name| read_json(&root.join(name)));
     if credentials.iter().any(|result| {
@@ -637,7 +663,7 @@ mod tests {
     fn offline_evidence_does_not_initialize_or_recover_a_data_directory() {
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path().join("missing-data");
-        let value = evidence(&root);
+        let value = evidence(&root, None);
         assert_eq!(value["runtime_files"]["state"], "missing");
         assert!(!root.exists());
     }
@@ -651,7 +677,7 @@ mod tests {
             "ipv6: true\nsecret: private-controller-key\nproxies: [{name: private-node, password: private-password}]\ntun:\n  stack: mips\n  auto-route: true\n  strict-route: false\n  inet6-address: []\n  route-address: [0.0.0.0/1, 128.0.0.0/1]\n  dns-hijack: [any:53]\ndns:\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  nameserver: ['https://private.example/dns-query']\n",
         )
         .unwrap();
-        let report = collect(temporary.path());
+        let report = collect(temporary.path(), None);
         let tun = &report["tun_configuration"];
         assert_eq!(tun["state"], "observed");
         assert_eq!(tun["source"], "generated_runtime_config");
@@ -727,6 +753,7 @@ mod tests {
             temporary.path(),
             json!({"error":"connect controller-credential https://subscription.test/private?key=abc"}),
             vec!["[ERROR] controller-credential connect failed".into()],
+            None,
         );
         let text = report.to_string();
         assert!(!text.contains("controller-credential"));
@@ -738,6 +765,7 @@ mod tests {
             temporary.path(),
             json!({"error":"controller-credential"}),
             vec![],
+            None,
         );
         assert_eq!(report["data"]["context"]["state"], "withheld");
         assert!(!report.to_string().contains("controller-credential"));
@@ -755,6 +783,7 @@ mod tests {
             temporary.path(),
             json!({"error":format!("connect controller-credential {}\nhttps://example.test/sub?token=private",temporary.path().display()),"running":false}),
             vec!["private full log entry".into()],
+            None,
         );
         let url = reqwest::Url::parse(&issue_draft_url(&report)).unwrap();
         assert_eq!(url.scheme(), "https");
@@ -826,7 +855,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(root.join("daemon.log"), "failed: local-controller-credential control-credential\nfetch https://subscription.test/private-path\nfailed https://user:example-password@example.test/get?key=abc\nAuthorization: Bearer other-value\nGeo backup missing\n").unwrap();
-        let value = evidence(root);
+        let value = evidence(root, None);
         let serialized = value.to_string();
         for secret in [
             "local-controller-credential",
@@ -862,13 +891,42 @@ mod tests {
             format!("{}\nlast line\n", "x".repeat(LOG_LIMIT as usize)),
         )
         .unwrap();
-        let value = evidence(root);
+        let helper = root.join("network-service.log");
+        assert_eq!(
+            evidence(root, Some(&helper))["network_helper_log"]["state"],
+            "missing"
+        );
+        std::fs::write(
+            root.join("settings.json"),
+            br#"{"secret":"test-helper-credential"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &helper,
+            format!(
+                "{}\nhandshake failed test-helper-credential https://example.test/private?key=hidden\n",
+                "x".repeat(LOG_LIMIT as usize)
+            ),
+        )
+        .unwrap();
+        let value = evidence(root, Some(&helper));
         assert_eq!(value["daemon_log"]["truncated"], true);
         assert_eq!(value["daemon_log"]["contents"], "last line");
+        let log = &value["network_helper_log"];
+        assert_eq!(log["state"], "collected");
+        assert_eq!(log["truncated"], true);
+        assert_eq!(
+            log["contents"],
+            "handshake failed [已隐藏] https://example.test/"
+        );
         std::fs::write(root.join("settings.json"), b"broken settings").unwrap();
-        let value = evidence(root);
-        assert_eq!(value["daemon_log"]["state"], "withheld");
-        assert!(value["daemon_log"]["contents"].is_null());
+        let value = evidence(root, Some(&helper));
+        for key in ["daemon_log", "network_helper_log"] {
+            assert_eq!(value[key]["state"], "withheld");
+            assert!(value[key]["contents"].is_null());
+        }
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(failure(denied.into())["state"], "permission_denied");
     }
 
     #[cfg(unix)]
@@ -877,7 +935,7 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink("/etc/passwd", temporary.path().join("daemon.log")).unwrap();
         assert_eq!(
-            evidence(temporary.path())["daemon_log"]["state"],
+            evidence(temporary.path(), None)["daemon_log"]["state"],
             "unavailable"
         );
     }

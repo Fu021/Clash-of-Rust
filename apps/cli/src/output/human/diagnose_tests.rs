@@ -130,11 +130,15 @@ fn offline_diagnose_localizes_log_capture_state_and_preserves_json() {
         ("missing", "未找到", "Not found"),
         ("withheld", "已隐藏", "Withheld"),
         ("unavailable", "不可用", "Unavailable"),
+        ("permission_denied", "无读取权限", "Permission denied"),
         ("future-state", "future-state", "future-state"),
     ] {
         let report = json!({
             "offline": true,
-            "local_evidence": {"daemon_log": {"state": state}},
+            "local_evidence": {
+                "daemon_log": {"state": state},
+                "network_helper_log": {"state": state},
+            },
         });
         assert!(
             render("zh-CN", &[], &report)
@@ -145,6 +149,11 @@ fn offline_diagnose_localizes_log_capture_state_and_preserves_json() {
             render("en", &[], &report)
                 .lines()
                 .any(|line| line == format!("Background log capture: {english}"))
+        );
+        assert!(
+            render("en", &[], &report)
+                .lines()
+                .any(|line| line == format!("Network helper log capture: {english}"))
         );
         let rendered = render("en", &["--json"], &report);
         let value = serde_json::from_str::<Value>(&rendered).unwrap();

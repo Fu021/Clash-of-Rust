@@ -26,6 +26,12 @@ impl std::fmt::Display for ApiResponseError {
 
 impl std::error::Error for ApiResponseError {}
 
+pub fn response_status(error: &anyhow::Error) -> Option<u16> {
+    error
+        .downcast_ref::<ApiResponseError>()
+        .map(|error| error.0.as_u16())
+}
+
 // Backpressure bounds queued response chunks. Dropping the request closes the
 // sender, so a cancelled request also wakes the blocking JSON parser.
 struct JsonReader {

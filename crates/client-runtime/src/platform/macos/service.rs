@@ -18,6 +18,7 @@ use std::{
 
 const PROTOCOL: u32 = 10;
 const PREFIX: &str = "org.clashofrust.network";
+const LOG_NAME: &str = "network-service.log";
 const LIMIT: u64 = 256 * 1024;
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -46,6 +47,44 @@ enum Request {
         token: String,
         short_idle: bool,
     },
+}
+
+impl Request {
+    fn operation(&self) -> &'static str {
+        match self {
+            Self::Status {} => "status",
+            Self::Dns { enabled: true, .. } => "enable_dns",
+            Self::Dns { enabled: false, .. } => "restore_dns",
+            Self::DnsCheck { .. } => "check_dns",
+            Self::Adopt { .. } => "adopt_proxy",
+            Self::Proxy { restore: true, .. } => "restore_proxy",
+            Self::Proxy { restore: false, .. } => "set_proxy",
+            Self::Tun { .. } => "open_tun",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct ExchangeStage {
+    pub(crate) operation: &'static str,
+    pub(crate) stage: &'static str,
+}
+
+impl std::fmt::Display for ExchangeStage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let description = match self.stage {
+            "connect" => "无法连接网络助手",
+            "verify_peer" => "无法验证网络助手身份",
+            "set_timeout" => "无法设置网络助手通信超时",
+            "write_request" => "无法发送网络助手请求",
+            "read_response" => "无法读取网络助手响应",
+            "decode_response" => "无法解析网络助手响应",
+            "validate_protocol" => "网络助手协议检查失败",
+            "verify_core_digest" => "网络助手内核校验失败",
+            _ => "网络助手操作失败",
+        };
+        write!(formatter, "{description}（{}）", self.operation)
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -137,6 +176,19 @@ fn socket_path(uid: u32) -> PathBuf {
     paths(uid).1.join("network.sock")
 }
 
+pub(in crate::platform) fn diagnostic_log_path() -> PathBuf {
+    paths(unsafe { libc::getuid() }).1.join(LOG_NAME)
+}
+
+fn log_event(event: std::fmt::Arguments<'_>) {
+    let _ = writeln!(
+        io::stderr(),
+        "{} pid={} {event}",
+        chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        std::process::id()
+    );
+}
+
 fn peer_uid(stream: &UnixStream) -> Result<u32> {
     use std::os::fd::AsRawFd;
     let (mut uid, mut gid) = (0, 0);
@@ -149,25 +201,41 @@ fn peer_uid(stream: &UnixStream) -> Result<u32> {
 
 fn exchange(request: &Request) -> Result<Response> {
     let uid = unsafe { libc::getuid() };
-    let mut stream = UnixStream::connect(socket_path(uid)).context("网络助手尚未启动")?;
-    ensure!(peer_uid(&stream)? == 0, "网络助手不是管理员进程");
-    stream.set_read_timeout(Some(Duration::from_secs(15)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-    serde_json::to_writer(&mut stream, request)?;
-    stream.write_all(b"\n")?;
+    let context = |stage| ExchangeStage {
+        operation: request.operation(),
+        stage,
+    };
+    let mut stream = UnixStream::connect(socket_path(uid)).context(context("connect"))?;
+    if peer_uid(&stream).context(context("verify_peer"))? != 0 {
+        return Err(anyhow::anyhow!("网络助手不是管理员进程").context(context("verify_peer")));
+    }
+    stream
+        .set_read_timeout(Some(Duration::from_secs(15)))
+        .context(context("set_timeout"))?;
+    stream
+        .set_write_timeout(Some(Duration::from_secs(5)))
+        .context(context("set_timeout"))?;
+    let mut payload = serde_json::to_vec(request)?;
+    payload.push(b'\n');
+    stream
+        .write_all(&payload)
+        .context(context("write_request"))?;
     let mut bytes = Vec::new();
     BufReader::new(stream)
         .take(LIMIT)
-        .read_until(b'\n', &mut bytes)?;
-    ensure!(bytes.last() == Some(&b'\n'), "网络助手响应无效");
-    let response: Response = serde_json::from_slice(&bytes)?;
-    if let Some(error) = &response.error {
-        bail!("{error}");
+        .read_until(b'\n', &mut bytes)
+        .context(context("read_response"))?;
+    if bytes.last() != Some(&b'\n') {
+        return Err(anyhow::anyhow!("网络助手响应未完整结束").context(context("read_response")));
     }
-    ensure!(
-        accepts_protocol(request, response.protocol),
-        "网络助手版本不兼容，请重新授权安装"
-    );
+    let response: Response = serde_json::from_slice(&bytes).context(context("decode_response"))?;
+    if let Some(error) = &response.error {
+        return Err(anyhow::anyhow!("{error}").context(context("operation")));
+    }
+    if !accepts_protocol(request, response.protocol) {
+        return Err(anyhow::anyhow!("网络助手版本不兼容，请重新授权安装")
+            .context(context("validate_protocol")));
+    }
     Ok(response)
 }
 
@@ -177,23 +245,37 @@ fn bundled_core() -> Result<(PathBuf, String)> {
 
 pub fn ensure_available(interactive: bool) -> Result<()> {
     let (_, expected) = bundled_core()?;
-    if exchange(&Request::Status {}).is_ok_and(|status| status.core_sha256 == expected) {
+    let check = || -> Result<()> {
+        let status = exchange(&Request::Status {})?;
+        if status.core_sha256 != expected {
+            return Err(
+                anyhow::anyhow!("助手内核快照与当前应用不一致").context(ExchangeStage {
+                    operation: "status",
+                    stage: "verify_core_digest",
+                }),
+            );
+        }
+        Ok(())
+    };
+    let Err(mut probe_error) = check() else {
         return Ok(());
-    }
+    };
     // launchd may still be restoring the installed job during login.
     if paths(unsafe { libc::getuid() }).1.is_dir() {
         let deadline = Instant::now() + Duration::from_secs(3);
         while Instant::now() < deadline {
-            if exchange(&Request::Status {}).is_ok_and(|status| status.core_sha256 == expected) {
+            let Err(error) = check() else {
                 return Ok(());
-            }
+            };
+            probe_error = error;
             std::thread::sleep(Duration::from_millis(100));
         }
     }
-    ensure!(
-        interactive,
-        "网络助手需要首次授权或修复，请打开客户端并重新选择系统代理或 TUN 模式"
-    );
+    if !interactive {
+        return Err(
+            probe_error.context("网络助手未就绪，请打开客户端并重新选择系统代理或 TUN 模式")
+        );
+    }
     let launcher = std::env::current_exe()?
         .canonicalize()?
         .parent()
@@ -207,19 +289,16 @@ pub fn ensure_available(interactive: bool) -> Result<()> {
         "{} --macos-install-service {}",
         super::shell_quote(&launcher.to_string_lossy()),
         unsafe { libc::getuid() }
-    ))?;
+    ))
+    .context("网络助手授权或安装失败")?;
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
-        let status = exchange(&Request::Status {});
-        let reason = match status {
-            Ok(status) if status.core_sha256 == expected => return Ok(()),
-            Ok(_) => "助手内核快照与当前应用不一致".into(),
-            Err(error) => format!("{error:#}"),
+        let Err(error) = check() else {
+            return Ok(());
         };
-        ensure!(
-            Instant::now() < deadline,
-            "网络助手安装后未就绪：{reason}；请检查系统日志"
-        );
+        if Instant::now() >= deadline {
+            return Err(error.context("网络助手安装后未就绪，请检查诊断报告"));
+        }
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -266,7 +345,10 @@ pub fn open_tun(socket: &Path, token: &str) -> Result<()> {
 fn start_tun_session(command: &mut Command, timeout: Duration) -> Result<Child> {
     command.stdout(Stdio::piped());
     let mut child = command.spawn().context("无法创建 TUN 会话进程")?;
-    eprintln!("TUN session child started: pid={}", child.id());
+    log_event(format_args!(
+        "TUN session child started: pid={}",
+        child.id()
+    ));
     let output = child.stdout.take().context("无法读取 TUN 会话启动状态")?;
     let (send, receive) = std::sync::mpsc::sync_channel(1);
     let reader = std::thread::spawn(move || {
@@ -392,7 +474,7 @@ fn copy_contents(source: &Path, destination: &Path) -> Result<()> {
 
 fn plist(label: &str, launcher: &Path, uid: u32) -> String {
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>Label</key><string>{label}</string><key>ProgramArguments</key><array><string>{}</string><string>--macos-network-service</string><string>{uid}</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>3</integer><key>ExitTimeOut</key><integer>10</integer><key>Umask</key><integer>18</integer><key>StandardErrorPath</key><string>{}/network-service.log</string></dict></plist>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>Label</key><string>{label}</string><key>ProgramArguments</key><array><string>{}</string><string>--macos-network-service</string><string>{uid}</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>3</integer><key>ExitTimeOut</key><integer>10</integer><key>Umask</key><integer>18</integer><key>StandardErrorPath</key><string>{}/{LOG_NAME}</string></dict></plist>\n",
         super::cf::escape(&launcher.to_string_lossy()),
         super::cf::escape(
             &launcher
@@ -508,7 +590,7 @@ pub fn serve(uid: u32) -> Result<()> {
     root_owned(&directory, true)?;
     root_owned(&directory.join("resources"), true)?;
     let executable = std::env::current_exe()?;
-    eprintln!("网络助手启动：{}", executable.display());
+    log_event(format_args!("network helper starting protocol={PROTOCOL}"));
     ensure!(
         executable.canonicalize()? == directory.join("clash-tun-launcher").canonicalize()?,
         "请使用已安装的网络助手"
@@ -532,7 +614,9 @@ pub fn serve(uid: u32) -> Result<()> {
         .as_ref()
         .is_some_and(super::dns::Lease::owner_exited)
     {
+        log_event(format_args!("restoring stale DNS lease"));
         super::dns::restore(&dns_journal, &mut dns_lease)?;
+        log_event(format_args!("stale DNS lease restored"));
     }
     let mut lease: Option<ProxyLease> = if journal.exists() {
         root_owned(&journal, false)?;
@@ -564,6 +648,7 @@ pub fn serve(uid: u32) -> Result<()> {
         "无法设置网络助手通信权限"
     );
     listener.set_nonblocking(true)?;
+    log_event(format_args!("network helper socket ready"));
     unsafe {
         libc::signal(libc::SIGTERM, stop as *const () as usize);
     }
@@ -638,7 +723,7 @@ pub fn serve(uid: u32) -> Result<()> {
                     Err(error) => {
                         let message = format!("保护 DNS 自动更新失败：{error:#}");
                         if dns_error.as_ref() != Some(&message) {
-                            eprintln!("{message}");
+                            log_event(format_args!("{message}"));
                         }
                         // Retain the local DNS overlay on failure. Restoring the
                         // VPN default here would silently disable protection.
@@ -667,13 +752,17 @@ pub fn serve(uid: u32) -> Result<()> {
             if peer_uid(&stream)? != uid {
                 continue;
             }
+            let started = Instant::now();
+            let mut operation = None;
             let result = (|| -> Result<()> {
                 let mut bytes = Vec::new();
                 BufReader::new(&stream)
                     .take(LIMIT)
                     .read_until(b'\n', &mut bytes)?;
                 ensure!(bytes.last() == Some(&b'\n'), "网络助手请求过大或未完成");
-                match serde_json::from_slice::<Request>(&bytes)? {
+                let request = serde_json::from_slice::<Request>(&bytes)?;
+                operation = Some(request.operation());
+                match request {
                     Request::Status {} => {}
                     Request::Dns { enabled, port } => {
                         let caller = peer_pid(&stream)?;
@@ -796,7 +885,18 @@ pub fn serve(uid: u32) -> Result<()> {
                 }
                 Ok(())
             })();
-            let _ = serde_json::to_writer(
+            if let Some(operation) = operation
+                && (operation == "open_tun"
+                    || (!matches!(operation, "status" | "check_dns")
+                        && (result.is_err() || started.elapsed() >= Duration::from_secs(1))))
+            {
+                let elapsed_ms = started.elapsed().as_millis();
+                let outcome = if result.is_ok() { "ok" } else { "failed" };
+                log_event(format_args!(
+                    "{operation} {outcome} elapsed_ms={elapsed_ms}"
+                ));
+            }
+            let response = serde_json::to_writer(
                 &mut stream,
                 &Response {
                     protocol: PROTOCOL,
@@ -804,7 +904,17 @@ pub fn serve(uid: u32) -> Result<()> {
                     error: result.err().map(|error| format!("{error:#}")),
                 },
             );
-            let _ = stream.write_all(b"\n");
+            let write = response
+                .map_err(anyhow::Error::from)
+                .and_then(|()| stream.write_all(b"\n").map_err(anyhow::Error::from));
+            if let (Some(operation), Err(_)) = (operation, write)
+                && !matches!(operation, "status" | "check_dns")
+            {
+                let elapsed_ms = started.elapsed().as_millis();
+                log_event(format_args!(
+                    "{operation} response write failed elapsed_ms={elapsed_ms}"
+                ));
+            }
         }
         Ok(())
     })();

@@ -62,6 +62,21 @@ Windows CI 的[旧/新安装器对照](workflows/install-validation.md#平台范
 
 报告不包含完整命令行、环境变量正文、D-Bus 连接地址或自启动文件正文。`desktop_environment` 仅保留识别到的 COSMIC、GNOME 等固定标签，未知值不原样导出。注册项是有界 D-Bus 标识，不包含订阅或控制凭据。自启动配置存在不证明登录会话实际传入了后台参数；原生对象创建成功也不能反推托盘从未故障。旧报告缺少这些字段时保持未知，不凭“内核启动成功”或没有错误条幅认定托盘就绪。排查入口及行为见[静默自启动与托盘告警](agent-failures/desktop.md#静默自启动与托盘告警)。
 
+## 内核启动与 macOS 网络助手
+
+桌面和 `cor diagnose`（含 `--offline`）从 `data.local_evidence.core_startup` 读取最近一次已完成的本机启动尝试，从 `last_core_startup_failure` 读取最近一次失败。重试成功会更新前者并保留后者。用各自的 `started_at` 和 `version` 对照故障时间。记录含代理模式、Claude 保护状态、后台或更新重启标记、阶段起点与耗时。后台或导出进程退出前尚未写出的结果无法从该文件恢复。
+
+| 字段 | 用法 |
+| --- | --- |
+| `failed_stage`、`stages` | 区分助手准备、TUN 会话、端口预留、配置生成/校验/写入、内核启动、控制接口就绪和网络模式恢复。 |
+| `cause` | 可取得时记录 `io_kind`、`os_code`、HTTP 状态、助手操作和通信阶段。`network_stage` 细分代理、TUN、保护路由和 DNS 恢复。`explicit_timeout` 只标记有超时证据的调用。Darwin 的 `WouldBlock` 或 `os_code=35` 需结合阶段和时间判断。 |
+| `controller_checks`、`last_failed_controller_check` | 记录尝试次数和最后失败的检查，区分 `/version`、`/configs`、运行配置就绪和直连下载监听。启动成功前也可能出现短暂失败。 |
+| `process_exit`、`cleanup` | 保留启动阶段观察到的退出码或信号，以及失败后的清理或系统代理恢复结果。 |
+
+启动记录使用固定字段，保存最近结果和最近失败各一份。字段不含配置正文、订阅地址、节点、密钥或原始异常文本。引擎准备阶段和应用窗口状态另见[桌面启动与托盘](#桌面启动与托盘)。
+
+macOS 的 `data.local_evidence.network_helper_log` 读取 `/Library/PrivilegedHelperTools/org.clashofrust.network.<UID>/network-service.log` 的末尾，最多读取 64 KiB，标记大小、修改时间和截断，并使用后台日志相同的脱敏规则。`collected` 表示可读取；`missing` 表示日志不存在；`permission_denied` 表示当前用户无读取权限；`unavailable` 表示文件类型或读取异常；`withheld` 表示凭据文件异常而暂不附正文。导出只读当前 UID 的日志，沿用现有文件权限，不执行提权、启动助手或发送请求。新版助手在 stderr 标记 UTC 时间、进程和关键操作耗时，可对照客户端或系统的启动时间；旧助手日志可能没有这些标记。
+
 ## 桌面 TUN 启动与覆盖
 
 桌面导出和 `cor diagnose`／`--offline` 共用 `data.tun_configuration`，只提取生成运行配置的地址族及路由/DNS 覆盖字段，最多读取 4 MiB，不读取链接或特殊文件，不输出订阅节点、密码、控制密钥或上游 DNS 正文。`source=generated_runtime_config` 明确它是文件快照；`ipv6_enabled` 不证明实际存在 IPv6 TUN。启动校验结合控制接口实际配置、上联 IPv6 地址条件和路由，`tun.inet6-address` 为空不能独自证明本机没有 IPv6。缺少、不可读、过大与无效文件分开记录。

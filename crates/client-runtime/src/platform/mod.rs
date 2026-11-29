@@ -90,6 +90,15 @@ pub fn description() -> &'static str {
     native::description()
 }
 
+pub fn network_helper_log() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        Some(macos::service::diagnostic_log_path())
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 /// Configure Linux GUI integration before any other initialization.
 ///
 /// # Safety

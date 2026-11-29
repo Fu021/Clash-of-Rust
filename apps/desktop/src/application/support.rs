@@ -180,10 +180,12 @@ impl App {
                     if let Err(error) = &logs {
                         context["log_error"] = json!(error);
                     }
+                    let helper_log = platform::network_helper_log();
                     let mut report = clash_client_core::support::issue_report(
                         &root,
                         context,
                         logs.unwrap_or_default(),
+                        helper_log.as_deref(),
                     );
                     report["data"]["host_routes"] = routes;
                     let path = root.join("diagnostics").join(format!(
@@ -353,7 +355,7 @@ mod tests {
             br#"{"secret":"diagnostic-test-credential"}"#,
         )
         .unwrap();
-        let report = clash_client_core::support::issue_report(root.path(), second, vec![]);
+        let report = clash_client_core::support::issue_report(root.path(), second, vec![], None);
         assert_eq!(
             report["data"]["context"]["notice_followups"][1],
             "无法打开问题反馈页面：外部浏览器故障: [已隐藏]"

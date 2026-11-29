@@ -49,15 +49,15 @@ impl Session {
                 Ok(()) => return Ok(session),
                 Err(error) => error,
             };
-            ensure!(
-                Instant::now() < deadline,
-                "TUN 授权助手未就绪：{error:#}；请检查安装包与系统日志"
-            );
+            if Instant::now() >= deadline {
+                return Err(error.context("TUN 授权助手未就绪，请检查安装包与诊断报告"));
+            }
             std::thread::sleep(Duration::from_millis(100));
         }
     }
     fn request(&self, operation: &str) -> Result<()> {
-        let mut stream = UnixStream::connect(self.directory.path().join("core.sock"))?;
+        let mut stream = UnixStream::connect(self.directory.path().join("core.sock"))
+            .context("无法连接 TUN 会话")?;
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;
         serde_json::to_writer(
             &mut stream,
@@ -69,9 +69,11 @@ impl Session {
                 ports: Vec::new(),
             },
         )?;
-        stream.write_all(b"\n")?;
+        stream.write_all(b"\n").context("无法发送 TUN 会话请求")?;
         let mut response = String::new();
-        BufReader::new(stream).read_line(&mut response)?;
+        BufReader::new(stream)
+            .read_line(&mut response)
+            .context("无法读取 TUN 会话响应")?;
         ensure!(response.trim() == "ready", "TUN 助手响应无效");
         Ok(())
     }

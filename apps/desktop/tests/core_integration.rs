@@ -740,6 +740,27 @@ async fn basic_system_proxy_and_tun() {
             .expect("retry after releasing the listener timed out")
             .unwrap();
         assert!(engine.poll(Scope::Home).await.unwrap().tun);
+        let helper_log = platform::network_helper_log().unwrap();
+        let report = clash_client_core::support::collect(&store.root, Some(&helper_log));
+        let evidence = &report["local_evidence"];
+        assert_eq!(evidence["core_startup"]["data"]["state"], "succeeded");
+        assert_eq!(evidence["core_startup"]["data"]["saved_proxy_mode"], "tun");
+        assert_eq!(
+            evidence["last_core_startup_failure"]["data"]["state"],
+            "failed"
+        );
+        let log = &evidence["network_helper_log"];
+        match std::fs::File::open(helper_log) {
+            Ok(_) => {
+                assert_eq!(log["state"], "collected");
+                assert!(log["contents"].as_str().unwrap().contains("open_tun ok"));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                assert_eq!(log["state"], "permission_denied");
+                assert!(log["contents"].is_null());
+            }
+            Err(error) => panic!("installed helper log unavailable: {error}"),
+        }
         println!("PASS: macOS saved TUN restarts directly through its authorized core");
     }
     #[cfg(windows)]
