@@ -86,7 +86,7 @@ Go 审计只查询声明的模块路径，不执行更新。Android 公共任务
 
 ### Ubuntu 20.04 编译与验证环境
 
-Linux CI 从固定 digest 的 Ubuntu 容器编译。宿主先下载并校验内核与 Geo 文件，挂载后由容器复核。编译容器按架构及镜像 digest 使用 GitHub Actions 缓存，未命中时从官方镜像构建。
+Linux CI 从固定 digest 的 Ubuntu 容器编译。宿主先下载并校验内核与 Geo 文件，挂载后由容器复核。编译容器按架构及镜像 digest 使用 GitHub Actions 缓存，未命中时从官方镜像构建。Focal x64 容器和使用镜像清单的 Ubuntu x64 runner 在官方索引刷新失败时用 OSU Ubuntu 镜像重试，同样校验 Ubuntu 签名，沿用原套件及安装检查。
 
 DEB 安装验收前，编译容器与 Linux 兼容 runner 共用签名 APT 索引刷新。刷新失败后分别等待 5 秒和 15 秒再试，每次刷新单独限时，三次仍失败则终止验收。
 

@@ -1922,8 +1922,27 @@ class UbuntuVmTests(unittest.TestCase):
                     patch.object(release_package, 'update_indexes') as refresh, \
                     patch.object(release_package, 'install_packages'):
                 release_package.prepare_compatibility_environment()
-                refresh.assert_called_once_with()
+                if mirrors and arch == 'x64':
+                    refresh.assert_called_once_with(90, retry_delays=())
+                else:
+                    refresh.assert_called_once_with()
                 self.assertEqual(tuple(record.kwargs['input'] for record in execute.call_args_list), mirrors)
+
+    def test_x64_runner_retries_archive_and_security_with_signed_ubuntu_mirror(self):
+        failure = subprocess.CalledProcessError(100, ['apt-get', 'update'])
+        with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}, clear=True), \
+             patch.object(release_package.platform, 'freedesktop_os_release',
+                          return_value={'ID': 'ubuntu', 'VERSION_ID': '22.04'}), \
+             patch.object(release_package, 'host_arch', return_value='x64'), \
+             patch.object(release_package.Path, 'is_file', return_value=True), \
+             patch.object(release_package, 'run') as execute, \
+             patch.object(release_package, 'update_indexes', side_effect=[failure, None]) as refresh, \
+             patch.object(release_package, 'install_packages') as install:
+            release_package.prepare_compatibility_environment()
+        self.assertEqual(refresh.call_count, 2)
+        self.assertEqual([record.kwargs['input'] for record in execute.call_args_list[-2:]],
+                         [release_package.UBUNTU_MIRROR + '\n'] * 2)
+        install.assert_called_once()
 
 
 class BuildTests(unittest.TestCase):
@@ -3881,6 +3900,32 @@ class BuildTests(unittest.TestCase):
                 release_package.linux_package_tests(package, None)
             refresh.assert_called_once_with()
             install.assert_not_called()
+
+    def test_focal_x64_candidate_uses_signed_mirror_after_official_index_failure(self):
+        package = release_package.ROOT/'dist/example.deb'
+        failure = subprocess.CalledProcessError(100, ['apt-get', 'update'])
+        requests = []
+
+        def update(*args, **kwargs):
+            if not kwargs.get('options'):
+                self.assertEqual(args, (90,))
+                self.assertEqual(kwargs['retry_delays'], ())
+                raise failure
+            options = kwargs['options']
+            source = next(item.split('=', 1)[1] for item in options
+                          if item.startswith('Dir::Etc::sourcelist='))
+            requests.extend(Path(source).read_text().splitlines())
+
+        with patch.dict(os.environ, {'COR_LINUX_BASELINE': '20.04', 'GITHUB_ACTIONS': 'true'}, clear=True), \
+             patch.object(release_package, 'run'), \
+             patch.object(release_package, 'host_arch', return_value='x64'), \
+             patch.object(release_package, 'update_indexes', side_effect=update) as refresh, \
+             patch.object(release_package, 'install_packages') as install:
+            release_package.install_linux_deb(package)
+        self.assertEqual(len(requests), 4)
+        self.assertTrue(all('signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg' in row
+                            and 'https://ubuntu.osuosl.org/ubuntu/' in row for row in requests))
+        install.assert_called_once_with(['./dist/example.deb'], **refresh.call_args.kwargs)
 
     def test_linux_download_cache_identity_tracks_arch_and_upstream_content(self):
         value = {'image': 'ubuntu@sha256:' + 'c'*64, 'architectures': {

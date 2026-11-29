@@ -16,7 +16,7 @@ import time
 
 from build_support import download, host_system, ROOT, bundle_directory, host_arch, run, sha256, write_json
 from workflow_artifacts import commit, verify_build
-from linux_apt import OPTIONS as APT_OPTIONS, install as install_packages, update_indexes
+from linux_apt import OPTIONS as APT_OPTIONS, UBUNTU_MIRROR, install as install_packages, update_indexes
 from linux_apt import privileged as run_privileged_with_timeout
 from linux_compatibility_targets import UBUNTU_BASELINE
 from linux_guest_environment import is_disposable_test_environment, is_local_guest
@@ -134,11 +134,35 @@ def install_linux_deb(package):
     # The privileged launcher requires an entirely root-owned installed path.
     run(['sudo', 'chown', 'root:root', '/opt'])
     run(['sudo', 'chmod', '0755', '/opt'])
-    if os.environ.get('COR_LINUX_BASELINE'):
+    package_argument = './'+str(package.relative_to(ROOT))
+    if (os.environ.get('GITHUB_ACTIONS') == 'true'
+            and os.environ.get('COR_LINUX_BASELINE') == '20.04' and host_arch() == 'x64'):
+        try:
+            update_indexes(90, retry_delays=())
+        except subprocess.CalledProcessError:
+            return install_linux_focal_mirror(package_argument)
+    elif os.environ.get('COR_LINUX_BASELINE'):
         # The build image removes package indexes after installing build tools.
         update_indexes()
-    package_argument = './'+str(package.relative_to(ROOT))
     install_packages([package_argument])
+
+
+def install_linux_focal_mirror(package):
+    print('::warning::Ubuntu Focal archive refresh failed; trying the signed Ubuntu OSU mirror.',
+          flush=True)
+    with tempfile.TemporaryDirectory(prefix='cor-focal-apt-') as temporary:
+        directory = Path(temporary)
+        directory.chmod(0o755)
+        sources = directory/'focal.list'
+        signing = '/usr/share/keyrings/ubuntu-archive-keyring.gpg'
+        sources.write_text(''.join(
+            f'deb [arch=amd64 signed-by={signing}] {UBUNTU_MIRROR} focal{suffix} '
+            'main restricted universe multiverse\n'
+            for suffix in ('', '-updates', '-security', '-backports')))
+        options = [*APT_OPTIONS, '-o', 'Dir::Etc::sourcelist='+str(sources),
+                   '-o', 'Dir::Etc::sourceparts=-']
+        update_indexes(options=options)
+        install_packages([package], options=options)
 
 
 def linux_package_tests(package, tun_test, structure=True):
@@ -222,6 +246,7 @@ def prepare_compatibility_environment():
     # The hosted image's Azure mirror can stall on package indices even after
     # falling back for InRelease. Use the official HTTPS mirrors consistently.
     release = platform.freedesktop_os_release()
+    ubuntu_mirrors = []
     if release.get('ID') == 'ubuntu':
         archive = 'https://archive.ubuntu.com/ubuntu/'
         security = 'https://security.ubuntu.com/ubuntu/'
@@ -230,10 +255,21 @@ def prepare_compatibility_environment():
         for name, mirror in (('apt-mirrors.txt', archive), ('apt-mirrors-security.txt', security)):
             path = Path('/etc/apt')/name
             if path.is_file():
+                ubuntu_mirrors.append(path)
                 run(['sudo', 'tee', path], input=mirror+'\n', text=True)
     prepare_guest_package_environment()
     if not os.environ.get('COR_LINUX_GUEST'):
-        update_indexes()
+        if ubuntu_mirrors and host_arch() == 'x64':
+            try:
+                update_indexes(90, retry_delays=())
+            except subprocess.CalledProcessError:
+                print('::warning::Ubuntu archive refresh failed; trying the signed Ubuntu OSU mirror.',
+                      flush=True)
+                for path in ubuntu_mirrors:
+                    run(['sudo', 'tee', path], input=UBUNTU_MIRROR+'\n', text=True)
+                update_indexes()
+        else:
+            update_indexes()
     package_timeout = 1800 if platform.machine().lower() in ('aarch64', 'arm64') else 900
     if os.environ.get('COR_LINUX_VM_ACCELERATION') == 'tcg' and is_local_guest():
         package_timeout = 3600
