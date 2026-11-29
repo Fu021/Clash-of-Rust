@@ -38,6 +38,8 @@
 
 Windows x64 在 [CI 46154880045](https://github.com/Fu021/Clash-of-Rust/actions/runs/46154880045) 的 Rust 后置步骤达到 5 分钟时限，随后两轮分别用约 2 分 30 秒和 4 分 12 秒保存。因耗时波动，该目标的步骤时限调至 8 分钟。[CI 46169658954](https://github.com/Fu021/Clash-of-Rust/actions/runs/46169658954) 13 项通过，Windows x64 用约 4 分 15 秒上传 2.86 GiB，已在 Actions 清单中核对新条目。另七组 Rust 写入成功，Windows ARM64、Android Go 与 Maven、两套 Linux 构建镜像命中。预算作业淘汰八项旧缓存，从 39.53 GiB 收敛到 21.09 GiB，余下 15 条均属 `main`。
 
+`50df4460` 的 [CI 46236141952](https://github.com/Fu021/Clash-of-Rust/actions/runs/46236141952) 13 项通过。八组 Rust 缓存完整上传并入库，包括 macOS Intel 的 2.62 GiB。Windows ARM64、三组 Android Go、Maven 与两套 Linux 构建镜像命中复用。预算作业移除八条旧项，从 39.58 GiB 收敛到 21.09 GiB，最终 15 条均属 `main`。
+
 `a87998f8` 的 [CI 46131889672](https://github.com/Fu021/Clash-of-Rust/actions/runs/46131889672) 13 项通过。九份 Rust 新缓存写入 17.67 GiB。Go、Maven 和两套 Linux 编译镜像命中。预算作业移除 8 条旧 Rust 缓存，收尾清单保留 `main` 的 14 条、19.26 GiB，其中没有本轮恢复过的 Maven 键。预算作业的删除列表没有该键，服务端未提供消失原因。按约 19.5 GiB 常驻和 17.7 GiB 一轮写入估算，两代重叠约 37.2 GiB。38 GB 仓库上限留出换代空间，预算作业仍按 30 GiB 目标收尾。
 
 `a49947c5` 的 [CI 46134443632](https://github.com/Fu021/Clash-of-Rust/actions/runs/46134443632) 13 项通过。八份 Rust 新缓存写入，Windows ARM64 精确命中并复用；三份 Go 与两份 Linux 编译镜像命中，Maven 重建并保留。预算作业将 36.34 GiB 收至 19.48 GiB，移除 8 条旧项；最终 15 条均属 `main`。本轮未发现缓存保存失败。

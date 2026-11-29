@@ -2,6 +2,7 @@ use super::{
     super::model::{Page, State},
     Line, Tone, fit, wrap,
 };
+use crate::messages;
 use unicode_width::UnicodeWidthStr;
 
 pub(super) fn has_notice(state: &State) -> bool {
@@ -75,10 +76,7 @@ fn help(state: &State) -> &'static str {
                 "↑↓ select action · Enter open or confirm · Esc back · q quit",
             )
         } else {
-            language.text(
-                "↑↓ 选择 · Enter 打开 · / 搜索 · r 刷新 · q 退出",
-                "↑↓ select · Enter open · / search · r refresh · q quit",
-            )
+            messages::tui_rules_override_help(language)
         }
     } else if let Some(editor) = &state.fake_ip {
         if editor.pending.is_some() {
@@ -140,6 +138,12 @@ fn help(state: &State) -> &'static str {
             "↑↓ 选择 · Enter 操作 · r 刷新 · q 退出",
             "↑↓ select · Enter action · r refresh · q quit",
         )
+    } else if state.page == Page::Profiles {
+        messages::tui_profile_documents_help(language)
+    } else if state.page == Page::Settings {
+        messages::tui_settings_guide_help(language)
+    } else if state.page == Page::Rules {
+        messages::tui_rules_override_help(language)
     } else {
         language.text(
             "↑↓ 选择 · Enter 打开 · / 搜索 · Esc 返回 · q 退出",

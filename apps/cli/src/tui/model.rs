@@ -763,6 +763,22 @@ impl State {
                 self.searching = true;
             }
             Key::Char('r') => return Action::Refresh,
+            Key::Char('s') if self.page == Page::Profiles => {
+                if let Some(id) = self.selected_node() {
+                    let mut form = self.command_form("profile source");
+                    form.fields[0].value = id;
+                    form.fields[0].locked = true;
+                    form.fields[1].value = "original".into();
+                    form.selected = 1;
+                    self.form = Some(form);
+                }
+            }
+            Key::Char('o') if matches!(self.page, Page::Profiles | Page::Rules) => {
+                self.form = Some(self.command_form("config override apply"));
+            }
+            Key::Char('g') if self.page == Page::Settings => {
+                self.form = Some(self.command_form("guide"));
+            }
             Key::Up if self.page == Page::Network => return Action::ScrollNetwork(false),
             Key::Down if self.page == Page::Network => return Action::ScrollNetwork(true),
             Key::Up => self.selected = self.selected.saturating_sub(1),
@@ -862,6 +878,11 @@ impl State {
             _ => {}
         }
         Action::None
+    }
+
+    fn command_form(&self, path: &str) -> Form {
+        let spec = form::commands().find(|spec| spec.path == path).unwrap();
+        Form::new_in(spec, self.language)
     }
 
     fn enter_node(&mut self) {

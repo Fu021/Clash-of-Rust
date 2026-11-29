@@ -1,6 +1,6 @@
 plugins { id("com.android.application") }
 
-val appVersion = providers.gradleProperty("appVersion").orElse("0.7.4-dev.1.yaml-overrides").get()
+val appVersion = providers.gradleProperty("appVersion").orElse("0.7.4-dev.2.terminal-sync").get()
 val appVersionCode = providers.gradleProperty("appVersionCode").orElse("605000").get().toInt()
 val selectedAbi = providers.gradleProperty("appAbi").orNull
 val selectedNdkVersion = providers.gradleProperty("appNdkVersion").orNull

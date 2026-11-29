@@ -155,6 +155,47 @@ fn node_sort_cycles_preserve_selection_and_show_only_the_saved_mode() {
 }
 
 #[test]
+fn subscription_documents_and_guide_have_direct_terminal_entries() {
+    let mut state = State::new(true);
+    state.page = Page::Profiles;
+    let profile = "test-profile";
+    state.poll.as_mut().unwrap().meta.profiles = vec![clash_client_core::config::Profile {
+        id: profile.into(),
+        name: "Fixture subscription".into(),
+        source: "https://example.test/sub".into(),
+        updated: 0,
+        usage: None,
+        builtin: false,
+    }];
+    assert!(matches!(state.key(Key::Char('s')), Action::None));
+    let mut form = state.form.take().unwrap();
+    assert!(form.fields[0].locked);
+    assert!(form.cycle(false));
+    let arguments = form.args(&context()).unwrap();
+    assert_eq!(arguments.path, "profile source");
+    assert_eq!(arguments.positional, [profile]);
+    assert_eq!(arguments.get("view"), Some("runtime"));
+
+    for page in [Page::Profiles, Page::Rules] {
+        state.page = page;
+        assert!(matches!(state.key(Key::Char('o')), Action::None));
+        let mut form = state.form.take().unwrap();
+        assert_eq!(form.spec.path, "config override apply");
+        assert!(form.args(&context()).is_err());
+        form.fields[0].value = "draft file.yaml".into();
+        form.selected = 1;
+        assert!(form.cycle(false));
+        let arguments = form.args(&context()).unwrap();
+        assert_eq!(arguments.positional, ["draft file.yaml"]);
+        assert_eq!(arguments.get("state"), Some("on"));
+    }
+
+    state.page = Page::Settings;
+    assert!(matches!(state.key(Key::Char('g')), Action::None));
+    assert_eq!(state.form.take().unwrap().spec.path, "guide");
+}
+
+#[test]
 fn settings_and_operations_follow_the_shared_command_catalogue() {
     let mut state = State::new(true);
     state.page = Page::Settings;

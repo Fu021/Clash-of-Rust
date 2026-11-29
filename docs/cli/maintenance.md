@@ -12,6 +12,9 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 | `config set KEY VALUE` | 修改单个受支持设置，不覆盖其他并发修改 |
 | `config check` | 校验实际合并配置 |
 | `config effective [-o FILE]` | 查看运行配置；完整内容需 `--show-secrets` |
+| `config override show [--show-secrets]` | 查看全局覆写，终端输出 YAML，JSON 同时返回启用状态 |
+| `config override check [FILE]` | 校验文件或现有覆写，不写入 |
+| `config override apply [FILE] [--state on\|off]` | 应用文件和启用状态，至少提供一项 |
 | `diagnose [--url URL --host DOMAIN --offline -o FILE] [--all-users]` | 网络检测或离线现场采集；Linux root 用 `--all-users` 只读核对跨用户 TUN 持有进程；[报告与日志边界](runtime.md#故障反馈与诊断报告) |
 | `dns DOMAIN [--system]` | 默认只查内核，显式 `--system` 使用系统解析 |
 | `network check URL` | 与界面共享网址检查：系统与内核 DNS、代理端口、网站响应及本次请求线路；支持 `--json` |
@@ -22,6 +25,8 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 | `claude browser [--open] [--details] [-o FILE]` | 创建本机真实浏览器采样入口并等待报告 |
 | `claude protect [on\|off] [--yes]` | 可逆保护、锁定节点、TUN/DNS/规则覆盖及实时异常流量拦截；开启时关闭已有内核连接 |
 | `claude watch [--interval 1]` | 只读观察 Claude 相关请求的真实线路，同时输出共享 `protection_status` 接管状态及拦截记录 |
+
+`config override check` 与 `apply` 可用 `-` 读取 stdin。`apply` 省略 `--state` 时沿用当前启用状态，仅传 `--state off` 会停用并保留已保存文本。草稿上限 128 KiB，校验和应用均沿用[全局覆写事务与保护限制](../subscriptions.md#全局-yaml-覆写)。`show` 默认遮盖识别到的凭据，控制密钥始终遮盖。若需用自己的编辑器完整修改，可用 `cor config override show --show-secrets > draft.yaml` 保存到私有位置，再校验并应用该草稿。
 
 `config set` 支持 `mixed_port`、`secret`、`dark`、`theme_mode`、`accent_color`、`text_scale`、`tray_speed`、`update_prereleases`、`update_check_interval_minutes`、`dns_override`、`fake_ip`、`fake_ip_exclusions`、`fake_ip_disabled_defaults`、`ipv6`、`udp`、`delay_interval_minutes`、`subscription_update_interval_minutes`、`node_sort`、`tui_node_sort`、`proxy_groups_paginated`。值先按 JSON 解析，否则视为字符串，例如 `cor config set ipv6 false`、`cor config set theme_mode dark`。`proxy_groups_paginated` 默认为 `false`，桌面显示全部代理组；设为 `true` 改为每页四组，不影响组内节点分页、TUI 或 Android。控制端口由后台自动选择并处理冲突，不提供手动设置；混合端口仍可修改。枚举取值见 `config get`；模式、订阅、规则、保护必须使用各自命令，不能绕过保护锁定。
 

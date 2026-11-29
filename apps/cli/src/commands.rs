@@ -1,3 +1,4 @@
+mod documents;
 pub(crate) mod inspection;
 mod maintenance;
 mod profiles;
@@ -22,6 +23,13 @@ pub async fn execute(args: &Args) -> Result<()> {
             args,
             json!({"version":clash_client_core::VERSION,"os":std::env::consts::OS,"arch":std::env::consts::ARCH}),
         ),
+        "guide" => output::emit(
+            args,
+            json!(clash_client_core::support::gui_guide_url(args.language())),
+        ),
+        "agent guide" => crate::agent_guide::print(args),
+        "profile source" => documents::source(args).await,
+        path if path.starts_with("config override ") => documents::global_override(args).await,
         "completion" => {
             use std::io::Write;
             std::io::stdout()

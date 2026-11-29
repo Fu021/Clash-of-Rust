@@ -79,6 +79,7 @@ pub static COMMANDS: &[Spec] = &[
         "watch interval all-users"
     ),
     command!("version", help_describe_version, "version", 0, 0, ""),
+    command!("guide", help_describe_guide, "guide", 0, 0, ""),
     command!(
         "agent guide",
         help_describe_agent_guide,
@@ -150,6 +151,14 @@ pub static COMMANDS: &[Spec] = &[
         1,
         1,
         "output"
+    ),
+    command!(
+        "profile source",
+        help_describe_profile_source,
+        "profile source [PROFILE] [--view original|runtime --offset BYTES --revision REV --show-secrets]",
+        0,
+        1,
+        "view offset revision show-secrets"
     ),
     command!(
         "profile directory",
@@ -342,6 +351,30 @@ pub static COMMANDS: &[Spec] = &[
         0,
         0,
         "output"
+    ),
+    command!(
+        "config override show",
+        help_describe_override_show,
+        "config override show [--show-secrets]",
+        0,
+        0,
+        "show-secrets"
+    ),
+    command!(
+        "config override check",
+        help_describe_override_check,
+        "config override check [FILE]",
+        0,
+        1,
+        ""
+    ),
+    command!(
+        "config override apply",
+        help_describe_override_apply,
+        "config override apply [FILE] [--state on|off]",
+        0,
+        1,
+        "state"
     ),
     command!(
         "diagnose",
@@ -652,7 +685,7 @@ pub static COMMANDS: &[Spec] = &[
 
 const GLOBAL: &str =
     "help version json jsonl timeout data-dir resources user yes show-secrets quiet no-color lang";
-pub(crate) const VALUES: &str = "timeout data-dir resources user lang filter name source output sort limit offset group profile position interval level shell url host category count interval-ms seconds max-bytes max-hops type method";
+pub(crate) const VALUES: &str = "timeout data-dir resources user lang filter name source output sort limit offset group profile position interval level shell url host category count interval-ms seconds max-bytes max-hops type method view revision state";
 
 #[derive(Debug)]
 pub struct Usage(pub String);
@@ -806,6 +839,21 @@ fn validate(args: &Args) -> Result<()> {
         Ok(())
     };
     match args.path.as_str() {
+        "profile source" => {
+            if let Some(view) = args.get("view") {
+                enum_value(view, &["original", "runtime"])?;
+            }
+        }
+        "config override apply" => {
+            ensure!(
+                !args.positional.is_empty() || args.get("state").is_some(),
+                "{}",
+                messages::override_input_required(language)
+            );
+            if let Some(state) = args.get("state") {
+                enum_value(state, &["on", "off"])?;
+            }
+        }
         "mode" => {
             if let Some(value) = args.positional.first() {
                 enum_value(value, &["rule", "global", "direct"])?;
@@ -1176,6 +1224,9 @@ fn option_help(key: &str, language: Language) -> String {
         "offset" => messages::help_option_offset(language),
         "details" => messages::help_option_details(language),
         "output" => messages::help_option_output(language),
+        "view" => messages::help_option_source_view(language),
+        "revision" => messages::help_option_source_revision(language),
+        "state" => messages::help_option_override_state(language),
         "name" => messages::help_option_name(language),
         "source" => messages::help_option_source(language),
         "all" => messages::help_option_all(language),
@@ -1375,8 +1426,10 @@ fn attached_option(word: &str) -> Option<(&str, &str)> {
         .then_some((option, &word[..word.len() - value.len()]))
 }
 
-fn option_values(path: &str, option: &str) -> &'static [&'static str] {
+pub(crate) fn option_values(path: &str, option: &str) -> &'static [&'static str] {
     match option {
+        "view" if path == "profile source" => &["original", "runtime"],
+        "state" if path == "config override apply" => &["on", "off"],
         "lang" => LanguagePreference::TAGS,
         "type" if path == "network dns" => &[
             "ADDR", "A", "AAAA", "CNAME", "MX", "TXT", "NS", "SOA", "PTR", "CAA",
@@ -1410,6 +1463,36 @@ mod tests {
     fn args(line: &[&str]) -> Result<Args> {
         parse(line.iter().map(|s| (*s).into()))
     }
+
+    #[test]
+    fn document_commands_validate_options_and_offer_completion() {
+        assert!(args(&["profile", "source", "--view", "runtime", "--offset", "48"]).is_ok());
+        assert!(args(&["profile", "source", "--view", "effective"]).is_err());
+        assert!(args(&["config", "override", "apply"]).is_err());
+        assert!(args(&["config", "override", "apply", "--state", "off"]).is_ok());
+        assert!(
+            args(&[
+                "config",
+                "override",
+                "apply",
+                "draft.yaml",
+                "--state",
+                "true"
+            ])
+            .is_err()
+        );
+        assert!(help("config override").contains("config override check"));
+        assert_eq!(
+            complete(&[
+                "profile".into(),
+                "source".into(),
+                "--view".into(),
+                "".into()
+            ]),
+            "original\nruntime\n"
+        );
+    }
+
     #[test]
     fn flags_before_commands_and_literal_values_keep_their_meaning() {
         let parsed = args(&["--json", "profile", "add", "name", "--", "--not-an-option"]).unwrap();

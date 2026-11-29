@@ -24,6 +24,8 @@
 
 进入回滚的应用错误用 `failed_stage` 标记触发阶段，`reload` 表示内核重载，`health_check` 表示桌面端重载后的内核健康检查，`commit` 表示配置写入。`recovery` 记录实际回滚结果。`restored` 表示旧状态已恢复，`files_failed` 表示磁盘配置恢复失败，`runtime_failed` 表示原运行配置恢复失败，`files_and_runtime_failed` 表示两项均失败。后三项是严重错误。桌面附加 CLI 后台时，本机控制连接也保留这些字段和可取得的 `io_kind`、`os_code`。
 
+`cor --json` 或 `--jsonl` 的源码与覆写操作在失败时将同类结构化事件写到 stderr，并返回非零退出码。TUI 执行时在普通终端显示错误和诊断入口。CLI 事件属于该次命令输出，之后的 `cor diagnose` 仍独立采集当时可读取的现场。
+
 ## Windows 更新安装
 
 `data.local_evidence.update_installation` 区分记录已采集和不可读取；采集成功后的 `data` 来自 `update-install.json`，保存目标版本、状态、结果时间与可读原因。新版 Windows 安装器在写入失败时产生 `installer-failure.json`，读取上限 4 KiB。安装助手先将其持久保存到安装记录的 `installer_failure`，再发布结果供界面清理下载目录。该记录随后由桌面诊断和 `cor diagnose`／`--offline` 读取；只有临时文件而没有持久字段的旧版本不能保证重启后仍有这些细节。

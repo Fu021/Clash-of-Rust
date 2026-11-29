@@ -111,7 +111,14 @@ impl Form {
             option: Some(key),
             secret: matches!(key, "source"),
             locked: false,
-            choices: Vec::new(),
+            choices: if matches!(key, "view" | "state") {
+                crate::args::option_values(spec.path, key)
+                    .iter()
+                    .map(|value| ((*value).into(), (*value).into()))
+                    .collect()
+            } else {
+                Vec::new()
+            },
         }));
         if matches!(spec.path, "profile add" | "config set") {
             fields[1].secret = true;

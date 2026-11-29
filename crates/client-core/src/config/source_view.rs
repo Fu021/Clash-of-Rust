@@ -139,11 +139,12 @@ pub fn build_page(
         .map(SourceText::as_str)
         .transpose()?
         .unwrap_or(raw);
-    let redacted = if request.show_credentials || matches!(request.view, View::OriginalRevealed) {
-        yaml::redact_controller(raw, controller_secret, &cancelled)?
-    } else {
-        yaml::redact(raw, controller_secret, &cancelled)?
-    };
+    let redacted = mask_credentials(
+        raw,
+        controller_secret,
+        request.show_credentials || matches!(request.view, View::OriginalRevealed),
+        &cancelled,
+    )?;
     let text = redacted
         .as_ref()
         .map(SourceText::as_str)
@@ -173,6 +174,19 @@ pub fn build_page(
         match_missing: matches.is_some_and(|result| result.total == 0),
         matches,
     })
+}
+
+pub fn mask_credentials(
+    raw: &str,
+    controller_secret: &str,
+    show_credentials: bool,
+    cancelled: impl Fn() -> bool,
+) -> Result<Option<SourceText>> {
+    if show_credentials {
+        yaml::redact_controller(raw, controller_secret, &cancelled)
+    } else {
+        yaml::redact(raw, controller_secret, &cancelled)
+    }
 }
 
 pub fn validate_query(query: &str) -> Result<()> {

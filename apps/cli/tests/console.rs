@@ -12,6 +12,9 @@ fn help_version_completion_and_usage_do_not_initialize_a_backend() {
         vec![],
         vec!["help"],
         vec!["help", "rule", "add"],
+        vec!["help", "config", "override"],
+        vec!["profile", "source", "--help"],
+        vec!["guide"],
         vec!["node", "help"],
         vec!["--json", "version"],
         vec!["completion", "bash"],
@@ -34,6 +37,7 @@ fn help_version_completion_and_usage_do_not_initialize_a_backend() {
         vec!["unknown"],
         vec!["mode", "rule", "extra"],
         vec!["node", "list", "--typo"],
+        vec!["config", "override", "apply"],
     ] {
         let result = cor().args(arguments).output().unwrap();
         assert_eq!(result.status.code(), Some(2));
