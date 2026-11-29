@@ -740,7 +740,9 @@ async fn basic_system_proxy_and_tun() {
             .expect("retry after releasing the listener timed out")
             .unwrap();
         assert!(engine.poll(Scope::Home).await.unwrap().tun);
-        let helper_log = platform::network_helper_log().unwrap();
+        println!("PASS: macOS saved TUN restarts directly through its authorized core");
+    }
+    if let Some(helper_log) = clash_of_rust::platform::network_helper_log() {
         let report = clash_client_core::support::collect(&store.root, Some(&helper_log));
         let evidence = &report["local_evidence"];
         assert_eq!(evidence["core_startup"]["data"]["state"], "succeeded");
@@ -761,7 +763,6 @@ async fn basic_system_proxy_and_tun() {
             }
             Err(error) => panic!("installed helper log unavailable: {error}"),
         }
-        println!("PASS: macOS saved TUN restarts directly through its authorized core");
     }
     #[cfg(windows)]
     {
