@@ -11,6 +11,7 @@ pub enum Action {
     Apply(overrides::Change),
     OpenExternal(String),
     PollExternal(String),
+    StopExternal,
     WriteExternal {
         change: overrides::Change,
         apply: bool,
@@ -35,7 +36,7 @@ impl Action {
             Self::Check(_) => Operation::Check,
             Self::Apply(_) => Operation::Apply,
             Self::OpenExternal(_) => Operation::OpenExternal,
-            Self::PollExternal(_) => Operation::ReadExternal,
+            Self::PollExternal(_) | Self::StopExternal => Operation::ReadExternal,
             Self::WriteExternal { apply: true, .. } => Operation::Apply,
             Self::WriteExternal { apply: false, .. } => Operation::Check,
         }
@@ -344,6 +345,7 @@ pub enum Reply {
     Saved(String),
     ExternalOpened,
     ExternalDraft(String),
+    ExternalStopped(String),
     ExternalUnchanged,
     ExternalSaved { revision: String, closed: bool },
 }

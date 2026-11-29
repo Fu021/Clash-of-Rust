@@ -5,6 +5,7 @@ mod home;
 mod input;
 mod model;
 mod network;
+mod override_editor;
 mod panels;
 mod render;
 mod rules;
@@ -245,6 +246,29 @@ fn operation_failure(error: &anyhow::Error, language: Language) -> String {
     )
 }
 
+pub async fn edit_override(args: &Args) -> Result<()> {
+    let language = args.language();
+    ensure!(
+        !crate::output::writes_json(args)
+            && std::io::stdin().is_terminal()
+            && std::io::stdout().is_terminal(),
+        "{}",
+        language.text(
+            "交互编辑需要终端；脚本可用 cor config override apply -",
+            "Editing requires an interactive terminal; scripts can use cor config override apply -"
+        )
+    );
+    let mut terminal = terminal::Terminal::enter(!args.flag("no-color"), language)?;
+    if override_editor::open(args, &mut terminal, false).await? {
+        drop(terminal);
+        println!(
+            "{}",
+            language.text("已应用全局覆写", "Global override applied")
+        );
+    }
+    Ok(())
+}
+
 pub async fn run(args: &Args) -> Result<()> {
     ensure!(
         std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
@@ -314,6 +338,31 @@ pub async fn run(args: &Args) -> Result<()> {
             let page = state.page;
             match state.key(key) {
                 Action::None => {}
+                Action::EditOverride => {
+                    request = None;
+                    update_request = None;
+                    state.updates.checking = false;
+                    state.message = match override_editor::open(
+                        &current_args,
+                        terminal.as_mut().unwrap(),
+                        state.demo,
+                    )
+                    .await
+                    {
+                        Ok(true) => Some(
+                            state
+                                .language
+                                .text("已应用全局覆写", "Global override applied")
+                                .into(),
+                        ),
+                        Ok(false) => None,
+                        Err(error) => Some(operation_failure(&error, state.language)),
+                    };
+                    input = input::Decoder::default();
+                    last_refresh -= Duration::from_secs(5);
+                    dirty = true;
+                    break;
+                }
                 Action::ReviewForm => {
                     if state.form.as_ref().and_then(|form| form.network)
                         == Some(network::Editor::Export)

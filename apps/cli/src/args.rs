@@ -377,6 +377,14 @@ pub static COMMANDS: &[Spec] = &[
         "state"
     ),
     command!(
+        "config override edit",
+        help_describe_override_edit,
+        "config override edit",
+        0,
+        0,
+        ""
+    ),
+    command!(
         "diagnose",
         help_describe_diagnose,
         "diagnose [--url URL] [--host DOMAIN] [--offline] [--output FILE] [--all-users]",

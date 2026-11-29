@@ -53,7 +53,7 @@ struct Renderer {
     revision: u64,
     reclaim_pending: bool,
     yaml_request: Option<(i32, tokio::sync::watch::Sender<bool>)>,
-    yaml_external: Option<tempfile::TempDir>,
+    yaml_external: Option<ExternalDraft>,
     yaml_poll_failed: bool,
 }
 #[derive(Debug)]
@@ -124,6 +124,49 @@ fn launch_external_draft(
     anyhow::ensure!(!*cancellation.borrow(), "YAML 请求已取消");
     launch(&path)?;
     Ok(Some(directory))
+}
+
+struct ExternalDraft {
+    directory: tempfile::TempDir,
+    active: bool,
+}
+
+impl ExternalDraft {
+    fn new(directory: tempfile::TempDir) -> Self {
+        Self {
+            directory,
+            active: true,
+        }
+    }
+
+    fn path(&self) -> std::path::PathBuf {
+        self.directory.path().join("merge.yaml")
+    }
+
+    fn stop(&mut self, text: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            overrides::read_draft(&self.path())? == text,
+            "外部草稿仍在变化，请保存并关闭外部编辑器后重试"
+        );
+        self.active = false;
+        Ok(())
+    }
+
+    fn cleanup(&self) -> std::io::Result<()> {
+        match std::fs::remove_dir_all(self.directory.path()) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
+    }
+
+    fn can_cleanup(&self, reply: &documents::Reply) -> bool {
+        match reply {
+            documents::Reply::Saved(_) => !self.active,
+            documents::Reply::ExternalSaved { revision, .. } => overrides::read_draft(&self.path())
+                .is_ok_and(|text| overrides::revision(&text) == *revision),
+            _ => false,
+        }
+    }
 }
 
 struct DesktopHost {
@@ -631,7 +674,8 @@ impl DesktopHost {
         let external_path = window
             .yaml_external
             .as_ref()
-            .map(|directory| directory.path().join("merge.yaml"));
+            .filter(|draft| draft.active)
+            .map(ExternalDraft::path);
         let polling = matches!(&action, documents::Action::PollExternal(_));
         let mut operation = action.operation();
         let (cancel, cancellation) = tokio::sync::watch::channel(false);
@@ -676,6 +720,13 @@ impl DesktopHost {
                         } else {
                             Reply::ExternalDraft(draft)
                         }
+                    }
+                    Action::StopExternal => {
+                        let path = external_path.context("尚未打开外部编辑器")?;
+                        Reply::ExternalStopped(
+                            tokio::task::spawn_blocking(move || overrides::read_draft(&path))
+                                .await??,
+                        )
                     }
                     Action::WriteExternal { mut change, apply } => {
                         anyhow::ensure!(!transition, "Claude 保护正在切换");
@@ -725,6 +776,7 @@ impl DesktopHost {
                             Action::Source(_)
                             | Action::OpenExternal(_)
                             | Action::PollExternal(_)
+                            | Action::StopExternal
                             | Action::WriteExternal { .. } => {
                                 unreachable!()
                             }
@@ -796,21 +848,26 @@ impl DesktopHost {
                         window.yaml_poll_failed = result.is_err();
                     }
                     if opened.is_some() {
-                        window.yaml_external = opened;
+                        window.yaml_external = opened.map(ExternalDraft::new);
                         window.yaml_poll_failed = false;
                     }
-                    if let Ok(documents::Reply::ExternalSaved { revision, closed }) = &mut result
-                        && let Some(directory) = &window.yaml_external
-                        && overrides::read_draft(&directory.path().join("merge.yaml"))
-                            .is_ok_and(|draft| overrides::revision(&draft) == *revision)
+                    if let Ok(documents::Reply::ExternalStopped(text)) = &result
+                        && let Some(draft) = &mut window.yaml_external
+                        && let Err(error) = draft.stop(text)
                     {
-                        match std::fs::remove_dir_all(directory.path()) {
+                        failure = Some(documents::Failure::new(operation, &error));
+                        result = Err(error);
+                    }
+                    if let Some(draft) = &window.yaml_external
+                        && result.as_ref().is_ok_and(|reply| draft.can_cleanup(reply))
+                    {
+                        match draft.cleanup() {
                             Ok(()) => {
-                                *closed = true;
-                                window.yaml_external = None;
-                            }
-                            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                                *closed = true;
+                                if let Ok(documents::Reply::ExternalSaved { closed, .. }) =
+                                    &mut result
+                                {
+                                    *closed = true;
+                                }
                                 window.yaml_external = None;
                             }
                             Err(error) => {
@@ -1134,7 +1191,23 @@ mod tests {
             })
             .unwrap();
         assert!(replacement.is_none());
-        drop(directory);
+        let mut draft = ExternalDraft::new(directory);
+        let saved = documents::Reply::Saved(overrides::revision("# 内置修改"));
+        assert!(!draft.can_cleanup(&saved));
+        let older_external = documents::Reply::ExternalSaved {
+            revision: overrides::revision("# 初稿"),
+            closed: false,
+        };
+        assert!(!draft.can_cleanup(&older_external));
+        assert!(draft.stop("# 初稿").is_err());
+        assert!(draft.active);
+        assert!(path.exists());
+        draft.stop("# 外部保存 🐱").unwrap();
+        assert!(!draft.active);
+        assert!(path.exists());
+        assert!(!draft.can_cleanup(&documents::Reply::Valid));
+        assert!(draft.can_cleanup(&saved));
+        draft.cleanup().unwrap();
         assert!(!path.exists());
     }
 

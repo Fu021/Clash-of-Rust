@@ -152,13 +152,8 @@ pub(super) fn profiles(state: &State, width: usize, height: usize) -> Vec<(Strin
             Tone::Accent,
         ),
         (
-            language
-                .text(
-                    "新增、编辑来源和更新可在操作页管理。",
-                    "Add, edit, and update subscriptions under Actions.",
-                )
-                .into(),
-            Tone::Muted,
+            language.text("[o] 全局覆写", "[o] Global override").into(),
+            Tone::Accent,
         ),
     ];
     let Some(poll) = &state.poll else {

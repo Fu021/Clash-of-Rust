@@ -203,6 +203,16 @@ pub fn respond(
             document.set_dirty(false);
         }
         Ok(Reply::ExternalOpened) => document.set_external_open(true),
+        Ok(Reply::ExternalStopped(text)) => {
+            document.set_external_open(false);
+            document.set_external_poll_failed(false);
+            if text != document.get_text().as_str() {
+                set_text(document, text);
+                document.set_accepted_text(document.get_text());
+                select(document, None, false);
+            }
+            mark_external_dirty(document, document.get_revision().as_str());
+        }
         Ok(Reply::ExternalDraft(text)) => {
             document.set_external_poll_failed(false);
             if document.get_editable() && text != document.get_text().as_str() {

@@ -136,6 +136,9 @@ fn legacy_message(message: &str, language: Language) -> Option<&'static str> {
             "Could not commit the configuration. The previous configuration and subscription data were restored"
         }
         "尚未打开外部编辑器" => "Open the external editor first",
+        "外部草稿仍在变化，请保存并关闭外部编辑器后重试" => {
+            "The external draft is still changing. Save and close the editor, then try again"
+        }
         "无法打开文本编辑器" => "Could not open the text editor",
         "客户端后台未就绪" => "The client backend is not ready",
         "Claude 保护正在切换" => "Claude protection is changing state",

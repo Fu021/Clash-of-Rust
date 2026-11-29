@@ -115,6 +115,7 @@
   "help_describe_override_show": "Show the saved global YAML override and whether it is enabled.",
   "help_describe_override_check": "Validate a global YAML override without saving.",
   "help_describe_override_apply": "Apply a global YAML override or change its enabled state.",
+  "help_describe_override_edit": "Edit a global YAML override directly in the terminal.",
   "help_option_source_view": "Source view: original or runtime (default: original).",
   "help_option_source_revision": "Revision returned by the preceding source page.",
   "help_option_override_state": "Enable or disable the override (on or off). Omit to keep the current state.",

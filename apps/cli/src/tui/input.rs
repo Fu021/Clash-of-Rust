@@ -4,16 +4,23 @@ use std::time::{Duration, Instant};
 pub(super) enum Key {
     Char(char),
     Paste(String),
+    PasteTooLarge,
     Up,
     Down,
     Left,
     Right,
+    Home,
+    End,
+    Delete,
     Enter,
     Escape,
     Back,
     Clear,
     Tab,
     Interrupt,
+    Check,
+    Save,
+    Toggle,
 }
 
 #[cfg(any(windows, test))]
@@ -46,9 +53,17 @@ pub(super) struct Decoder {
     bytes: Vec<u8>,
     escape_since: Option<Instant>,
     paste: Option<Vec<u8>>,
+    edit_paste_limit: Option<usize>,
 }
 
 impl Decoder {
+    pub fn for_editor(limit: usize) -> Self {
+        Self {
+            edit_paste_limit: Some(limit),
+            ..Self::default()
+        }
+    }
+
     pub fn feed(&mut self, bytes: &[u8], now: Instant) -> Vec<Key> {
         self.bytes.extend(bytes.iter().copied().take(4096));
         let mut keys = Vec::new();
@@ -59,13 +74,27 @@ impl Decoder {
                     .windows(6)
                     .position(|bytes| bytes == b"\x1b[201~");
                 let count = end.unwrap_or(self.bytes.len().saturating_sub(5));
-                paste.extend(self.bytes[..count].iter().copied().take(1024 - paste.len()));
+                let limit = self.edit_paste_limit.map_or(1024, |limit| limit + 1);
+                paste.extend(
+                    self.bytes[..count]
+                        .iter()
+                        .copied()
+                        .take(limit - paste.len()),
+                );
                 self.bytes.drain(..count);
                 if end.is_some() {
                     self.bytes.drain(..6);
-                    keys.push(Key::Paste(
-                        String::from_utf8_lossy(self.paste.take().unwrap().as_slice()).into_owned(),
-                    ));
+                    let paste = self.paste.take().unwrap();
+                    keys.push(
+                        if self
+                            .edit_paste_limit
+                            .is_some_and(|limit| paste.len() > limit)
+                        {
+                            Key::PasteTooLarge
+                        } else {
+                            Key::Paste(String::from_utf8_lossy(&paste).into_owned())
+                        },
+                    );
                     self.escape_since = None;
                     continue;
                 }
@@ -82,6 +111,9 @@ impl Decoder {
                 9 => (1, Some(Key::Tab)),
                 10 | 13 => (1, Some(Key::Enter)),
                 8 | 127 => (1, Some(Key::Back)),
+                5 if self.edit_paste_limit.is_some() => (1, Some(Key::Toggle)),
+                11 if self.edit_paste_limit.is_some() => (1, Some(Key::Check)),
+                19 if self.edit_paste_limit.is_some() => (1, Some(Key::Save)),
                 21 => (1, Some(Key::Clear)),
                 27 => {
                     let since = *self.escape_since.get_or_insert(now);
@@ -106,6 +138,16 @@ impl Decoder {
                                     b'B' => Some(Key::Down),
                                     b'C' => Some(Key::Right),
                                     b'D' => Some(Key::Left),
+                                    b'H' if self.edit_paste_limit.is_some() => Some(Key::Home),
+                                    b'F' if self.edit_paste_limit.is_some() => Some(Key::End),
+                                    b'~' if self.edit_paste_limit.is_some() => {
+                                        match &self.bytes[2..end] {
+                                            b"1" | b"7" => Some(Key::Home),
+                                            b"4" | b"8" => Some(Key::End),
+                                            b"3" => Some(Key::Delete),
+                                            _ => None,
+                                        }
+                                    }
                                     _ => None,
                                 },
                             ),

@@ -80,12 +80,26 @@ fn yaml_language(window: &AppWindow) -> Language {
         .resolve_desktop()
 }
 
+fn yaml_edit_attempt(text: &str, command: bool, alt: bool) -> bool {
+    if matches!(text, "\u{8}" | "\u{7f}") {
+        return true;
+    }
+    if command {
+        return !alt && matches!(text, "v" | "V" | "x" | "X" | "z" | "Z" | "y" | "Y");
+    }
+    matches!(text, "\n" | "\r" | "\t")
+        || text.chars().any(|character| {
+            !character.is_control() && !('\u{f700}'..='\u{f8ff}').contains(&character)
+        })
+}
+
 fn bind_yaml(window: &AppWindow, output: &mpsc::Sender<UiEvent>) {
     let document = window.global::<YamlDocument>();
     document.set_available(true);
     document.set_font_family(clash_client_ui::fonts::editor_font());
     document.set_external_editor(true);
     document.on_highlight_lines(yaml_document::highlight_lines);
+    document.on_edit_attempt(|text, command, alt| yaml_edit_attempt(text.as_str(), command, alt));
     document.on_valid_query(|query| {
         clash_client_core::config::source_view::validate_query(&query).is_ok()
     });
@@ -125,6 +139,21 @@ fn bind_yaml(window: &AppWindow, output: &mpsc::Sender<UiEvent>) {
                     &sender,
                     Ok(Action::OpenExternal(document.get_text().to_string())),
                 );
+            }
+        }
+    });
+    let weak = window.as_weak();
+    let sender = output.clone();
+    document.on_stop_external(move || {
+        use clash_client_core::config::documents::Action;
+        if let Some(window) = weak.upgrade() {
+            let document = window.global::<YamlDocument>();
+            if document.get_external_open() && !document.get_writing() {
+                document.set_request_id(document.get_request_id().wrapping_add(1));
+                document.set_external_polling(false);
+                document.set_error(Default::default());
+                document.set_writing(true);
+                send_yaml(&window, &sender, Ok(Action::StopExternal));
             }
         }
     });
@@ -820,7 +849,7 @@ mod tests {
     }
 
     #[test]
-    fn external_reopen_has_a_new_request_and_ignores_an_in_flight_poll() {
+    fn external_reopen_and_stop_have_new_requests_and_ignore_in_flight_polls() {
         use clash_client_core::config::documents::Reply;
         use slint::platform::{
             Platform, PlatformError, WindowAdapter,
@@ -868,6 +897,34 @@ mod tests {
         );
         assert!(document.get_external_open());
         assert!(!document.get_writing());
+
+        document.set_revision(clash_client_core::config::overrides::revision("").into());
+        document.invoke_poll_external();
+        let UiEvent::Yaml { id: poll, .. } = events.try_recv().unwrap() else {
+            panic!("expected a YAML poll");
+        };
+        document.invoke_stop_external();
+        let UiEvent::Yaml { id, action } = events.try_recv().unwrap() else {
+            panic!("expected a YAML request");
+        };
+        assert!(action.unwrap().contains("stop-external"));
+        yaml_document::respond(
+            &document,
+            poll,
+            Ok(Reply::ExternalDraft("# stale".into())),
+            yaml_language(&window),
+        );
+        assert!(document.get_writing());
+        yaml_document::respond(
+            &document,
+            id,
+            Ok(Reply::ExternalStopped("# 最新草稿".into())),
+            yaml_language(&window),
+        );
+        assert!(!document.get_external_open());
+        assert!(!document.get_writing());
+        assert!(document.get_dirty());
+        assert_eq!(document.get_text(), "# 最新草稿");
     }
 
     #[test]

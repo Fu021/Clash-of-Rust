@@ -115,6 +115,7 @@
   "help_describe_override_show": "查看已保存的全局 YAML 覆写及启用状态",
   "help_describe_override_check": "校验全局 YAML 覆写，不保存",
   "help_describe_override_apply": "应用全局 YAML 覆写或修改启用状态",
+  "help_describe_override_edit": "在终端直接编辑全局 YAML 覆写",
   "help_option_source_view": "源码类型，可选 original 或 runtime，默认为 original",
   "help_option_source_revision": "上一页源码返回的版本标识",
   "help_option_override_state": "on 启用，off 停用，省略时保持现有状态",

@@ -16,8 +16,14 @@ msgstr "Reopen external editor"
 msgid "应用并关闭"
 msgstr "Apply and close"
 
-msgid "保存后会自动同步。应用前请保存并关闭外部编辑器。"
-msgstr "Saved changes sync automatically. Save and close the external editor before applying."
+msgid "切回内置编辑"
+msgstr "Switch to built-in editor"
+
+msgid "切回内置编辑？"
+msgstr "Switch to the built-in editor?"
+
+msgid "请先保存并关闭外部编辑器。切回时会读入最后一次保存的内容。"
+msgstr "Save and close the external editor first. Your last saved changes will be loaded."
 
 msgid "订阅源码"
 msgstr "Subscription source"

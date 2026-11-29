@@ -241,9 +241,10 @@ pub(super) fn run(
                 .save_global_override(change)
                 .map(|()| Reply::Saved(revision))
         }
-        Action::OpenExternal(_) | Action::PollExternal(_) | Action::WriteExternal { .. } => {
-            Err(anyhow::anyhow!("当前平台不支持外部编辑器"))
-        }
+        Action::OpenExternal(_)
+        | Action::PollExternal(_)
+        | Action::StopExternal
+        | Action::WriteExternal { .. } => Err(anyhow::anyhow!("当前平台不支持外部编辑器")),
     };
     tokio::spawn(deliver(result));
 }

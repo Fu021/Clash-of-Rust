@@ -136,6 +136,7 @@ pub(super) enum Action {
     ApplySetting(crate::args::Args),
     SaveFakeIp(Box<clash_client_runtime::control::Command>),
     SaveRules(Box<clash_client_runtime::control::Command>),
+    EditOverride,
     CheckUpdate,
     InstallUpdate(Box<clash_client_runtime::update::Available>),
     ScrollDetail(bool),
@@ -774,7 +775,7 @@ impl State {
                 }
             }
             Key::Char('o') if matches!(self.page, Page::Profiles | Page::Rules) => {
-                self.form = Some(self.command_form("config override apply"));
+                return Action::EditOverride;
             }
             Key::Char('g') if self.page == Page::Settings => {
                 self.form = Some(self.command_form("guide"));

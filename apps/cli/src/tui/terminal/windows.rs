@@ -120,6 +120,9 @@ impl Mode {
                 0x28 => bytes.extend_from_slice(b"\x1b[B"),
                 0x25 => bytes.extend_from_slice(b"\x1b[D"),
                 0x27 => bytes.extend_from_slice(b"\x1b[C"),
+                0x24 => bytes.extend_from_slice(b"\x1b[H"),
+                0x23 => bytes.extend_from_slice(b"\x1b[F"),
+                0x2e => bytes.extend_from_slice(b"\x1b[3~"),
                 _ => {
                     if let Some(character) = self.characters.feed(unsafe { key.uChar.UnicodeChar })
                         && character != '\0'

@@ -29,6 +29,7 @@ pub async fn execute(args: &Args) -> Result<()> {
         ),
         "agent guide" => crate::agent_guide::print(args),
         "profile source" => documents::source(args).await,
+        "config override edit" => crate::tui::edit_override(args).await,
         path if path.starts_with("config override ") => documents::global_override(args).await,
         "completion" => {
             use std::io::Write;

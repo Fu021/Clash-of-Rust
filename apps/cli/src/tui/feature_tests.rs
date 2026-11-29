@@ -176,18 +176,16 @@ fn subscription_documents_and_guide_have_direct_terminal_entries() {
     assert_eq!(arguments.positional, [profile]);
     assert_eq!(arguments.get("view"), Some("runtime"));
 
+    state.language = clash_client_core::config::Language::English;
+    assert!(
+        render::frame(&state, 100, 28)
+            .iter()
+            .any(|line| line.text.contains("[o] Global override"))
+    );
     for page in [Page::Profiles, Page::Rules] {
         state.page = page;
-        assert!(matches!(state.key(Key::Char('o')), Action::None));
-        let mut form = state.form.take().unwrap();
-        assert_eq!(form.spec.path, "config override apply");
-        assert!(form.args(&context()).is_err());
-        form.fields[0].value = "draft file.yaml".into();
-        form.selected = 1;
-        assert!(form.cycle(false));
-        let arguments = form.args(&context()).unwrap();
-        assert_eq!(arguments.positional, ["draft file.yaml"]);
-        assert_eq!(arguments.get("state"), Some("on"));
+        assert!(matches!(state.key(Key::Char('o')), Action::EditOverride));
+        assert!(state.form.is_none());
     }
 
     state.page = Page::Settings;

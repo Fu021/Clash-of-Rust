@@ -105,6 +105,7 @@ def main():
                      'application::ui_tests::open_client_log_detail_tracks_language_and_keeps_its_original_record',
                      'application::ui_tests::log_row_actions_reject_a_different_record_after_language_refresh',
                      'application::ui_tests::copy_feedback_waits_for_matching_native_ack_and_resets_without_resizing',
+                     'application::bindings::tests::reopening_external_editor_preserves_the_existing_copy',
                      'application::ui_tests::geo_failure_follows_the_current_language_and_keeps_external_details',
                      'application::ui_tests::profile_edit_closes_on_success_independently_of_presentation_language',
                      'application::ui_tests::english_desktop_dialogs_show_edit_validation_and_protection_effects',

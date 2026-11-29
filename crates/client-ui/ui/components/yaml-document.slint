@@ -26,6 +26,7 @@ export global YamlDocument {
     in-out property <bool> busy;
     in-out property <bool> writing;
     in-out property <bool> confirm-close;
+    in-out property <bool> confirm-stop-external;
     property <int> pending-destination: -1;
     in-out property <bool> loaded;
     in-out property <bool> applied;
@@ -49,6 +50,7 @@ export global YamlDocument {
     out property <bool> editable: self.mode == 1 && self.loaded && !self.protected;
 
     pure callback highlight-lines(text: string, first: int, count: int) -> [YamlHighlight];
+    pure callback edit-attempt(text: string, command: bool, alt: bool) -> bool;
     callback load(kind: string, argument: string);
     callback write(apply: bool);
     callback cancel();
@@ -57,6 +59,7 @@ export global YamlDocument {
     callback edit-position(kind: string, argument: string, start: int, end: int);
     callback indent();
     callback external();
+    callback stop-external();
     callback poll-external();
     callback valid-query(query: string) -> bool;
     callback leave-destination(int);
@@ -82,7 +85,7 @@ export global YamlDocument {
         self.cancel();
         self.text = ""; self.accepted-text = ""; self.profile = ""; self.revision = "";
         self.enabled = false; self.saved-enabled = false; self.dirty = false;
-        self.busy = false; self.writing = false; self.loaded = false; self.applied = false; self.confirm-close = false;
+        self.busy = false; self.writing = false; self.loaded = false; self.applied = false; self.confirm-close = false; self.confirm-stop-external = false;
         self.pending-destination = -1;
         self.external-open = false; self.external-polling = false; self.external-poll-failed = false;
         self.error = "";
@@ -94,7 +97,7 @@ export global YamlDocument {
     }
 
     public function request-destination(destination: int) {
-        if self.writing || self.confirm-close { return; }
+        if self.writing || self.confirm-close || self.confirm-stop-external { return; }
         self.pending-destination = destination;
         if self.mode == 1 && (self.dirty || self.saved-enabled != self.enabled || self.external-open) {
             self.confirm-close = true;
@@ -119,7 +122,8 @@ export global YamlDocument {
     }
 
     public function back() {
-        if self.confirm-close { self.continue-editing(); }
+        if self.confirm-stop-external { self.confirm-stop-external = false; }
+        else if self.confirm-close { self.continue-editing(); }
         else if self.find-open { self.find-open = false; }
         else { self.request-close(); }
     }
@@ -218,6 +222,10 @@ export component YamlDocumentPanel inherits PageSurface {
     property <bool> editable: YamlDocument.editable && !YamlDocument.writing && !YamlDocument.external-open;
     property <bool> writable: YamlDocument.editable && !YamlDocument.writing;
     property <bool> discard <=> YamlDocument.confirm-close;
+    property <bool> switching: YamlDocument.confirm-stop-external;
+    changed switching => {
+        if !root.switching && !root.compact { input.focus(); }
+    }
     changed discard => {
         if !root.discard && !root.compact && YamlDocument.mode > 0 {
             if root.search-open { root.search-focus += 1; }
@@ -312,7 +320,7 @@ export component YamlDocumentPanel inherits PageSurface {
     }
     Timer {
         interval: 1500ms;
-        running: YamlDocument.external-open && YamlDocument.editable && !YamlDocument.writing && !root.discard;
+        running: YamlDocument.external-open && YamlDocument.editable && !YamlDocument.writing && !root.discard && !root.switching;
         triggered => { YamlDocument.poll-external(); }
     }
 
@@ -324,7 +332,7 @@ export component YamlDocumentPanel inherits PageSurface {
             YamlDocument.back();
             return accept;
         }
-        if !root.discard && (event.modifiers.control || event.modifiers.meta)
+        if !root.discard && !root.switching && (event.modifiers.control || event.modifiers.meta)
             && !event.modifiers.alt && (event.text == "f" || event.text == "F") {
             root.open-find(); return accept;
         }
@@ -342,15 +350,6 @@ export component YamlDocumentPanel inherits PageSurface {
                 text: @tr("运行 YAML"); compact: true; quiet: true; touch-height: root.touch-height; selected: YamlDocument.mode == 4;
                 clicked => { if YamlDocument.mode != 4 || (!YamlDocument.loaded && !YamlDocument.busy) { YamlDocument.open(4, YamlDocument.profile); } }
             }
-        }
-        if YamlDocument.external-open: Caption {
-            text: @tr("保存后会自动同步。应用前请保存并关闭外部编辑器。");
-            wrap: word-wrap;
-        }
-        if YamlDocument.error != "" || YamlDocument.busy || YamlDocument.writing || (YamlDocument.mode == 1 && YamlDocument.protected): Caption {
-            text: YamlDocument.error != "" ? YamlDocument.error : YamlDocument.busy || YamlDocument.writing ? @tr("正在处理…") : @tr("Claude 保护期间只读");
-            color: YamlDocument.error == "" ? Theme.secondary : Theme.danger;
-            wrap: word-wrap;
         }
         Panel {
           vertical-stretch: 1; min-height: 0px;
@@ -383,9 +382,15 @@ export component YamlDocumentPanel inherits PageSurface {
                 if YamlDocument.mode == 1 && YamlDocument.external-editor: ActionButton {
                     text: YamlDocument.external-open ? @tr("重新打开外部编辑器") : @tr("外部编辑器"); geometry-key: "yaml-external-editor";
                     icon: @image-url("../icons/open-external.svg"); icon-only: true;
-                    compact: true; quiet: true; touch-height: root.touch-height;
-                    enabled: root.writable; selected: YamlDocument.external-open;
+                    compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                    enabled: root.writable;
                     clicked => { YamlDocument.external(); }
+                }
+                if YamlDocument.external-open: ActionButton {
+                    text: @tr("切回内置编辑"); geometry-key: "yaml-stop-external";
+                    compact: true; quiet: true; touch-height: root.touch-height;
+                    enabled: !YamlDocument.writing;
+                    clicked => { YamlDocument.confirm-stop-external = true; }
                 }
                 ActionButton {
                     text: @tr("复制"); geometry-key: "yaml-copy";
@@ -422,7 +427,7 @@ export component YamlDocumentPanel inherits PageSurface {
                 y: 6px + (YamlDocument.line - YamlDocument.first-line) * root.row-height;
                 width: scroller.content-width; height: root.row-height;
                 background: Theme.inset; opacity: 0.48;
-                visible: YamlDocument.loaded && YamlDocument.mode == 1 && input.has-focus;
+                visible: root.editable && input.has-focus;
             }
             input := TextInput {
                 x: 8px; y: 6px;
@@ -433,6 +438,7 @@ export component YamlDocumentPanel inherits PageSurface {
                 color: Theme.ink; selection-background-color: Theme.accent-wash; selection-foreground-color: Theme.ink;
                 single-line: false; wrap: no-wrap;
                 read-only: !root.editable || root.discard;
+                text-cursor-width: self.read-only ? 0px : 1px;
                 page-height: scroller.visible-height;
                 text <=> YamlDocument.text;
                 edited => { YamlDocument.edited(); if root.search-open { root.stop-find(); } }
@@ -444,6 +450,12 @@ export component YamlDocumentPanel inherits PageSurface {
                     if position.y + self.y + scroller.content-y > scroller.visible-height - 18px { scroller.content-y = max(scroller.visible-height - scroller.content-height, scroller.visible-height - 18px - position.y - self.y); }
                 }
                 key-pressed(event) => {
+                    if YamlDocument.external-open && !root.discard && !root.switching && !YamlDocument.writing
+                        && ((event.text == Key.Insert && event.modifiers.shift)
+                            || YamlDocument.edit-attempt(event.text, event.modifiers.control || event.modifiers.meta, event.modifiers.alt)) {
+                        YamlDocument.confirm-stop-external = true;
+                        return accept;
+                    }
                     if root.editable && event.text == Key.Tab && !event.modifiers.shift && !event.modifiers.control && !event.modifiers.meta {
                         YamlDocument.indent();
                         return accept;
@@ -511,6 +523,11 @@ export component YamlDocumentPanel inherits PageSurface {
             }
           }
           }
+        }
+        if YamlDocument.error != "" || YamlDocument.busy || YamlDocument.writing || (YamlDocument.mode == 1 && YamlDocument.protected): Caption {
+            text: YamlDocument.error != "" ? YamlDocument.error : YamlDocument.busy || YamlDocument.writing ? @tr("正在处理…") : @tr("Claude 保护期间只读");
+            color: YamlDocument.error == "" ? Theme.secondary : Theme.danger;
+            wrap: word-wrap;
         }
         if YamlDocument.mode == 1 && YamlDocument.loaded: HorizontalLayout {
             spacing: Theme.content-gap; cross-axis-alignment: center;

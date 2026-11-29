@@ -47,7 +47,7 @@ export global UiActions {
 }
 export global UiData {
     pure callback controls-modal-blocked <=> ControlAccess.modal-blocked;
-    controls-modal-blocked => { (self.modal != 0 && self.modal != 10) || YamlDocument.confirm-close }
+    controls-modal-blocked => { (self.modal != 0 && self.modal != 10) || YamlDocument.confirm-close || YamlDocument.confirm-stop-external }
     pure callback controls-notice-blocked <=> ControlAccess.notice-blocked;
     controls-notice-blocked => { self.notice-modal }
     pure callback controls-focus-revision <=> ControlAccess.focus-revision;

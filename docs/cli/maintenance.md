@@ -15,6 +15,7 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 | `config override show [--show-secrets]` | 查看全局覆写，终端输出 YAML，JSON 同时返回启用状态 |
 | `config override check [FILE]` | 校验文件或现有覆写，不写入 |
 | `config override apply [FILE] [--state on\|off]` | 应用文件和启用状态，至少提供一项 |
+| `config override edit` | 在本机交互终端直接编辑全局覆写 |
 | `diagnose [--url URL --host DOMAIN --offline -o FILE] [--all-users]` | 网络检测或离线现场采集；Linux root 用 `--all-users` 只读核对跨用户 TUN 持有进程；[报告与日志边界](runtime.md#故障反馈与诊断报告) |
 | `dns DOMAIN [--system]` | 默认只查内核，显式 `--system` 使用系统解析 |
 | `network check URL` | 与界面共享网址检查：系统与内核 DNS、代理端口、网站响应及本次请求线路；支持 `--json` |
