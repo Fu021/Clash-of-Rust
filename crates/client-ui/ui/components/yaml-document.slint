@@ -435,7 +435,9 @@ export component YamlDocumentPanel inherits PageSurface {
                 accessible-label: @tr("YAML 文本");
                 font-family: YamlDocument.font-family; font-size: Theme.detail-size;
                 line-height-factor: 1.25;
-                color: Theme.ink; selection-background-color: Theme.accent-wash; selection-foreground-color: Theme.ink;
+                color: Theme.ink;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.dark ? Theme.surface : #ffffff;
                 single-line: false; wrap: no-wrap;
                 read-only: !root.editable || root.discard;
                 text-cursor-width: self.read-only ? 0px : 1px;
