@@ -20,6 +20,10 @@
       <p>Download or validation failures preserve the existing profile and running state. Removing the active profile returns to Default direct, which cannot be edited or removed.</p>
       {{shot:subscriptions}}
       <p>Search by name or source, choose a grid or list, and switch between showing all profiles and pagination. On phones, editing, updating and removing profiles are in the details. See <a href="#settings">schedules</a> for automatic updates. Claude protection pauses subscription changes and updates.</p>
+      <p>Choose Subscription source in the profile details to view original or runtime YAML. The runtime view shows whether the core has applied the configuration or the app is previewing it from saved settings. Use the eye icon to hide recognized credentials before sharing or taking a screenshot.</p>
+      <h3 id="yaml-override">Global YAML override</h3>
+      <p>Open Global override in Subscriptions to share rule providers and prepend or append rules across profiles. Turn on the override, validate the draft and apply it. Once enabled, it also appears in Rules. Refreshing a subscription reapplies the override and preserves custom rules saved for that subscription in Rules. Claude protection makes the override read-only.</p>
+      <p>The editor supports multiline paste, search and undo. <kbd>Tab</kbd> inserts four spaces. On desktop, open a temporary copy in your default YAML app from the toolbar. After saving there, switch back to the built-in editor or apply and close. Applying successfully or confirming discard removes the copy. <a href="{{docs}}/subscriptions.md#全局-yaml-覆写">YAML example ↗</a></p>
     </section>
     <section id="modes">
       <h2>Nodes and modes</h2>
@@ -68,6 +72,7 @@
     <section id="settings">
       <h2>Settings and schedules</h2>
       <p>In Settings, choose System, Simplified Chinese or English. The interface switches as soon as you save. Appearance offers theme, accent and font size, with window and tray options on desktop. Network includes ports, IPv6, UDP, DNS and Fake-IP. Check the result shown by the app after making a change.</p>
+      <p>Choose User guide at the top of Settings to open the website manual in the current language.</p>
       <p>Subscription updates and software checks have separate schedules in minutes. Both default to 360, accept up to 10080 and use 0 to turn off automatic checks. A manual software check resets its timer. Protection pauses the relevant schedules.</p>
       <p>Fake-IP exclusions have a dedicated editor and do not require changing the original profile. Phones, tablets and desktops share fields where possible; compact screens move actions into details.</p>
     </section>
@@ -75,7 +80,7 @@
       <h2>Updates and autostart</h2>
       <p>Settings → Update checks stable releases by default. Include prereleases adds newer previews. Installers are verified with SHA256. Android also requires system confirmation and cannot install a lower version as a normal update.</p>
       <p>The official Arch package can download and install updates from the app. Fedora and openSUSE use their package managers for RPM updates.</p>
-      <p>Geo updates replace data only after validating the full set; failure keeps the old data. Follow recoverable prompts for download, permission or installation errors, or <a href="download.html">download manually</a>. Keep your configuration.</p>
+      <p>Geo updates validate the full set before replacing it and keep the existing data on failure. On first startup after an upgrade, the app compares upstream publication times and prefers the newer verified set. Follow recovery prompts for download, permission or installation errors, or <a href="download.html">download manually</a>. Keep your configuration.</p>
       <p>Desktop Background autostart logs in with the window closed. If the tray remains unavailable after waiting, a window opens to explain. CLI user services are an alternative; choose one autostart method. Android's foreground VPN service is separate from desktop login autostart.</p>
     </section>
     <section id="trouble">

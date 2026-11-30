@@ -66,7 +66,11 @@ cor ui --demo</pre>
       <h2>Settings forms</h2>
       <p>Press <kbd>7</kbd> to inspect settings. Drafts are submitted only after confirmation. Cancelling a field restores its previous value; leaving the form discards drafts. The backend still validates ranges, permission and current state.</p>
       <p>Ports, DNS/Fake-IP, IPv6, UDP, update channels and intervals, and run mode have switches, choices or editors. Use <kbd>Enter</kbd>, Space or arrow keys to choose, then move down to Save settings and confirm. Ordinary settings save inside TUI and read back the result; failures keep drafts. Proxy and protection authorization still uses the normal terminal. GUI accent, font and tray preferences stay outside common terminal settings; advanced commands remain available.</p>
-      <p>Press <kbd>3</kbd> to choose and save the current profile, or <kbd>5</kbd> to view rules and open shortcut rule management. Shortcuts already included by the profile cannot be added again. Profile source editing and complex rule operations remain available through Commands.</p>
+      <p>Press <kbd>g</kbd> in Settings to see the website guide address in the current language.</p>
+      <h3 id="yaml-override">Subscriptions and global YAML override</h3>
+      <p>Press <kbd>3</kbd> to choose and save the current profile, or <kbd>5</kbd> to view rules and open shortcut rule management. Shortcuts already included by the profile cannot be added again. Use Commands to change a profile's name or source address or to manage custom rules.</p>
+      <p>In Subscriptions, select a profile and press <kbd>s</kbd> for original or runtime YAML. Press <kbd>o</kbd> in Subscriptions or Rules to open the global override editor.</p>
+      <p>Use your terminal's paste shortcut for multiline text and <kbd>Tab</kbd> to insert four spaces. Press <kbd>Ctrl+Z</kbd> to undo, <kbd>Ctrl+Y</kbd> to copy the entire draft (requires OSC 52), <kbd>Ctrl+K</kbd> to validate, <kbd>Ctrl+E</kbd> to toggle the draft's enabled state, and <kbd>Ctrl+S</kbd> to apply and return. With unapplied changes, <kbd>Esc</kbd> asks whether to discard them.</p>
     </section>
     <section id="manage">
       <h2>Commands and authorization</h2>

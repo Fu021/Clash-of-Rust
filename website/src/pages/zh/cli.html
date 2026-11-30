@@ -37,6 +37,7 @@ cor profile list
 cor profile update --all
 cor profile import ./subscription.yaml --name local
 cor profile export home --output profile.yaml
+cor profile source home --view runtime
 cor profile remove local --yes</pre>
       <p>用完整 ID 或唯一名称定位订阅；重名使用 ID。支持本地路径或标准输入导入。更新失败保留原配置；全部更新有失败项时返回非零，其他成功项正常保存。</p>
       <p>默认隐藏凭据，完整备份须显式加 <code>--show-secrets</code> 并妥善保存。内置默认直连不可删除；删除当前订阅会切回默认直连。元数据编辑与原文件边界见<a href="{{docs}}/cli/profiles-and-rules.md">订阅说明 ↗</a>。</p>
@@ -96,6 +97,10 @@ cor config set update_check_interval_minutes 0</pre>
       <pre class="term" aria-label="校验并导出运行配置">cor config check
 cor config effective --output effective.yaml</pre>
       <p><code>check</code> 校验实际合并配置，<code>effective</code> 导出包含覆盖项的运行 YAML，默认移除凭据；不会改写原订阅。完整敏感内容仅在显式使用 <code>--show-secrets</code> 时提供。</p>
+      <pre class="term" aria-label="编辑全局 YAML 覆写">cor config override edit
+cor config override check ./merge.yaml
+cor config override apply ./merge.yaml --state on</pre>
+      <p>在交互终端用 <code>edit</code> 打开多行编辑器，按键见<a href="tui.html#yaml-override">终端手册</a>。脚本可用 <code>check</code> 校验文件及 <code>apply</code> 应用，两者都接受 <code>-</code> 从标准输入读取。只执行 <code>apply --state off</code> 会停用覆写并保留文本。<code>cor guide</code> 显示当前语言的官网指南地址。</p>
       <p>同一账户默认与 GUI 共用数据。<code>--data-dir</code>、<code>--resources</code> 指定独立目录与资源；查询、更新和诊断要沿用原参数。Linux root 可用 <code>--user</code> 显式选择用户，TUN 不因此变成用户隔离网络。</p>
     </section>
     <section id="updates">

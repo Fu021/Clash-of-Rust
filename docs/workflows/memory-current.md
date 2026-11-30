@@ -2,6 +2,10 @@
 
 [方法与范围](memory.md) · [loop 内存分析](../loop-workflow.md#统一收尾)
 
+## 0.7.4 正式版
+
+提交 `ac9b0fac` 的 [Memory Benchmark 46468586603](https://github.com/Fu021/Clash-of-Rust/actions/runs/46468586603) 完成 80 个场景。环境为 Ubuntu 22.04 x64、Xvfb/X11、Rust 1.100.0、Mihomo 1.19.34，使用 release/light 和虚构订阅。[README](../../README.md#内存占用)的数值取自原始 JSONL。GUI 读 `gui.pss_bytes`，TUI 在同一样本相加 `daemon.pss_bytes` 和 `tui.pss_bytes`，合计取 `total.pss_bytes`。前台取场景内峰值，后台取约 60 秒的最后样本。普通规则负载下，GUI 关闭和 TUI 退出后前端进程均已结束。客户端 PSS 分别为 18.31 MiB 和 13.27 MiB，纯 CLI 后台为 12.89 MiB。反复开关 20 次后，后台与内核继续运行，客户端 PSS 分别为 19.54 MiB 和 13.14 MiB。长期运行、真实业务流量和其他平台需独立测量。
+
 ## 0.7.3 正式版
 
 提交 `24a1c967` 的 [Memory Benchmark 45788967631](https://github.com/Fu021/Clash-of-Rust/actions/runs/45788967631) 完成 80 个场景。环境为 Ubuntu 22.04 x64、Xvfb/X11、Rust 1.100.0、Mihomo 1.19.34，使用 release/light 和虚构订阅。公开读数见 [README](../../README.md#内存占用)。普通规则负载下，GUI 关闭及 TUI 退出后前端进程均已结束。约 60 秒时，客户端 PSS 分别为 17.76 MiB 和 13.44 MiB，纯 CLI 后台为 12.79 MiB。反复开关 20 次后，原后台与内核继续运行，客户端 PSS 分别为 18.95 MiB 和 13.46 MiB。本轮覆盖 Linux 短时合成负载，长期运行、真实业务流量和其他平台需独立测量。

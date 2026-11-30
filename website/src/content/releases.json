@@ -1,27 +1,52 @@
 {
-  "checked": "2026-11-26",
+  "checked": "2026-11-30",
   "series": "0.7",
   "downloads": {
     "stable": {
-      "tag": "v0.7.3",
-      "published": "2026-11-26T09:03:12Z",
+      "tag": "v0.7.4",
+      "published": "2026-11-30T19:36:17Z",
       "sizes": {
-        "windows-x64-setup.exe": 51680080,
-        "windows-arm64-setup.exe": 48019722,
-        "linux-amd64.deb": 53257968,
-        "linux-arm64.deb": 49403772,
-        "linux-x86_64.rpm": 79335576,
-        "linux-aarch64.rpm": 74854332,
-        "linux-x86_64.pkg.tar.zst": 77391509,
-        "macos-arm64.dmg": 57194263,
-        "macos-x64.dmg": 62259470,
-        "android-arm64.apk": 68803283,
-        "android-armv7.apk": 67369687,
-        "android-x64.apk": 71588557
+        "windows-x64-setup.exe": 52113045,
+        "windows-arm64-setup.exe": 48399888,
+        "linux-amd64.deb": 53641988,
+        "linux-arm64.deb": 49730516,
+        "linux-x86_64.rpm": 80068822,
+        "linux-aarch64.rpm": 75556327,
+        "linux-x86_64.pkg.tar.zst": 77893968,
+        "macos-arm64.dmg": 57863938,
+        "macos-x64.dmg": 62942024,
+        "android-arm64.apk": 69221075,
+        "android-armv7.apk": 67726039,
+        "android-x64.apk": 72047309
       }
     }
   },
   "releases": [
+    {
+      "version": "0.7.4", "channel": "stable", "date": "2026-11-30",
+      "en": {
+        "title": "Global YAML overrides and subscription source views",
+        "highlights": [
+          "Use a global YAML override to share rule providers and prepend or append rules. Subscription refreshes reapply the override and preserve custom rules saved for each subscription.",
+          "View original and runtime YAML on desktop and Android. The built-in editor supports search, paste and undo. Desktop can also open a temporary copy in the default YAML editor.",
+          "TUI and CLI can view subscription sources and edit or validate global overrides. The Settings page and terminal commands provide the website guide in the current language.",
+          "After an upgrade, the client prefers the newer verified Geo data. Diagnostics include dual-stack routing and preserve the latest core startup failure on desktop."
+        ],
+        "known": "A previous macOS update led to a core startup failure and two authorization prompts. Restarting the core restored service. Recent testing did not reproduce the issue.",
+        "summary": "Global YAML overrides, original and runtime YAML views, and more detailed startup diagnostics."
+      },
+      "zh": {
+        "title": "全局 YAML 覆写与订阅源码",
+        "highlights": [
+          "可用全局 YAML 覆写共用规则集和前置、追加规则。订阅刷新会重新合并覆写，并保留为各订阅单独保存的自定义规则。",
+          "桌面和 Android 可查看原始 YAML 与运行 YAML。内置编辑器支持查找、粘贴和撤销，桌面也可用默认 YAML 编辑器打开临时副本。",
+          "TUI 和 CLI 都可查看订阅源码、编辑及校验全局覆写。设置页和终端可查看当前语言的官网指南。",
+          "升级后优先使用较新且通过校验的 Geo 数据。诊断报告增加双栈分流信息，桌面保留最近一次内核启动失败。"
+        ],
+        "known": "macOS 更新后曾出现内核启动失败及两次授权提示，手动重启内核后恢复。近期实测未复现。",
+        "summary": "全局 YAML 覆写、原始与运行 YAML 查看及更详细的启动诊断。"
+      }
+    },
     {
       "version": "0.7.3", "channel": "stable", "date": "2026-11-26",
       "en": {

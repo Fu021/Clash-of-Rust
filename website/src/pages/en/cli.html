@@ -37,6 +37,7 @@ cor profile list
 cor profile update --all
 cor profile import ./subscription.yaml --name local
 cor profile export home --output profile.yaml
+cor profile source home --view runtime
 cor profile remove local --yes</pre>
       <p>Use a full ID or unique name; duplicates require an ID. Import from a local path or stdin. Failed updates keep the old configuration. Updating all returns nonzero if any item fails while preserving successful updates.</p>
       <p>Credentials are hidden by default. A complete backup requires <code>--show-secrets</code> and careful storage. Default direct cannot be removed; removing the active profile falls back to it. See <a href="{{docs}}/cli/profiles-and-rules.md">profile editing and file boundaries ↗</a>.</p>
@@ -95,7 +96,11 @@ cor config set update_check_interval_minutes 0</pre>
       <p>Subscription and update intervals use minutes: 0 disables, default 360, maximum 10080. A pure CLI backend does not add an automatic software-check task. <code>cor help config set</code> lists writable fields; shared validation still applies.</p>
       <pre class="term" aria-label="Validate and export the effective configuration">cor config check
 cor config effective --output effective.yaml</pre>
-      <p><code>check</code> validates the merged configuration; <code>effective</code> exports runtime YAML with overrides and credentials removed by default. Neither rewrites the original profile. Sensitive values require an explicit <code>--show-secrets</code>.</p>
+      <p><code>check</code> validates the merged configuration. <code>effective</code> exports runtime YAML with overrides included and credentials redacted by default. The original profile stays intact. Sensitive values require an explicit <code>--show-secrets</code>.</p>
+      <pre class="term" aria-label="Edit the global YAML override">cor config override edit
+cor config override check ./merge.yaml
+cor config override apply ./merge.yaml --state on</pre>
+      <p>Run <code>edit</code> in an interactive terminal to open the <a href="tui.html#yaml-override">multiline editor</a>. Scripts can use <code>check</code> to validate a file and <code>apply</code> to save it. Both accept <code>-</code> for stdin. Running <code>apply --state off</code> alone disables the override and keeps its text. <code>cor guide</code> prints the website guide address in the current language.</p>
       <p>The same account shares GUI data by default. <code>--data-dir</code> and <code>--resources</code> choose separate data and resources; keep them for queries, updates and diagnostics. Linux root can select a user with <code>--user</code>; this does not make TUN a user-isolated network.</p>
     </section>
     <section id="updates">
