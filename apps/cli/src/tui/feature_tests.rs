@@ -344,6 +344,7 @@ fn desktop_operation_rows_keep_the_complete_command_name_visible() {
     state.page = Page::Tools;
     for spec in form::commands() {
         state.query = spec.path.into();
+        let command_prefix = format!("› {}  ·", spec.path);
         state.selected = state
             .items()
             .iter()
@@ -356,7 +357,7 @@ fn desktop_operation_rows_keep_the_complete_command_name_visible() {
                 .find(|line| line.tone == render::Tone::Selected)
                 .unwrap();
             assert!(
-                selected.text.trim_end().ends_with(spec.path),
+                selected.text.trim_start().starts_with(&command_prefix),
                 "{} at {columns}×{rows}: {}",
                 spec.path,
                 selected.text
@@ -639,7 +640,9 @@ fn every_management_form_fits_supported_terminal_sizes_and_keeps_execution_visib
 }
 
 #[test]
-fn wrapped_operation_rows_preserve_descriptions_commands_and_keyboard_selection() {
+fn wrapped_operation_rows_show_commands_before_descriptions_and_preserve_selection() {
+    use clash_client_core::config::Language;
+
     let compact = |text: &str| {
         text.chars()
             .filter(|character| !character.is_whitespace())
@@ -652,20 +655,21 @@ fn wrapped_operation_rows_preserve_descriptions_commands_and_keyboard_selection(
         state.selected = index;
         let path = state.items()[index].to_owned();
         let spec = form::commands().find(|spec| spec.path == path).unwrap();
-        for columns in [36, 40, 60, 120] {
-            let frame = render::frame(&state, columns, 24);
-            let selected = frame
-                .iter()
-                .filter(|line| line.tone == render::Tone::Selected)
-                .map(|line| line.text.as_str())
-                .collect::<String>();
-            let selected = compact(&selected);
-            assert!(
-                selected.contains(&compact(spec.localized_description(state.language))),
-                "{columns}: {selected}"
-            );
-            assert!(selected.contains(&compact(&path)), "{columns}: {selected}");
-            assert!(!selected.contains('…'), "{columns}: {selected}");
+        for language in [Language::English, Language::SimplifiedChinese] {
+            state.language = language;
+            let expected = compact(&format!(
+                "› {path} · {}",
+                spec.localized_description(language)
+            ));
+            for columns in [36, 40, 60, 120] {
+                let frame = render::frame(&state, columns, 24);
+                let selected = frame
+                    .iter()
+                    .filter(|line| line.tone == render::Tone::Selected)
+                    .map(|line| line.text.as_str())
+                    .collect::<String>();
+                assert_eq!(compact(&selected), expected, "{columns}: {selected}");
+            }
         }
         state.key(Key::Enter);
         assert_eq!(state.form.as_ref().unwrap().spec.path, path);

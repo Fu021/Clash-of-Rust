@@ -99,8 +99,8 @@ pub(super) fn tools(state: &State, width: usize, height: usize) -> Vec<(String, 
             format!(
                 "{} {}  · {}",
                 if index == state.selected { "›" } else { " " },
-                spec.localized_description(state.language),
-                spec.path
+                spec.path,
+                spec.localized_description(state.language)
             ),
             if index == state.selected {
                 Tone::Selected
