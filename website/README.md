@@ -1,6 +1,6 @@
 # 产品网站
 
-`website/` 是独立静态产品网站，正式地址为 https://clash-of-rust.fu021.shop/ 。默认中文，英文位于 `en/`，通过语言按钮切换；不按浏览器语言或旧偏好自动跳转。首页、快速上手、GUI/TUI/CLI 三本手册、网络工具、下载与版本记录共八种页面，双语十六页，不连接本机控制器，也不改变代理或 TUN。
+`website/` 是独立静态产品网站，正式地址为 https://cor.fu021.uk/ 。默认中文，英文位于 `en/`，通过语言按钮切换；不按浏览器语言或旧偏好自动跳转。首页、快速上手、GUI/TUI/CLI 三本手册、网络工具、下载与版本记录共八种页面，双语十六页，不连接本机控制器，也不改变代理或 TUN。
 
 ## 预览与维护
 
@@ -69,9 +69,11 @@ python3 -B website/export_preview.py
 
 ## 部署
 
-[Cloudflare Workers 网站](https://clash-of-rust.fu021.shop/)从仓库构建。仓库根目录执行 `python3 -B website/build.py`，再运行 `npx wrangler deploy`。现有显式传入 Worker 名称、静态目录和兼容日期的命令也使用根目录的 `wrangler.toml`，由首次迁移创建 SQLite Durable Object。推送来源分支可能触发现有自动部署，部署后可查询 `/api/visitors` 检查计数接口。
+[Cloudflare Workers 网站](https://cor.fu021.uk/)从仓库构建。仓库根目录执行 `python3 -B website/build.py`，再运行 `npx wrangler deploy`。现有显式传入 Worker 名称、静态目录和兼容日期的命令也使用根目录的 `wrangler.toml`，由首次迁移创建 SQLite Durable Object。推送来源分支可能触发现有自动部署，部署后可查询 `/api/visitors` 检查计数接口。
 
 根目录的 `wrangler.toml` 用 `workers_dev = false` 和 `preview_urls = false` 在每次部署时关闭 Worker 自带的生产域名、版本 URL 和 `workers.dev` 预览域名。正式站点由 Cloudflare 中单独设置的自定义域名绑定提供。[Wrangler 配置说明](https://developers.cloudflare.com/workers/wrangler/configuration/)
+
+迁移官网域名时，同步核对网站的 canonical、语言声明、站点地图、访客接口允许的主机，以及双语 README、Issue 模板和客户端指南入口。旧域名的跨域永久跳转由 Cloudflare 管理，配置后应验证旧页面在跳转时保留路径和查询参数。
 
 为避免无关客户端提交触发网站构建，在 Workers 项目的 **Settings → Build → Build watch paths** 配置 Include paths，加入 `website/*`、`wrangler.toml`、`resources/icons/wordmark-light.svg`、`resources/icons/wordmark-dark.svg`，Exclude paths 留空。这覆盖网站源码、构建脚本、部署配置和共享字标。该配置在 Cloudflare 账户中保存；保存后分别用网站输入变化和无关文件变化验证。按 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/)，空 push、至少 20 个提交或至少 3000 个文件变化仍会直接构建。
 

@@ -179,8 +179,11 @@ class SiteTests(unittest.TestCase):
         redirects = (build.DIST/'_redirects').read_text()
         self.assertIn('/features /guide 301', redirects)
         self.assertIn('/zh/:page /:page 301', redirects)
-        self.assertIn('Sitemap: https://clash-of-rust.fu021.shop/sitemap.xml',
+        self.assertIn(f'Sitemap: {build.SITE_URL}/sitemap.xml',
                       (build.DIST/'robots.txt').read_text())
+        site_host = urlsplit(build.SITE_URL).netloc
+        worker_config = (REPO_ROOT/'wrangler.toml').read_text(encoding='utf-8')
+        self.assertIn(f'VISITOR_HOST = "{site_host}"', worker_config.splitlines())
         entries = ET.parse(build.DIST/'sitemap.xml').getroot()
         self.assertEqual(len(entries), 2 * len(build.PAGES))
         self.assertEqual({urlsplit(entry[0].text).path for entry in entries},
@@ -188,7 +191,7 @@ class SiteTests(unittest.TestCase):
                           for prefix in ('/', '/en/') for name in build.PAGES})
         for entry in entries:
             url = urlsplit(entry[0].text)
-            self.assertEqual(url.netloc, 'clash-of-rust.fu021.shop')
+            self.assertEqual((url.scheme, url.netloc), ('https', site_host))
             path = build.DIST / url.path.lstrip('/')
             target = path/'index.html' if url.path.endswith('/') else path.with_suffix('.html')
             self.assertTrue(target.is_file(), url.path)

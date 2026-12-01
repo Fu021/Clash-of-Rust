@@ -18,7 +18,7 @@ SRC = ROOT / "src"
 DIST = ROOT / "dist"
 REPO_URL = "https://github.com/Fu021/Clash-of-Rust"
 DOCS_URL = f"{REPO_URL}/blob/main/docs"
-SITE_URL = "https://clash-of-rust.fu021.shop"
+SITE_URL = "https://cor.fu021.uk"
 PAGES = ("index", "start", "guide", "tui", "cli", "tools", "download", "releases")
 SPACING = ("0.9", "1", "1.1", "1.2", "1.3", "1.4", "1.6")
 

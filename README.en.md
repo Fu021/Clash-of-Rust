@@ -19,8 +19,8 @@
   <a href="https://github.com/Fu021/Clash-of-Rust/releases"><img src="https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/total?label=downloads&amp;color=577cad" alt="Total downloads across all releases"></a>
 </p>
 <p align="center">
-  <a href="https://clash-of-rust.fu021.shop/en/"><img src="resources/icons/website-button-en.svg" width="176" height="44" alt="Project website — features and downloads"></a>
-  <a href="https://clash-of-rust.fu021.shop/en/download"><img src="resources/icons/download-button-en.svg" width="136" height="44" alt="Download the installer for your platform and architecture"></a>
+  <a href="https://cor.fu021.uk/en/"><img src="resources/icons/website-button-en.svg" width="176" height="44" alt="Project website — features and downloads"></a>
+  <a href="https://cor.fu021.uk/en/download"><img src="resources/icons/download-button-en.svg" width="136" height="44" alt="Download the installer for your platform and architecture"></a>
 </p>
 
 Clash of Rust is a native proxy client built with **Rust + Slint + mihomo**. The desktop GUI, TUI, and `cor` command line share a backend. Android has a dedicated client.
@@ -61,7 +61,7 @@ Desktop component previews and an actual terminal frame from an isolated test of
 
 ## Installation and Usage
 
-The table links to stable version 0.7.4. Find `.sha256` files and other versions on the [download page](https://clash-of-rust.fu021.shop/en/download) and in [GitHub Releases](https://github.com/Fu021/Clash-of-Rust/releases).
+The table links to stable version 0.7.4. Find `.sha256` files and other versions on the [download page](https://cor.fu021.uk/en/download) and in [GitHub Releases](https://github.com/Fu021/Clash-of-Rust/releases).
 
 | Platform | Installers and download counts |
 | --- | --- |
@@ -83,7 +83,7 @@ The table links to stable version 0.7.4. Find `.sha256` files and other versions
 [android-armv7]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-android-armv7.apk
 [android-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-android-x64.apk
 
-On Windows, run the installer. On Linux, choose a DEB, RPM or native Arch package for your distribution and follow the [installation steps](https://clash-of-rust.fu021.shop/en/download#linux). On macOS, drag the app from the DMG to Applications. On Android, install the APK and approve the first VPN connection. You can add a toggle to Quick Settings.
+On Windows, run the installer. On Linux, choose a DEB, RPM or native Arch package for your distribution and follow the [installation steps](https://cor.fu021.uk/en/download#linux). On macOS, drag the app from the DMG to Applications. On Android, install the APK and approve the first VPN connection. You can add a toggle to Quick Settings.
 
 Open the app, import a subscription on the Subscriptions page, and select a node on the Proxies page. From Home, enable System Proxy or TUN. On Android, connect to the VPN from Home.
 

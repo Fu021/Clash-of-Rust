@@ -19,8 +19,8 @@
   <a href="https://github.com/Fu021/Clash-of-Rust/releases"><img src="https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/total?label=downloads&amp;color=577cad" alt="全部版本累计下载次数"></a>
 </p>
 <p align="center">
-  <a href="https://clash-of-rust.fu021.shop/"><img src="resources/icons/website-button.svg" width="176" height="44" alt="访问项目网站：功能介绍与软件下载"></a>
-  <a href="https://clash-of-rust.fu021.shop/download"><img src="resources/icons/download-button.svg" width="136" height="44" alt="下载安装：选择平台与架构"></a>
+  <a href="https://cor.fu021.uk/"><img src="resources/icons/website-button.svg" width="176" height="44" alt="访问项目网站：功能介绍与软件下载"></a>
+  <a href="https://cor.fu021.uk/download"><img src="resources/icons/download-button.svg" width="136" height="44" alt="下载安装：选择平台与架构"></a>
 </p>
 
 Clash of Rust 是基于 **Rust + Slint + mihomo** 的原生代理客户端。桌面 GUI、TUI 和 `cor` 命令行共用后台，Android 提供独立客户端。
@@ -61,7 +61,7 @@ Clash of Rust 是基于 **Rust + Slint + mihomo** 的原生代理客户端。桌
 
 ## 安装与使用
 
-下表提供 **0.7.4 正式版**安装包。`.sha256` 校验文件和其他版本见[下载页](https://clash-of-rust.fu021.shop/download)及 [GitHub Releases](https://github.com/Fu021/Clash-of-Rust/releases)。
+下表提供 **0.7.4 正式版**安装包。`.sha256` 校验文件和其他版本见[下载页](https://cor.fu021.uk/download)及 [GitHub Releases](https://github.com/Fu021/Clash-of-Rust/releases)。
 
 | 平台 | 安装包与下载次数 |
 | --- | --- |
@@ -83,7 +83,7 @@ Clash of Rust 是基于 **Rust + Slint + mihomo** 的原生代理客户端。桌
 [android-armv7]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-android-armv7.apk
 [android-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-android-x64.apk
 
-Windows 运行安装程序。Linux 按发行版选择 DEB、RPM 或 Arch 原生包，命令见[安装与校验](https://clash-of-rust.fu021.shop/download#linux)。macOS 将 DMG 内的应用拖入「应用程序」。Android 安装 APK 后，在首次连接时允许 VPN 授权，可在系统快捷设置中添加开关磁贴。
+Windows 运行安装程序。Linux 按发行版选择 DEB、RPM 或 Arch 原生包，命令见[安装与校验](https://cor.fu021.uk/download#linux)。macOS 将 DMG 内的应用拖入「应用程序」。Android 安装 APK 后，在首次连接时允许 VPN 授权，可在系统快捷设置中添加开关磁贴。
 
 打开应用后，在「订阅」页导入订阅，在「代理」页选择节点，再从首页启用系统代理或 TUN。Android 从首页连接 VPN。
 

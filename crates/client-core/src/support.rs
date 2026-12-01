@@ -14,8 +14,8 @@ pub const BUG_REPORT_URL: &str =
 
 pub fn gui_guide_url(language: crate::config::Language) -> &'static str {
     language.text(
-        "https://clash-of-rust.fu021.shop/guide",
-        "https://clash-of-rust.fu021.shop/en/guide",
+        "https://cor.fu021.uk/guide",
+        "https://cor.fu021.uk/en/guide",
     )
 }
 

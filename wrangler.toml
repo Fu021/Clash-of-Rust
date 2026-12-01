@@ -9,7 +9,7 @@ directory = "website/dist"
 binding = "ASSETS"
 
 [vars]
-VISITOR_HOST = "clash-of-rust.fu021.shop"
+VISITOR_HOST = "cor.fu021.uk"
 
 [[durable_objects.bindings]]
 name = "SITE_VISITORS"
