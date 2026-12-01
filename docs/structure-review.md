@@ -56,8 +56,8 @@ Clash-of-Rust/
 │   │   └── core/                  Go / mihomo 移动桥接
 │   └── ios/                       宿主占位，尚无可用 VPN 客户端
 ├── crates/                        共享模块
-│   ├── client-core/               配置、存储、订阅、规则、控制器、DNS、检测与诊断
-│   ├── client-runtime/            桌面 / CLI 内核生命周期、平台网络、更新与控制服务
+│   ├── client-core/               配置、存储、订阅、规则、更新查询、控制器、DNS、检测与诊断
+│   ├── client-runtime/            桌面 / CLI 内核生命周期、平台网络、安装更新与控制服务
 │   ├── client-ui/                 桌面界面、共享 Slint 组件与界面模型
 │   │   ├── ui/models.slint        两端共享数据类型
 │   │   ├── ui/state.slint         桌面状态和动作

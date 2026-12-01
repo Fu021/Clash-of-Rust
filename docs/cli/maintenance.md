@@ -84,6 +84,8 @@ CLI 后台使用 Linux systemd user unit、macOS LaunchAgent、Windows 当前用
 
 Fedora 和 openSUSE 的 RPM，以及使用旧 `pacman` 标记的 Arch 安装，仍交由对应的[包管理器](../workflows/versions.md#版本与更新通道)更新。此时 `cor update check` 的 JSON 用 `package_manager` 指出更新方式，`package` 为 `null`。
 
+启用预发布通道后，若 GitHub 的预发布检查未完成，`cor update check` 会提示并保留已确认的正式版更新。JSON 此时附带 `preview_check_incomplete: true` 和本地化 `warning`。
+
 新版 Windows 客户端更新支持交接闸门的安装包时，等待 UAC 不占用后台状态锁；授权后还会核对任务与窗口身份，再提交停机。旧安装包仍采用兼容交接，不能保证授权等待期间的状态查询立即返回，范围见[Windows 更新交接](../agent-failures/downloads.md)。
 
 ### Linux 纯命令行安装

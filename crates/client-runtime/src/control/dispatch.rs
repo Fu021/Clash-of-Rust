@@ -428,7 +428,7 @@ async fn install_update(
         |port, prereleases, api| async move {
             let available = crate::update::check_with_prereleases(port, prereleases)
                 .await?
-                .ok_or_else(|| anyhow::anyhow!("当前更新通道没有可安装的版本"))?;
+                .require_available(clash_client_core::config::Language::SimplifiedChinese)?;
             available.require_selected(expected.as_ref())?;
             crate::update::download(available, port, Some(api), |_| {}).await
         },

@@ -795,7 +795,7 @@ enum Update {
     Geo(u64, std::result::Result<tempfile::TempDir, String>),
     Checked(
         u64,
-        std::result::Result<Option<core::update::Package>, String>,
+        std::result::Result<core::update::Check<core::update::Package>, String>,
     ),
     DownloadProgress(u64, core::update::Progress),
     Downloaded(u64, std::result::Result<(), String>),
@@ -854,8 +854,10 @@ enum UpdateStatus {
         version: String,
         preview: bool,
         size: u64,
+        preview_incomplete: bool,
     },
     NoUpdate,
+    PreviewIncomplete,
     CheckFailed(String),
     ChannelChanged,
     ProtectionPaused,
@@ -878,11 +880,28 @@ impl UpdateStatus {
                 version,
                 preview,
                 size,
-            } => format!(
-                "{} · {:.1} MiB",
-                core::update::channel::description_in(version, *preview, core::VERSION, language),
-                *size as f64 / 1024.0 / 1024.0
-            ),
+                preview_incomplete,
+            } => {
+                let description = format!(
+                    "{} · {:.1} MiB",
+                    core::update::channel::description_in(
+                        version,
+                        *preview,
+                        core::VERSION,
+                        language
+                    ),
+                    *size as f64 / 1024.0 / 1024.0
+                );
+                if *preview_incomplete {
+                    format!(
+                        "{description} · {}",
+                        core::update::incomplete_preview(language)
+                    )
+                } else {
+                    description
+                }
+            }
+            Self::PreviewIncomplete => core::update::incomplete_preview(language).into(),
             Self::NoUpdate => language
                 .text(
                     "当前更新通道没有可用的 Android 更新",
@@ -1943,8 +1962,10 @@ async fn run_loop(
                     Some(Update::Checked(generation,result)) if generation == state.update_generation =>{
                         state.update_busy=false;state.update_downloading=false;
                         match result {
-                            Ok(package)=>{
-                                state.update_status=package.as_ref().map_or(UpdateStatus::NoUpdate,|p|UpdateStatus::Available{version:p.version.clone(),preview:p.preview,size:p.size});
+                            Ok(check)=>{
+                                let package = check.available;
+                                let no_update = if check.preview_incomplete { UpdateStatus::PreviewIncomplete } else { UpdateStatus::NoUpdate };
+                                state.update_status=package.as_ref().map_or(no_update,|p|UpdateStatus::Available{version:p.version.clone(),preview:p.preview,size:p.size,preview_incomplete:check.preview_incomplete});
                                 state.update_downloaded=state.update_downloaded && state.update_package.as_ref().map(|p|&p.version)==package.as_ref().map(|p|&p.version);
                                 state.update_package=package;
                             }

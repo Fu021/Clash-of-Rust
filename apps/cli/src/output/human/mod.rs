@@ -527,16 +527,20 @@ pub(super) fn write(out: &mut dyn Write, args: &Args, value: &Value) -> Result<(
                     language.text("发布页面", "Release page"),
                     &text_in(value, "url", language),
                     language,
-                )
-            } else {
-                message(
+                )?;
+            } else if value["preview_check_incomplete"] != true {
+                return message(
                     out,
                     language.text(
                         "当前更新通道没有可安装的版本",
                         "No update is available on the selected channel",
                     ),
-                )
+                );
             }
+            if value["preview_check_incomplete"] == true {
+                message(out, clash_client_runtime::update::incomplete_preview(language))?;
+            }
+            Ok(())
         }
         "update install" if value["state"] == "succeeded" => message(
             out,

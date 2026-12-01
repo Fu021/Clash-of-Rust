@@ -387,7 +387,7 @@ enum Message {
     UpdateGeo,
     GeoFinished(Result<(), String>),
     CheckUpdate,
-    UpdateChecked(u64, Result<Option<update::Available>, String>),
+    UpdateChecked(u64, Result<update::Check<update::Available>, String>),
     InstallUpdateConfirmed(String),
     InstallUpdate,
     CancelUpdateDownload,
@@ -1375,7 +1375,7 @@ impl App {
                             }
                         }
                     }
-                    self.updates.finish(result);
+                    self.updates.finish_check(result);
                 }
             }
             Message::InstallUpdate => {

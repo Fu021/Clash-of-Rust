@@ -757,13 +757,13 @@ mod tests {
             assert!(app.updates.begin());
             let _ = app.update(Message::UpdateChecked(
                 app.updates.check_id,
-                Ok(Some(update::Available {
+                Ok(update::Check::complete(Some(update::Available {
                     version: "99.0.0".into(),
                     url: update::RELEASES_URL.into(),
                     preview: false,
                     package: None,
                     package_manager: Some(manager),
-                })),
+                }))),
             ));
             assert!(app.updates.status.contains(hint));
             let _ = app.update(Message::InstallUpdate);
@@ -789,10 +789,16 @@ mod tests {
                 package_manager: None,
             })
         };
-        let _ = app.update(Message::UpdateChecked(previous, Ok(offer())));
+        let _ = app.update(Message::UpdateChecked(
+            previous,
+            Ok(update::Check::complete(offer())),
+        ));
         assert!(app.updates.checking);
         assert!(app.updates.available.is_none());
-        let _ = app.update(Message::UpdateChecked(current, Ok(offer())));
+        let _ = app.update(Message::UpdateChecked(
+            current,
+            Ok(update::Check::complete(offer())),
+        ));
         assert!(!app.updates.checking);
         assert!(app.updates.available.is_some());
     }

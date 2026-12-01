@@ -226,39 +226,48 @@ async fn update(args: &Args) -> Result<()> {
             settings.require_mutable()?;
             (None, None, settings.update_prereleases)
         };
-    if args.path == "update install" {
+    let install = args.path == "update install";
+    if install {
         terminal_install_mode(args)?;
-        let available =
-            clash_client_runtime::update::check_with_prereleases(port, include_prereleases)
-                .await?
-                .context(args.language().text(
-                    "当前更新通道没有可安装的版本",
-                    "The current update channel has no installable version",
-                ))?;
-        return install_selected_update(args, available).await;
     }
-    let available =
+    let check =
         clash_client_runtime::update::check_with_prereleases(port, include_prereleases).await?;
     if args.path == "update check" {
-        return output::emit(
-            args,
-            match available {
-                Some(update) => {
-                    let mut result = json!({
-                        "available": true,
-                        "version": update.version,
-                        "preview": update.preview,
-                        "url": update.url,
-                        "package": update.package.map(|package| package.asset.name)
-                    });
-                    if let Some(manager) = update.package_manager {
-                        result["package_manager"] = json!(manager);
-                    }
-                    result
+        let mut result = match check.available {
+            Some(update) => {
+                let mut result = json!({
+                    "available": true,
+                    "version": update.version,
+                    "preview": update.preview,
+                    "url": update.url,
+                    "package": update.package.map(|package| package.asset.name)
+                });
+                if let Some(manager) = update.package_manager {
+                    result["package_manager"] = json!(manager);
                 }
-                None => json!({"available":false}),
-            },
+                result
+            }
+            None => json!({"available":false}),
+        };
+        if check.preview_incomplete {
+            result["preview_check_incomplete"] = json!(true);
+            result["warning"] = json!(clash_client_runtime::update::incomplete_preview(
+                args.language()
+            ));
+        }
+        return output::emit(args, result);
+    }
+    let language = args.language();
+    let preview_incomplete = check.preview_incomplete;
+    let available = check.require_available(language)?;
+    if preview_incomplete && (install || !args.flag("quiet")) {
+        eprintln!(
+            "{}",
+            clash_client_runtime::update::incomplete_preview(language)
         );
+    }
+    if install {
+        return install_selected_update(args, available).await;
     }
     let output_path = backend::absolute(
         args.get("output").context(
@@ -266,11 +275,6 @@ async fn update(args: &Args) -> Result<()> {
                 .text("请提供 --output FILE", "Pass --output FILE"),
         )?,
     )?;
-    let available = available.context(args.language().text(
-        "当前更新通道没有可安装的版本",
-        "The current update channel has no installable version",
-    ))?;
-    let language = args.language();
     let mut last_report: Option<std::time::Instant> = None;
     let downloaded = clash_client_runtime::update::download(available, port, api, |value| {
         if !args.flag("quiet")

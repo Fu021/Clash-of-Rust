@@ -3,27 +3,14 @@ use super::*;
 #[cfg(test)]
 use crate::network::routes;
 use crate::network::{Route, available_routes, request_error};
+use clash_client_core::update::metadata::{self, API, Endpoints, REQUEST_TIMEOUT};
 
 const LATEST_URL: &str = "https://github.com/Fu021/Clash-of-Rust/releases/latest";
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
-
-fn client(route: &Route) -> Result<Client> {
-    let builder = clash_client_core::network::client_builder()
-        .no_proxy()
-        .user_agent(format!("Clash-of-Rust/{}", crate::VERSION))
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(REQUEST_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none());
-    route
-        .apply(builder)?
-        .build()
-        .context("无法创建更新检查连接")
-}
 
 pub(super) async fn check(
     port: Option<crate::network::DownloadPorts>,
     include_prereleases: bool,
-) -> Result<Option<Available>> {
+) -> Result<Check<Available>> {
     // Reading settings does not change the desktop proxy, and an unavailable
     // desktop settings service must not prevent the other routes from working.
     let routes = available_routes(port, "https");
@@ -31,7 +18,7 @@ pub(super) async fn check(
     clash_client_core::update::retry_check(|| {
         check_once_channel(
             &routes,
-            API_URL,
+            API,
             LATEST_URL,
             crate::VERSION,
             include_prereleases,
@@ -48,31 +35,59 @@ async fn check_once(
     latest: &str,
     current: &str,
 ) -> Result<Option<Available>> {
-    check_once_channel(routes, api, latest, current, false, UpdateSource::Standard).await
+    let endpoints = Endpoints {
+        latest: api,
+        first_page: api,
+    };
+    Ok(check_once_channel(
+        routes,
+        endpoints,
+        latest,
+        current,
+        false,
+        UpdateSource::Standard,
+    )
+    .await?
+    .available)
 }
 async fn check_once_channel(
     routes: &[Route],
-    api: &str,
+    endpoints: Endpoints<'_>,
     latest: &str,
     current: &str,
     include_prereleases: bool,
     source: UpdateSource,
-) -> Result<Option<Available>> {
-    let (available, latest_route) = tokio::time::timeout(
-        Duration::from_secs(60),
-        discover_channel(routes, api, latest, current, include_prereleases, source),
+) -> Result<Check<Available>> {
+    let (stable, latest_route) = tokio::time::timeout(
+        Duration::from_secs(42),
+        discover_stable(routes, endpoints, latest),
     )
     .await
     .context("更新检查超时，请检查代理或稍后重试")??;
-    let Some(mut available) = available else {
-        return Ok(None);
-    };
-    if let UpdateSource::External(manager) = source {
-        available.package_manager = Some(manager);
-        available.package = None;
-        return Ok(Some(available));
+    let arch_missing = source == UpdateSource::ArchRelease
+        && latest_route.is_none()
+        && stable
+            .as_ref()
+            .is_some_and(|release| !has_arch_package(release));
+    let (mut releases, preview_incomplete) = endpoints
+        .candidates(routes, stable, include_prereleases, arch_missing)
+        .await?;
+    if source == UpdateSource::ArchRelease {
+        releases.retain(|release| {
+            (latest_route.is_some() && !release.is_preview()) || has_arch_package(release)
+        });
     }
-    if let Some(route) = latest_route {
+    let Some(mut available) = newest_channel(releases, current, include_prereleases, source)?
+    else {
+        return Ok(Check {
+            available: None,
+            preview_incomplete,
+        });
+    };
+    if let Some(route) = latest_route
+        && !available.preview
+        && source.package_name(&available.version).is_some()
+    {
         // A redirect only identifies the version. Probe both required assets
         // before publishing a downloadable update to the UI.
         available.package =
@@ -81,7 +96,10 @@ async fn check_once_channel(
                 .context("安装包信息查询超时")??;
     }
     if source == UpdateSource::ArchRelease && available.package.is_none() {
-        return Ok(None);
+        return Ok(Check {
+            available: None,
+            preview_incomplete,
+        });
     }
     if source.package_name(&available.version).is_some() && available.package.is_none() {
         bail!(
@@ -90,7 +108,16 @@ async fn check_once_channel(
             available.url
         );
     }
-    Ok(Some(available))
+    Ok(Check {
+        available: Some(available),
+        preview_incomplete,
+    })
+}
+
+fn has_arch_package(release: &Release) -> bool {
+    release.version().is_ok_and(|version| {
+        package(release, &version.to_string(), UpdateSource::ArchRelease).is_some()
+    })
 }
 
 #[cfg(test)]
@@ -100,47 +127,39 @@ async fn discover(
     latest: &str,
     current: &str,
 ) -> Result<(Option<Available>, Option<Route>)> {
-    discover_channel(routes, api, latest, current, false, UpdateSource::Standard).await
+    let (stable, route) = discover_stable(
+        routes,
+        Endpoints {
+            latest: api,
+            first_page: api,
+        },
+        latest,
+    )
+    .await?;
+    Ok((
+        newest_channel(stable, current, false, UpdateSource::Standard)?,
+        route,
+    ))
 }
-async fn discover_channel(
+async fn discover_stable(
     routes: &[Route],
-    api: &str,
+    endpoints: Endpoints<'_>,
     latest: &str,
-    current: &str,
-    include_prereleases: bool,
-    source: UpdateSource,
-) -> Result<(Option<Available>, Option<Route>)> {
-    let mut api_error = None;
-    for route in routes {
-        let result = match client(route) {
-            Ok(client) => fetch_channel(&client, api, current, include_prereleases, source).await,
-            Err(error) => Err(error),
-        };
-        match result {
-            Ok(available) => return Ok((available, None)),
-            Err(error) => {
-                if api_error.is_none() {
-                    api_error = Some(format!("{}：{error}", route.label));
-                }
-            }
-        }
-    }
-    if include_prereleases {
-        bail!(
-            "暂时无法获取预发布版本列表：{}（已尝试可用代理和直连）",
-            api_error.unwrap_or_default()
-        );
-    }
+) -> Result<(Option<Release>, Option<Route>)> {
+    let api_error = match endpoints.stable(routes).await {
+        Ok(release) => return Ok((Some(release), None)),
+        Err(error) => error,
+    };
     let mut latest_error = None;
     for route in routes {
         let result = async {
-            let response = client(route)?
+            let response = metadata::client(route)?
                 .get(latest)
                 .header(reqwest::header::CACHE_CONTROL, "no-cache")
                 .send()
                 .await
                 .map_err(|error| request_error(error, "Release 订阅"))?;
-            latest_response(response, current).await
+            latest_response(response).await
         }
         .await;
         match result {
@@ -154,16 +173,16 @@ async fn discover_channel(
     }
     bail!(
         "{}；{}（已尝试可用代理和直连）",
-        api_error.unwrap_or_default(),
+        api_error,
         latest_error.unwrap_or_default()
     );
 }
 
 // GitHub's /releases/latest excludes drafts and prereleases. Atom entries do
 // not expose the prerelease flag, so they cannot safely select stable updates.
-async fn latest_response(response: reqwest::Response, current: &str) -> Result<Option<Available>> {
+async fn latest_response(response: reqwest::Response) -> Result<Option<Release>> {
     if !response.status().is_redirection() {
-        release_bytes(response).await?;
+        metadata::read(response).await?;
         bail!("Release 订阅格式无效");
     }
     let location = response
@@ -171,10 +190,10 @@ async fn latest_response(response: reqwest::Response, current: &str) -> Result<O
         .get(reqwest::header::LOCATION)
         .and_then(|value| value.to_str().ok())
         .context("Release 订阅格式无效")?;
-    latest_release(location, current)
+    release_from_redirect(location)
 }
 
-fn latest_release(location: &str, current: &str) -> Result<Option<Available>> {
+fn release_from_redirect(location: &str) -> Result<Option<Release>> {
     let base = Url::parse(RELEASES_URL).expect("constant release URL");
     let url = base.join(location).context("Release 订阅格式无效")?;
     // With no stable release, GitHub can redirect back to the release list.
@@ -186,17 +205,13 @@ fn latest_release(location: &str, current: &str) -> Result<Option<Available>> {
         .as_str()
         .strip_prefix(&prefix)
         .context("Release 订阅格式无效")?;
-    newest_channel(
-        vec![Release {
-            tag_name: tag.to_owned(),
-            draft: false,
-            prerelease: false,
-            assets: Vec::new(),
-        }],
-        current,
-        false,
-        UpdateSource::Standard,
-    )
+    let release = Release {
+        tag_name: tag.to_owned(),
+        draft: false,
+        prerelease: false,
+        assets: Vec::new(),
+    };
+    Ok((!release.is_preview()).then_some(release))
 }
 
 async fn latest_package(
@@ -218,7 +233,7 @@ async fn latest_package(
     let Some(size) = asset_size(&client, &base, PACKAGE_LIMIT, optional).await? else {
         return Ok(None);
     };
-    if asset_size(&client, &sidecar, 1024, optional)
+    if asset_size(&client, &sidecar, CHECKSUM_LIMIT as u64, optional)
         .await?
         .is_none()
     {
@@ -268,6 +283,15 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+    fn latest_release(location: &str, current: &str) -> Result<Option<Available>> {
+        newest_channel(
+            release_from_redirect(location)?,
+            current,
+            false,
+            UpdateSource::Standard,
+        )
+    }
+
     #[tokio::test]
     async fn check_refetches_missing_package_and_checksum_instead_of_publishing_broken_update() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -289,9 +313,9 @@ mod tests {
         let missing_checksum = assets.clone();
         assets.push(serde_json::json!({"name":format!("{name}.sha256"),"size":64}));
         let bodies = [missing_package, missing_checksum, assets].map(|assets| {
-            serde_json::json!([
-                {"tag_name":"v0.6.3","draft":false,"prerelease":false,"assets":assets}
-            ])
+            serde_json::json!({
+                "tag_name":"v0.6.3","draft":false,"prerelease":false,"assets":assets
+            })
             .to_string()
         });
         let server = tokio::spawn(async move {
@@ -360,12 +384,16 @@ mod tests {
     #[tokio::test]
     async fn managed_install_discovers_versions_independently_of_assets() {
         let name = package_name("0.8.0").expect("CI desktop platform");
-        let releases = serde_json::json!([
-            {"tag_name":"v0.8.0","draft":false,"prerelease":false,"assets":[
+        let stable = serde_json::json!({
+            "tag_name":"v0.8.0","draft":false,"prerelease":false,"assets":[
                 {"name":name,"size":42},
                 {"name":format!("{name}.sha256"),"size":64}
-            ]},
-            {"tag_name":"v0.9.0-dev.1","draft":false,"prerelease":true}
+            ]
+        })
+        .to_string();
+        let releases = serde_json::json!([
+            {"tag_name":"v0.9.0-dev.1","draft":false,"prerelease":true},
+            {"tag_name":"v0.9.0","draft":false,"prerelease":false}
         ])
         .to_string();
         for (manager, preview, version) in [
@@ -373,24 +401,96 @@ mod tests {
             ("zypper", true, "0.9.0-dev.1"),
             ("pacman", false, "0.8.0"),
         ] {
-            let (api, task) = server("200 OK", releases.as_bytes(), "").await;
-            let offer = check_once_channel(
+            let (api, task) = server("200 OK", stable.as_bytes(), "").await;
+            let (page, page_task) = server("200 OK", releases.as_bytes(), "").await;
+            let check = check_once_channel(
                 &routes(None, None),
-                &api,
+                Endpoints {
+                    latest: &api,
+                    first_page: &page,
+                },
                 &api,
                 "0.7.0",
                 preview,
                 UpdateSource::External(manager),
             )
             .await
-            .unwrap()
             .unwrap();
+            assert!(!check.preview_incomplete);
+            let offer = check.available.unwrap();
             assert_eq!(offer.version, version);
             assert_eq!(offer.preview, preview);
             assert_eq!(offer.package_manager, Some(manager));
             assert!(offer.package.is_none());
             task.await.unwrap();
+            if preview {
+                page_task.await.unwrap();
+            } else {
+                page_task.abort();
+                assert!(page_task.await.unwrap_err().is_cancelled());
+            }
         }
+    }
+
+    #[tokio::test]
+    async fn failed_preview_check_keeps_the_verified_stable_installer() {
+        let name = package_name("0.8.0").expect("CI desktop platform");
+        let stable = serde_json::json!({
+            "tag_name":"v0.8.0","draft":false,"prerelease":false,"assets":[
+                {"name":name,"size":42},
+                {"name":format!("{name}.sha256"),"size":64}
+            ]
+        })
+        .to_string();
+        let (api, latest_task) = server("200 OK", stable.as_bytes(), "").await;
+        let (page, preview_task) = server("429 Too Many Requests", b"", "").await;
+        let check = check_once_channel(
+            &routes(None, None),
+            Endpoints {
+                latest: &format!("{api}/releases/latest"),
+                first_page: &format!("{page}/releases?per_page=10"),
+            },
+            &api,
+            "0.7.0",
+            true,
+            UpdateSource::Standard,
+        )
+        .await
+        .unwrap();
+        assert!(check.preview_incomplete);
+        let mut state = State::default();
+        state.finish_check(Ok(check));
+        assert!(!state.available.as_ref().unwrap().preview);
+        assert_eq!(
+            state
+                .available
+                .as_ref()
+                .unwrap()
+                .package
+                .as_ref()
+                .unwrap()
+                .asset
+                .name,
+            name
+        );
+        assert!(state.status.contains("预发布检查未完成"));
+        assert!(
+            state
+                .status_in(clash_client_core::config::Language::English)
+                .contains("Pre-release check incomplete")
+        );
+        assert!(
+            latest_task
+                .await
+                .unwrap()
+                .starts_with("GET /releases/latest HTTP/1.1")
+        );
+        assert!(
+            preview_task
+                .await
+                .unwrap()
+                .starts_with("GET /releases?per_page=10 HTTP/1.1")
+        );
     }
 
     #[tokio::test]
@@ -408,12 +508,15 @@ mod tests {
                 {"name":name,"size":42},
                 {"name":format!("{name}.sha256"),"size":64}
             ]}
-        ])
-        .to_string();
-        let (api, task) = server("200 OK", releases.as_bytes(), "").await;
+        ]);
+        let (api, task) = server("200 OK", releases[0].to_string().as_bytes(), "").await;
+        let (page, page_task) = server("200 OK", releases.to_string().as_bytes(), "").await;
         let offer = check_once_channel(
             &routes(None, None),
-            &api,
+            Endpoints {
+                latest: &api,
+                first_page: &page,
+            },
             &api,
             "0.7.0",
             false,
@@ -421,11 +524,13 @@ mod tests {
         )
         .await
         .unwrap()
+        .available
         .unwrap();
         assert_eq!(offer.version, "0.8.0");
         assert!(offer.package_manager.is_none());
         assert_eq!(offer.package.unwrap().asset.name, name);
         task.await.unwrap();
+        page_task.await.unwrap();
     }
 
     #[tokio::test]
@@ -459,7 +564,10 @@ mod tests {
         });
         let offer = check_once_channel(
             &routes,
-            "http://fixture.invalid/releases",
+            Endpoints {
+                latest: "http://fixture.invalid/releases",
+                first_page: "http://fixture.invalid/unused",
+            },
             "http://fixture.invalid/latest",
             "0.7.0",
             false,
@@ -467,6 +575,7 @@ mod tests {
         )
         .await
         .unwrap()
+        .available
         .unwrap();
         assert_eq!(offer.version, "0.8.0");
         assert_eq!(offer.package_manager, Some("dnf"));
@@ -511,7 +620,7 @@ mod tests {
         let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let closed_port = closed.local_addr().unwrap().port();
         drop(closed);
-        let body = br#"[{"tag_name":"v0.4.8","draft":false,"prerelease":false}]"#;
+        let body = br#"{"tag_name":"v0.4.8","draft":false,"prerelease":false}"#;
         let (proxy, task) = server("200 OK", body, "").await;
         let route_list = routes(Some(closed_port), Some(proxy));
         let (available, latest_route) = discover(
@@ -532,8 +641,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn partial_desktop_release_list_does_not_hide_an_update_on_the_next_route() {
-        let body = br#"[{"tag_name":"v0.4.8","draft":false,"prerelease":false}]"#;
+    async fn partial_desktop_latest_response_does_not_hide_an_update_on_the_next_route() {
+        let body = br#"{"tag_name":"v0.4.8","draft":false,"prerelease":false}"#;
         let range = format!("Content-Range: bytes 0-1/{}\r\n", body.len());
         let (proxy, proxy_task) = server("206 Partial Content", b"[]", &range).await;
         let (api, api_task) = server("200 OK", body, "").await;
@@ -591,7 +700,7 @@ mod tests {
             ),
         ] {
             let (url, server) = server(status, body, &headers).await;
-            let response = client(&Route {
+            let response = metadata::client(&Route {
                 label: "直连",
                 proxy: None,
             })
@@ -600,7 +709,7 @@ mod tests {
             .send()
             .await
             .unwrap();
-            let result = latest_response(response, "0.5.1").await;
+            let result = latest_response(response).await;
             if expected_none {
                 assert!(result.unwrap().is_none());
             } else {
@@ -657,7 +766,12 @@ mod tests {
 
     #[tokio::test]
     async fn system_proxy_works_without_a_running_core() {
-        let (proxy, task) = server("200 OK", b"[]", "").await;
+        let (proxy, task) = server(
+            "200 OK",
+            br#"{"tag_name":"v0.4.7","draft":false,"prerelease":false}"#,
+            "",
+        )
+        .await;
         let (result, fallback) = discover(
             &routes(None, Some(proxy)),
             "http://api.invalid/releases",

@@ -2,12 +2,12 @@
 use anyhow::{Context, Result, bail, ensure};
 use reqwest::Client;
 use semver::Version;
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 use tokio::io::AsyncWriteExt;
 pub mod channel;
 mod error;
+pub mod metadata;
 mod retry;
 mod route;
 pub mod schedule;
@@ -15,9 +15,37 @@ pub use error::{CheckErrorText, localize_check_error, localize_check_error_with}
 pub use retry::check as retry_check;
 pub use route::Observer as RouteObserver;
 
-const API: &str = "https://api.github.com/repos/Fu021/Clash-of-Rust/releases?per_page=100";
-const RELEASES: &str = "https://github.com/Fu021/Clash-of-Rust/releases";
-const LIMIT: u64 = 512 * 1024 * 1024;
+use metadata::{API, CHECKSUM_LIMIT, Endpoints, PACKAGE_LIMIT, Release};
+
+#[derive(Debug, Clone)]
+pub struct Check<T> {
+    pub available: Option<T>,
+    pub preview_incomplete: bool,
+}
+
+impl<T> Check<T> {
+    pub fn complete(available: Option<T>) -> Self {
+        Self {
+            available,
+            preview_incomplete: false,
+        }
+    }
+
+    pub fn require_available(self, language: crate::config::Language) -> Result<T> {
+        self.available.context(if self.preview_incomplete {
+            incomplete_preview(language)
+        } else {
+            language.text(
+                "当前更新通道没有可安装的版本",
+                "The current update channel has no installable version",
+            )
+        })
+    }
+}
+
+pub fn incomplete_preview(language: crate::config::Language) -> &'static str {
+    crate::messages::update_check_preview_incomplete(language)
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Progress {
@@ -56,20 +84,6 @@ pub struct Package {
     pub checksum_url: String,
     digest: Option<String>,
 }
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    size: u64,
-    digest: Option<String>,
-}
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
-    #[serde(default)]
-    assets: Vec<Asset>,
-}
 fn client(route: &crate::network::Route, timeout: Duration) -> Result<Client> {
     route
         .apply(
@@ -79,26 +93,7 @@ fn client(route: &crate::network::Route, timeout: Duration) -> Result<Client> {
                 .connect_timeout(Duration::from_secs(5))
                 .read_timeout(Duration::from_secs(30))
                 .timeout(timeout)
-                .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                    let u = attempt.url();
-                    if attempt.previous().len() < 5
-                        && u.scheme() == "https"
-                        && u.username().is_empty()
-                        && u.password().is_none()
-                        && matches!(
-                            u.host_str(),
-                            Some(
-                                "github.com"
-                                    | "release-assets.githubusercontent.com"
-                                    | "objects.githubusercontent.com"
-                            )
-                        )
-                    {
-                        attempt.follow()
-                    } else {
-                        attempt.error("更新下载重定向地址无效")
-                    }
-                })),
+                .redirect(metadata::installer_redirects()),
         )?
         .build()
         .context("无法创建更新连接")
@@ -145,30 +140,10 @@ fn select_channel(
             return Ok(None);
         }
         let name = format!("Clash-of-Rust-{version}-{suffix}");
-        let matches = release
-            .assets
-            .iter()
-            .filter(|a| a.name == name)
-            .collect::<Vec<_>>();
-        let sidecar = format!("{name}.sha256");
-        ensure!(
-            matches.len() == 1
-                && release
-                    .assets
-                    .iter()
-                    .filter(|a| a.name == sidecar && a.size > 0 && a.size <= 1024)
-                    .count()
-                    == 1,
-            "版本 {version} 缺少本平台安装包或校验文件（{suffix}）"
-        );
-        let asset = matches[0];
-        ensure!(asset.size > 0 && asset.size <= LIMIT, "安装包大小无效");
-        let mut url = reqwest::Url::parse(RELEASES)?;
-        url.path_segments_mut()
-            .map_err(|_| anyhow::anyhow!("更新地址无效"))?
-            .push("download")
-            .push(&release.tag_name)
-            .push(&name);
+        let asset = release
+            .installer_asset(&name)
+            .with_context(|| format!("版本 {version} 缺少本平台安装包或校验文件（{suffix}）"))?;
+        let url = release.installer_url(&name);
         return Ok(Some(Package {
             preview: release.prerelease || !version.pre.is_empty(),
             version: version.to_string(),
@@ -186,14 +161,16 @@ pub async fn check(
     suffix: &str,
     port: Option<crate::network::DownloadPorts>,
 ) -> Result<Option<Package>> {
-    check_with_prereleases(current, suffix, port, false).await
+    Ok(check_with_prereleases(current, suffix, port, false)
+        .await?
+        .available)
 }
 pub async fn check_with_prereleases(
     current: &str,
     suffix: &str,
     port: Option<crate::network::DownloadPorts>,
     include_prereleases: bool,
-) -> Result<Option<Package>> {
+) -> Result<Check<Package>> {
     // Validate local arguments once; retry only the remote discovery operation.
     Version::parse(current).context("当前客户端版本号无效")?;
     ensure!(
@@ -214,54 +191,34 @@ async fn check_once(
     routes: &[crate::network::Route],
     endpoint: &str,
 ) -> Result<Option<Package>> {
-    check_once_channel(current, suffix, routes, endpoint, false).await
+    let endpoints = Endpoints {
+        latest: endpoint,
+        first_page: endpoint,
+    };
+    Ok(
+        check_once_channel(current, suffix, routes, endpoints, false)
+            .await?
+            .available,
+    )
 }
 async fn check_once_channel(
     current: &str,
     suffix: &str,
     routes: &[crate::network::Route],
-    endpoint: &str,
+    endpoints: Endpoints<'_>,
     include_prereleases: bool,
-) -> Result<Option<Package>> {
-    let mut errors = Vec::new();
-    for route in routes {
-        let result = async {
-            let bytes = bounded(
-                client(route, Duration::from_secs(20))?
-                    .get(endpoint)
-                    .header(reqwest::header::CACHE_CONTROL, "no-cache")
-                    .send()
-                    .await?,
-                2 * 1024 * 1024,
-            )
-            .await?;
-            select_channel(
-                serde_json::from_slice(&bytes)?,
-                current,
-                suffix,
-                include_prereleases,
-            )
-        }
-        .await;
-        match result {
-            Ok(p) => return Ok(p),
-            Err(e) => errors.push(format!("{}：{e}", route.label)),
-        }
-    }
-    bail!("检查更新失败：{}", errors.join("；"))
+) -> Result<Check<Package>> {
+    let stable = endpoints.stable(routes).await?;
+    let (releases, preview_incomplete) = endpoints
+        .candidates(routes, Some(stable), include_prereleases, false)
+        .await?;
+    Ok(Check {
+        available: select_channel(releases, current, suffix, include_prereleases)?,
+        preview_incomplete,
+    })
 }
 fn checksum(bytes: &[u8], name: &str) -> Result<String> {
-    let text = std::str::from_utf8(bytes)?.trim();
-    let words = text.split_whitespace().collect::<Vec<_>>();
-    ensure!(
-        !words.is_empty()
-            && words.len() <= 2
-            && words[0].len() == 64
-            && words[0].bytes().all(|b| b.is_ascii_hexdigit())
-            && (words.len() == 1 || words[1].trim_start_matches('*') == name),
-        "更新校验文件格式无效"
-    );
-    Ok(words[0].to_ascii_lowercase())
+    metadata::sha256_sidecar(bytes, Some(name)).context("更新校验文件格式无效")
 }
 pub async fn download(
     package: &Package,
@@ -281,7 +238,10 @@ async fn download_via(
     api: Option<&crate::api::Api>,
     mut progress: impl FnMut(Progress),
 ) -> Result<()> {
-    ensure!(package.size > 0 && package.size <= LIMIT, "安装包大小无效");
+    ensure!(
+        (1..=PACKAGE_LIMIT).contains(&package.size),
+        "安装包大小无效"
+    );
     let parent = path.parent().context("更新缓存路径无效")?;
     tokio::fs::create_dir_all(parent).await?;
     let mut errors = Vec::new();
@@ -302,7 +262,7 @@ async fn download_via(
                             .timeout(Duration::from_secs(30))
                             .send()
                             .await?,
-                        1024,
+                        CHECKSUM_LIMIT,
                     )
                     .await?,
                     &package.name,
@@ -343,7 +303,7 @@ async fn download_via(
                     let chunk = chunk.as_ref();
                     count += chunk.len() as u64;
                     ensure!(
-                        count <= package.size && count <= LIMIT,
+                        count <= package.size && count <= PACKAGE_LIMIT,
                         "安装包超过预期大小"
                     );
                     file.write_all(chunk).await?;
@@ -641,17 +601,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn partial_android_release_list_does_not_hide_an_update_on_the_next_route() {
+    async fn partial_android_latest_response_does_not_hide_an_update_on_the_next_route() {
         use crate::download::tests::serve_responses;
 
         let name = "Clash-of-Rust-0.6.3-android-arm64.apk";
-        let body = serde_json::json!([{
+        let body = serde_json::json!({
             "tag_name": "v0.6.3", "draft": false, "prerelease": false,
             "assets": [
                 {"name": name, "size": 42},
                 {"name": format!("{name}.sha256"), "size": 64}
             ]
-        }])
+        })
         .to_string();
         let (proxy, proxy_task) = serve_responses(vec![
             format!(
@@ -681,6 +641,85 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn checks_latest_and_at_most_one_preview_page_and_keeps_stable_when_page_is_oversized() {
+        use crate::download::tests::serve_responses;
+
+        let release = |version: &str, prerelease: bool, draft: bool| {
+            let name = format!("Clash-of-Rust-{version}-android-arm64.apk");
+            serde_json::json!({
+                "tag_name": format!("v{version}"), "draft": draft, "prerelease": prerelease,
+                "assets": [
+                    {"name": name, "size": 42},
+                    {"name": format!("{name}.sha256"), "size": 64}
+                ]
+            })
+        };
+        let wire = |body: serde_json::Value| {
+            let body = body.to_string();
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\nLink: <http://127.0.0.1:1/releases?page=2>; rel=\"next\"\r\n\r\n{body}",
+                body.len()
+            )
+            .into_bytes()
+        };
+        let page = wire(serde_json::json!([
+            release("0.7.0-dev.3", true, false),
+            release("0.7.0-dev.10", false, false),
+            release("0.9.0-dev.1", true, true),
+            release("0.8.0", false, false)
+        ]));
+        let oversized = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            metadata::RESPONSE_LIMIT + 1
+        )
+        .into_bytes();
+        for (current, extra, expected, incomplete) in [
+            ("0.6.2", None, Some(("0.6.3", false)), false),
+            ("0.6.2", Some(page), Some(("0.7.0-dev.10", true)), false),
+            (
+                "0.6.2",
+                Some(wire(serde_json::json!([]))),
+                Some(("0.6.3", false)),
+                false,
+            ),
+            (
+                "0.6.2",
+                Some(oversized.clone()),
+                Some(("0.6.3", false)),
+                true,
+            ),
+            ("0.6.3", Some(oversized), None, true),
+        ] {
+            let include_prereleases = extra.is_some();
+            let responses = std::iter::once(wire(release("0.6.3", false, false)))
+                .chain(extra)
+                .collect();
+            let (origin, server) = serve_responses(responses).await;
+            let check = check_once_channel(
+                current,
+                "android-arm64.apk",
+                &crate::network::routes(None, None),
+                Endpoints {
+                    latest: &format!("{origin}/releases/latest"),
+                    first_page: &format!("{origin}/releases?per_page=10"),
+                },
+                include_prereleases,
+            )
+            .await
+            .unwrap();
+            assert_eq!(check.preview_incomplete, incomplete);
+            assert_eq!(
+                check
+                    .available
+                    .as_ref()
+                    .map(|package| (package.version.as_str(), package.preview)),
+                expected
+            );
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
     async fn check_refetches_after_http_errors_and_incomplete_newest_assets() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -688,17 +727,10 @@ mod tests {
         let name = "Clash-of-Rust-0.6.3-android-arm64.apk";
         let package = serde_json::json!({"name":name,"size":42});
         let sidecar = serde_json::json!({"name":format!("{name}.sha256"),"size":64});
-        let older = serde_json::json!({
-            "tag_name":"v0.6.2","draft":false,"prerelease":false,"assets":[
-                {"name":"Clash-of-Rust-0.6.2-android-arm64.apk","size":42},
-                {"name":"Clash-of-Rust-0.6.2-android-arm64.apk.sha256","size":64}
-            ]
-        });
         let bodies = [vec![], vec![package.clone()], vec![package, sidecar]].map(|assets| {
-            serde_json::json!([
-                {"tag_name":"v0.6.3","draft":false,"prerelease":false,"assets":assets},
-                older.clone()
-            ])
+            serde_json::json!({
+                "tag_name":"v0.6.3","draft":false,"prerelease":false,"assets":assets
+            })
             .to_string()
         });
         let server = tokio::spawn(async move {

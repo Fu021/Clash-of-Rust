@@ -687,6 +687,27 @@ mod tests {
     }
 
     #[test]
+    fn update_check_reports_incomplete_previews_with_or_without_a_stable_offer() {
+        let mut result = json!({
+            "available":true,"version":"0.8.0","preview":false,
+            "url":"https://example.test","preview_check_incomplete":true
+        });
+        let render = |result| render_in(&["update", "check"], result, "en");
+        let output = render(result.clone());
+        assert!(output.contains("Release available: 0.8.0"), "{output}");
+        assert!(output.contains("Pre-release check incomplete"), "{output}");
+
+        result["preview_check_incomplete"] = json!(false);
+        let output = render(result);
+        assert!(output.contains("Release available: 0.8.0"), "{output}");
+        assert!(!output.contains("Pre-release check incomplete"), "{output}");
+
+        let output = render(json!({"available":false,"preview_check_incomplete":true}));
+        assert!(output.contains("Pre-release check incomplete"), "{output}");
+        assert!(!output.contains("No update is available"), "{output}");
+    }
+
+    #[test]
     fn english_network_report_translates_known_evidence_without_rewriting_external_values() {
         let output = render_in(
             &["network", "dns", "example.test"],

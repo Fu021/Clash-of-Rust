@@ -4,8 +4,10 @@ mod install;
 use crate::messages;
 use anyhow::{Context, Result, bail};
 pub use clash_client_core::update::channel;
+use clash_client_core::update::metadata::{self, CHECKSUM_LIMIT, PACKAGE_LIMIT, Release};
+pub use clash_client_core::update::metadata::{Asset, RELEASES as RELEASES_URL};
 pub use clash_client_core::update::schedule;
-pub use clash_client_core::update::{CheckErrorText, Progress};
+pub use clash_client_core::update::{Check, CheckErrorText, Progress, incomplete_preview};
 use futures_util::future::{AbortHandle, AbortRegistration};
 #[cfg(target_os = "linux")]
 pub use install::run_terminal_install;
@@ -20,7 +22,6 @@ pub(crate) use install::{commit_terminal_install, prepare_terminal_install};
 pub(crate) use install::{handoff_owner_deferred_at, supports_deferred_install};
 use reqwest::{Client, StatusCode, Url};
 use semver::Version;
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
     borrow::Cow,
@@ -29,20 +30,6 @@ use std::{
     time::Duration,
 };
 use tokio::io::AsyncWriteExt;
-
-pub const RELEASES_URL: &str = "https://github.com/Fu021/Clash-of-Rust/releases";
-const API_URL: &str = "https://api.github.com/repos/Fu021/Clash-of-Rust/releases?per_page=100";
-
-const RESPONSE_LIMIT: usize = 2 * 1024 * 1024;
-const PACKAGE_LIMIT: u64 = 512 * 1024 * 1024;
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct Asset {
-    pub name: String,
-    pub size: u64,
-    #[serde(default)]
-    pub digest: Option<String>,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
@@ -183,6 +170,14 @@ impl State {
         let Some((checked, description)) = self.status.split_once(" · ") else {
             return self.status.as_str().into();
         };
+        let warning = incomplete_preview(Language::SimplifiedChinese);
+        if description == warning {
+            return format!("{checked} · {}", incomplete_preview(language)).into();
+        }
+        let (description, preview_incomplete) = description
+            .strip_suffix(warning)
+            .and_then(|prefix| prefix.strip_suffix(" · "))
+            .map_or((description, false), |prefix| (prefix, true));
         let translated = if description == "未发现新版本" {
             messages::update_no_release_found(language).into()
         } else if let Some(error) = description.strip_prefix("检查失败：") {
@@ -211,7 +206,15 @@ impl State {
         } else {
             return self.status.as_str().into();
         };
-        format!("{checked} · {translated}").into()
+        if preview_incomplete {
+            format!(
+                "{checked} · {translated} · {}",
+                incomplete_preview(language)
+            )
+            .into()
+        } else {
+            format!("{checked} · {translated}").into()
+        }
     }
 
     /// Coalesce automatic and manual checks instead of queuing more requests.
@@ -343,11 +346,15 @@ impl State {
     }
 
     pub fn finish(&mut self, result: Result<Option<Available>, String>) {
+        self.finish_check(result.map(Check::complete));
+    }
+
+    pub fn finish_check(&mut self, result: Result<Check<Available>, String>) {
         self.checking = false;
         let description = match result {
-            Ok(available) => {
-                self.available = available;
-                match &self.available {
+            Ok(check) => {
+                self.available = check.available;
+                let description = match &self.available {
                     Some(update) => {
                         let version =
                             channel::description(&update.version, update.preview, crate::VERSION);
@@ -356,7 +363,19 @@ impl State {
                             None => version,
                         }
                     }
+                    None if check.preview_incomplete => String::new(),
                     None => "未发现新版本".into(),
+                };
+                if check.preview_incomplete {
+                    let warning =
+                        incomplete_preview(clash_client_core::config::Language::SimplifiedChinese);
+                    if description.is_empty() {
+                        warning.into()
+                    } else {
+                        format!("{description} · {warning}")
+                    }
+                } else {
+                    description
                 }
             }
             // A temporary network error must not erase an existing update prompt.
@@ -367,15 +386,6 @@ impl State {
             chrono::Local::now().format("%m-%d %H:%M")
         );
     }
-}
-
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
-    #[serde(default)]
-    assets: Vec<Asset>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -430,38 +440,12 @@ fn package_name(version: &str) -> Option<String> {
 
 fn package(release: &Release, version: &str, source: UpdateSource) -> Option<Package> {
     let name = source.package_name(version)?;
-    let mut matches = release.assets.iter().filter(|asset| asset.name == name);
-    let asset = matches.next()?.clone();
-    if matches.next().is_some() || asset.size == 0 || asset.size > PACKAGE_LIMIT {
-        return None;
-    }
-    if release
-        .assets
-        .iter()
-        .filter(|asset| {
-            asset.name == format!("{name}.sha256") && asset.size > 0 && asset.size <= 1024
-        })
-        .count()
-        != 1
-    {
-        return None;
-    }
-    let mut url = Url::parse(RELEASES_URL).ok()?;
-    url.path_segments_mut()
-        .ok()?
-        .push("download")
-        .push(&release.tag_name)
-        .push(&name);
-    let mut checksum = url.clone();
-    checksum
-        .path_segments_mut()
-        .ok()?
-        .pop()
-        .push(&format!("{name}.sha256"));
+    let asset = release.installer_asset(&name)?;
+    let url = release.installer_url(&name);
     Some(Package {
-        asset,
+        asset: asset.clone(),
+        checksum_url: format!("{url}.sha256"),
         url: url.into(),
-        checksum_url: checksum.into(),
     })
 }
 
@@ -515,24 +499,12 @@ fn newest(releases: Vec<Release>, current: &str) -> Result<Option<Available>> {
     newest_channel(releases, current, false, UpdateSource::Standard)
 }
 fn newest_channel(
-    releases: Vec<Release>,
+    releases: impl IntoIterator<Item = Release>,
     current: &str,
     include_prereleases: bool,
     source: UpdateSource,
 ) -> Result<Option<Available>> {
     let current = Version::parse(current).context("当前客户端版本号无效")?;
-    let releases = releases.into_iter().filter(|release| {
-        source != UpdateSource::ArchRelease
-            || Version::parse(
-                release
-                    .tag_name
-                    .strip_prefix('v')
-                    .unwrap_or(&release.tag_name),
-            )
-            .ok()
-            .and_then(|version| package(release, &version.to_string(), source))
-            .is_some()
-    });
     let selected = channel::select(releases, &current, include_prereleases, |release| {
         (&release.tag_name, release.draft, release.prerelease)
     });
@@ -569,27 +541,7 @@ fn download_client_via(proxy: Option<&str>, timeout: Duration) -> Result<Client>
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))
         .timeout(timeout)
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            let url = attempt.url();
-            let trusted = matches!(
-                url.host_str(),
-                Some(
-                    "github.com"
-                        | "release-assets.githubusercontent.com"
-                        | "objects.githubusercontent.com"
-                )
-            );
-            if attempt.previous().len() >= 5
-                || url.scheme() != "https"
-                || !trusted
-                || !url.username().is_empty()
-                || url.password().is_some()
-            {
-                attempt.error("下载重定向地址无效")
-            } else {
-                attempt.follow()
-            }
-        }));
+        .redirect(metadata::installer_redirects());
     if let Some(proxy) = proxy {
         builder = builder.proxy(reqwest::Proxy::all(proxy)?);
     }
@@ -597,14 +549,7 @@ fn download_client_via(proxy: Option<&str>, timeout: Duration) -> Result<Client>
 }
 
 fn checksum(bytes: &[u8]) -> Result<String> {
-    let text = std::str::from_utf8(bytes)
-        .context("校验文件格式无效")?
-        .trim();
-    // Our release sidecars contain exactly a single SHA256, not shell commands.
-    if text.len() != 64 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        bail!("校验文件格式无效");
-    }
-    Ok(text.to_ascii_lowercase())
+    metadata::sha256_sidecar(bytes, None).context("校验文件格式无效")
 }
 
 pub async fn download(
@@ -706,7 +651,7 @@ async fn download_package(
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.context("校验文件下载中断")? {
-        if bytes.len() + chunk.len() > 1024 {
+        if bytes.len() + chunk.len() > CHECKSUM_LIMIT {
             bail!("校验文件过大");
         }
         bytes.extend_from_slice(&chunk);
@@ -822,85 +767,25 @@ async fn transfer(
 }
 
 pub async fn check(proxy_port: Option<crate::network::DownloadPorts>) -> Result<Option<Available>> {
-    check_with_prereleases(proxy_port, false).await
+    Ok(check_with_prereleases(proxy_port, false).await?.available)
 }
 pub async fn check_with_prereleases(
     proxy_port: Option<crate::network::DownloadPorts>,
     include_prereleases: bool,
-) -> Result<Option<Available>> {
+) -> Result<Check<Available>> {
     discovery::check(proxy_port, include_prereleases).await
 }
 
 #[cfg(test)]
 async fn fetch(client: &Client, endpoint: &str, current: &str) -> Result<Option<Available>> {
-    fetch_channel(client, endpoint, current, false, UpdateSource::Standard).await
-}
-async fn fetch_channel(
-    client: &Client,
-    endpoint: &str,
-    current: &str,
-    include_prereleases: bool,
-    source: UpdateSource,
-) -> Result<Option<Available>> {
-    let response = client
-        .get(endpoint)
-        .header("Accept", "application/vnd.github+json")
-        .header(reqwest::header::CACHE_CONTROL, "no-cache")
-        .send()
-        .await
-        .map_err(|error| crate::network::request_error(error, "GitHub API"))?;
-    decode_channel(response, current, include_prereleases, source).await
-}
-
-async fn decode_channel(
-    response: reqwest::Response,
-    current: &str,
-    include_prereleases: bool,
-    source: UpdateSource,
-) -> Result<Option<Available>> {
-    let bytes = release_bytes(response).await?;
-    let releases = serde_json::from_slice(&bytes).context("Release 信息格式无效")?;
-    newest_channel(releases, current, include_prereleases, source)
-}
-
-async fn release_bytes(mut response: reqwest::Response) -> Result<Vec<u8>> {
-    let status = response.status();
-    if status == StatusCode::TOO_MANY_REQUESTS
-        || (status == StatusCode::FORBIDDEN
-            && response
-                .headers()
-                .get("x-ratelimit-remaining")
-                .is_some_and(|remaining| remaining == "0"))
-    {
-        bail!("GitHub 暂时限制请求，请稍后再试");
-    }
-    if !status.is_success() {
-        bail!("GitHub 返回 HTTP {status}");
-    }
-    clash_client_core::download::require_complete_response(&response)?;
-    if response
-        .content_length()
-        .is_some_and(|size| size > RESPONSE_LIMIT as u64)
-    {
-        bail!("Release 响应超过 2 MiB 限制");
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| crate::network::request_error(error, "Release 信息"))?
-    {
-        if chunk.len() > RESPONSE_LIMIT.saturating_sub(bytes.len()) {
-            bail!("Release 响应超过 2 MiB 限制");
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(bytes)
+    let release = clash_client_core::update::metadata::request(client, endpoint).await?;
+    newest_channel(Some(release), current, false, UpdateSource::Standard)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clash_client_core::update::metadata::RESPONSE_LIMIT;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
@@ -1850,7 +1735,7 @@ mod tests {
 
     #[tokio::test]
     async fn ignores_preview_release_metadata() {
-        let body = br#"[{"tag_name":"v0.4.2","draft":false,"prerelease":true,"body":"notes","html_url":"https://example.com"}]"#;
+        let body = br#"{"tag_name":"v0.4.2","draft":false,"prerelease":true,"body":"notes","html_url":"https://example.com"}"#;
         let wire =
             format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len()).into_bytes();
         let (url, server) = mock([wire, body.to_vec()].concat(), Duration::ZERO).await;

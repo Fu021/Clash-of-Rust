@@ -221,6 +221,16 @@ fn english_update_results_localize_projection_without_changing_failure_state() {
     app.present_slint(&data, &mut models);
     assert!(data.get_update_status().ends_with("No updates found"));
     assert!(app.updates.status.ends_with("未发现新版本"));
+    app.updates.finish_check(Ok(update::Check {
+        available: None,
+        preview_incomplete: true,
+    }));
+    app.present_slint(&data, &mut models);
+    assert!(
+        data.get_update_status()
+            .ends_with("Pre-release check incomplete")
+    );
+    assert!(!data.get_update_status().contains("No updates found"));
     assert!(app.updates.begin());
     let check_id = app.updates.check_id;
     let reason = "检查更新失败（已尝试 4 次）：校验文件格式无效: 東京";
@@ -5582,7 +5592,10 @@ fn automatic_update_checks_are_not_starved_by_read_only_refreshes() {
         .checked(std::time::Instant::now() - Duration::from_secs(300));
     let _ = app.auto_check_update();
     assert_eq!(app.updates.check_id, check_id + 1);
-    let _ = app.update(Message::UpdateChecked(app.updates.check_id, Ok(None)));
+    let _ = app.update(Message::UpdateChecked(
+        app.updates.check_id,
+        Ok(update::Check::complete(None)),
+    ));
     assert!(app.updates.status.contains("未发现新版本"));
     assert!(
         !app.updates
@@ -5697,7 +5710,10 @@ fn automatic_update_success_does_not_dismiss_a_newer_unrelated_failure() {
     let _ = app.auto_check_update();
     let retry = app.updates.check_id;
     app.show_critical("内核故障".into());
-    let _ = app.update(Message::UpdateChecked(retry, Ok(None)));
+    let _ = app.update(Message::UpdateChecked(
+        retry,
+        Ok(update::Check::complete(None)),
+    ));
     assert!(app.notice_visible && app.notice_critical);
     assert_eq!(app.notice, "内核故障");
     assert!(app.updates.status.contains("未发现新版本"));

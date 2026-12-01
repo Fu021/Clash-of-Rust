@@ -130,6 +130,24 @@ fn english_home_preserves_routes_and_explains_native_updates() {
 
     home::accept(&mut state, Ok(None));
     assert!(content(&state, 120, 40).contains("Up to date on this channel"));
+    for available in [Some(available(false)), None] {
+        let has_offer = available.is_some();
+        home::accept_check(
+            &mut state,
+            Ok(clash_client_runtime::update::Check {
+                available,
+                preview_incomplete: true,
+            }),
+        );
+        let screen = content(&state, 160, 40);
+        assert!(screen.contains("Pre-release check incomplete"), "{screen}");
+        assert_eq!(
+            screen.contains("Found release 99.0.0"),
+            has_offer,
+            "{screen}"
+        );
+        assert!(!screen.contains("Up to date on this channel"), "{screen}");
+    }
     home::accept(
         &mut state,
         Err(CheckFailure::Check("upstream detail".into())),

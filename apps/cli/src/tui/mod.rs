@@ -20,6 +20,7 @@ use clash_client_core::config::{Language, LanguagePreference, Store};
 use clash_client_runtime::{
     control::{Command, Poll},
     engine::Scope,
+    update::{Available, Check},
 };
 use input::Key;
 use model::{Action, Page, State, Target};
@@ -42,9 +43,7 @@ impl<T> Drop for Request<T> {
     }
 }
 
-fn check_update(
-    state: &mut State,
-) -> Result<Request<Option<clash_client_runtime::update::Available>>> {
+fn check_update(state: &mut State) -> Result<Request<Check<Available>>> {
     let (ports, channel) = home::begin_check(state, std::time::Instant::now())?;
     Ok(Request(tokio::spawn(async move {
         clash_client_runtime::update::check_with_prereleases(ports, channel).await
@@ -295,7 +294,7 @@ pub async fn run(args: &Args) -> Result<()> {
     }
     let mut input = input::Decoder::default();
     let mut request: Option<Request> = None;
-    let mut update_request: Option<Request<Option<clash_client_runtime::update::Available>>> = None;
+    let mut update_request: Option<Request<Check<Available>>> = None;
     let mut last_refresh = tokio::time::Instant::now() - Duration::from_secs(5);
     let mut dirty = true;
     let mut previous_size = (0, 0);
@@ -743,7 +742,7 @@ pub async fn run(args: &Args) -> Result<()> {
                 }
                 Err(error) => Err(home::CheckFailure::Task(error.to_string())),
             };
-            home::accept(&mut state, result);
+            home::accept_check(&mut state, result);
             dirty = true;
         }
         if update_request.is_none() && home::due(&mut state, std::time::Instant::now()) {

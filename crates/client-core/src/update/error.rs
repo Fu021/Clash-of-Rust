@@ -145,6 +145,7 @@ fn check_reason(
         }
     }
     match error {
+        "预发布检查未完成" => return super::incomplete_preview(language).into(),
         "GitHub 暂时限制请求，请稍后再试" => {
             return messages::update_check_rate_limited(language).into();
         }
@@ -180,6 +181,10 @@ mod tests {
         assert_eq!(
             localize_check_error("检查更新超时（已尝试 1 次）", Language::English),
             "Update check timed out after 1 attempt"
+        );
+        assert_eq!(
+            localize_check_error("预发布检查未完成", Language::English),
+            "Pre-release check incomplete"
         );
     }
 }

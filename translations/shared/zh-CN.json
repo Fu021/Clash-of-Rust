@@ -209,6 +209,7 @@
   "update_check_network_failed": "网络连接失败",
   "update_check_package_info": "安装包信息",
   "update_check_prerelease_failed": "暂时无法获取预发布版本列表：{detail}",
+  "update_check_preview_incomplete": "预发布检查未完成",
   "update_check_proxy_failed": "代理连接失败",
   "update_check_rate_limited": "GitHub 暂时限制请求，请稍后再试",
   "update_check_release_feed": "Release 订阅",

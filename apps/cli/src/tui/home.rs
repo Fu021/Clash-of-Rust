@@ -8,7 +8,9 @@ use super::{
 use crate::messages;
 use anyhow::{Context, Result, ensure};
 use clash_client_core::{network::DownloadPorts, update::schedule::Schedule};
-use clash_client_runtime::update::{Available, CheckErrorText, check_error_text};
+use clash_client_runtime::update::{
+    Available, Check, CheckErrorText, check_error_text, incomplete_preview,
+};
 use std::time::Instant;
 
 pub(super) enum CheckFailure {
@@ -19,7 +21,7 @@ pub(super) enum CheckFailure {
 #[derive(Default)]
 pub(super) struct Updates {
     pub checking: bool,
-    pub result: Option<Result<Option<Available>, CheckFailure>>,
+    pub result: Option<Result<Check<Available>, CheckFailure>>,
     pub pending: Option<Available>,
     pub channel: Option<bool>,
     pub schedule: Schedule,
@@ -27,7 +29,7 @@ pub(super) struct Updates {
 
 impl Updates {
     pub fn available(&self) -> Option<&Available> {
-        self.result.as_ref()?.as_ref().ok()?.as_ref()
+        self.result.as_ref()?.as_ref().ok()?.available.as_ref()
     }
 }
 
@@ -182,7 +184,12 @@ pub(super) fn begin_check(
     Ok((ports, channel))
 }
 
+#[cfg(test)]
 pub(super) fn accept(state: &mut State, result: Result<Option<Available>, CheckFailure>) {
+    accept_check(state, result.map(Check::complete));
+}
+
+pub(super) fn accept_check(state: &mut State, result: Result<Check<Available>, CheckFailure>) {
     state.updates.checking = false;
     state.updates.result = Some(result);
     if state.page == super::model::Page::Home {
@@ -361,13 +368,20 @@ fn update_status(state: &State) -> String {
         return messages::tui_update_paused_for_protection(language).into();
     }
     match &state.updates.result {
-        Some(Ok(Some(update))) => {
+        Some(Ok(check)) => {
+            let Some(update) = &check.available else {
+                return if check.preview_incomplete {
+                    incomplete_preview(language).into()
+                } else {
+                    messages::tui_update_up_to_date(language).into()
+                };
+            };
             let offer = if update.preview {
                 messages::tui_update_preview_available(language, &update.version)
             } else {
                 messages::tui_update_release_available(language, &update.version)
             };
-            match update.package_manager.map(|manager| {
+            let status = match update.package_manager.map(|manager| {
                 clash_client_runtime::update::package_manager_update_hint_in(manager, language)
             }) {
                 Some(hint) => format!("{offer} · {hint}"),
@@ -375,9 +389,13 @@ fn update_status(state: &State) -> String {
                     messages::tui_update_no_installer(language, offer)
                 }
                 None => offer,
+            };
+            if check.preview_incomplete {
+                format!("{status} · {}", incomplete_preview(language))
+            } else {
+                status
             }
         }
-        Some(Ok(None)) => messages::tui_update_up_to_date(language).into(),
         Some(Err(CheckFailure::Task(error))) => messages::tui_update_task_failed(language, error),
         Some(Err(CheckFailure::Check(error))) => match check_error_text(error, language) {
             CheckErrorText::RetrySummary(text) => text.into_owned(),

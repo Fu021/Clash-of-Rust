@@ -209,6 +209,7 @@
   "update_check_network_failed": "network connection failed",
   "update_check_package_info": "Package information",
   "update_check_prerelease_failed": "Could not get the pre-release list: {detail}",
+  "update_check_preview_incomplete": "Pre-release check incomplete",
   "update_check_proxy_failed": "proxy connection failed",
   "update_check_rate_limited": "GitHub is temporarily rate limiting requests; retry later",
   "update_check_release_feed": "Release feed",
