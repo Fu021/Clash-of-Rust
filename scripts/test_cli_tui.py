@@ -17,13 +17,17 @@ class CliTuiTests(unittest.TestCase):
     def test_desktop_selection_includes_wrapped_command_continuations(self):
         terminal = cli_tui.Session.__new__(cli_tui.Session)
         terminal.screen = {
-            0: '[操作]', 1: '› 显示完整说明并保留命令',
-            2: '  · profile directory', 3: '  其他命令',
+            0: '[操作]', 1: '› profile directory  · 显示完整说明',
+            2: '并保留折行内容', 3: '  其他命令',
         }
         terminal.styles = {0: 'accent', 1: 'selected', 2: 'selected', 3: 'plain'}
         selected = cli_tui_preview.selected(terminal)
-        self.assertEqual(selected, '› 显示完整说明并保留命令\n· profile directory')
-        self.assertRegex(selected, r'(?:^|\s)profile directory$')
+        self.assertEqual(selected, '› profile directory  · 显示完整说明\n并保留折行内容')
+        self.assertTrue(cli_tui_preview.matches_operation(selected, 'profile directory'))
+        self.assertFalse(cli_tui_preview.matches_operation(selected, 'profile'))
+        self.assertFalse(cli_tui_preview.matches_operation(selected, 'directory'))
+        self.assertTrue(cli_tui_preview.matches_operation('› start  · 启动', 'start'))
+        self.assertFalse(cli_tui_preview.matches_operation('› start extra  · 启动', 'start'))
 
     def test_navigation_keys_follow_current_and_historical_visible_headers(self):
         terminal = cli_tui.Session.__new__(cli_tui.Session)

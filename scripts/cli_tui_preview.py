@@ -44,6 +44,12 @@ def selected(terminal):
                      if terminal.styles.get(index) == 'selected')
 
 
+def matches_operation(selection, path):
+    first_line = selection.partition('\n')[0]
+    command = first_line.lstrip().removeprefix('›').partition('·')[0].strip()
+    return command == path
+
+
 class Gallery:
     def __init__(self, report):
         self.directory = Path(report)/'desktop'
@@ -418,7 +424,7 @@ def verify_desktop(console, command, report):
         for path, description in command_catalog(console):
             search(terminal, path)
             for _ in range(100):
-                if re.search(r'(?:^|\s)'+re.escape(path)+r'$', selected(terminal)):
+                if matches_operation(selected(terminal), path):
                     break
                 previous = selected(terminal)
                 terminal.send(DOWN)
