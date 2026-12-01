@@ -162,7 +162,7 @@
   "site_check_progress": "Completed {completed} / {total}",
   "site_country_unknown": "Unknown",
   "site_exit_summary": "Cloudflare probe exit: {exit} · {regions} regions identified",
-  "subscription_add_title": "Add subscription",
+  "subscription_add_title": "Import subscription",
   "subscription_delete_active": "Delete “{name}” and its cached configuration and custom rules. This subscription is active; it will switch to the default direct connection first. New connections will no longer use it.",
   "subscription_delete_confirm": "Delete subscription",
   "subscription_delete_inactive": "Delete “{name}” and its cached configuration and custom rules. This action cannot be undone.",

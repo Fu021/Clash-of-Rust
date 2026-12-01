@@ -280,6 +280,10 @@ msgstr "Proxies"
 msgid "订阅"
 msgstr "Subscriptions"
 
+msgctxt "badge"
+msgid "订阅"
+msgstr "Subscription"
+
 msgid "连接"
 msgstr "Connections"
 
@@ -425,7 +429,7 @@ msgid "语言/language"
 msgstr "Language/语言"
 
 msgid "跟随系统"
-msgstr "Follow system"
+msgstr "System"
 
 msgid "后台自启动"
 msgstr "Start in background at login"
@@ -701,9 +705,6 @@ msgstr "Delete subscription"
 
 msgid "粘贴订阅链接"
 msgstr "Paste a subscription URL"
-
-msgid "本地文件"
-msgstr "Local file"
 
 msgid "导入"
 msgstr "Import"

@@ -88,7 +88,10 @@ export component MobileFrame inherits Rectangle {
     in property <float> update-progress;
     callback install-update();
     out property <length> update-banner-height: update-banner.height;
-    in property <[string]> titles: [@tr("首页"), @tr("代理"), @tr("订阅"), @tr("连接"), @tr("规则"), @tr("日志"), @tr("网络诊断"), @tr("IP 检测"), @tr("A÷检测"), @tr("设置"), @tr("工具")];
+    in property <[string]> titles: [@tr("首页"), @tr("代理"), @tr("page-title" => "订阅"), @tr("连接"), @tr("规则"), @tr("日志"), @tr("网络诊断"), @tr("IP 检测"), @tr("A÷检测"), @tr("设置"), @tr("工具")];
+    function compact-nav-title(route: int) -> string {
+        return route == 2 ? @tr("tab" => "订阅") : root.titles[route];
+    }
     property <[image]> icons: [@image-url("../../icons/home.svg"), @image-url("../../icons/proxies.svg"), @image-url("../../icons/subscriptions.svg"), @image-url("../../icons/connections.svg"), @image-url("../../icons/rules.svg"), @image-url("../../icons/logs.svg"), @image-url("../../icons/network.svg"), @image-url("../../icons/ip.svg"), @image-url("../../icons/ai.svg"), @image-url("../../icons/settings.svg"), @image-url("../../icons/network.svg")];
     property <length> usable-width: root.width - MobileView.safe-left - MobileView.safe-right;
     property <length> usable-height: max(0px, root.height - MobileView.safe-top - MobileView.safe-bottom - MobileView.keyboard-inset);
@@ -126,7 +129,7 @@ export component MobileFrame inherits Rectangle {
         : MobileView.detail == 16 ? @tr("检测详情")
         : MobileView.detail == 1 ? ReportText.section-title(MobileView.claude-section)
         : MobileView.detail == 2 ? @tr("编辑规则")
-        : MobileView.detail == 3 ? (MobileView.selected-id == "" ? @tr("添加订阅") : @tr("编辑订阅"))
+        : MobileView.detail == 3 ? (MobileView.selected-id == "" ? @tr("导入订阅") : @tr("编辑订阅"))
         : MobileView.detail == 5 ? @tr("连接详情")
         : MobileView.detail == 6 ? (MobileView.category == "all" ? @tr("全部检测结果") : IpStatusText.label(MobileView.category))
         : @tr("日志详情");
@@ -204,7 +207,7 @@ export component MobileFrame inherits Rectangle {
                     }
                     if !root.expanded: VerticalLayout { alignment: start; spacing: root.short ? 0px : 8px;
                         for route-id in root.primary-pages: MNav { geometry-key: "preview-nav:" + route-id; height: root.short ? 56px : 68px; stacked: true; pill: root.tab-pill;
-                            text: root.titles[route-id]; icon: root.icons[route-id]; selected: MobileView.page == route-id || (route-id == 10 && MobileView.page >= 3 && MobileView.page <= 8);
+                            text: root.compact-nav-title(route-id); icon: root.icons[route-id]; selected: MobileView.page == route-id || (route-id == 10 && MobileView.page >= 3 && MobileView.page <= 8);
                             clicked => { MobileView.navigate(route-id); }
                         }
                     }
@@ -260,13 +263,15 @@ export component MobileFrame inherits Rectangle {
             visible: (root.update-available || root.update-downloading) && !MobileData.protected && !MobileData.protection-pending;
             x: header.x; y: protection-lock.y + protection-lock.height + (protection-lock.visible ? 8px : 0px);
             width: header.width; height: self.visible ? update-content.preferred-height : 0px;
-            background: Theme.accent-wash; border-radius: 12px;
+            background: Theme.surface; border-width: 1px; border-color: Theme.line; border-radius: 12px;
             update-content := VerticalLayout {
                 padding: 10px; spacing: 6px;
                 HorizontalLayout { spacing: 8px; cross-axis-alignment: center;
                     VerticalLayout { horizontal-stretch: 1; min-width: 0px; spacing: 2px;
-                        MSmall { text: root.update-downloading ? @tr("正在下载更新") : @tr("发现新版本"); font-weight: 600; color: Theme.accent; }
-                        MSmall { text: !root.update-downloading && MobileView.draft-dirty ? @tr("请先保存或放弃当前修改") : root.update-status; wrap: word-wrap; }
+                        MSmall { text: root.update-status; color: Theme.ink; wrap: word-wrap; }
+                        if !root.update-downloading && MobileView.draft-dirty: MSmall {
+                            text: @tr("请先保存或放弃当前修改"); wrap: word-wrap;
+                        }
                     }
                     if root.update-downloading: MButton {
                         text: @tr("取消"); compact: true; enabled: !MobileView.modal && !MobileView.notice-modal;
@@ -312,7 +317,7 @@ export component MobileFrame inherits Rectangle {
             Rectangle { x: 0px; y: 0px; height: 1px; width: parent.width; background: Theme.line; }
             HorizontalLayout { x: MobileView.safe-left + 8px; y: 4px; width: root.usable-width - 16px; height: root.nav-content-height; spacing: 4px;
                 for route-id in root.primary-pages: MNav { geometry-key: "preview-nav:" + route-id; stacked: true; pill: root.tab-pill;
-                    text: root.titles[route-id]; icon: root.icons[route-id]; selected: MobileView.page == route-id || (route-id == 10 && MobileView.page >= 3 && MobileView.page <= 8);
+                    text: root.compact-nav-title(route-id); icon: root.icons[route-id]; selected: MobileView.page == route-id || (route-id == 10 && MobileView.page >= 3 && MobileView.page <= 8);
                     clicked => { MobileView.navigate(route-id); }
                 }
             }

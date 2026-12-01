@@ -77,9 +77,16 @@ component AndroidUpdates inherits VerticalLayout {
         }
         MSmall { text: AndroidData.update-status; wrap: word-wrap; }
         if AndroidData.update-downloading: MProgress { value: AndroidData.update-progress; indeterminate: AndroidData.update-progress == 0; }
-        HorizontalLayout { spacing: MobileTypography.small-gap;
-            MButton { text: @tr("检查更新"); busy: AndroidData.update-busy && !AndroidData.update-downloading; enabled: !AndroidData.update-busy && !MobileData.protected && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.check-update, "", ""); } }
+        MButton { text: @tr("检查更新"); busy: AndroidData.update-busy && !AndroidData.update-downloading; enabled: !AndroidData.update-busy && !MobileData.protected && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.check-update, "", ""); } }
+        MDivider { }
+        MSmall { text: @tr("安装包"); }
+        package-actions := GridLayout { spacing: MobileTypography.small-gap;
+            property <bool> stacked: self.width < MobileTypography.font-size(15) * 16;
+            MButton { col: 0; row: 0; colspan: package-actions.stacked || !AndroidData.update-available ? 2 : 1;
+                text: @tr("查看 Release"); clicked => { MobileActions.request(MobileIntent.open-release, "", ""); }
+            }
             if AndroidData.update-available: MButton { text: @tr("安装更新"); primary: true; enabled: !AndroidData.update-busy && !MobileData.protected && !MobileData.protection-pending;
+                col: package-actions.stacked ? 0 : 1; row: package-actions.stacked ? 1 : 0; colspan: package-actions.stacked ? 2 : 1;
                 clicked => {
                     if MobileData.update-preview {
                         MobileActions.request(MobileIntent.install-update, "", "prepare");
@@ -89,7 +96,6 @@ component AndroidUpdates inherits VerticalLayout {
             }
         }
         if AndroidData.update-downloading: MButton { text: @tr("取消下载"); clicked => { MobileActions.request(MobileIntent.cancel-update, "", ""); } }
-        MRow { title: @tr("查看 Release"); subtitle: @tr("在浏览器查看版本与发布说明"); clicked => { MobileActions.request(MobileIntent.open-release, "", ""); } }
         MDivider { }
         GeoSettingsContents { }
     }

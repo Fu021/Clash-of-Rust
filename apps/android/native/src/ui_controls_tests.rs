@@ -281,6 +281,16 @@ fn android_profile_editor_locks_url_and_save_during_file_selection() {
     let data = controls.window.global::<MobileData>();
     let view = controls.window.global::<MobileView>();
     view.set_profile_name("Local test".into());
+    controls.render();
+    controls.requests.borrow_mut().clear();
+    controls.click("profile-save", None);
+    assert!(controls.requests.borrow().is_empty());
+    controls.click("profile-pick-file", None);
+    assert_eq!(
+        controls.requests.borrow().as_slice(),
+        &[(MobileIntent::PickFile, "".into(), "".into())]
+    );
+
     data.set_profile_file_pending(true);
     controls.render();
     controls.requests.borrow_mut().clear();

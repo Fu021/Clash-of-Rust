@@ -237,7 +237,10 @@ export component AppWindow inherits Window {
                 HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                     Label { text: UiData.update-status; wrap: word-wrap; }
                     if UiData.update-downloading: ActionButton { text: @tr("取消"); clicked => { UiActions.dispatch(Intent.cancel-update, "", ""); } }
-                    if UiData.update-installable && !UiData.update-busy: ActionButton { text: @tr("下载安装"); primary: true; clicked => { UiActions.dispatch(Intent.install-update, "", ""); } }
+                    if UiData.update-installable && !UiData.update-busy: ActionButton {
+                        text: @tr("下载安装"); primary: true; enabled: !UiData.update-checking;
+                        clicked => { UiActions.dispatch(Intent.install-update, "", ""); }
+                    }
                 }
                 if UiData.update-downloading: ProgressTrack { value: UiData.update-fraction; track: Theme.subtle-line; fill: Theme.accent; }
             }

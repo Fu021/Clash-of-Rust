@@ -72,8 +72,10 @@ export component MobileConnectionDetails inherits VerticalLayout {
 component MobileEditorActions inherits HorizontalLayout {
     spacing: MobileTypography.small-gap;
     MButton { text: @tr("取消"); enabled: !MobileData.profile-busy; clicked => { MobileView.back(); } }
-    MButton { geometry-key: MobileView.detail == 3 ? "profile-save" : ""; text: MobileView.detail == 2 ? @tr("保存规则") : MobileData.profile-busy ? @tr("正在保存…") : @tr("保存订阅"); primary: true;
-        enabled: !MobileData.working && !MobileData.profile-busy && (MobileView.detail != 3 || MobileView.selected-id != "" || !MobileData.profile-file-pending);
+    MButton { geometry-key: MobileView.detail == 3 ? "profile-save" : ""; text: MobileView.detail == 2 ? @tr("保存规则") : MobileData.profile-busy ? @tr("正在保存…") : MobileView.selected-id == "" ? @tr("导入") : @tr("保存订阅"); primary: true;
+        enabled: !MobileData.working && !MobileData.profile-busy
+            && (MobileView.detail != 3 || MobileView.selected-id != ""
+                || (!MobileData.profile-file-pending && (MobileData.profile-file-selected || MobileView.profile-source != "")));
         busy: MobileView.detail == 3 && MobileData.profile-busy;
         clicked => {
             if MobileView.detail == 2 {
@@ -181,7 +183,7 @@ export component MobileDetails inherits PageSurface {
                 changed viewport-height => { self.reveal-profile-field(); }
                 changed name-focused => { self.reveal-profile-field(); }
                 changed source-focused => { self.reveal-profile-field(); }
-                MSmall { text: @tr("订阅名称"); }
+                MSmall { text: @tr("名称"); }
                 name-field := MField { placeholder: @tr("输入名称"); enabled: !MobileData.profile-busy; text <=> MobileView.profile-name;
                     property <[length]> target: [self.absolute-position.x, self.absolute-position.y, self.width, self.height];
                     changed target => { MobileView.profile-name-target = self.target; }
@@ -191,17 +193,7 @@ export component MobileDetails inherits PageSurface {
                     init => { MobileView.profile-name-target = self.target; MobileView.profile-name-focused = self.has-focus; }
                     edited(value) => { MobileView.draft-dirty = true; }
                 }
-                if MobileView.selected-id == "": HorizontalLayout { spacing: MobileTypography.small-gap;
-                    MButton { geometry-key: "profile-pick-file"; text: @tr("选择本地文件");
-                        enabled: !MobileData.profile-busy && !MobileData.profile-file-pending;
-                        clicked => { MobileActions.request(MobileIntent.pick-file, "", ""); }
-                    }
-                    if MobileData.profile-file-selected: MButton { geometry-key: "profile-clear-file"; text: @tr("移除");
-                        enabled: !MobileData.profile-busy && !MobileData.profile-file-pending;
-                        clicked => { MobileActions.request(MobileIntent.profile-clear-file, "", ""); }
-                    }
-                }
-                MSmall { text: @tr("订阅地址（本地配置可留空）"); }
+                MSmall { text: MobileView.selected-id == "" ? @tr("订阅地址或本地文件") : @tr("订阅地址"); wrap: word-wrap; }
                 source-field := MField { geometry-key: "profile-source"; placeholder: "https://example.com/subscription";
                     enabled: !MobileData.profile-busy && (MobileView.selected-id != "" || (!MobileData.profile-file-selected && !MobileData.profile-file-pending));
                     text <=> MobileView.profile-source;
@@ -212,6 +204,16 @@ export component MobileDetails inherits PageSurface {
                     }
                     init => { MobileView.profile-source-target = self.target; MobileView.profile-source-focused = self.has-focus; }
                     edited(value) => { MobileView.draft-dirty = true; }
+                }
+                if MobileView.selected-id == "": HorizontalLayout { spacing: MobileTypography.small-gap;
+                    MButton { geometry-key: "profile-pick-file"; text: @tr("选择文件");
+                        enabled: !MobileData.profile-busy && !MobileData.profile-file-pending;
+                        clicked => { MobileActions.request(MobileIntent.pick-file, "", ""); }
+                    }
+                    if MobileData.profile-file-selected: MButton { geometry-key: "profile-clear-file"; text: @tr("移除");
+                        enabled: !MobileData.profile-busy && !MobileData.profile-file-pending;
+                        clicked => { MobileActions.request(MobileIntent.profile-clear-file, "", ""); }
+                    }
                 }
                 if MobileData.profile-busy: MSmall { text: @tr("正在保存订阅，请稍候…"); wrap: word-wrap; }
             }

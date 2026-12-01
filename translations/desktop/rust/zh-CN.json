@@ -162,7 +162,7 @@
   "site_check_progress": "完成 {completed} / {total}",
   "site_country_unknown": "未识别",
   "site_exit_summary": "Cloudflare 探针出口：{exit} · 各平台识别到 {regions} 个地区",
-  "subscription_add_title": "添加订阅",
+  "subscription_add_title": "导入订阅",
   "subscription_delete_active": "将删除“{name}”及其缓存配置和自定义规则。此订阅正在使用，将先切换到默认直连；新连接将不再通过此订阅。",
   "subscription_delete_confirm": "删除订阅",
   "subscription_delete_inactive": "将删除“{name}”及其缓存配置和自定义规则。此操作无法撤销。",

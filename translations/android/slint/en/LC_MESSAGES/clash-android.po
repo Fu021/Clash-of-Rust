@@ -7,6 +7,9 @@ msgstr ""
 msgid "全局覆写"
 msgstr "Global override"
 
+msgid "覆写"
+msgstr "Override"
+
 msgid "订阅源码"
 msgstr "Subscription source"
 
@@ -140,6 +143,14 @@ msgid "代理"
 msgstr "Proxies"
 
 msgid "订阅"
+msgstr "Subscription"
+
+msgctxt "page-title"
+msgid "订阅"
+msgstr "Subscriptions"
+
+msgctxt "tab"
+msgid "订阅"
 msgstr "Profiles"
 
 msgid "连接"
@@ -184,8 +195,8 @@ msgstr "Check details"
 msgid "编辑规则"
 msgstr "Edit rule"
 
-msgid "添加订阅"
-msgstr "Add subscription"
+msgid "导入订阅"
+msgstr "Import subscription"
 
 msgid "编辑订阅"
 msgstr "Edit subscription"
@@ -340,6 +351,9 @@ msgstr "Cancel download"
 msgid "查看 Release"
 msgstr "View releases"
 
+msgid "安装包"
+msgstr "Installer"
+
 msgid "帮助"
 msgstr "Help"
 
@@ -348,9 +362,6 @@ msgstr "User guide"
 
 msgid "在浏览器打开"
 msgstr "Open in browser"
-
-msgid "在浏览器查看版本与发布说明"
-msgstr "View releases and notes in your browser"
 
 msgid "发送系统通知"
 msgstr "Send system notification"
@@ -411,12 +422,6 @@ msgstr "Connecting…"
 
 msgid "未连接"
 msgstr "Disconnected"
-
-msgid "正在下载更新"
-msgstr "Downloading update"
-
-msgid "发现新版本"
-msgstr "Update available"
 
 msgid "请先保存或放弃当前修改"
 msgstr "Save or discard your changes first"
@@ -518,7 +523,7 @@ msgid "语言/language"
 msgstr "Language/语言"
 
 msgid "跟随系统"
-msgstr "Follow system"
+msgstr "System"
 
 msgid "已隐藏"
 msgstr "Hidden"
@@ -859,17 +864,20 @@ msgstr "Do not resolve domains for this rule"
 msgid "插入位置"
 msgstr "Position"
 
-msgid "订阅名称"
-msgstr "Subscription name"
+msgid "名称"
+msgstr "Name"
 
 msgid "输入名称"
 msgstr "Enter a name"
 
-msgid "选择本地文件"
-msgstr "Choose a local file"
+msgid "选择文件"
+msgstr "Choose file"
 
-msgid "订阅地址（本地配置可留空）"
-msgstr "Subscription URL (optional for a local file)"
+msgid "订阅地址或本地文件"
+msgstr "Subscription URL or local file"
+
+msgid "订阅地址"
+msgstr "Subscription URL"
 
 msgid "正在保存订阅，请稍候…"
 msgstr "Saving subscription…"
@@ -1103,7 +1111,13 @@ msgid "名称 Z–A"
 msgstr "Name Z–A"
 
 msgid "名称排序"
-msgstr "Name"
+msgstr "Sort by name"
+
+msgid "延迟 ↑"
+msgstr "Delay ↑"
+
+msgid "延迟 ↓"
+msgstr "Delay ↓"
 
 msgid "地区线索与配置"
 msgstr "Region clues and configuration"
@@ -1147,11 +1161,14 @@ msgstr "Search domains, IPs, rules or routes"
 msgid "搜索日志内容"
 msgstr "Search logs"
 
-msgid "搜索节点或策略组"
-msgstr "Search nodes or groups"
+msgid "搜索节点或代理组"
+msgstr "Search nodes or proxy groups"
 
 msgid "搜索名称或来源"
 msgstr "Search name or source"
+
+msgid "搜索"
+msgstr "Search"
 
 msgid "搜索规则"
 msgstr "Search rules"
@@ -1233,6 +1250,9 @@ msgstr "View authorization"
 
 msgid "粘贴订阅链接"
 msgstr "Paste a subscription URL"
+
+msgid "粘贴链接"
+msgstr "Paste URL"
 
 msgid "系统网络"
 msgstr "System network"

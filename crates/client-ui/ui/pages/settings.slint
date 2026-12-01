@@ -165,8 +165,8 @@ export component SettingsPage inherits PageSurface {
                         }
                         Divider { }
                         FormRow { title: @tr("安装包");
-                            ActionButton { text: @tr("查看 Release"); compact: true; quiet: true; clicked => { UiActions.dispatch(Intent.open-release, "", ""); } }
-                            if UiData.update-installable: ActionButton { text: @tr("下载安装"); compact: true; primary: true; enabled: !UiData.update-busy && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.install-update, "", ""); } }
+                            ActionButton { text: @tr("查看 Release"); compact: true; clicked => { UiActions.dispatch(Intent.open-release, "", ""); } }
+                            if UiData.update-installable: ActionButton { text: @tr("下载安装"); compact: true; primary: true; enabled: !UiData.update-checking && !UiData.update-busy && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.install-update, "", ""); } }
                         }
                         Divider { }
                         FormRow { title: @tr("Geo 数据"); hint: UiData.geo-status;

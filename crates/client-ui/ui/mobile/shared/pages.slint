@@ -168,6 +168,13 @@ component NodeCard inherits MCard {
         MSmall { text: @tr("最近延迟：{}；测量时间未提供，不保证当前健康。实际出口以网站检查为准。", root.item.delay); wrap: word-wrap; }
     }
 }
+component MobileToolbarField inherits MField {
+    in property <string> description;
+    in property <string> compact-description: @tr("搜索");
+    placeholder: root.width >= full-label.preferred-width + 24px ? root.description : root.compact-description;
+    full-label := MSmall { text: root.description; visible: false; }
+}
+
 export component MobileProxies inherits PageSurface {
     motion-revision: PageViews.nodes-list ? 1 : 0;
     motion-enabled: Motion.layout-active;
@@ -187,13 +194,16 @@ export component MobileProxies inherits PageSurface {
                     MobileView.page-views-changed(PageViews.nodes-list, PageViews.profiles-list);
                 }
             }
-            MField {
-                GeometryTarget { key: "groups-search"; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
-                placeholder: @tr("搜索节点或策略组"); text <=> MobileView.query; edited(value) => { MobileActions.request(MobileIntent.query, "proxies", value); }
+            MobileToolbarField {
+                geometry-key: "groups-search"; description: @tr("搜索节点或代理组");
+                text <=> MobileView.query; edited(value) => { MobileActions.request(MobileIntent.query, "proxies", value); }
             }
         }
         HorizontalLayout { spacing: MobileTypography.small-gap;
             MSelect { options: [@tr("延迟从低到高"), @tr("延迟从高到低"), @tr("名称排序")]; value: self.options[MobileView.node-sort];
+                value-label: self.width >= full-sort-label.preferred-width + 36px ? self.value
+                    : [@tr("延迟 ↑"), @tr("延迟 ↓"), @tr("名称 A–Z")][MobileView.node-sort];
+                full-sort-label := MText { text: parent.value; font-size: MobileTypography.font-size(15); visible: false; }
                 selected(index, value) => { MobileView.node-sort = index; MobileActions.request(MobileIntent.node-sort, "" + index, ""); }
             }
             MButton { geometry-key: "preview-measure-all"; text: MobileData.delay-busy ? @tr("测速中…") : @tr("全部测速"); compact: true; busy: MobileData.delay-busy; width: max(84px, MobileTypography.font-size(13) * 6 + 16px); horizontal-stretch: 0; enabled: MobileData.core-running && !MobileData.delay-busy && !MobileData.protection-pending;
@@ -268,13 +278,15 @@ export component MobileProxies inherits PageSurface {
     } }
 }
 component MobileOverrideButton inherits MButton {
+    in property <bool> short-label;
+    accessible-label: @tr("全局覆写");
     text: override-label.text;
     compact: true;
     min-width: override-label.preferred-width + 28px;
     preferred-width: self.min-width;
     horizontal-stretch: 0;
     override-label := MSmall {
-        text: @tr("全局覆写"); font-size: MobileTypography.font-size(14); visible: false;
+        text: root.short-label ? @tr("覆写") : @tr("全局覆写"); font-size: MobileTypography.font-size(14); visible: false;
     }
     clicked => { YamlDocument.open(1, ""); }
 }
@@ -284,8 +296,7 @@ export component MobileSubscriptions inherits PageSurface {
     motion-enabled: Motion.layout-active;
     property <string> expanded-id;
     MScroll { content-key: MobileView.query + "/" + MobileData.profile-page-index + "/" + (MobileData.profiles-paginated ? "paged" : "all"); VerticalLayout { alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
-        MCard { vertical-padding: 6px; horizontal-padding: 8px;
-          HorizontalLayout { spacing: 6px; cross-axis-alignment: center;
+        HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
             MButton { geometry-key: "profiles-view"; width: 48px; height: 48px; horizontal-stretch: 0; quiet: true;
                 accessible-label: PageViews.profiles-list ? @tr("切换到宫格视图") : @tr("切换到列表视图");
                 ViewModeIcon { list-view: PageViews.profiles-list; x: 14px; y: 14px + parent.press-offset; width: 20px; height: 20px; }
@@ -294,22 +305,22 @@ export component MobileSubscriptions inherits PageSurface {
                     MobileView.page-views-changed(PageViews.nodes-list, PageViews.profiles-list);
                 }
             }
-            MField { placeholder: @tr("粘贴订阅链接"); text <=> MobileView.profile-source; enabled: !MobileData.protected && !MobileData.protection-pending; }
+            MobileToolbarField {
+                geometry-key: "profiles-search"; description: @tr("搜索名称或来源"); text <=> MobileView.query;
+                edited(value) => { MobileActions.request(MobileIntent.query, "profiles", value); }
+            }
+            if YamlDocument.available: MobileOverrideButton {
+                geometry-key: "global-override"; short-label: root.width < MobileTypography.font-size(14) * 23;
+            }
+        }
+        HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
+            MobileToolbarField { description: @tr("粘贴订阅链接"); compact-description: @tr("粘贴链接"); text <=> MobileView.profile-source; enabled: !MobileData.protected && !MobileData.protection-pending; }
             MButton { geometry-key: "profile-add"; text: @tr("导入"); compact: true; primary: true; enabled: !MobileData.profile-busy && !MobileData.protected && !MobileData.protection-pending; width: max(64px, MobileTypography.font-size(13) * 4 + 16px); horizontal-stretch: 0;
                 property <[length]> target: [self.absolute-position.x, self.absolute-position.y, self.width, self.height];
                 changed target => { MobileView.profile-add-target = self.target; }
                 init => { MobileView.profile-add-target = self.target; }
                 clicked => { MobileActions.request(MobileIntent.profile-new, "", ""); MobileView.selected-id = ""; MobileView.profile-name = ""; MobileView.detail = 3; }
             }
-          }
-        }
-        HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
-            search := MField {
-                GeometryTarget { key: "profiles-search"; bounds: [search.absolute-position.x, search.absolute-position.y, search.width, search.height]; }
-                placeholder: @tr("搜索名称或来源"); text <=> MobileView.query;
-                edited(value) => { MobileActions.request(MobileIntent.query, "profiles", value); }
-            }
-            if YamlDocument.available: MobileOverrideButton { geometry-key: "global-override"; }
         }
         HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
             MSmall { text: MobileData.profile-page; }

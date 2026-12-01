@@ -66,6 +66,8 @@ Windows x64 在 [CI 46154880045](https://github.com/Fu021/Clash-of-Rust/actions/
 
 `9eb1796a` 的 [CI 46642945740](https://github.com/Fu021/Clash-of-Rust/actions/runs/46642945740) 13 项通过。九组 Rust、三组 Android Go、共享 Maven 与两套 Linux 编译镜像精确命中，按策略跳过保存。预算作业未删条目，15 条均属 `main`，总计 27.38 GiB，无缓存保存失败或超时。
 
+`89342e0b` 的 [CI 46646586430](https://github.com/Fu021/Clash-of-Rust/actions/runs/46646586430) 13 项通过。九组 Rust、三组 Android Go、共享 Maven 与两套 Linux 编译镜像精确命中，按策略跳过保存。预算作业未删条目，15 条均属 `main`，总计 27.38 GiB，无缓存保存失败或超时。
+
 ## main 基线与分支只读
 
 2026-11-11 的 CI `42978665228` 和 Memory `42978712845` 均通过。保留策略按用途合并新旧键名，每个目标仅保存 main 最新代。开发分支直接恢复可用基线，省掉差异归档的全目录扫描、构建后比较与叠加成本。
