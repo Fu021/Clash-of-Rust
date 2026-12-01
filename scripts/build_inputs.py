@@ -444,6 +444,18 @@ def toolchain_report(system):
     return tools
 
 
+def prepare_go_sources(operation):
+    command = ['go', '-C', str(ROOT / 'apps/android/core'), 'mod', *operation]
+    for attempt in range(2):
+        try:
+            subprocess.run(command, check=True, timeout=300)
+            return
+        except subprocess.TimeoutExpired:
+            if attempt:
+                raise
+            print('Go source preparation timed out; retrying with the downloaded modules.', flush=True)
+
+
 def shared_go(directory, restore=False):
     """Restore shared downloads once, then fan them out through this run's artifact."""
     import action_cache
@@ -464,8 +476,8 @@ def shared_go(directory, restore=False):
         print('Restored verified Android source downloads from this CI run.')
         return
     from android import ensure_binding_tool
-    subprocess.run(['go', '-C', str(ROOT / 'apps/android/core'), 'mod', 'tidy', '-diff'], check=True, timeout=180)
-    subprocess.run(['go', '-C', str(ROOT / 'apps/android/core'), 'mod', 'download'], check=True, timeout=180)
+    prepare_go_sources(['tidy', '-diff'])
+    prepare_go_sources(['download'])
     ensure_binding_tool('gomobile')
     ensure_binding_tool('gobind')
     subprocess.run(['go', '-C', str(ROOT / 'apps/android/core'), 'mod', 'verify'], check=True)

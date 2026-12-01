@@ -5611,6 +5611,23 @@ Private_Clean: 2 kB
             pack.assert_not_called()
             self.assertFalse((directory/'receipt.json').exists())
 
+    def test_shared_android_sources_retry_only_timeouts_and_keep_a_limit(self):
+        command = ['go', '-C', str(build_inputs.ROOT/'apps/android/core'), 'mod', 'tidy', '-diff']
+        timeout = subprocess.TimeoutExpired(command, 300)
+        with patch.object(build_inputs.subprocess, 'run', side_effect=[timeout, None]) as execute:
+            build_inputs.prepare_go_sources(['tidy', '-diff'])
+            self.assertEqual(execute.call_count, 2)
+            self.assertEqual(execute.call_args_list[0], execute.call_args_list[1])
+        with patch.object(build_inputs.subprocess, 'run', side_effect=timeout) as execute:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                build_inputs.prepare_go_sources(['tidy', '-diff'])
+            self.assertEqual(execute.call_count, 2)
+        error = subprocess.CalledProcessError(1, command)
+        with patch.object(build_inputs.subprocess, 'run', side_effect=error) as execute:
+            with self.assertRaises(subprocess.CalledProcessError):
+                build_inputs.prepare_go_sources(['tidy', '-diff'])
+            execute.assert_called_once()
+
     def test_interrupted_extraction_keeps_existing_files_and_compiler_cleanup_preserves_reports(self):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary);source=root/'source';source.mkdir()
