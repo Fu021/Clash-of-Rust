@@ -10725,6 +10725,41 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(request.full_url,expected)
                 self.assertEqual(request.get_method(),method)
 
+    def test_update_metadata_reads_exact_public_client_endpoints_without_credentials(self):
+        client_source = (release.ROOT/'crates/client-core/src/update/metadata.rs').read_text()
+        self.assertIn('pub const RESPONSE_LIMIT: usize = 2 * 1024 * 1024;', client_source)
+        self.assertEqual(release.UPDATE_METADATA_LIMIT, 2 * 1024 * 1024)
+        transport = MagicMock()
+        for path in (release.UPDATE_LATEST, release.UPDATE_FIRST_PAGE):
+            endpoint = 'https://api.github.com/repos/Fu021/Clash-of-Rust' + path
+            self.assertIn(f'"{endpoint}"', client_source)
+            oversized = io.BytesIO(b'x' * (release.UPDATE_METADATA_LIMIT + 2))
+            oversized.status = 200
+            oversized.headers = {}
+            transport.open.return_value = oversized
+            with patch.object(release, 'opener', return_value=transport):
+                client = release.GitHub('Fu021/Clash-of-Rust', 'test-only-token')
+                body = client(path, public=True)
+            request = transport.open.call_args.args[0]
+            self.assertEqual(request.full_url, endpoint)
+            self.assertEqual(request.get_header('Cache-control'), 'no-cache')
+            self.assertFalse(request.has_header('Authorization'))
+            self.assertEqual(len(body), release.UPDATE_METADATA_LIMIT + 1)
+
+    def test_update_metadata_rejects_partial_http_bodies(self):
+        transport = MagicMock()
+        for status, headers in ((206, {}), (200, {'Content-Range': 'bytes 0-1/4'}),
+                                (200, {'Content-Length': '4'}), (200, {'Content-Length': 'invalid'})):
+            with self.subTest(status=status, headers=headers):
+                response = io.BytesIO(b'{}')
+                response.status = status
+                response.headers = headers
+                transport.open.return_value = response
+                with patch.object(release, 'opener', return_value=transport):
+                    client = release.GitHub('example/project', 'test-only-token')
+                    with self.assertRaisesRegex(ValueError, 'Incomplete update metadata'):
+                        client(release.UPDATE_LATEST, public=True)
+
     def test_release_get_retries_only_temporary_http_errors(self):
         for status in (403,404,429,503):
             with self.subTest(status=status):
@@ -11097,6 +11132,7 @@ class ReleaseTests(unittest.TestCase):
         def __init__(self, owner, published=False, bad_upload=False, main_changed=False, wrong_tag=False, starter=False, branch='main'):
             self.owner=owner;self.bad_upload=bad_upload;self.main_changed=main_changed;self.writes=[]
             self.branch=branch
+            self.public_metadata = {release.UPDATE_LATEST: b'{}', release.UPDATE_FIRST_PAGE: b'[]'}
             self.tag_commit='b'*40 if wrong_tag else owner.commit if published else None
             self.release=None
             if published or starter:
@@ -11108,6 +11144,8 @@ class ReleaseTests(unittest.TestCase):
 
         def __call__(self,path,method='GET',data=None,**kwargs):
             owner=self.owner
+            if kwargs.get('public'):
+                return self.public_metadata[path]
             if method!='GET':self.writes.append((path,method,data))
             if path.startswith('/releases?'):return [copy.deepcopy(self.release)] if self.release else []
             if path=='/git/ref/tags/'+owner.tag:
@@ -11149,6 +11187,42 @@ class ReleaseTests(unittest.TestCase):
             release.publish(client,self.commit,self.tag,self.notes,files)
             self.assertTrue(client.release['prerelease'])
             self.assertEqual(client.release['make_latest'],'false')
+
+    def test_release_gate_blocks_oversized_current_and_projected_update_metadata(self):
+        for preview in (False, True):
+            with tempfile.TemporaryDirectory() as folder:
+                self.version = '0.4.12-fix.1' if preview else '0.4.12'
+                self.tag = 'v' + self.version
+                files = self.files(Path(folder))
+                for path, size in (
+                    (release.UPDATE_LATEST, release.UPDATE_METADATA_LIMIT + 1),
+                    (release.UPDATE_FIRST_PAGE, release.UPDATE_METADATA_LIMIT + 1),
+                    (release.UPDATE_FIRST_PAGE, release.UPDATE_METADATA_LIMIT),
+                ):
+                    with self.subTest(preview=preview, path=path, size=size):
+                        client = self.PublisherClient(self)
+                        client.public_metadata[path] = client.public_metadata[path].ljust(size, b' ')
+                        with self.assertRaisesRegex(ValueError, 'maintainer review'):
+                            release.publish(client, self.commit, self.tag, self.notes, files, prerelease=preview)
+                        self.assertTrue(client.release['draft'])
+                        self.assertFalse(any(isinstance(data, dict) and data.get('draft') is False
+                                             for _, _, data in client.writes))
+
+    def test_release_gate_rejects_invalid_json_and_preserves_candidate_metadata_size(self):
+        draft = {'body': '更新\n"quoted"', 'draft': True, 'published_at': None,
+                 'assets': [{'name': 'sample.apk', 'size': 123}]}
+        encoded = len(json.dumps(draft)) + release.UPDATE_METADATA_RESERVE
+        for preview in (False, True):
+            bodies = {release.UPDATE_LATEST: b'{}', release.UPDATE_FIRST_PAGE: b'[]'}
+            with patch('builtins.print') as printed:
+                release.verify_update_capacity(lambda path, public: bodies[path], draft, preview)
+            latest_line, page_line = [call.args[0] for call in printed.call_args_list]
+            self.assertIn(f'projected {2 if preview else encoded} bytes', latest_line)
+            self.assertIn(f'projected {encoded + 4} bytes', page_line)
+            for path, invalid in ((release.UPDATE_LATEST, b'[]'), (release.UPDATE_FIRST_PAGE, b'{}')):
+                invalid_bodies = dict(bodies, **{path: invalid})
+                with self.assertRaisesRegex(ValueError, 'Invalid public update metadata'):
+                    release.verify_update_capacity(lambda request, public: invalid_bodies[request], draft, preview)
 
     def test_release_refuses_existing_public_release_or_wrong_tag_without_writes(self):
         with tempfile.TemporaryDirectory() as folder:

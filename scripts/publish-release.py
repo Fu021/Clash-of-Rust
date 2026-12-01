@@ -52,6 +52,10 @@ DOWNLOAD_BUTTONS = (
     ('Android', 'package-android-x64', 'APK', 'x64'),
 )
 PACKAGE_JOBS = {name for name in PACKAGES if name.startswith('package-android-')}
+UPDATE_METADATA_LIMIT = 2 * 1024 * 1024
+UPDATE_METADATA_RESERVE = 64 * 1024
+UPDATE_LATEST = '/releases/latest'
+UPDATE_FIRST_PAGE = '/releases?per_page=10'
 
 
 def git(*args):
@@ -93,12 +97,12 @@ class GitHub:
         self.token = token
         self.opener = opener(proxy)
 
-    def __call__(self, path, method='GET', data=None, raw=False):
+    def __call__(self, path, method='GET', data=None, raw=False, public=False):
         url = 'https://api.github.com' + self.base + path if path.startswith('/') else path
         parsed = urllib.parse.urlparse(url)
         if parsed.scheme != 'https' or parsed.netloc not in ('api.github.com', 'uploads.github.com'):
             raise ValueError('Refusing authenticated request outside GitHub')
-        if method == 'GET' and not raw and parsed.netloc == 'api.github.com':
+        if method == 'GET' and not (raw or public) and parsed.netloc == 'api.github.com':
             # Publication checks need the current job/branch state. An API
             # edge can retain an in-progress jobs snapshot after the run has
             # completed; never reuse that snapshot for a later validation.
@@ -108,19 +112,33 @@ class GitHub:
         binary = isinstance(data, bytes)
         if isinstance(data, dict):
             data = json.dumps(data, ensure_ascii=False).encode('utf-8')
-        request = urllib.request.Request(url, data=data, method=method, headers={
-            'Authorization': 'Bearer ' + self.token,
+        headers = {
             'Accept': 'application/vnd.github+json',
-            'X-GitHub-Api-Version': '2026-03-10',
             'User-Agent': 'Clash-of-Rust-release',
             'Content-Type': 'application/octet-stream' if binary else 'application/json',
-        })
+        }
+        if public:
+            headers['Cache-Control'] = 'no-cache'
+        else:
+            headers['Authorization'] = 'Bearer ' + self.token
+            headers['X-GitHub-Api-Version'] = '2026-03-10'
+        request = urllib.request.Request(url, data=data, method=method, headers=headers)
         # GET requests may fail during DNS resolution or an artifact redirect.
         # Do not replay release creation/uploads when the outcome is unknown.
         attempts = 3 if method == 'GET' else 1
         for attempt in range(attempts):
             try:
-                with self.opener.open(request, timeout=180) as response:
+                with self.opener.open(request, timeout=12 if public else 180) as response:
+                    if public:
+                        require(response.status == 200, f'Incomplete update metadata response for {path}')
+                        require(response.headers.get('Content-Range') is None,
+                                f'Incomplete update metadata response for {path}')
+                        body = response.read(UPDATE_METADATA_LIMIT + 1)
+                        length = response.headers.get('Content-Length')
+                        if length is not None and len(body) <= UPDATE_METADATA_LIMIT:
+                            require(length.isascii() and length.isdecimal() and int(length) == len(body),
+                                    f'Incomplete update metadata response for {path}')
+                        return body
                     body = response.read()
                     return body if raw else json.loads(body) if body else None
             except (OSError, http.client.IncompleteRead) as error:
@@ -476,6 +494,27 @@ def verify_release(release, tag, notes, files):
                 and asset.get('digest') == 'sha256:' + sha256(path), 'Uploaded asset mismatch: ' + asset['name'])
 
 
+def verify_update_capacity(client, draft, preview):
+    latest = client(UPDATE_LATEST, public=True)
+    first_page = client(UPDATE_FIRST_PAGE, public=True)
+    public_release_size = len(json.dumps(draft)) + UPDATE_METADATA_RESERVE
+    endpoints = (
+        (UPDATE_LATEST, len(latest), len(latest) if preview else public_release_size),
+        (UPDATE_FIRST_PAGE, len(first_page), len(first_page) + public_release_size + 2),
+    )
+    for path, current_size, projected in endpoints:
+        observed = f'at least {current_size}' if current_size > UPDATE_METADATA_LIMIT else str(current_size)
+        remaining = UPDATE_METADATA_LIMIT - max(current_size, projected)
+        print(f'Update metadata {path}: current {observed} bytes, projected {projected} bytes, '
+              f'headroom {remaining} bytes ({UPDATE_METADATA_LIMIT} byte limit)', flush=True)
+    require(
+        all(max(current, projected) <= UPDATE_METADATA_LIMIT for _, current, projected in endpoints),
+        'Update metadata would exceed 2 MiB; leaving the draft unpublished for maintainer review',
+    )
+    require(isinstance(json.loads(latest), dict) and isinstance(json.loads(first_page), list),
+            'Invalid public update metadata response; leaving the draft unpublished')
+
+
 def publish(client, commit, tag, notes, files, source_branch='main', prerelease=False):
     preview = '-' in tag.removeprefix('v')
     require(not prerelease or preview, 'Prerelease publishing requires a prerelease tag')
@@ -507,6 +546,7 @@ def publish(client, commit, tag, notes, files, source_branch='main', prerelease=
     draft = client(f"/releases/{release['id']}")
     require(draft['draft'], 'Release changed while uploading')
     verify_release(draft, tag, notes, files)
+    verify_update_capacity(client, draft, preview)
     require(client('/branches/' + urllib.parse.quote(source_branch, safe=''))['commit']['sha'] == commit,
             'Source branch changed while uploading; leaving draft unpublished')
     verify_tag(client, tag, commit, allow_missing=True)
