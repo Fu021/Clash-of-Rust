@@ -41,14 +41,14 @@
     </section>
     <section id="android">
       <h2>Android app routing</h2>
-      <p>Open Settings → App routing to decide which apps enter the VPN. Search names or package IDs, filter selected or system apps, and review your selection. All apps mode hides the selection list.</p>
-      <div class="table-scroll"><table class="plain"><thead><tr><th>Scope</th><th>Selected apps</th><th>Other apps</th></tr></thead><tbody><tr><th>All apps</th><td>Enter VPN</td><td>Enter VPN</td></tr><tr><th>Only selected</th><td>Enter VPN</td><td>Use the original network</td></tr><tr><th>Exclude selected</th><td>Use the original network</td><td>Enter VPN</td></tr></tbody></table></div>
+      <p>Open Settings → Application routing to decide which apps enter the VPN. Search names or package IDs, filter selected or system apps, and review your selection. All apps mode hides the selection list.</p>
+      <div class="table-scroll"><table class="plain"><thead><tr><th>Scope</th><th>Selected apps</th><th>Other apps</th></tr></thead><tbody><tr><th>All apps</th><td>Enter VPN</td><td>Enter VPN</td></tr><tr><th>Selected</th><td>Enter VPN</td><td>Use the original network</td></tr><tr><th>Exclude</th><td>Use the original network</td><td>Enter VPN</td></tr></tbody></table></div>
       {{shot:applications}}
       <h3>Choose an app's exit</h3>
-      <p>On Android 10 or later, choose Manage app rules to create named groups, filter apps and choose a node, policy group, DIRECT or REJECT. Rules belong to their profile and follow the selected profile. On Android 8 and 9, you can still set VPN scope.</p>
+      <p>On Android 10 or later, choose Manage application rules to create named groups, filter apps and choose a node, policy group, DIRECT or REJECT. Rules belong to their profile and follow the selected profile. On Android 8 and 9, you can still set VPN scope.</p>
       <p>Block connections when the target is missing is enabled by default. A recoverable warning appears when a real connection is blocked by a missing or changed target; latency timeouts alone do not make it missing. Disable this option to fall back to the ordinary configuration. Apps outside VPN scope cannot use these exits.</p>
       <h3>Save and recover</h3>
-      <p>While connected, choose Save and reconnect. The new VPN applies the change once connected. If reconnecting fails, the app reports the cause and restores the old connection. If disconnected, saved changes apply on the next connection. Normal mode respects the UDP switch. An exit without UDP support blocks that traffic.</p>
+      <p>While connected, choose Save &amp; reconnect. The new VPN applies the change once connected. If reconnecting fails, the app reports the cause and restores the old connection. If disconnected, saved changes apply on the next connection. Normal mode respects the UDP switch. An exit without UDP support blocks that traffic.</p>
       <p>Claude protection covers all apps, suspends app exits and locks edits; disabling it restores your settings. Android's Block connections without VPN setting may block excluded apps too. <a href="{{docs}}/android-application-routing.md">Full routing boundaries ↗</a></p>
     </section>
     <section id="connections">
@@ -80,7 +80,7 @@
       <h2>Updates and autostart</h2>
       <p>Settings → Update checks stable releases by default. Include prereleases adds newer previews. Installers are verified with SHA256. Android also requires system confirmation and cannot install a lower version as a normal update.</p>
       <p>The official Arch package can download and install updates from the app. Fedora and openSUSE use their package managers for RPM updates.</p>
-      <p>Geo updates validate the full set before replacing it and keep the existing data on failure. On first startup after an upgrade, the app compares upstream publication times and prefers the newer verified set. Follow recovery prompts for download, permission or installation errors, or <a href="download.html">download manually</a>. Keep your configuration.</p>
+      <p>Geo updates validate the full set before replacing it and keep the existing data on failure. On cold startup after an upgrade, the app compares upstream publication times and prefers the newer verified set. While Claude protection is active or Android protection recovery is incomplete, valid local data stays in place. The app can still repair missing or damaged local data from a valid bundled set. Follow recovery prompts for download, permission or installation errors, or <a href="download.html">download manually</a>. Keep your configuration.</p>
       <p>Desktop Background autostart logs in with the window closed. If the tray remains unavailable after waiting, a window opens to explain. CLI user services are an alternative; choose one autostart method. Android's foreground VPN service is separate from desktop login autostart.</p>
     </section>
     <section id="trouble">

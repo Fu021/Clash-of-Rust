@@ -28,7 +28,7 @@
           "tone": "accent"
         },
         {
-          "text": "  内核运行中 · CLI 后台 · 0.7.3",
+          "text": "  内核运行中 · CLI 后台 · 0.7.4",
           "tone": "accent"
         },
         {
@@ -56,7 +56,7 @@
           "tone": "plain"
         },
         {
-          "text": "    当前订阅 · Memory workload",
+          "text": "    当前订阅 · 示例订阅",
           "tone": "plain"
         },
         {
@@ -120,12 +120,12 @@
           "tone": "muted"
         },
         {
-          "text": "v0.7.3 · 本机后台 · 每秒采样，变化时绘制",
+          "text": "v0.7.4 · 本机后台 · 每秒采样，变化时绘制",
           "tone": "muted"
         }
       ],
-      "version": "0.7.3",
-      "commit": "24a1c967eb26c3943641b5fad463a33cb159011c"
+      "version": "0.7.4",
+      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d"
     },
     "network": {
       "source": "actual-cor-pty",
@@ -247,12 +247,12 @@
           "tone": "muted"
         },
         {
-          "text": "v0.7.3 · 本机后台 · 每秒采样，变化时绘制",
+          "text": "v0.7.4 · 本机后台 · 每秒采样，变化时绘制",
           "tone": "muted"
         }
       ],
-      "version": "0.7.3",
-      "commit": "24a1c967eb26c3943641b5fad463a33cb159011c"
+      "version": "0.7.4",
+      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d"
     }
   },
   "en": {
@@ -261,7 +261,7 @@
       "lines": [
         {
           "text": "  CLASH OF RUST   /   TERMINAL   Local console",
-          "tone": "plain"
+          "tone": "accent"
         },
         {
           "text": "",
@@ -269,35 +269,35 @@
         },
         {
           "text": "  [1 Home]      2 Nodes       3 Subscriptions       4 Connections",
-          "tone": "plain"
+          "tone": "accent"
         },
         {
           "text": "   5 Rules       6 Network       7 Settings       8 Commands",
-          "tone": "plain"
+          "tone": "accent"
         },
         {
           "text": "  ───────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  Home · Enter to act, then confirm changes",
-          "tone": "plain"
+          "tone": "accent"
         },
         {
-          "text": "  Core running · CLI backend · 0.7.3",
-          "tone": "plain"
+          "text": "  Core running · CLI backend · 0.7.4",
+          "tone": "accent"
         },
         {
           "text": "  ↓ Download 0.0 KiB/s · ↑ Upload 0.0 KiB/s · Connections 0",
           "tone": "plain"
         },
         {
-          "text": "  Reference route: Proxy → DIRECT",
-          "tone": "plain"
+          "text": "  Reference route: DIRECT",
+          "tone": "muted"
         },
         {
           "text": "  › Stop core",
-          "tone": "plain"
+          "tone": "selected"
         },
         {
           "text": "    Language/语言 · English",
@@ -312,7 +312,7 @@
           "tone": "plain"
         },
         {
-          "text": "    Active subscription · Example profile",
+          "text": "    Active subscription · Example subscription",
           "tone": "plain"
         },
         {
@@ -365,30 +365,30 @@
         },
         {
           "text": "───────────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "Quitting keeps the background and proxy running",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "↑↓ select · Enter action · r refresh · q quit",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
-          "text": "v0.7.3 · Local backend · samples every second; redraws on change",
-          "tone": "plain"
+          "text": "v0.7.4 · Local backend · samples every second; redraws on change",
+          "tone": "muted"
         }
       ],
-      "version": "0.7.3",
-      "commit": "24a1c967eb26c3943641b5fad463a33cb159011c"
+      "version": "0.7.4",
+      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d"
     },
     "network": {
       "source": "actual-cor-pty",
       "lines": [
         {
           "text": "  CLASH OF RUST   /   TERMINAL   Local console",
-          "tone": "plain"
+          "tone": "accent"
         },
         {
           "text": "",
@@ -396,19 +396,19 @@
         },
         {
           "text": "   1 Home       2 Nodes       3 Subscriptions       4 Connections",
-          "tone": "plain"
+          "tone": "accent"
         },
         {
           "text": "   5 Rules      [6 Network]      7 Settings       8 Commands",
-          "tone": "plain"
+          "tone": "accent"
         },
         {
           "text": "  ───────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  Website check  1/12",
-          "tone": "plain"
+          "tone": "accent"
         },
         {
           "text": "  Target: github.com",
@@ -416,11 +416,11 @@
         },
         {
           "text": "  Parameters: Default check",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  Check resolution, response, and matching rules.",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "",
@@ -492,23 +492,23 @@
         },
         {
           "text": "───────────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "Quitting keeps the background and proxy running",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "←→ tools · o options · e export · / input · Enter check · ↑↓ results · Esc cancel · q quit",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
-          "text": "v0.7.3 · Local backend · samples every second; redraws on change",
-          "tone": "plain"
+          "text": "v0.7.4 · Local backend · samples every second; redraws on change",
+          "tone": "muted"
         }
       ],
-      "version": "0.7.3",
-      "commit": "24a1c967eb26c3943641b5fad463a33cb159011c"
+      "version": "0.7.4",
+      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d"
     }
   }
 }

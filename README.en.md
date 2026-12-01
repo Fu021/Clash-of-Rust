@@ -49,7 +49,7 @@ The table lists supported installs and tested environments for **stable release 
 
 ## Interface Preview
 
-Desktop component previews and a rendering of an actual terminal frame from an isolated 0.7.3 test.
+Desktop component previews and an actual terminal frame from an isolated test of the 0.7.4 stable release.
 
 | Home screen, light theme | Home screen, dark theme |
 | --- | --- |
@@ -57,7 +57,7 @@ Desktop component previews and a rendering of an actual terminal frame from an i
 
 | TUI home screen |
 | :---: |
-| [![TUI home screen](docs/images/tui-en-0.7.3.png)](docs/images/tui-en-0.7.3.png) |
+| [![TUI home screen](docs/images/tui-en-0.7.4.png)](docs/images/tui-en-0.7.4.png) |
 
 ## Installation and Usage
 

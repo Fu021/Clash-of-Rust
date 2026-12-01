@@ -312,17 +312,18 @@ class SiteTests(unittest.TestCase):
     def test_traceable_gui_and_real_terminal_captures(self):
         captures = json.loads((build.SRC/'content/screenshots.json').read_text())
         terminal = json.loads((build.SRC/'content/terminal.json').read_text())
-        published = {release['version'] for release in self.data['releases']}
+        stable_version = self.data['downloads']['stable']['tag'].removeprefix('v')
         self.assertEqual(set(captures), {'zh', 'en'})
         self.assertEqual(set(terminal), {'zh', 'en'})
-        self.assertEqual(len({capture['version'] for group in captures.values() for capture in group.values()}), 1)
+        source_commits = set()
         image_files = set()
         for language in ('zh', 'en'):
             self.assertEqual(set(captures[language]), set(build.CAPTURES))
             self.assertEqual(set(terminal[language]), {'home', 'network'})
             for record in [*captures[language].values(), *terminal[language].values()]:
-                self.assertIn(record['version'], published)
+                self.assertEqual(record['version'], stable_version, (language, record['version']))
                 self.assertRegex(record['commit'], r'^[0-9a-f]{40}$')
+                source_commits.add(record['commit'])
             for capture in captures[language].values():
                 self.assertEqual(set(capture['files']), {'light', 'dark'})
                 self.assertEqual(capture['source'], 'production-slint-preview')
@@ -340,12 +341,21 @@ class SiteTests(unittest.TestCase):
             for page in ('index', 'start', 'guide', 'tui', 'tools'):
                 source = (build.DIST/('' if language == 'zh' else 'en')/(page+'.html')).read_text()
                 self.assertIn(f'data-capture-language="{language}"', source)
-                self.assertIn('data-capture-version=', source)
+                self.assertEqual(set(re.findall(r'data-capture-version="([^"]+)"', source)), {stable_version})
                 if page != 'guide':
                     self.assertIn('terminal-capture', source)
                     self.assertRegex(source, r'terminal-rule">[ ─]+</span>')
                 self.assertNotIn('app-home-light.webp', source)
                 self.assertNotIn('app-network.webp', source)
+            readme_name = 'README.md' if language == 'zh' else 'README.en.md'
+            readme = (REPO_ROOT/readme_name).read_text(encoding='utf-8')
+            for filename in captures[language]['home']['files'].values():
+                self.assertIn(f'(website/src/assets/{filename})', readme)
+            suffix = '' if language == 'zh' else '-en'
+            terminal_image = f'docs/images/tui{suffix}-{stable_version}.png'
+            self.assertIn(f'({terminal_image})', readme)
+            self.assertTrue((REPO_ROOT/terminal_image).is_file(), terminal_image)
+        self.assertEqual(len(source_commits), 1)
         english_home = '\n'.join(line['text'] for line in terminal['en']['home']['lines'])
         english_manual = (build.DIST/'en/tui.html').read_text()
         english_start = (build.DIST/'en/start.html').read_text()

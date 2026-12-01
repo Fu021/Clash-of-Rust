@@ -49,7 +49,7 @@ Clash of Rust 是基于 **Rust + Slint + mihomo** 的原生代理客户端。桌
 
 ## 界面预览
 
-0.7.3 的桌面组件预览和隔离测试中的实际终端画面。
+0.7.4 正式版的桌面组件预览和隔离测试中的实际终端画面。
 
 | 浅色首页 | 深色首页 |
 | --- | --- |
@@ -57,7 +57,7 @@ Clash of Rust 是基于 **Rust + Slint + mihomo** 的原生代理客户端。桌
 
 | TUI 首页 |
 | :---: |
-| [![TUI 首页](docs/images/tui-0.7.3.png)](docs/images/tui-0.7.3.png) |
+| [![TUI 首页](docs/images/tui-0.7.4.png)](docs/images/tui-0.7.4.png) |
 
 ## 安装与使用
 
