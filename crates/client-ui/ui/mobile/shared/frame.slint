@@ -185,7 +185,10 @@ export component MobileFrame inherits Rectangle {
             VerticalLayout { x: MobileView.safe-left; y: MobileView.safe-top;
                 width: root.nav-width; height: root.usable-height;
                 padding: MobileTypography.small-gap; spacing: 10px;
-                if !root.short: HorizontalLayout { height: 46px; spacing: 8px; padding-left: root.expanded ? 8px : 6px; cross-axis-alignment: center;
+                padding-left: root.expanded ? MobileTypography.small-gap : 4px;
+                padding-right: root.expanded ? MobileTypography.small-gap : 4px;
+                if !root.short: HorizontalLayout { height: 46px; spacing: 8px; padding-left: root.expanded ? 8px : 0px;
+                    alignment: root.expanded ? start : center; cross-axis-alignment: center;
                     MAppIcon { width: 36px; height: 48px; }
                     if root.expanded: Wordmark { width: 138px; }
                 }
@@ -200,7 +203,7 @@ export component MobileFrame inherits Rectangle {
                     if root.expanded: VerticalLayout { alignment: start; spacing: 4px;
                         for route-id in root.sidebar-pages: VerticalLayout { alignment: start; spacing: 4px;
                             if route-id == 6: MSmall { text: @tr("工具"); height: max(28px, MobileTypography.font-size(12) + 12px); font-size: MobileTypography.font-size(12); }
-                            MNav { geometry-key: "preview-nav:" + route-id; height: 48px; text: root.titles[route-id]; icon: root.icons[route-id]; selected: MobileView.page == route-id || (route-id == 10 && MobileView.page >= 3 && MobileView.page <= 8);
+                            MNav { geometry-key: "preview-nav:" + route-id; height: 48px; text: route-id == 6 ? @tr("sidebar" => "网络诊断") : root.titles[route-id]; icon: root.icons[route-id]; selected: MobileView.page == route-id || (route-id == 10 && MobileView.page >= 3 && MobileView.page <= 8);
                                 clicked => { MobileView.navigate(route-id); }
                             }
                         }

@@ -165,6 +165,10 @@ msgstr "Logs"
 msgid "网络诊断"
 msgstr "Network diagnostics"
 
+msgctxt "sidebar"
+msgid "网络诊断"
+msgstr "Diagnostics"
+
 msgid "IP 检测"
 msgstr "IP check"
 

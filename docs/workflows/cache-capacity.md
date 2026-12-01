@@ -68,6 +68,8 @@ Windows x64 在 [CI 46154880045](https://github.com/Fu021/Clash-of-Rust/actions/
 
 `89342e0b` 的 [CI 46646586430](https://github.com/Fu021/Clash-of-Rust/actions/runs/46646586430) 13 项通过。九组 Rust、三组 Android Go、共享 Maven 与两套 Linux 编译镜像精确命中，按策略跳过保存。预算作业未删条目，15 条均属 `main`，总计 27.38 GiB，无缓存保存失败或超时。
 
+`1374bd09` 的 [CI 46674839077](https://github.com/Fu021/Clash-of-Rust/actions/runs/46674839077) 13 项通过。八组 Rust 缓存完整上传并入库，Windows ARM64 复用已有缓存；三组 Android Go、共享 Maven 和两套 Linux 编译镜像恢复成功。Android ARM64 首次恢复时旧条目消失，重试恢复了另一条兼容缓存。预算作业删除四条旧项，从 38.12 降至 27.17 GiB，剩余 14 条均属 `main`。Maven 恢复后未出现在最终清单，预算日志未记录删除该条；原因未知。未发现缓存保存错误或超时。
+
 ## main 基线与分支只读
 
 2026-11-11 的 CI `42978665228` 和 Memory `42978712845` 均通过。保留策略按用途合并新旧键名，每个目标仅保存 main 最新代。开发分支直接恢复可用基线，省掉差异归档的全目录扫描、构建后比较与叠加成本。

@@ -322,6 +322,45 @@ fn android_profile_editor_locks_url_and_save_during_file_selection() {
 }
 
 #[test]
+fn android_landscape_import_can_scroll_to_file_picker() {
+    let controls = AndroidControls::new(2);
+    controls.adapter.set_size(PhysicalSize::new(800, 360));
+    let view = controls.window.global::<MobileView>();
+    view.set_safe_left(24.);
+    view.set_safe_top(24.);
+    view.set_safe_bottom(20.);
+    controls.window.set_current_detail(3);
+    controls.render();
+    let viewport: Vec<_> = view.get_profile_editor_viewport().iter().collect();
+    let bottom = viewport[1] + viewport[3];
+    assert!(controls.targets.borrow()["profile-pick-file"][1] >= bottom);
+
+    controls
+        .window
+        .window()
+        .dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(
+                viewport[0] + viewport[2] / 2.,
+                viewport[1] + viewport[3] / 2.,
+            ),
+            delta_x: 0.,
+            delta_y: -1000.,
+        });
+    controls.render();
+    {
+        let targets = controls.targets.borrow();
+        let picker = &targets["profile-pick-file"];
+        assert!(picker[1] >= viewport[1] && picker[1] + picker[3] <= bottom + 1.);
+    }
+    controls.requests.borrow_mut().clear();
+    controls.click("profile-pick-file", None);
+    assert_eq!(
+        controls.requests.borrow().as_slice(),
+        &[(MobileIntent::PickFile, "".into(), "".into())]
+    );
+}
+
+#[test]
 fn android_ipv6_toggle_emits_no_request_while_platform_locks_it() {
     let controls = AndroidControls::new(9);
     let android = controls.window.global::<AndroidData>();

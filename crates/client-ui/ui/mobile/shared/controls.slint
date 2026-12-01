@@ -164,6 +164,8 @@ export component MButton inherits Rectangle {
     in property <bool> notice-control;
     in property <bool> quiet;
     in property <bool> compact;
+    property <length> label-insets: 12px + (root.dropdown ? 24px : 0px) + (root.show-swatch ? 26px : 0px);
+    out property <length> natural-width: label.preferred-width + root.label-insets;
     in property <color> text-color: root.primary ? #ffffff : root.danger ? Theme.danger : root.success ? Theme.success : root.selected ? Theme.accent : Theme.ink;
     property <bool> interactive: root.enabled && !root.busy && (!MobileView.modal || root.modal-control) && (!MobileView.notice-modal || root.notice-control);
     property <bool> keyboard-focus;
@@ -192,7 +194,7 @@ export component MButton inherits Rectangle {
         x: 12px; y: (parent.height - 16px) / 2 + root.press-offset; width: 16px; height: 16px;
         border-radius: 8px; background: root.swatch;
     }
-    label := MText { y: root.press-offset; width: parent.width - 12px - (root.dropdown ? 24px : 0px) - (root.show-swatch ? 26px : 0px); x: root.show-swatch ? 32px : 6px; height: parent.height;
+    label := MText { y: root.press-offset; width: parent.width - root.label-insets; x: root.show-swatch ? 32px : 6px; height: parent.height;
         text: root.text; horizontal-alignment: center;
         color: root.text-color;
         font-size: MobileTypography.font-size(root.compact ? 13 : 15);

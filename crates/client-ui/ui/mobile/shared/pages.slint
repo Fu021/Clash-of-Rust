@@ -140,7 +140,7 @@ component NodeCard inherits MCard {
     clicked => { MobileActions.request(MobileIntent.select-node, root.group, root.item.name); }
     if root.list-view: HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
         MText { text: root.item.name; font-size: MobileTypography.font-size(14); font-weight: 500; }
-        MButton { text: root.item.delay; compact: true; quiet: true; text-color: Theme.tone-color(root.item.tone); width: 62px; horizontal-stretch: 0; enabled: !MobileData.delay-busy && !MobileData.protection-pending;
+        MButton { text: root.item.delay; compact: true; quiet: true; text-color: Theme.tone-color(root.item.tone); width: max(62px, self.natural-width); horizontal-stretch: 0; enabled: !MobileData.delay-busy && !MobileData.protection-pending;
             clicked => { MobileActions.request(MobileIntent.node-delay, root.item.name, ""); }
         }
         MButton { text: "⋯"; compact: true; quiet: true; width: 48px; horizontal-stretch: 0;
@@ -156,7 +156,7 @@ component NodeCard inherits MCard {
         }
         HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
             MSmall { text: root.item.kind; font-size: MobileTypography.font-size(12); }
-            MButton { text: root.item.delay; compact: true; quiet: true; text-color: Theme.tone-color(root.item.tone); width: 62px; horizontal-stretch: 0; enabled: !MobileData.delay-busy && !MobileData.protection-pending;
+            MButton { text: root.item.delay; compact: true; quiet: true; text-color: Theme.tone-color(root.item.tone); width: max(62px, self.natural-width); horizontal-stretch: 0; enabled: !MobileData.delay-busy && !MobileData.protection-pending;
                 clicked => { MobileActions.request(MobileIntent.node-delay, root.item.name, ""); }
             }
         }
