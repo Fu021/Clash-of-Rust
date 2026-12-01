@@ -198,6 +198,8 @@ class SiteTests(unittest.TestCase):
         for page in build.DIST.rglob('*.html'):
             source = page.read_text(encoding='utf-8')
             self.assertNotIn(' style=', source)
+            self.assertNotIn('google-site-verification', source)
+            self.assertNotIn('fu021.shop', source)
             lang = "en" if page.parent.name == "en" else "zh"
             path = build.site_path(lang, page.stem)
             self.assertIn(f'<link rel="canonical" href="{build.SITE_URL}{path}">', source)

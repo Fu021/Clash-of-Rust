@@ -73,7 +73,7 @@ python3 -B website/export_preview.py
 
 根目录的 `wrangler.toml` 用 `workers_dev = false` 和 `preview_urls = false` 在每次部署时关闭 Worker 自带的生产域名、版本 URL 和 `workers.dev` 预览域名。正式站点由 Cloudflare 中单独设置的自定义域名绑定提供。[Wrangler 配置说明](https://developers.cloudflare.com/workers/wrangler/configuration/)
 
-迁移官网域名时，同步核对网站的 canonical、语言声明、站点地图、访客接口允许的主机，以及双语 README、Issue 模板和客户端指南入口。旧域名的跨域永久跳转由 Cloudflare 管理，配置后应验证旧页面在跳转时保留路径和查询参数。
+迁移官网域名时，同步核对网站的 canonical、语言声明、站点地图、访客接口允许的主机，以及双语 README、Issue 模板和客户端指南入口。Search Console 使用 Cloudflare DNS 中 `fu021.uk` 的 TXT 记录验证，页面不嵌入 Google HTML 验证标签。旧域名的跨域永久跳转由 Cloudflare 管理，配置后应验证旧页面在跳转时保留路径和查询参数。
 
 为避免无关客户端提交触发网站构建，在 Workers 项目的 **Settings → Build → Build watch paths** 配置 Include paths，加入 `website/*`、`wrangler.toml`、`resources/icons/wordmark-light.svg`、`resources/icons/wordmark-dark.svg`，Exclude paths 留空。这覆盖网站源码、构建脚本、部署配置和共享字标。该配置在 Cloudflare 账户中保存；保存后分别用网站输入变化和无关文件变化验证。按 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/)，空 push、至少 20 个提交或至少 3000 个文件变化仍会直接构建。
 
