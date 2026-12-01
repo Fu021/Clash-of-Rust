@@ -1,5 +1,7 @@
 # 原生 IP 与平台检测
 
+[网络工具箱](../../docs/network-tools.md)
+
 `services.json` 为 182 项检测目录。出口 IP、GitHub 由 `crates/client-core/src/detection/ip/mod.rs` 实现，其余项目由 `crates/client-core/src/detection/regions/platforms.rs` 分派，包含原生平台检测和跳过认证的项目。OpenAI 已于 2026 年 4 月 26 日[停止 Sora 网页和应用服务](https://help.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation)，因此检测目录不再包含 Sora。
 
 检测逻辑移植自 [RegionRestrictionCheck](https://github.com/1-stream/RegionRestrictionCheck)，固定上游提交 `ef841d0a2910a44a6ca565e3a03de0f2282d83b3`。原作者及版权属于上游贡献者。上游派生检测逻辑和保留的机场代码数据沿用 **AGPL-3.0-only**，完整许可证见 [LICENSE](LICENSE)。上游原始参考源码可在上述固定提交中获取，仓库不再保留旧 Shell 实现和迁移生成工具。

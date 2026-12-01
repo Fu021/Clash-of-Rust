@@ -1,5 +1,7 @@
 # GitHub Actions 工作流
 
+[文档导航](README.md) · [本地开发](workflows/local-development.md) · [缓存分工](workflows/cache-coverage.md) · [测试契约](workflows/test-contracts.md)
+
 | 工作流 | 触发与职责 | 产物 |
 | --- | --- | --- |
 | [CI](workflows/ci.md) | main push、PR 或手动；源码检查、编译、九组候选包验收与网站验证 | 九组 `build-*`、九组 `package-*`、SHA256 和收据，保留 3 天 |

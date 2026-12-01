@@ -1,5 +1,7 @@
 # Embedded UI fonts
 
+[Slint UI documentation](../../crates/client-ui/README.md)
+
 Source Han Sans CN Regular is Adobe's Simplified Chinese region-subset edition of 思源黑体.
 
 - Source: https://github.com/adobe-fonts/source-han-sans

@@ -3,6 +3,7 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::{
     io::Write,
+    net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
 };
 use yaml_serde::{Mapping, Value};
@@ -845,8 +846,20 @@ pub fn runtime_config_with_override(
     tun.insert(Value::from("stack"), Value::from("mips"));
     tun.insert(Value::from("auto-route"), Value::from(true));
     tun.insert(Value::from("auto-detect-interface"), Value::from(true));
-    tun.entry(Value::from("dns-hijack"))
+    let dns_hijack = tun
+        .entry(Value::from("dns-hijack"))
         .or_insert(yaml_serde::to_value(["any:53"])?);
+    if let Value::Sequence(entries) = dns_hijack {
+        for entry in entries {
+            if let Some(address) = entry
+                .as_str()
+                .and_then(|value| value.parse::<IpAddr>().ok())
+                && !address.is_unspecified()
+            {
+                *entry = Value::from(SocketAddr::new(address, 53).to_string());
+            }
+        }
+    }
     map.insert(Value::from("tun"), Value::Mapping(tun));
     apply_sniffer(&mut map)?;
     let managed_dns = dns::apply(&mut map, settings)?;
@@ -1455,6 +1468,64 @@ mod tests {
                 Some(mode)
             );
         }
+    }
+
+    #[test]
+    fn runtime_tun_dns_hijack_adds_port_only_to_bare_ips() {
+        let subscription = r#"
+proxies: []
+tun:
+    dns-hijack:
+        - 8.8.8.8
+        - 2001:db8::53
+        - 1.1.1.1:5353
+        - tcp://9.9.9.9:53
+        - "[2001:db8::1]:5353"
+        - any:53
+        - "0.0.0.0"
+        - "::"
+        - resolver.example.test
+dns:
+    nameserver: [8.8.8.8]
+"#;
+        let settings = Settings {
+            dns_override: false,
+            ..Settings::default()
+        };
+        let runtime = runtime_config(subscription, &settings).unwrap();
+        let parsed: Value = yaml_serde::from_str(&runtime).unwrap();
+        assert_eq!(
+            parsed["tun"]["dns-hijack"],
+            yaml_serde::to_value([
+                "8.8.8.8:53",
+                "[2001:db8::53]:53",
+                "1.1.1.1:5353",
+                "tcp://9.9.9.9:53",
+                "[2001:db8::1]:5353",
+                "any:53",
+                "0.0.0.0",
+                "::",
+                "resolver.example.test",
+            ])
+            .unwrap()
+        );
+        let original = parse_profile(subscription).unwrap();
+        assert_eq!(original["tun"]["dns-hijack"][0].as_str(), Some("8.8.8.8"));
+        assert_eq!(parsed["dns"]["nameserver"], original["dns"]["nameserver"]);
+        assert_eq!(runtime_config(&runtime, &settings).unwrap(), runtime);
+    }
+
+    #[test]
+    fn runtime_tun_dns_hijack_preserves_empty_list_and_missing_default() {
+        let settings = Settings::default();
+        let config: Value = yaml_serde::from_str(
+            &runtime_config("proxies: []\ntun: {dns-hijack: []}", &settings).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(config["tun"]["dns-hijack"], Value::Sequence(Vec::new()));
+        let config: Value =
+            yaml_serde::from_str(&runtime_config("proxies: []", &settings).unwrap()).unwrap();
+        assert_eq!(config["tun"]["dns-hijack"][0].as_str(), Some("any:53"));
     }
 
     #[test]

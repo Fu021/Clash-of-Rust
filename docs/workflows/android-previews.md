@@ -1,8 +1,11 @@
 # Android 预览入口已迁移
 
-现行名称为 [Android Compatibility](android-compatibility.md)：默认检查基础代理/TUN，截图与诊断为手动可选项。发布前还须完成 [Ubuntu Compatibility](ubuntu-compatibility.md)。
+现行流程见 [Android Compatibility](android-compatibility.md)，发布要求见[兼容性发布门禁](release.md#兼容性发布门禁)。
 
 <a id="测速与诊断专项"></a>
+
+- 原测速与诊断入口已迁至[测速与诊断专项](android-compatibility.md#测速与诊断专项)。
+
 <a id="截图与边界"></a>
 
-历史复盘中的截图及诊断引用保留此入口，实际参数、证据边界和发布要求以[现行文档](android-compatibility.md)为准。
+- 原截图入口已迁至[截图与边界](android-compatibility.md#截图与边界)。

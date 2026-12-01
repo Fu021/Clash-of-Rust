@@ -1,0 +1,16 @@
+# 发布文案
+
+[文档导航](../README.md) · [发布流程](../workflows/release.md) · [文案模板](TEMPLATE.md) · [下载徽章来源](badges/SOURCE.md)
+
+发布脚本从来源提交读取与版本号完全匹配的文案。本目录也保留历史预发布文案，公开状态和附件以 [GitHub Releases](https://github.com/Fu021/Clash-of-Rust/releases) 为准，正式版可从[官网版本记录](https://cor.fu021.uk/releases)查阅。
+
+| 系列 | 正式版文案 | 预发布文案 |
+| --- | --- | --- |
+| 0.7.5 | — | [fix.1 更新查询](0.7.5-fix.1.update-check.md) · [fix.2 TUN DNS 端口补全](0.7.5-fix.2.dns-hijack.md) |
+| 0.7.4 | [0.7.4](0.7.4.md) | [dev.1 YAML 覆写](0.7.4-dev.1.yaml-overrides.md) · [dev.2 终端同步](0.7.4-dev.2.terminal-sync.md) · [dev.3 终端编辑](0.7.4-dev.3.terminal-editor.md) |
+| 0.7.3 | [0.7.3](0.7.3.md) | [dev.1 终端与列表](0.7.3-dev.1.tui-and-lists.md) · [dev.2 即时切换语言](0.7.3-dev.2.live-language.md) · [dev.3 内存](0.7.3-dev.3.memory.md) · [dev.4 输入框](0.7.3-dev.4.input-recovery.md) |
+| 0.7.2 | [0.7.2](0.7.2.md) | [fix.1 构建缓存](0.7.2-fix.1.rust100-cache.md) · [fix.2 更新内存](0.7.2-fix.2.update-memory.md) · [fix.3 网络工具](0.7.2-fix.3.network-toolbox.md) · [fix.4 网络检查](0.7.2-fix.4.network-inspection.md) · [fix.5 终端更新反馈](0.7.2-fix.5.tui-update-feedback.md) |
+| 0.7.1 | [0.7.1](0.7.1.md) | [fix.1 诊断](0.7.1-fix.1.probe-diagnostics.md) · [fix.2 IPv6 启动](0.7.1-fix.2.ipv6-startup.md) · [fix.3 自启动与应用规则](0.7.1-fix.3.autostart-app-rules.md) |
+| 0.7.0 | [0.7.0](0.7.0.md) | — |
+| 0.6.7 | — | [fix.9 会话生命周期](0.6.7-fix.9.session-lifecycle.md) · [fix.10 内存](0.6.7-fix.10.memory-projection.md) |
+| 0.6.6 | [0.6.6](0.6.6.md) | — |

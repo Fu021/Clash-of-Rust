@@ -43,7 +43,7 @@ GUI 已运行时，CLI 通过带随机密钥的本机接口操作同一内核。
 
 默认 `cor help` 列出常用操作和 Agent 指南入口。`cor help all` 查看完整命令和通用选项。所有命令都支持 `--help`；`cor help profile`、`cor profile help` 和 `cor profile --help` 列出该组命令，节点组同样可用 `cor node help`。`profile import` 仍兼容原脚本，分组帮助优先展示同时支持 URL、文件和标准输入的 `profile add`。帮助与解析、补全来自同一份命令表。
 
-`0.7.4` 正式版提供 `cor agent guide`，输出随程序提供的 Markdown 指南，包含版本核对、只读排障、网络变更与诊断脱敏，以及仓库和文档入口。命令离线可用，不启动后台。`--lang=en` 可输出英文，`--json` 和 `--jsonl` 的 `data.markdown` 提供同一份正文。
+`0.7.4` 正式版提供 `cor agent guide`，输出随程序提供的 Markdown 指南，包含版本核对、只读排障、网络变更与诊断脱敏，以及仓库和文档入口。命令离线可用，不启动后台。`--lang=en` 可输出英文，`--json` 和 `--jsonl` 的 `data.markdown` 提供同一份正文。仓库可直接阅读[中文原文](../translations/cli/agent-guide/zh-CN.md)和[英文原文](../translations/cli/agent-guide/en.md)。
 
 `cor guide` 输出与 GUI 设置页一致的当前语言官网指南地址。
 
