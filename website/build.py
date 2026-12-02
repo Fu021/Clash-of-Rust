@@ -360,7 +360,7 @@ def build(file_links=False):
     shutil.copyfile(ROOT.parent / "resources/icons/wordmark-dark.svg", DIST / "assets/wordmark-dark.svg")
     appearance = ROOT.parent / "resources/appearance"
     seasonal_assets = (
-        "cat-winter.png", "wordmark-winter.webp", "paper-grain.png", "postmark.svg",
+        "cat-winter.png", "wordmark-winter.webp", "postmark.svg",
         "winter-home-compact.png", "winter-post.webp", "winter-post-small.webp", "winter-post-narrow.webp",
         *(f"winter-{name}{size}.webp" for name in POSTAL_BANNERS for size in ("", "-small")),
     )

@@ -626,12 +626,12 @@ main { animation: page-enter .24s ease-out both; }
   --hover-ink: var(--paper);
   --postal-gold: #c79b5c;
   --postal-airmail: repeating-linear-gradient(125deg, #ae5046 0 6px, transparent 6px 15px, #537a96 15px 21px, transparent 21px 30px);
-  --postal-paper: linear-gradient(#1c3d49f5, #132f3bf5), url(assets/paper-grain.png);
+  --postal-paper: linear-gradient(#1c3d49, #132f3b);
 }
-[data-postal] body { background: linear-gradient(#0b2532f5, #0d2b38f2), url(assets/paper-grain.png); }
+[data-postal] body { background: linear-gradient(var(--paper), #0d2b38); }
 [data-postal] .theme-toggle.js-only { display: none !important; }
 [data-postal] .top {
-  background: linear-gradient(#0a2432eb, #122f3deb), url(assets/paper-grain.png);
+  background: linear-gradient(#0a2432, #122f3d);
   border-bottom: 1px solid var(--postal-gold);
 }
 [data-postal] .wordmark { width: clamp(8.5rem, 15vw, 12rem); }

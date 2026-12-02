@@ -683,6 +683,9 @@ async function checkPostalPreview(origin) {
         assert.equal(await page.locator("[data-theme-toggle]").isVisible(), false);
         assert.equal(await page.locator("body").evaluate(element => getComputedStyle(element).colorScheme), "dark");
         assert.equal(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--paper").trim()), "#0b2532");
+        for (const selector of ["body", ".top"]) {
+          assert.doesNotMatch(await page.locator(selector).evaluate(element => getComputedStyle(element).backgroundImage), /url\(/);
+        }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         for (const selector of [".top", ".foot"]) {
           assert.match(await imagePath(page.locator(`${selector} .brand-wordmark img`)), /\/wordmark-winter\.webp$/);
