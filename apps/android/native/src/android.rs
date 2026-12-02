@@ -487,6 +487,8 @@ fn run(app: slint::android::AndroidApp) -> Result<()> {
     window.global::<UiGeometry>().on_measured(|key, bounds| {
         if !(key.starts_with("preview-")
             || key.starts_with("application-polic")
+            || key.starts_with("appearance-style:")
+            || key.starts_with("seasonal-greeting-")
             || matches!(
                 key.as_str(),
                 "nodes-view"
@@ -1641,7 +1643,8 @@ async fn run_loop(
                                 | MobileIntent::RuleDiscard | MobileIntent::NodePage | MobileIntent::NodeSort
                                 | MobileIntent::GroupExpansion | MobileIntent::GroupPage | MobileIntent::GroupPagination
                                 | MobileIntent::ProfilePage | MobileIntent::ProfilePagination
-                                | MobileIntent::Appearance | MobileIntent::Accent | MobileIntent::TextScale
+                                | MobileIntent::Appearance | MobileIntent::AppearanceStyle | MobileIntent::Accent | MobileIntent::TextScale
+                                | MobileIntent::HideSeasonalGreeting | MobileIntent::OpenWebsite
                                 | MobileIntent::Language) {
                                 if let Some(job) = refresh_job.take() { job.abort(); }
                                 refresh_generation += 1;
@@ -2319,6 +2322,10 @@ async fn run_loop(
             continue;
         }
         last_frame = std::time::Instant::now();
+        let style = config::appearance::Appearance::current(
+            &state.session.settings,
+            Some(&state.session.store.root),
+        );
         let dark = match state.session.settings.theme_mode {
             Some(config::ThemeMode::Dark) => true,
             Some(config::ThemeMode::Light) => false,
@@ -2329,14 +2336,15 @@ async fn run_loop(
             Some(config::ThemeMode::Light) => 1,
             _ => 2,
         };
-        if system_bars_state != Some((appearance, dark))
+        let dark_bars = dark || style.christmas;
+        if system_bars_state != Some((appearance, dark_bars))
             && state
                 .session
                 .native
-                .request(json!({"op":"system-bars","dark":dark,"mode":appearance}))
+                .request(json!({"op":"system-bars","dark":dark_bars,"mode":appearance}))
                 .is_ok()
         {
-            system_bars_state = Some((appearance, dark));
+            system_bars_state = Some((appearance, dark_bars));
         }
         if state.page == 4 {
             if state.rule_rows.is_none() {
@@ -2359,7 +2367,7 @@ async fn run_loop(
             state.notice_critical = incident["critical"].as_bool().unwrap_or(false);
             system_notice = true;
         }
-        let view = project(&mut state);
+        let view = project(&mut state, style);
         state.completed = None;
         state.rule_form = None;
         state.rule_editor = None;
@@ -3724,11 +3732,11 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 .text("Fake-IP 排除项已保存", "Fake-IP exclusions saved")
                 .into();
         }
-        MobileIntent::OpenGuide | MobileIntent::OpenRelease => {
-            let url = if intent == MobileIntent::OpenGuide {
-                core::support::gui_guide_url(language)
-            } else {
-                "https://github.com/Fu021/Clash-of-Rust/releases"
+        MobileIntent::OpenGuide | MobileIntent::OpenRelease | MobileIntent::OpenWebsite => {
+            let url = match intent {
+                MobileIntent::OpenGuide => core::support::gui_guide_url(language),
+                MobileIntent::OpenWebsite => core::support::website_url(language),
+                _ => "https://github.com/Fu021/Clash-of-Rust/releases",
             };
             session
                 .native
@@ -3768,7 +3776,12 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
             }
         }
         MobileIntent::TextScale => {} // Android font sizes belong to the OS.
-        MobileIntent::Appearance | MobileIntent::Accent => {
+        MobileIntent::HideSeasonalGreeting => {
+            let mut next = session.settings.clone();
+            next.hide_seasonal_greeting = true;
+            session.save_preferences(next)?;
+        }
+        MobileIntent::Appearance | MobileIntent::AppearanceStyle | MobileIntent::Accent => {
             let mut next = session.settings.clone();
             match intent {
                 MobileIntent::Appearance => {
@@ -3782,6 +3795,15 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                     next.accent_color = *config::AccentColor::ALL
                         .get(a.parse::<usize>()?)
                         .context(language.text("强调色无效", "Invalid accent color"))?
+                }
+                MobileIntent::AppearanceStyle => {
+                    use config::appearance::{Appearance, Style};
+                    let appearance = Appearance::current(&next, Some(&session.store.root));
+                    next.appearance_style = Style::from_index(&a)
+                        .filter(|_| appearance.unlocked)
+                        .context(
+                        language.text("外观风格不可用", "Appearance style unavailable"),
+                    )?;
                 }
                 _ => unreachable!(),
             }
@@ -4030,6 +4052,7 @@ struct Projection {
     copied: (i32, Arc<str>),
     page: i32,
     settings: config::Settings,
+    appearance: config::appearance::Appearance,
     running: bool,
     vpn: bool,
     profile: String,
@@ -4111,7 +4134,7 @@ struct ReportRow {
     block_tone: i32,
     block_items: i32,
 }
-fn project(state: &mut State) -> Projection {
+fn project(state: &mut State, appearance: config::appearance::Appearance) -> Projection {
     let s = &state.session;
     let language = state.presentation_language;
     let query = state.query.to_lowercase();
@@ -4604,6 +4627,7 @@ fn project(state: &mut State) -> Projection {
         copied: state.copied.clone(),
         page: state.page,
         settings: s.settings.clone(),
+        appearance,
         running: s.running,
         vpn: s.vpn,
         profile: s.profile().display_name(language).into(),
@@ -5530,6 +5554,10 @@ fn apply(ui: &AndroidWindow, p: Projection) {
         typography.set_system_fonts(false);
     }
     theme.set_accent_index(accent_index(p.settings.accent_color));
+    theme.set_hide_seasonal_greeting(p.settings.hide_seasonal_greeting);
+    theme.set_seasonal(p.appearance.christmas);
+    theme.set_seasonal_unlocked(p.appearance.unlocked);
+    theme.set_seasonal_choice(p.settings.appearance_style.index());
     // Read back the actual Slint globals; diagnostics must reveal stale presentation too.
     if let Ok(mut snapshot) = PRESENTATION.lock() {
         *snapshot = presentation_snapshot(ui).to_string();
@@ -5546,6 +5574,9 @@ fn presentation_snapshot(ui: &AndroidWindow) -> Value {
     let mut snapshot = json!({"core_running":data.get_core_running(),"vpn":data.get_vpn_connected(),
             "session_attempts":SESSION_ATTEMPTS.load(std::sync::atomic::Ordering::Acquire),
             "language":data.get_language().as_str(),"presentation_language":data.get_presentation_language().as_str(),
+            "seasonal":theme.get_seasonal(),"seasonal_unlocked":theme.get_seasonal_unlocked(),
+            "seasonal_choice":theme.get_seasonal_choice(),
+            "seasonal_greeting_open":ui.get_seasonal_greeting_open(),
             "application_scope":android.get_application_scope().as_str(),
             "page":ui.get_current_page(),"detail":ui.get_current_detail(),
             "working":data.get_working(),"profile_busy":data.get_profile_busy(),

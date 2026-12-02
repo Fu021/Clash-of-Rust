@@ -2,6 +2,7 @@
 import { AppWindow } from "app.slint";
 import { UiData } from "state.slint";
 import { Motion } from "components/motion.slint";
+import { Theme } from "theme/palette.slint";
 import { PageViews } from "components/view-toggle.slint";
 import { PreviewReports } from "preview-reports.slint";
 import { PreviewNetwork } from "preview-network.slint";
@@ -40,6 +41,12 @@ export component Preview inherits AppWindow {
     in-out property <bool> preview-fake-ip-editor;
     changed preview-fake-ip-editor => { UiData.fake-ip-editor = root.preview-fake-ip-editor; }
     in-out property <bool> preview-dark <=> UiData.dark;
+    in-out property <bool> preview-seasonal;
+    in-out property <bool> preview-seasonal-unlocked;
+    changed preview-seasonal => { Theme.seasonal = self.preview-seasonal; }
+    changed preview-seasonal-unlocked => { Theme.seasonal-unlocked = self.preview-seasonal-unlocked; }
+    in-out property <bool> preview-greeting;
+    changed preview-greeting => { Theme.hide-seasonal-greeting = !self.preview-greeting; }
     in-out property <int> preview-text-scale <=> UiData.text-scale;
     in-out property <int> preview-accent <=> UiData.accent;
     in-out property <string> preview-notice <=> UiData.notice;
@@ -109,6 +116,7 @@ export component Preview inherits AppWindow {
     }
     init => {
         Motion.enabled = root.preview-motion;
+        Theme.hide-seasonal-greeting = !root.preview-greeting;
         UiData.fake-ip-editor = root.preview-fake-ip-editor;
         UiData.version = "0.7.5-fix.2.dns-hijack";
         UiData.ready = true; UiData.running = true;

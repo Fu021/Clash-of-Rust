@@ -9,6 +9,8 @@ pub(super) enum Action {
     SaveRules(String, ProfileRules, Arc<ProfileRules>),
     LoadRules(String),
     Appearance(ThemeMode),
+    AppearanceStyle(clash_client_core::config::appearance::Style),
+    HideSeasonalGreeting,
     Accent(AccentColor),
     TextScale(u16),
     TraySpeed(bool),
@@ -53,6 +55,8 @@ impl Action {
             Self::Refresh
                 | Self::Start
                 | Self::Appearance(_)
+                | Self::AppearanceStyle(_)
+                | Self::HideSeasonalGreeting
                 | Self::Accent(_)
                 | Self::TextScale(_)
                 | Self::TraySpeed(_)
@@ -74,6 +78,7 @@ impl Action {
     pub(super) fn preview_appearance(&self, settings: &mut Settings) -> bool {
         match self {
             Self::Appearance(mode) => settings.theme_mode = Some(*mode),
+            Self::AppearanceStyle(style) => settings.appearance_style = *style,
             Self::Accent(color) => settings.accent_color = *color,
             Self::TextScale(scale) => settings.text_scale = *scale,
             _ => return false,
@@ -250,6 +255,22 @@ pub(super) async fn execute(
                 };
                 engine.save_settings(settings).await?;
                 Ok(messages::action_appearance_saved(language).into())
+            }
+            Action::AppearanceStyle(appearance_style) => {
+                let settings = Settings {
+                    appearance_style,
+                    ..engine.settings.clone()
+                };
+                engine.save_settings(settings).await?;
+                Ok(messages::action_appearance_saved(language).into())
+            }
+            Action::HideSeasonalGreeting => {
+                let settings = Settings {
+                    hide_seasonal_greeting: true,
+                    ..engine.settings.clone()
+                };
+                engine.save_settings(settings).await?;
+                Ok(String::new())
             }
             Action::Accent(accent_color) => {
                 let settings = Settings {

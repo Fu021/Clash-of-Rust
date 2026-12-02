@@ -73,7 +73,9 @@ component RulesRow inherits Rectangle {
                     if !root.wide: Caption { text: root.item.kind + " · " + root.source-label; font-size: 12px * Theme.text-scale; }
                 }
                 if root.show-source: Caption { text: root.source-label; width: 80px * Theme.text-scale; horizontal-stretch: 0; }
-                Badge { text: root.item.policy; width-limit: root.policy-width-limit; }
+                Badge { text: root.item.policy; width-limit: root.policy-width-limit;
+                    border-width: Theme.seasonal ? 1px : 0px; border-color: Theme.accent;
+                }
             }
         }
         Toggle {
@@ -112,6 +114,7 @@ export component RulesPage inherits PageSurface {
                         ActionButton { text: @tr("+ 新建规则"); primary: true; enabled: !UiData.protected && !UiData.protection-pending && UiData.rule-types.length > 0 && !UiData.working; clicked => { UiActions.dispatch(Intent.rule-add, "", ""); } }
                     }
                     rules := ContentPanel {
+                        postal-envelope: true;
                         for rule[index] in UiData.rules: RulesRow {
                             height: root.row-extent - Theme.content-gap;
                             item: rule; drag-context: root.drag-context;

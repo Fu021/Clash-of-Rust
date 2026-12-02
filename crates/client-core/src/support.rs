@@ -19,6 +19,10 @@ pub fn gui_guide_url(language: crate::config::Language) -> &'static str {
     )
 }
 
+pub fn website_url(language: crate::config::Language) -> &'static str {
+    language.text("https://cor.fu021.uk/", "https://cor.fu021.uk/en/")
+}
+
 pub fn timestamp() -> String {
     chrono::Utc::now().to_rfc3339()
 }

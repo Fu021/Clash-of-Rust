@@ -19,17 +19,20 @@ def extended_tests():
 
 
 def android_cases():
+    seasonal = ('seasonalPreviewStylesAndEnglishWebsite',
+                'seasonalChineseWebsiteAndOptOut',
+                'seasonalOptOutSurvivesProcessRestart') if mobile_ui_tests() else ()
     if extended_tests():
         return ('localProxyAndRealTunCarryTrafficAndDisconnectCleanly',
                 'applicationRoutingPersistsAndKeepsOtherAppsOnline',
                 'quickTileRestoresColdCoreWithoutOpeningTheActivity',
-                'measurementDiagnosticsDistinguishFailuresAndExport')
+                'measurementDiagnosticsDistinguishFailuresAndExport') + seasonal
     cases = ('basicSystemProxyAndTun',)
     if enabled('COR_CI_ANDROID_ROUTING_TESTS'):
         cases += ('applicationRoutingPersistsAndKeepsOtherAppsOnline',)
     if enabled('COR_CI_ANDROID_DIAGNOSTICS_TESTS'):
         cases += ('measurementDiagnosticsDistinguishFailuresAndExport',)
-    return cases
+    return cases + seasonal
 
 
 def linux_user_tests():

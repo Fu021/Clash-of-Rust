@@ -2873,8 +2873,10 @@ class BuildTests(unittest.TestCase):
         lifecycle = 'localProxyAndRealTunCarryTrafficAndDisconnectCleanly'
         tile = 'quickTileRestoresColdCoreWithoutOpeningTheActivity'
         diagnostic = 'measurementDiagnosticsDistinguishFailuresAndExport'
+        seasonal = ('seasonalPreviewStylesAndEnglishWebsite', 'seasonalChineseWebsiteAndOptOut',
+                    'seasonalOptOutSurvivesProcessRestart')
         source = (build.ROOT/'apps/android/app/src/androidTest/java/org/clashofrust/android/ProxyTunTest.java').read_text()
-        for name in (basic, routing, lifecycle, tile, diagnostic):
+        for name in (basic, routing, lifecycle, tile, diagnostic, *seasonal):
             self.assertRegex(source, r'@Test\s+public\s+void\s+'+name+r'\s*\(')
         with patch.dict(os.environ, {'COR_CI_EXTENDED_TESTS': 'false',
                                      'COR_CI_ANDROID_ROUTING_TESTS': 'false',
@@ -3008,6 +3010,11 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(ci_test_policy.android_cases(), (basic, routing))
         with patch.dict(os.environ, {'COR_CI_EXTENDED_TESTS': 'false',
                                      'COR_CI_ANDROID_ROUTING_TESTS': 'false',
+                                     'COR_CI_ANDROID_DIAGNOSTICS_TESTS': 'false',
+                                     'COR_CI_MOBILE_UI_TESTS': 'true'}):
+            self.assertEqual(ci_test_policy.android_cases(), (basic, *seasonal))
+        with patch.dict(os.environ, {'COR_CI_EXTENDED_TESTS': 'false',
+                                     'COR_CI_ANDROID_ROUTING_TESTS': 'false',
                                      'COR_CI_ANDROID_DIAGNOSTICS_TESTS': 'true'}):
             self.assertEqual(ci_test_policy.android_cases(), (basic, diagnostic))
             for path in ('crates/client-core/src/controller/measurement.rs',
@@ -3016,7 +3023,7 @@ class BuildTests(unittest.TestCase):
                          'apps/android/app/src/main/java/org/clashofrust/android/IncidentNotifications.java'):
                 self.assertTrue(ci_test_policy.select([path])['android_diagnostics_tests'])
         with patch.dict(os.environ, {'COR_CI_EXTENDED_TESTS': 'true'}):
-            self.assertEqual(ci_test_policy.android_cases(), (lifecycle, routing, tile, diagnostic))
+            self.assertEqual(ci_test_policy.android_cases(), (lifecycle, routing, tile, diagnostic, *seasonal))
             self.assertTrue(ci_test_policy.linux_user_tests())
             self.assertTrue(ci_test_policy.desktop_ui_tests())
             self.assertTrue(ci_test_policy.mobile_ui_tests())

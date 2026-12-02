@@ -247,6 +247,33 @@ msgstr "Light"
 msgid "外观"
 msgstr "Appearance"
 
+msgid "外观风格"
+msgstr "Appearance style"
+
+msgid "自动"
+msgstr "Automatic"
+
+msgid "原有主题"
+msgstr "Original"
+
+msgid "圣诞主题"
+msgstr "Christmas"
+
+msgid "圣诞快乐！"
+msgstr "Merry Christmas!"
+
+msgid "愿这个冬天，温暖与好消息都能准时送达。"
+msgstr "May warmth and good news find their way to you this winter."
+
+msgid "官网也换上了圣诞新装，欢迎来看看。"
+msgstr "Our website has dressed up for Christmas too. Come take a look."
+
+msgid "以后不再显示"
+msgstr "Don't show again"
+
+msgid "访问官网"
+msgstr "Visit website"
+
 msgid "主题"
 msgstr "Theme"
 

@@ -366,6 +366,22 @@ impl App {
         set!(get_exiting, set_exiting, self.exiting);
         set!(get_dark, set_dark, self.dark);
         set!(get_accent, set_accent, self.settings.accent_color as i32);
+        let style = clash_client_core::config::appearance::Appearance::current(
+            &self.settings,
+            self.installation_root.as_deref(),
+        );
+        set!(
+            get_hide_seasonal_greeting,
+            set_hide_seasonal_greeting,
+            self.settings.hide_seasonal_greeting || self.seasonal_greeting_seen
+        );
+        set!(get_seasonal, set_seasonal, style.christmas);
+        set!(get_seasonal_unlocked, set_seasonal_unlocked, style.unlocked);
+        set!(
+            get_seasonal_choice,
+            set_seasonal_choice,
+            self.settings.appearance_style.index()
+        );
         set!(
             get_appearance,
             set_appearance,

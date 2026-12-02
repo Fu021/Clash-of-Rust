@@ -396,6 +396,7 @@ enum Message {
     UpdateHandoff(Result<update::InstallSession, String>),
     OpenRelease,
     OpenGuide,
+    OpenWebsite,
     ExternalPageOpened(&'static str, Result<(), String>),
     Tick,
     HostRoutes(u64, serde_json::Value),
@@ -558,6 +559,7 @@ struct App {
     update_check_notice_revision: Option<u64>,
     pending_update_failure: Option<String>,
     installation_root: Option<std::path::PathBuf>,
+    seasonal_greeting_seen: bool,
     installation_notice: Option<(std::path::PathBuf, update::InstallationStatus)>,
     core_failure: Option<String>,
     notice_visible: bool,
@@ -767,6 +769,7 @@ impl App {
             update_check_notice_revision: None,
             pending_update_failure: None,
             installation_root: None,
+            seasonal_greeting_seen: false,
             installation_notice: None,
             core_failure,
             notice_visible: error,
@@ -944,6 +947,7 @@ impl App {
                 !matches!(
                     (&action, queued),
                     (Action::Appearance(_), Action::Appearance(_))
+                        | (Action::AppearanceStyle(_), Action::AppearanceStyle(_))
                         | (Action::Accent(_), Action::Accent(_))
                         | (Action::TextScale(_), Action::TextScale(_))
                 )
@@ -1511,22 +1515,27 @@ impl App {
                     Err(reason) => self.fail_update(reason),
                 }
             }
-            Message::OpenGuide | Message::OpenRelease => {
-                let (url, failure) = if matches!(message, Message::OpenGuide) {
-                    (
+            Message::OpenGuide | Message::OpenRelease | Message::OpenWebsite => {
+                let (url, failure) = match message {
+                    Message::OpenGuide => (
                         clash_client_core::support::gui_guide_url(self.presentation_language)
                             .to_owned(),
                         self.presentation_language
                             .text("无法打开官网使用指南", "Could not open the user guide"),
-                    )
-                } else {
-                    (
+                    ),
+                    Message::OpenWebsite => (
+                        clash_client_core::support::website_url(self.presentation_language)
+                            .to_owned(),
+                        self.presentation_language
+                            .text("无法打开官网", "Could not open the website"),
+                    ),
+                    _ => (
                         self.updates.available.as_ref().map_or_else(
                             || update::RELEASES_URL.to_owned(),
                             |update| update.url.clone(),
                         ),
                         "无法打开 Release 页面",
-                    )
+                    ),
                 };
                 return Task::perform(
                     async move {
@@ -3673,6 +3682,23 @@ mod memory_tests {
 #[cfg(test)]
 mod async_state_tests {
     use super::*;
+
+    #[test]
+    fn rapid_appearance_style_changes_keep_the_latest_choice_while_busy() {
+        use clash_client_core::config::appearance::Style;
+
+        let mut app = App::initial_state(Err(anyhow::anyhow!("isolated test")), None);
+        app.busy = true;
+        for style in [Style::Christmas, Style::Original, Style::Christmas] {
+            let _ = app.dispatch(Action::AppearanceStyle(style));
+            assert_eq!(app.settings.appearance_style, style);
+        }
+        assert_eq!(app.queued_actions.len(), 1);
+        assert!(matches!(
+            app.queued_actions.front(),
+            Some(Action::AppearanceStyle(Style::Christmas))
+        ));
+    }
     fn app() -> App {
         App::initial_state(Err(anyhow::anyhow!("state test")), None)
     }

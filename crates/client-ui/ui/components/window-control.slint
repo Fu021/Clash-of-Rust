@@ -5,7 +5,7 @@ export component WindowControl inherits ActionButton {
     in property <int> action;
     in property <bool> restored;
     width: 40px; height: 32px;
-    compact: true; quiet: true;
+    compact: true; quiet: true; chrome: true;
     modal-control: true; notice-control: true;
     text: "";
     accessible-label: root.action == 0 ? @tr("最小化") : root.action == 1 ? (root.restored ? @tr("还原窗口") : @tr("最大化")) : @tr("关闭窗口");
@@ -13,7 +13,7 @@ export component WindowControl inherits ActionButton {
     Path {
         x: 13px; y: 9px; width: 14px; height: 14px;
         viewbox-width: 16; viewbox-height: 16;
-        stroke: Theme.secondary;
+        stroke: Theme.chrome-detail;
         stroke-width: 1.3px;
         commands: root.action == 0 ? "M2 8H14"
             : root.action == 2 ? "M3 3L13 13 M13 3L3 13"

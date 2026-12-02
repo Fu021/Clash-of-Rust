@@ -2,12 +2,14 @@ import { Motion, MotionScope, Presence } from "../../components/motion.slint";
 import { MobileTypography } from "typography.slint";
 // Responsive chrome only. Each platform supplies its own routes and pages.
 import { Theme } from "../../theme/palette.slint";
+import { PostalAirmail, PostalHorizon, PostalPostmark, PostalSidebarScene, PostalSprig } from "../../theme/postal.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent } from "state.slint";
 import { MText, MSmall, MHeading, MButton, MBackButton, MTag, MNav, MScroll, MNotice, MAppIcon, MProtectionLock, MProgress } from "controls.slint";
 import { MobileDetails, MobileModal } from "details.slint";
 import { ProtectionBadge, ProtectionAlert } from "../../components/protection-status.slint";
 import { Wordmark, ConnectionPower } from "../../components/brand.slint";
 import { RuleShortcutsDialog } from "../../components/rule-shortcuts.slint";
+import { SeasonalGreeting } from "../../components/seasonal-greeting.slint";
 import { GeometryTarget } from "../../components/geometry.slint";
 import { ReportText } from "../../components/report.slint";
 import { IpStatusText } from "../../components/ip-status.slint";
@@ -64,6 +66,8 @@ export component MobileFrame inherits Rectangle {
     }
     forward-focus: keys;
     out property <[length]> notice-close-target: notice-panel.close-target;
+    out property <bool> seasonal-greeting-open: greeting.opened;
+    public function dismiss-seasonal-greeting() { greeting.finish(false); }
     MotionScope { }
     notice-presence := Presence { open: MobileView.notice != ""; }
     property <string> notice-source: MobileView.notice;
@@ -139,7 +143,7 @@ export component MobileFrame inherits Rectangle {
     changed notice-revision => { root.notice-start = animation-tick() - MobileView.notice-elapsed * 1s; }
     changed notice-elapsed => { root.notice-start = animation-tick() - MobileView.notice-elapsed * 1s; }
     init => { root.notice-start = animation-tick() - MobileView.notice-elapsed * 1s; root.notice-text = MobileView.notice; }
-    background: root.nav-width > 0px ? Theme.sidebar : Theme.canvas;
+    background: root.nav-width > 0px ? Theme.chrome-fill : Theme.content-fill;
     animate background { duration: Motion.appearance; enabled: Motion.active; }
     Timer { running: MobileView.notice != "" && !MobileView.notice-error; interval: 100ms;
         triggered => { if animation-tick() - root.notice-start >= 5s { MobileView.notice = ""; } }
@@ -147,6 +151,7 @@ export component MobileFrame inherits Rectangle {
     keys := FocusScope {
         width: parent.width; height: parent.height;
         capture-key-pressed(event) => {
+            if greeting.opened { return reject; }
             if MobileView.shortcuts-open && (event.text == Key.Escape || event.text == Key.Back) {
                 MobileView.shortcuts-open = false;
                 return accept;
@@ -172,16 +177,31 @@ export component MobileFrame inherits Rectangle {
             return reject;
         }
         if root.nav-width > 0px: Rectangle {
-            x: MobileView.safe-left + root.nav-width; y: MobileView.safe-top;
+            x: MobileView.safe-left + root.nav-width; y: Theme.seasonal ? 0px : MobileView.safe-top;
             width: max(0px, root.width - self.x); height: max(0px, root.height - self.y);
-            background: Theme.canvas; border-top-left-radius: 18px;
+            background: Theme.content-fill; border-top-left-radius: Theme.seasonal ? 0px : 18px;
+        }
+        if Theme.seasonal: Rectangle {
+            x: MobileView.safe-left + root.nav-width; y: MobileView.safe-top;
+            width: root.usable-width - root.nav-width; height: root.usable-height;
+            if MobileView.page == 1: PostalHorizon {
+                y: parent.height - self.height; width: parent.width; height: min(155px, parent.height / 3);
+            }
         }
         if root.nav-width > 0px: Rectangle {
             // Paint behind the system bars/cutouts; inset interactive content only.
             x: 0px; y: 0px; width: MobileView.safe-left + root.nav-width;
             height: root.height - MobileView.keyboard-inset;
-            background: Theme.sidebar;
+            background: Theme.chrome-fill;
             animate background { duration: Motion.appearance; enabled: Motion.active; }
+            if Theme.seasonal && root.expanded && root.usable-height >= 754px * Theme.text-scale: PostalSidebarScene {
+                x: MobileView.safe-left + 2px; y: MobileView.safe-top + root.usable-height - 204px;
+                width: root.nav-width - 4px; height: 112px;
+            }
+            if Theme.seasonal: Rectangle {
+                x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.trim;
+                GeometryTarget { key: "preview-seasonal-divider"; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
+            }
             VerticalLayout { x: MobileView.safe-left; y: MobileView.safe-top;
                 width: root.nav-width; height: root.usable-height;
                 padding: MobileTypography.small-gap; spacing: 10px;
@@ -190,19 +210,19 @@ export component MobileFrame inherits Rectangle {
                 if !root.short: HorizontalLayout { height: 46px; spacing: 8px; padding-left: root.expanded ? 8px : 0px;
                     alignment: root.expanded ? start : center; cross-axis-alignment: center;
                     MAppIcon { width: 36px; height: 48px; }
-                    if root.expanded: Wordmark { width: 138px; }
+                    if root.expanded: Wordmark { width: Theme.seasonal ? 116px : 138px; height: Theme.seasonal ? 26px : 22px; }
                 }
                 if root.expanded: HorizontalLayout { height: 48px; spacing: 12px; padding-left: 10px; cross-axis-alignment: center;
                     ConnectionPower { width: 30px; height: 30px; connected: MobileData.vpn-connected; label: MobileData.vpn-connected ? @tr("断开 VPN") : @tr("连接 VPN");
                         enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending && !MobileView.modal && !MobileView.notice-modal;
                         clicked => { MobileActions.request(MobileData.vpn-connected || MobileData.vpn-pending ? MobileIntent.disconnect : MobileIntent.connect, "", ""); }
                     }
-                    MText { text: MobileData.vpn-connected ? @tr("已连接") : MobileData.vpn-pending ? @tr("连接中…") : @tr("未连接"); }
+                    MText { text: MobileData.vpn-connected ? @tr("已连接") : MobileData.vpn-pending ? @tr("连接中…") : @tr("未连接"); color: Theme.chrome-ink; }
                 }
                 MScroll { vertical-stretch: 1; min-height: 0px;
                     if root.expanded: VerticalLayout { alignment: start; spacing: 4px;
                         for route-id in root.sidebar-pages: VerticalLayout { alignment: start; spacing: 4px;
-                            if route-id == 6: MSmall { text: @tr("工具"); height: max(28px, MobileTypography.font-size(12) + 12px); font-size: MobileTypography.font-size(12); }
+                            if route-id == 6: MSmall { text: @tr("工具"); height: max(28px, MobileTypography.font-size(12) + 12px); font-size: MobileTypography.font-size(12); color: Theme.chrome-detail; }
                             MNav { geometry-key: "preview-nav:" + route-id; height: 48px; text: route-id == 6 ? @tr("sidebar" => "网络诊断") : root.titles[route-id]; icon: root.icons[route-id]; selected: MobileView.page == route-id || (route-id == 10 && MobileView.page >= 3 && MobileView.page <= 8);
                                 clicked => { MobileView.navigate(route-id); }
                             }
@@ -219,15 +239,29 @@ export component MobileFrame inherits Rectangle {
                     for route-id in root.sidebar-footer-pages: MNav { geometry-key: "preview-nav:" + route-id; height: 48px; text: root.titles[route-id]; icon: root.icons[route-id]; selected: MobileView.page == route-id;
                         clicked => { MobileView.navigate(route-id); }
                     }
-                    MSmall { height: 28px; text: MobileData.version; }
+                    MSmall { height: 28px; text: MobileData.version; color: Theme.chrome-detail; }
                 }
             }
         }
         header := Rectangle {
             x: MobileView.safe-left + root.nav-width + root.content-padding; y: MobileView.safe-top;
             width: root.usable-width - root.nav-width - root.content-padding * 2; height: root.header-height;
+            if Theme.seasonal: Rectangle {
+                x: 0px; y: parent.height - 9px; width: parent.width; height: 1px;
+                background: @linear-gradient(90deg, #b1844f 0%, #b1844f44 65%, #b1844f00 100%);
+            }
+            if Theme.seasonal: PostalAirmail {
+                x: 0px; y: parent.height - 11px; width: min(144px, parent.width / 2);
+            }
             header-content := VerticalLayout {
               y: 8px; width: parent.width; height: self.preferred-height; spacing: MobileTypography.small-gap;
+              if Theme.seasonal && root.narrow && !root.has-back:
+                HorizontalLayout { height: 30px; spacing: 8px; cross-axis-alignment: center;
+                    MAppIcon { width: 26px; height: 30px; }
+                    Wordmark { width: 126px; height: 26px; }
+                    Rectangle { horizontal-stretch: 1; }
+                    PostalSprig { width: 63px; height: 28px; }
+                }
               HorizontalLayout { spacing: 8px; cross-axis-alignment: center;
                 if root.has-back: MBackButton {
                     clicked => { root.go-back(); }
@@ -236,7 +270,18 @@ export component MobileFrame inherits Rectangle {
                     font-size: root.short ? MobileTypography.font-size(21) : root.usable-width < 360px ? MobileTypography.font-size(20) : MobileTypography.font-size(round(root.title-size / 1px));
                     horizontal-stretch: 0; wrap: word-wrap;
                 }
-                Rectangle { horizontal-stretch: 1; }
+                Rectangle {
+                    horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; clip: true;
+                    height: Theme.seasonal ? (root.narrow ? 26px : 34px) : 0px;
+                    if Theme.seasonal && (!root.narrow || root.has-back) && self.width >= 72px && !root.stacked-header: PostalSprig {
+                        x: 0px; y: (parent.height - self.height) / 2;
+                        width: min(parent.width, root.narrow ? 78px : 106px); height: root.narrow ? 24px : 34px;
+                    }
+                    if Theme.seasonal && !root.narrow && self.width >= 180px: PostalPostmark {
+                        x: parent.width - 56px; y: (parent.height - self.height) / 2;
+                        width: 50px; height: 30px; opacity: 0.45;
+                    }
+                }
                 if root.inline-rules-status || (!root.stacked-header && !(root.narrow && MobileView.page == 4 && !root.standalone-detail)): HeaderStatus {
                     compact: root.usable-height < 600px;
                     rules-shortcut: root.rules-header-actions && !root.wrap-rules-header-actions;
@@ -315,9 +360,12 @@ export component MobileFrame inherits Rectangle {
         }
         if root.bottom: Rectangle {
             x: 0px; y: root.height - root.bottom-height;
-            width: root.width; height: root.bottom-height; background: Theme.sidebar;
+            width: root.width; height: root.bottom-height; background: Theme.chrome-fill;
             animate background { duration: Motion.appearance; enabled: Motion.active; }
-            Rectangle { x: 0px; y: 0px; height: 1px; width: parent.width; background: Theme.line; }
+            if Theme.seasonal: PostalSidebarScene {
+                width: parent.width; height: parent.height; opacity: 0.48;
+            }
+            Rectangle { x: 0px; y: 0px; height: 1px; width: parent.width; background: Theme.seasonal ? Theme.trim : Theme.line; }
             HorizontalLayout { x: MobileView.safe-left + 8px; y: 4px; width: root.usable-width - 16px; height: root.nav-content-height; spacing: 4px;
                 for route-id in root.primary-pages: MNav { geometry-key: "preview-nav:" + route-id; stacked: true; pill: root.tab-pill;
                     text: root.compact-nav-title(route-id); icon: root.icons[route-id]; selected: MobileView.page == route-id || (route-id == 10 && MobileView.page >= 3 && MobileView.page <= 8);
@@ -338,6 +386,14 @@ export component MobileFrame inherits Rectangle {
             editable: !MobileData.working && !MobileData.protected && !MobileData.protection-pending;
             blocked: MobileView.page != 4 || MobileView.detail != 0 || MobileView.modal || MobileView.notice-modal || MobileData.protected || MobileData.protection-pending;
             toggled(index, value) => { MobileActions.request(MobileIntent.rule-shortcut, "" + index, value ? "true" : "false"); }
+        }
+        greeting := SeasonalGreeting {
+            blocked: MobileView.modal || MobileView.notice-modal || MobileView.shortcuts-open
+                || root.detail-page || root.standalone-detail || MobileView.keyboard-inset > 0px;
+            safe-top: MobileView.safe-top; safe-bottom: MobileView.safe-bottom;
+            safe-left: MobileView.safe-left; safe-right: MobileView.safe-right;
+            dismissed(hide-future) => { if hide-future { MobileActions.request(MobileIntent.hide-seasonal-greeting, "", ""); } }
+            visit-website => { MobileActions.request(MobileIntent.open-website, "", ""); }
         }
         // Last sibling: notifications overlay both page content and modal sheets.
         Rectangle {

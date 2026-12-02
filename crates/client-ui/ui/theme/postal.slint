@@ -1,0 +1,78 @@
+import { Theme } from "palette.slint";
+
+export component PostalLandscape inherits Rectangle {
+    in property <bool> connected;
+    in property <bool> inline-art;
+    height: clamp(self.width / 3.8, 66px, 142px);
+    vertical-stretch: 0;
+    clip: true;
+    background: Theme.canvas;
+    Image {
+        width: parent.width; height: parent.height;
+        source: @image-url("../../../../resources/appearance/winter-home-compact.png");
+        image-fit: cover;
+    }
+    if root.inline-art: Rectangle {
+        x: 0px; width: min(126px, parent.width / 4); height: parent.height;
+        background: @linear-gradient(90deg, #1a3945 0%, #1a394500 100%);
+    }
+    if !root.connected: Rectangle { background: #12253628; }
+    Rectangle {
+        x: 0px; y: parent.height - 1px; width: parent.width; height: 1px;
+        background: root.connected ? #c89b57 : #9eb7c3;
+    }
+}
+
+export component PostalSprig inherits Image {
+    source: @image-url("../../../../resources/appearance/sprig.svg");
+    image-fit: contain;
+}
+
+export component PostalPostmark inherits Image {
+    source: @image-url("../../../../resources/appearance/postmark.svg");
+    image-fit: contain;
+}
+
+export component PostalSidebarScene inherits Rectangle {
+    clip: true;
+    Image {
+        source: @image-url("../../../../resources/appearance/winter-home-compact.png");
+        width: parent.width; height: parent.height; image-fit: cover;
+    }
+    Rectangle {
+        background: @linear-gradient(180deg, #0d2937 0%, #0d293730 30%, #0d29374a 72%, #122f3d 100%);
+    }
+}
+
+export component PostalHorizon inherits Rectangle {
+    clip: true;
+    Image {
+        source: @image-url("../../../../resources/appearance/winter-home-compact.png");
+        width: parent.width; height: parent.height;
+        image-fit: cover; opacity: 0.20;
+    }
+    Rectangle {
+        background: @linear-gradient(180deg, #0d2b38 0%, #0d2b3800 68%, #0d2b3870 100%);
+    }
+}
+
+export component PostalPerforation inherits Rectangle {
+    width: 5px;
+    for index in floor(root.height / 10px): Rectangle {
+        x: 0px; y: 3px + index * 10px;
+        width: 5px; height: 5px; border-radius: 2.5px;
+        background: Theme.canvas; border-width: 1px; border-color: Theme.line;
+    }
+}
+
+export component PostalAirmail inherits Rectangle {
+    width: 108px; height: 3px;
+    clip: true;
+    for index in floor(root.width / 16px): Path {
+        x: 8px + index * 16px; y: 0px;
+        width: 9px; height: 3px;
+        viewbox-width: 9; viewbox-height: 3;
+        fill: mod(index, 2) == 0 ? #a1504e : #547d9b;
+        commands: "M3 0H9L6 3H0Z";
+    }
+}

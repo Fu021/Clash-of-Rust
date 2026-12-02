@@ -58,7 +58,7 @@ python3 scripts/preview-slint.py --mobile --platform android --page rules --them
 
 截图工具拒绝使用缺少彩色字形支持的旧 Viewer。仅导入字体仍可能让系统回退先选中不支持组合 emoji 的字体；脚本通过 `SLINT_DEFAULT_FONT` 与 `SLINT_FONT_PATH` 明确设置随包正文和 emoji 回退，保持节点及策略组原文。每份截图目录的 `preview-viewer.json` 记录工具版本与字体身份。截图使用官方 Viewer 的无窗口渲染。桌面客户端按仓库锁定的依赖构建，正式软件渲染的颜色、输入框、透明度、裁切和重绘由 `tests/emoji.rs` 在 Actions 验证，预览不替代设备验收。
 
-资源受限时优先运行 `--check`，按[多尺寸检查](../../docs/loop-ui.md)串行预览必要页面，使用 `--output /tmp/...` 保存审阅产物。`--pages-only` 跳过额外移动情境矩阵，`--scroll-y` 检查滚动后内容，`--sidebar-collapsed` 检查桌面手动收起的侧栏。侧栏、减少动态效果及滚动边界见[界面设计](../../docs/ui-design.md#滚动侧栏与布局过渡)。
+`--check` 检查语法，`--output /tmp/...` 可将审阅产物保存到工作区外。`--pages-only` 跳过额外移动情境矩阵，`--scroll-y` 检查滚动后内容，`--sidebar-collapsed` 检查桌面手动收起的侧栏。验证尺寸见[多尺寸检查](../../docs/loop-ui.md)，侧栏、减少动态效果及滚动边界见[界面设计](../../docs/ui-design.md#滚动侧栏与布局过渡)。
 
 ## 应用与交互验证
 
@@ -115,7 +115,7 @@ python3 scripts/preview-slint.py --mobile --platform android --page proxies --si
 python3 scripts/preview-slint.py --mobile --platform ios --page settings --size 1194x834
 ```
 
-资源充足时输出分别位于 `dist/mobile-preview/android/` 与 `dist/mobile-preview/ios/`；资源受限时使用 `--output /tmp/...` 并清理。全量预览涵盖全部页面、深浅色、手机横屏、Pad 双方向和分屏、小屏、125% 字号、未连接、通知进度及详情/编辑/确认场景。宽度均为逻辑尺寸，布局按扣除安全区后的可用宽高决定：
+默认输出分别位于 `dist/mobile-preview/android/` 与 `dist/mobile-preview/ios/`。全量预览涵盖全部页面、深浅色、手机横屏、Pad 双方向和分屏、小屏、125% 字号、未连接、通知进度及详情/编辑/确认场景。宽度均为逻辑尺寸，布局按扣除安全区后的可用宽高决定：
 
 - 宽度不足 640 且非短窗口：底部五个入口，详情进入独立页面；工具页收纳连接、规则、日志和检测入口。
 - 中等宽度或高度不足 480：紧凑侧栏，减少横屏头部占用；节点按内容空间改为双列。

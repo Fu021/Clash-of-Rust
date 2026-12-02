@@ -16,20 +16,26 @@ export component NavigationItem inherits Rectangle {
     height: max(36px, Theme.body-size * 1.5 + 10px);
     border-radius: 8px;
     border-width: 1px;
-    border-color: root.keyboard-focus && key-scope.has-focus ? Theme.accent : transparent;
+    border-color: root.keyboard-focus && key-scope.has-focus ? (Theme.seasonal ? #f4d49c : Theme.accent)
+        : Theme.seasonal && root.selected ? Theme.trim : transparent;
     property <bool> keyboard-focus;
     property <bool> interactive: !ControlAccess.modal-blocked() && !ControlAccess.notice-blocked();
-    background: root.selected ? Theme.inset : area.has-hover ? Theme.surface : transparent;
+    background: root.selected ? Theme.chrome-active : area.has-hover ? Theme.chrome-hover : transparent;
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { if root.interactive { root.clicked(); } }
     animate background { duration: Motion.control; enabled: Motion.active; }
-    Image { x: root.compact ? (parent.width - self.width) / 2 : 12px; y: (parent.height - self.height) / 2; width: 18px; height: 18px; source: root.icon; colorize: Theme.secondary; animate colorize { duration: Motion.control; enabled: Motion.active; } }
-    if !root.compact: Label { x: 40px; y: 0px; width: parent.width - 48px - (root.trailing == "" ? 0px : trailing.preferred-width + 8px); height: parent.height; text: root.text; color: Theme.ink; font-weight: root.selected ? 600 : 400; }
+    Image { x: root.compact ? (parent.width - self.width) / 2 : 12px; y: (parent.height - self.height) / 2; width: 18px; height: 18px; source: root.icon; colorize: Theme.chrome-detail; animate colorize { duration: Motion.control; enabled: Motion.active; } }
+    if !root.compact: Label { x: 40px; y: 0px; width: parent.width - 48px - (root.trailing != "" ? trailing.preferred-width + 8px : Theme.seasonal && root.selected ? 16px : 0px); height: parent.height; text: root.text; color: Theme.chrome-ink; font-weight: root.selected ? 600 : 400; }
+    if Theme.seasonal && root.selected && !root.compact && root.trailing == "": Path {
+        x: parent.width - 22px; y: (parent.height - self.height) / 2;
+        width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12; fill: #edc480;
+        commands: "M6 0L7.8 3.8 12 4.5 9 7.4 9.7 12 6 9.9 2.3 12 3 7.4 0 4.5 4.2 3.8Z";
+    }
     trailing := Caption {
         visible: !root.compact && root.trailing != "";
         x: parent.width - self.preferred-width - 8px; width: self.preferred-width; height: parent.height;
-        text: root.trailing;
+        text: root.trailing; color: Theme.chrome-detail;
     }
     key-scope := FocusScope {
         enabled: root.interactive;

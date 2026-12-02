@@ -17,6 +17,7 @@ pub mod overrides;
 pub mod source_view;
 
 pub use locale::{Language, LanguagePreference};
+pub mod appearance;
 mod ports;
 pub use ports::reserve_controller;
 mod profile;
@@ -196,6 +197,10 @@ pub struct Settings {
     pub dark: bool,
     // None preserves the explicit theme of settings saved by older versions.
     pub theme_mode: Option<ThemeMode>,
+    #[serde(skip_serializing_if = "appearance::Style::is_automatic")]
+    pub appearance_style: appearance::Style,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_seasonal_greeting: bool,
     pub language: LanguagePreference,
     pub accent_color: AccentColor,
     pub text_scale: u16,
@@ -247,6 +252,8 @@ impl Default for Settings {
             secret: uuid::Uuid::new_v4().to_string(),
             dark: defaults.dark,
             theme_mode: None,
+            appearance_style: appearance::Style::Automatic,
+            hide_seasonal_greeting: false,
             language: LanguagePreference::default(),
             accent_color: AccentColor::default(),
             text_scale: 100,
@@ -282,6 +289,8 @@ impl Settings {
         let mut proposed = next.clone();
         proposed.dark = self.dark;
         proposed.theme_mode = self.theme_mode;
+        proposed.appearance_style = self.appearance_style;
+        proposed.hide_seasonal_greeting = self.hide_seasonal_greeting;
         proposed.language = self.language;
         proposed.accent_color = self.accent_color;
         proposed.text_scale = self.text_scale;

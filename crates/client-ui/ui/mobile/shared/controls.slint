@@ -1,10 +1,12 @@
 import { Motion, Entrance, ProgressTrack, CopyFeedback, NoticeCountdown } from "../../components/motion.slint";
 import { Chevron } from "../../components/controls.slint";
+import { BrandIcon } from "../../components/brand.slint";
 import { GeometryTarget } from "../../components/geometry.slint";
 import { ScrollingInput } from "../../components/scrolling-input.slint";
 import { RuleDragHandle } from "../../components/rule-drag.slint";
 import { MobileTypography } from "typography.slint";
 import { Theme } from "../../theme/palette.slint";
+import { PostalAirmail, PostalPerforation } from "../../theme/postal.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent, SelectOption } from "state.slint";
 import { ListView as SlintListView } from "std-widgets.slint";
 
@@ -15,11 +17,7 @@ export component MAppIcon inherits Rectangle {
     accessible-role: button;
     accessible-label: @tr("发送系统通知");
     accessible-action-default => { if !MobileView.modal && !MobileView.notice-modal { MobileActions.request(MobileIntent.system-notification, "", ""); } }
-    Image { width: 28px; height: 28px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-        source: @image-url("../../../../../resources/icons/app.png");
-        colorize: Theme.accent;
-        animate colorize { duration: Motion.appearance; enabled: Motion.active; }
-    }
+    BrandIcon { width: 28px; height: 28px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
     FocusScope {
         width: parent.width; height: parent.height;
         enabled: !MobileView.modal && !MobileView.notice-modal;
@@ -126,6 +124,8 @@ export component ListView inherits SlintListView {
     changed content-height => { self.content-y = clamp(self.content-y, self.bottom, 0px); }
 }
 export component MCard inherits Rectangle {
+    in property <bool> postal-envelope;
+    in property <bool> postal-ticket;
     in property <bool> selected;
     in property <bool> interactive;
     in property <length> vertical-padding: MobileTypography.padding;
@@ -134,9 +134,22 @@ export component MCard inherits Rectangle {
     callback clicked();
     preferred-width: 0px; min-width: 0px; horizontal-stretch: 1; vertical-stretch: 0;
     height: content.preferred-height;
-    background: root.selected ? Theme.accent-wash : Theme.surface;
+    background: root.selected ? Theme.accent-wash : Theme.panel-fill;
     border-width: 1px; border-color: root.selected ? Theme.accent : Theme.line; border-radius: 18px;
     animate background, border-color { duration: Motion.control; enabled: Motion.active; }
+    if Theme.seasonal && root.height >= 40px: Rectangle {
+        x: 3px; y: 3px; width: max(0px, parent.width - 6px); height: parent.height - 6px;
+        border-radius: max(0px, root.border-radius - 3px); border-width: 1px; border-color: Theme.subtle-line;
+    }
+    if Theme.seasonal && root.postal-envelope: PostalAirmail {
+        x: 12px; y: 3px; width: max(0px, parent.width - 24px);
+    }
+    if Theme.seasonal && root.postal-ticket: PostalPerforation {
+        x: -2px; y: 8px; height: max(0px, parent.height - 16px);
+    }
+    if Theme.seasonal && root.postal-ticket: PostalPerforation {
+        x: parent.width - 3px; y: 8px; height: max(0px, parent.height - 16px);
+    }
     if root.interactive: TouchArea { enabled: !MobileView.modal && !MobileView.notice-modal; mouse-cursor: pointer; clicked => { root.clicked(); } }
     content := VerticalLayout {
         alignment: start;
@@ -166,7 +179,7 @@ export component MButton inherits Rectangle {
     in property <bool> compact;
     property <length> label-insets: 12px + (root.dropdown ? 24px : 0px) + (root.show-swatch ? 26px : 0px);
     out property <length> natural-width: label.preferred-width + root.label-insets;
-    in property <color> text-color: root.primary ? #ffffff : root.danger ? Theme.danger : root.success ? Theme.success : root.selected ? Theme.accent : Theme.ink;
+    in property <color> text-color: root.primary ? Theme.primary-ink : root.danger ? Theme.danger : root.success ? Theme.success : root.selected ? Theme.accent : Theme.ink;
     property <bool> interactive: root.enabled && !root.busy && (!MobileView.modal || root.modal-control) && (!MobileView.notice-modal || root.notice-control);
     property <bool> keyboard-focus;
     callback clicked();
@@ -181,12 +194,12 @@ export component MButton inherits Rectangle {
     surface := Rectangle {
         x: 0px; y: root.compact ? 4px : 0px;
         width: root.width; height: root.height - 2 * self.y;
-        background: root.primary ? (area.pressed && root.enabled ? Theme.primary.darker(0.15) : Theme.primary)
+        background: root.primary ? (area.pressed && root.enabled ? Theme.primary.darker(0.15) : Theme.primary-fill)
             : root.success ? Theme.success-wash : root.selected || (area.pressed && root.enabled) ? Theme.accent-wash
             : area.has-hover && root.enabled ? Theme.inset : root.quiet ? transparent : Theme.surface;
         border-width: 1px; border-radius: root.compact ? 8px : 10px;
         border-color: root.enabled && root.keyboard-focus && keys.has-focus ? Theme.ink
-            : root.primary ? Theme.primary : root.selected || (area.pressed && root.enabled) ? Theme.accent : root.quiet ? transparent : Theme.line;
+            : root.primary ? Theme.primary-edge : root.selected || (area.pressed && root.enabled) ? Theme.accent : root.quiet ? transparent : Theme.line;
         animate background, border-color { duration: Motion.fast; enabled: Motion.active; }
         if root.busy: ProgressTrack { y: parent.height - 3px; width: parent.width; indeterminate: true; track: transparent; fill: root.primary ? #ffffff : Theme.accent; }
     }
@@ -511,19 +524,27 @@ export component MNav inherits Rectangle {
     in property <bool> pill: true;
     callback clicked();
     min-height: 48px; border-radius: root.stacked ? 12px : 6px;
-    background: root.selected && !root.stacked ? Theme.inset : area.pressed ? Theme.inset : transparent;
+    background: Theme.seasonal ? (root.selected ? Theme.chrome-active : area.pressed ? Theme.chrome-hover : transparent)
+        : root.selected && !root.stacked ? Theme.inset : area.pressed ? Theme.inset : transparent;
+    border-width: Theme.seasonal && root.selected ? 1px : 0px;
+    border-color: Theme.trim;
     animate background { duration: Motion.control; enabled: Motion.active; }
     if root.stacked: VerticalLayout { padding-top: 4px; padding-bottom: 4px; spacing: 4px; alignment: center;
         Rectangle { height: 28px;
-            Rectangle { x: (parent.width - self.width) / 2; width: 58px; height: 28px; border-radius: 14px; background: root.selected && root.pill ? Theme.accent-wash : transparent;
-                Image { x: (parent.width - 22px) / 2; y: 3px; source: root.icon; width: 22px; height: 22px; colorize: root.selected ? Theme.accent : Theme.secondary; }
+            Rectangle { x: (parent.width - self.width) / 2; width: 58px; height: 28px; border-radius: 14px; background: !Theme.seasonal && root.selected && root.pill ? Theme.accent-wash : transparent;
+                Image { x: (parent.width - 22px) / 2; y: 3px; source: root.icon; width: 22px; height: 22px; colorize: Theme.seasonal ? (root.selected ? Theme.chrome-ink : Theme.chrome-detail) : root.selected ? Theme.accent : Theme.secondary; }
+                if Theme.seasonal && root.selected: Path {
+                    x: 44px; y: 0px; width: 9px; height: 9px;
+                    viewbox-width: 12; viewbox-height: 12; fill: #edc480;
+                    commands: "M6 0L7.8 3.8 12 4.5 9 7.4 9.7 12 6 9.9 2.3 12 3 7.4 0 4.5 4.2 3.8Z";
+                }
             }
         }
-        MSmall { text: root.text; font-size: MobileTypography.font-size(12); horizontal-alignment: center; color: root.selected ? Theme.accent : Theme.secondary; font-weight: root.selected ? 600 : 400; }
+        MSmall { text: root.text; font-size: MobileTypography.font-size(12); horizontal-alignment: center; color: Theme.seasonal ? Theme.chrome-ink : root.selected ? Theme.accent : Theme.secondary; font-weight: root.selected ? 600 : 400; }
     }
     if !root.stacked: HorizontalLayout { padding-left: 14px; padding-right: 12px; spacing: MobileTypography.gap; cross-axis-alignment: center;
-        Image { source: root.icon; width: 20px; height: 20px; colorize: Theme.secondary; }
-        MText { text: root.text; color: root.selected ? Theme.ink : Theme.secondary; font-weight: root.selected ? 600 : 400; }
+        Image { source: root.icon; width: 20px; height: 20px; colorize: Theme.chrome-detail; }
+        MText { text: root.text; color: root.selected ? Theme.chrome-ink : Theme.chrome-detail; font-weight: root.selected ? 600 : 400; }
     }
     area := TouchArea { enabled: !MobileView.modal && !MobileView.notice-modal; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }

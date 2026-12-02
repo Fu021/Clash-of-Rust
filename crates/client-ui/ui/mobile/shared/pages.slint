@@ -7,6 +7,7 @@ import { Panel } from "../../components/controls.slint";
 import { NetworkTools, NetworkToolMenu, NetworkToolHeading, NetworkToolOptions } from "../../components/network-tools.slint";
 import { MobileTypography } from "typography.slint";
 import { Theme } from "../../theme/palette.slint";
+import { PostalLandscape } from "../../theme/postal.slint";
 import { ConnectionPower } from "../../components/brand.slint";
 import { MobileNetworkInfo, MobileServices } from "overview.slint";
 import { MobileReportBlocks } from "reports.slint";
@@ -46,6 +47,7 @@ export global MobilePageText {
 
 component StatusCard inherits MCard {
     vertical-padding: 18px; gap: 12px;
+    border-color: Theme.seasonal ? Theme.trim : Theme.line;
     HorizontalLayout { cross-axis-alignment: center; spacing: 14px;
         VerticalLayout { spacing: 8px; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
             HorizontalLayout { spacing: 6px;
@@ -66,7 +68,8 @@ component StatusCard inherits MCard {
             clicked => { MobileActions.request(MobileData.vpn-connected || MobileData.vpn-pending ? MobileIntent.disconnect : MobileIntent.connect, "", ""); }
         }
     }
-    MDivider { }
+    if Theme.seasonal: PostalLandscape { connected: MobileData.vpn-connected; }
+    if !Theme.seasonal: MDivider { }
     GridLayout { spacing: 4px;
         for label[index] in [@tr("规则"), @tr("全局"), @tr("直连")]: MButton {
             col: Theme.text-scale > 1.25 ? 0 : index; row: Theme.text-scale > 1.25 ? index : 0;
@@ -126,6 +129,7 @@ export component MobileHome inherits PageSurface {
 }
 
 component NodeCard inherits MCard {
+    postal-ticket: true;
     in property <NodeItem> item;
     in property <string> group;
     in property <bool> detailed;
@@ -338,6 +342,7 @@ export component MobileSubscriptions inherits PageSurface {
             min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; alignment: start;
             property <int> profile-index: row * profile-grid.columns + column;
             if slot.profile-index < MobileData.profiles.length: card := MCard {
+            postal-envelope: true;
             property <ProfileItem> profile: MobileData.profiles[slot.profile-index];
             GeometryTarget { key: "profile:" + profile.id; bounds: [card.absolute-position.x, card.absolute-position.y, card.width, card.height]; }
             min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
@@ -346,8 +351,10 @@ export component MobileSubscriptions inherits PageSurface {
             vertical-padding: (PageViews.profiles-list ? 4px : 10px) * MobileTypography.density;
             gap: (PageViews.profiles-list ? 2px : 4px) * MobileTypography.density;
             HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
-                Rectangle { width: 32px; height: 32px; border-radius: 9px; background: profile.active ? Theme.accent-wash : Theme.inset;
-                    Image { source: @image-url("../../icons/subscriptions.svg"); colorize: profile.active ? Theme.accent : Theme.secondary; x: 7px; y: 7px; width: 18px; height: 18px; }
+                Rectangle { width: 32px; height: 32px; border-radius: Theme.seasonal && profile.active ? 16px : 9px;
+                    border-width: Theme.seasonal && profile.active ? 1px : 0px; border-color: Theme.trim;
+                    background: profile.active ? (Theme.seasonal ? Theme.primary : Theme.accent-wash) : Theme.inset;
+                    Image { source: @image-url("../../icons/subscriptions.svg"); colorize: profile.active ? (Theme.seasonal ? Theme.chrome-ink : Theme.accent) : Theme.secondary; x: 7px; y: 7px; width: 18px; height: 18px; }
                 }
                 MHeading { text: profile.name; preferred-width: 0px; font-size: MobileTypography.font-size(15); }
                 MTag { text: profile.local ? @tr("本地") : @tr("订阅"); tone: 4; }
@@ -666,7 +673,9 @@ export component RulesRow inherits MCard {
                 MText { col: 1; row: 0; colspan: root.narrow ? 2 : 1; text: root.item.value == "" ? root.item.kind : root.item.value;
                     preferred-width: 0px; horizontal-stretch: 1; font-size: MobileTypography.font-size(14); opacity: root.item.enabled ? 1 : 0.5; }
                 MSmall { col: 1; row: 1; text: root.item.kind + " · " + MobilePageText.label(root.item.source); preferred-width: 0px; font-size: MobileTypography.font-size(11); }
-                MTag { col: 2; row: root.narrow ? 1 : 0; text: root.item.policy; width-limit: min(90px, max(72px, root.width * 0.2)); }
+                MTag { col: 2; row: root.narrow ? 1 : 0; text: root.item.policy; width-limit: min(90px, max(72px, root.width * 0.2));
+                    border-width: Theme.seasonal ? 1px : 0px; border-color: Theme.accent;
+                }
             }
         }
         MSwitch { geometry-key: root.floating ? "" : "rule-switch:" + root.item.id; width: 48px; horizontal-stretch: 0; checked: root.item.enabled;

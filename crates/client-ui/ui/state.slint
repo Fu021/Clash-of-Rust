@@ -23,7 +23,7 @@ export enum Intent {
     claude-start, claude-cancel, claude-close-session, claude-protection, claude-confirm-protection,
     claude-filter, claude-page, claude-guide, claude-browser, claude-copy-script,
     claude-import, claude-export,
-    appearance, text-scale, accent-picker, accent-color, tray-speed, language, dns-override, fake-ip,
+    appearance, appearance-style, text-scale, accent-picker, accent-color, tray-speed, language, dns-override, fake-ip,
     fake-ip-editor, fake-ip-input, fake-ip-add, fake-ip-remove, fake-ip-restore-defaults, ipv6, udp,
     autostart, mixed-port, save-ports, window-width, window-height,
     reset-window, interval-input, save-interval, subscription-interval-input, save-subscription-interval, update-geo,
@@ -31,6 +31,7 @@ export enum Intent {
     check-update, install-update, cancel-update, open-release, update-prereleases, open-guide,
     confirm, cancel-confirm, close-detail, copy, escape, focus-search, quit, rule-drop,
     overview-refresh, overview-privacy, group-pagination, profile-pagination,
+    dismiss-seasonal-greeting, open-website,
 }
 export struct Choice { id: string, label: string }
 
@@ -185,6 +186,10 @@ export global UiData {
     in-out property <string> test-url;
     in-out property <bool> probing;
     in-out property <int> appearance: 2;
+    in-out property <bool> seasonal;
+    in-out property <bool> seasonal-unlocked;
+    in-out property <int> seasonal-choice;
+    in-out property <bool> hide-seasonal-greeting;
     in-out property <string> language: "system";
     in-out property <int> text-scale: 100;
     in-out property <bool> dark;

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 mod compile_catalog;
 
 fn main() {
+    println!("cargo:rerun-if-changed=../../../resources/appearance");
     let output = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     compile_catalog::compile(
         Path::new("../../../translations"),

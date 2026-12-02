@@ -308,6 +308,10 @@ fn appearance(frame: &wire::Frame, window: &AppWindow) {
     theme.set_system_dark(frame.dark);
     theme.set_accent_index(frame.accent);
     theme.set_text_scale(frame.text_scale as f32 / 100.);
+    theme.set_hide_seasonal_greeting(frame.hide_seasonal_greeting);
+    theme.set_seasonal(frame.seasonal);
+    theme.set_seasonal_unlocked(frame.seasonal_unlocked);
+    theme.set_seasonal_choice(frame.seasonal_choice);
 }
 pub fn run() -> anyhow::Result<()> {
     anyhow::ensure!(

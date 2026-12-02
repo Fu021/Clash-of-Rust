@@ -20,6 +20,7 @@ component ProfileActions inherits HorizontalLayout {
 }
 
 component ProfileCard inherits ContentPanel {
+    postal-envelope: true;
     GeometryTarget { key: "profile:" + root.profile.id; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
     in property <ProfileItem> profile;
     in property <bool> expanded;
@@ -32,12 +33,13 @@ component ProfileCard inherits ContentPanel {
     if root.list-view: HorizontalLayout {
         spacing: 8px; cross-axis-alignment: center;
         Rectangle {
-            width: 24px; height: 24px; border-radius: 6px; horizontal-stretch: 0;
-            background: root.profile.active ? Theme.accent-wash : Theme.inset;
+            width: 24px; height: 24px; border-radius: Theme.seasonal && root.profile.active ? 12px : 6px; horizontal-stretch: 0;
+            border-width: Theme.seasonal && root.profile.active ? 1px : 0px; border-color: Theme.trim;
+            background: root.profile.active ? (Theme.seasonal ? Theme.primary : Theme.accent-wash) : Theme.inset;
             Image {
                 x: 5px; y: 5px; width: 14px; height: 14px;
                 source: @image-url("../icons/subscriptions.svg");
-                colorize: root.profile.active ? Theme.accent : Theme.secondary;
+                colorize: root.profile.active ? (Theme.seasonal ? Theme.chrome-ink : Theme.accent) : Theme.secondary;
             }
         }
         Label { text: root.profile.name; font-weight: 600; preferred-width: 0px; horizontal-stretch: 2; }
@@ -51,12 +53,13 @@ component ProfileCard inherits ContentPanel {
     HorizontalLayout { col: 0; row: 0;
         spacing: 10px; cross-axis-alignment: center;
         Rectangle {
-            width: 30px; height: 30px; border-radius: 8px;
-            background: root.profile.active ? Theme.accent-wash : Theme.inset;
+            width: 30px; height: 30px; border-radius: Theme.seasonal && root.profile.active ? 15px : 8px;
+            border-width: Theme.seasonal && root.profile.active ? 1px : 0px; border-color: Theme.trim;
+            background: root.profile.active ? (Theme.seasonal ? Theme.primary : Theme.accent-wash) : Theme.inset;
             Image {
                 x: 7px; y: 7px; width: 16px; height: 16px;
                 source: @image-url("../icons/subscriptions.svg");
-                colorize: root.profile.active ? Theme.accent : Theme.secondary;
+                colorize: root.profile.active ? (Theme.seasonal ? Theme.chrome-ink : Theme.accent) : Theme.secondary;
             }
         }
         Label { text: root.profile.name; font-weight: 600; preferred-width: 0px; }

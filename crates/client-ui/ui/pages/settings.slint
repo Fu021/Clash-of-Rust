@@ -1,7 +1,7 @@
 import { PageSurface } from "../components/motion.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
-import { PageScroll, Caption, SettingsSection, ListPanel, FormRow, ActionButton, Divider, Field, Select, Toggle } from "../components/controls.slint";
+import { PageScroll, Label, Caption, SettingsSection, ListPanel, FormRow, ActionButton, Divider, Field, Select, Toggle } from "../components/controls.slint";
 import { AccentSwatches, ChoiceBar } from "../components/sections.slint";
 import { FakeIpPage } from "fake-ip.slint";
 import { LanguageOptions } from "../components/language-options.slint";
@@ -127,7 +127,27 @@ export component SettingsPage inherits PageSurface {
                 appearance-section := SettingsSection {
                     title: @tr("外观");
                     ListPanel {
-                        FormRow { title: @tr("主题");
+                        if Theme.seasonal-unlocked: Rectangle {
+                            horizontal-stretch: 1; vertical-stretch: 0;
+                            height: choices.preferred-height;
+                            choices := VerticalLayout {
+                                x: 0px; y: 0px; width: parent.width;
+                                padding-left: Theme.card-padding; padding-right: Theme.card-padding;
+                                padding-top: 10px; padding-bottom: 10px; spacing: 6px;
+                                Label { text: @tr("外观风格"); }
+                                ChoiceBar {
+                                    available-width: 296px * Theme.text-scale;
+                                    horizontal-stretch: 0;
+                                    geometry-prefix: "appearance-style";
+                                    options: Theme.seasonal-options;
+                                    selected: Theme.seasonal-choice;
+                                    enabled: !UiData.exiting && UiData.ready;
+                                    chosen(index) => { UiActions.dispatch(Intent.appearance-style, "" + index, ""); }
+                                }
+                            }
+                        }
+                        if Theme.seasonal-unlocked: Divider { }
+                        if !Theme.seasonal: FormRow { title: @tr("主题");
                             ChoiceBar {
                                 available-width: 220px * Theme.text-scale; horizontal-stretch: 0;
                                 options: [@tr("浅色"), @tr("深色"), @tr("跟随系统")];
@@ -136,11 +156,11 @@ export component SettingsPage inherits PageSurface {
                                 chosen(index) => { UiActions.dispatch(Intent.appearance, index == 0 ? "1" : index == 1 ? "0" : "2", ""); }
                             }
                         }
-                        Divider { }
-                        FormRow { title: @tr("强调色");
+                        if !Theme.seasonal: Divider { }
+                        if !Theme.seasonal: FormRow { title: @tr("强调色");
                             AccentSwatches { selected: UiData.accent; enabled: !UiData.exiting; chosen(index) => { UiActions.dispatch(Intent.accent-color, "" + index, ""); } }
                         }
-                        Divider { }
+                        if !Theme.seasonal: Divider { }
                         FormRow { title: @tr("字号");
                             Select { geometry-key: "text-scale"; width: 100px; horizontal-stretch: 0; value: "" + UiData.text-scale + "%"; options: ["80%", "90%", "100%", "110%", "125%", "150%"]; enabled: !UiData.exiting; selected(index, value) => { UiActions.dispatch(Intent.text-scale, value, ""); } }
                         }

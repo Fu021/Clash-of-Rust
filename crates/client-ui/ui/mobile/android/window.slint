@@ -38,12 +38,14 @@ export component AndroidWindow inherits Window {
     in-out property <string> query <=> MobileView.query;
     in-out property <string> rule-edit-id;
     out property <[length]> notice-close-target <=> surface.notice-close-target;
+    out property <bool> seasonal-greeting-open: surface.seasonal-greeting-open;
     changed current-page => { YamlDocument.close(); MobileActions.request(MobileIntent.navigate, "" + root.current-page, ""); }
     property <bool> document-protected: MobileData.protected || MobileData.protection-pending;
     changed document-protected => { YamlDocument.protected = self.document-protected; }
     callback native-back();
     native-back => {
         if MobileView.notice != "" && MobileView.notice-error { MobileView.notice = ""; }
+        else if surface.seasonal-greeting-open { surface.dismiss-seasonal-greeting(); }
         else if MobileView.shortcuts-open { MobileView.shortcuts-open = false; }
         else if MobileView.keyboard-inset > 0 || MobileView.profile-name-focused || MobileView.profile-source-focused {
             // The platform hides the IME on Back; do not also navigate away

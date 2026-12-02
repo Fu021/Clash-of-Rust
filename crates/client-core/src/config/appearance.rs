@@ -1,0 +1,170 @@
+use super::Settings;
+use chrono::{Local, NaiveDate};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{File, symlink_metadata},
+    io::{self, Read},
+    path::Path,
+};
+
+const START: NaiveDate = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+const END: NaiveDate = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+const PREVIEW: &[u8; 17] = b"# COR: NORTH-POLE";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Style {
+    #[default]
+    Automatic,
+    Original,
+    Christmas,
+}
+
+impl Style {
+    pub fn is_automatic(&self) -> bool {
+        *self == Self::Automatic
+    }
+
+    pub fn index(self) -> i32 {
+        match self {
+            Self::Automatic => 0,
+            Self::Original => 1,
+            Self::Christmas => 2,
+        }
+    }
+
+    pub fn from_index(index: &str) -> Option<Self> {
+        match index {
+            "0" => Some(Self::Automatic),
+            "1" => Some(Self::Original),
+            "2" => Some(Self::Christmas),
+            _ => None,
+        }
+    }
+}
+
+pub struct Appearance {
+    pub christmas: bool,
+    pub unlocked: bool,
+}
+
+impl Appearance {
+    pub fn current(settings: &Settings, root: Option<&Path>) -> Self {
+        Self::on_date(settings, root, Local::now().date_naive())
+    }
+
+    fn on_date(settings: &Settings, root: Option<&Path>, date: NaiveDate) -> Self {
+        let unlocked =
+            date >= START || (settings.global_override_enabled && root.is_some_and(has_preview));
+        let christmas = unlocked
+            && match settings.appearance_style {
+                Style::Original => false,
+                Style::Christmas => true,
+                Style::Automatic => date < END,
+            };
+        Self {
+            christmas,
+            unlocked,
+        }
+    }
+}
+
+fn has_preview(root: &Path) -> bool {
+    let path = root.join("merge.yaml");
+    if !symlink_metadata(&path).is_ok_and(|info| info.is_file()) {
+        return false;
+    }
+    let Ok(mut file) = File::open(path) else {
+        return false;
+    };
+    let mut prefix = [0; PREVIEW.len()];
+    if file.read_exact(&mut prefix).is_err() || &prefix != PREVIEW {
+        return false;
+    }
+    let mut ending = [0];
+    match file.read_exact(&mut ending) {
+        Ok(()) => match ending[0] {
+            b'\n' => true,
+            b'\r' => file.read_exact(&mut ending).is_ok() && ending[0] == b'\n',
+            _ => false,
+        },
+        Err(error) => error.kind() == io::ErrorKind::UnexpectedEof,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn automatic_window_and_manual_styles_have_separate_boundaries() {
+        let mut settings = Settings::default();
+        let before = START.pred_opt().unwrap();
+        assert!(!Appearance::on_date(&settings, None, before).unlocked);
+        assert!(Appearance::on_date(&settings, None, START).christmas);
+        assert!(!Appearance::on_date(&settings, None, END).christmas);
+        assert!(Appearance::on_date(&settings, None, END).unlocked);
+        settings.appearance_style = Style::Christmas;
+        assert!(!Appearance::on_date(&settings, None, before).christmas);
+        assert!(Appearance::on_date(&settings, None, END).christmas);
+        settings.appearance_style = Style::Original;
+        assert!(!Appearance::on_date(&settings, None, START).christmas);
+    }
+
+    #[test]
+    fn only_the_enabled_saved_first_line_previews_the_style() {
+        let root = tempfile::tempdir().unwrap();
+        let mut settings = Settings::default();
+        let date = START.pred_opt().unwrap();
+        let path = root.path().join("merge.yaml");
+        let preview = |settings: &Settings| Appearance::on_date(settings, Some(root.path()), date);
+        std::fs::write(&path, PREVIEW).unwrap();
+        assert!(!preview(&settings).unlocked);
+        settings.global_override_enabled = true;
+        assert!(preview(&settings).christmas);
+        for (text, expected) in [
+            ("# COR: NORTH-POLE\r\n{}\r\n", true),
+            ("# COR: NORTH-POLE\n{}\n", true),
+            ("\n# COR: NORTH-POLE\n", false),
+            ("# COR: NORTH-POLE extra", false),
+            (" # COR: NORTH-POLE", false),
+        ] {
+            std::fs::write(&path, text).unwrap();
+            let appearance = preview(&settings);
+            assert_eq!(appearance.christmas, expected);
+            assert_eq!(appearance.unlocked, expected);
+        }
+        std::fs::write(&path, PREVIEW).unwrap();
+        assert!(!Appearance::on_date(&settings, Some(root.path()), END).christmas);
+        settings.appearance_style = Style::Original;
+        assert!(preview(&settings).unlocked);
+        assert!(!preview(&settings).christmas);
+        assert!(!Appearance::on_date(&settings, Some(root.path()), START).christmas);
+        settings.appearance_style = Style::Christmas;
+        assert!(preview(&settings).christmas);
+        settings.global_override_enabled = false;
+        assert!(!preview(&settings).unlocked);
+        assert!(!preview(&settings).christmas);
+    }
+
+    #[test]
+    fn saved_appearance_round_trips_without_changing_old_settings() {
+        let settings = Settings::default();
+        let mut value = serde_json::to_value(&settings).unwrap();
+        assert!(value.get("appearance_style").is_none());
+        assert_eq!(
+            serde_json::from_value::<Settings>(value.clone())
+                .unwrap()
+                .appearance_style,
+            Style::Automatic
+        );
+        value["appearance_style"] = serde_json::json!("christmas");
+        assert!(value.get("hide_seasonal_greeting").is_none());
+        value["hide_seasonal_greeting"] = serde_json::json!(true);
+        let saved: Settings = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(saved.appearance_style, Style::Christmas);
+        assert!(saved.hide_seasonal_greeting);
+        assert!(settings.presentation_change_only(&saved));
+        assert_eq!(serde_json::to_value(saved).unwrap(), value);
+    }
+}

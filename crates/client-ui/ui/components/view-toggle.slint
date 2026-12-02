@@ -14,13 +14,13 @@ export component ViewModeIcon inherits Rectangle {
     Image {
         width: parent.width; height: parent.height;
         source: @image-url("../icons/layout-grid.svg");
-        colorize: Theme.dark ? #f0efec : #181817;
+        colorize: Theme.seasonal ? Theme.ink : Theme.dark ? #f0efec : #181817;
         opacity: root.progress;
     }
     Image {
         width: parent.width; height: parent.height;
         source: @image-url("../icons/list.svg");
-        colorize: Theme.dark ? #f0efec : #181817;
+        colorize: Theme.seasonal ? Theme.ink : Theme.dark ? #f0efec : #181817;
         opacity: 1 - root.progress;
     }
 }

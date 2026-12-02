@@ -4,7 +4,7 @@
 
 ## 本地 Rust 构建与磁盘管理
 
-构建前同时检查会话实际可用的 CPU、内存和磁盘。Linux 容器还要核对 cgroup 的 CPU 配额和内存上限。资源充足时复用持久安装的 Rust 工具链，先在本机运行对应包的检查、测试或构建，再按[改动范围](../development.md#按改动选择验证)使用同提交 CI 和适用的兼容矩阵。资源受限时按 [Agent 开发指南](../../AGENTS.md#资源受限环境)执行。
+本地构建使用持久安装的 Rust 工具链。验证范围及同提交 CI 要求见[按改动选择验证](../development.md#按改动选择验证)。
 
 - 首次构建、切换 Rust 版本或目标架构、连续多轮测试前后，检查产物体积和剩余空间。从 `cargo metadata --no-deps --format-version 1` 读取实际的 `target_directory`，兼顾 `CARGO_TARGET_DIR` 等设置。用 `du -sh`、`du -h --max-depth=2` 和 `df -h` 定位增长，并在任务收尾复查。
 - 优先用 `cargo check -p <包名> --locked` 验证类型与依赖，按需要运行该包的测试或编译实际二进制。复用当前活跃配置的增量产物，避免无故重复构建多个架构或 profile。
@@ -16,7 +16,7 @@
 
 桌面打包须在与目标系统、架构一致的机器上进行。除 README 中的原生编译依赖外，Linux 打包需 `dpkg-dev`，macOS 需系统 `hdiutil`、`codesign`，Windows 的 NSIS 由脚本下载并校验。Android 所需的 Go 和 SDK 另见[Android 构建说明](../../apps/android/README.md#本地构建)。
 
-资源充足且宿主支持所需工具时，可在本地构建和测试移动端，也可安装、运行 Android 模拟器验证交互。桌面与移动端仍须遵守[平台编译边界](../development.md#平台编译边界)；本地结果不代替同提交 CI 和适用的平台验收。涉及代理或 TUN 的测试在可丢弃的隔离环境中执行。
+桌面与移动端构建、测试均须遵守[平台编译边界](../development.md#平台编译边界)。涉及代理或 TUN 的测试在可丢弃的隔离环境中执行。
 
 在仓库根目录执行以下命令。`resolve` 只冻结当前提交的锁文件、Android 声明与已确认工具基线，不查询或应用升级，也不修改源码依赖文件；这些文件须与当前提交一致。依赖升级与工具更新按[依赖维护](../development.md#依赖维护)执行，不能用旧快照覆盖当前声明。
 
@@ -53,7 +53,7 @@ python3 scripts/build-installer.py --prebuilt dist/local-build
 python3 scripts/preview-slint.py --dialogs --pairs
 ```
 
-脚本直接加载正式 `.slint` 组件和演示数据，不运行 Cargo 或真实内核。资源充足时默认生成 `dist/slint-preview`；资源受限时只检查语法或预览必要的一页和一种主题，并显式把输出放到工作区外：
+脚本直接加载正式 `.slint` 组件和演示数据。`--check` 检查语法，`--page` 和 `--theme` 可只预览选定页面和主题。默认输出目录为 `dist/slint-preview`，审阅时用 `--output` 把产物放到工作区外。
 
 ```sh
 python3 scripts/preview-slint.py --check
@@ -64,7 +64,7 @@ python3 scripts/preview-slint.py --page settings --theme light --output /tmp/cla
 
 `--notice "订阅更新失败：连接超时" --notice-error` 预览错误通知及诊断按钮，不设置 `--notice-error` 则为正常通知。正式诊断采集与原生文件保存仍需在各端验证；iOS 预览没有可用原生导出宿主。
 
-整体界面的三种架构、几何字标、浅深主题及警告样式见[界面设计与审阅](../ui-design.md)。`--pages-only` 跳过自动附加的移动情境矩阵，适合只预览本次选定的页面；仍须显式设置工作区外的 `--output`。维护者明确要求全量截图时串行渲染，不并行占用受限服务器。
+整体界面的三种架构、几何字标、浅深主题及警告样式见[界面设计与审阅](../ui-design.md)。`--pages-only` 跳过自动附加的移动情境矩阵，适合只预览本次选定的页面。
 
 使用仓库期间遵循[占用锁协议](../development.md#仓库占用锁)。静态检查与预览不等于编译、测试或真实交互验证。
 

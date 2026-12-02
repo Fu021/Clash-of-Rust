@@ -29,19 +29,29 @@ export component AppearanceSettings inherits VerticalLayout {
     alignment: start; spacing: 10px;
     MSmall { text: @tr("外观"); font-weight: 600; }
     MCard {
-        MSmall { text: @tr("主题"); }
-        GridLayout { spacing: MobileTypography.small-gap;
+        if Theme.seasonal-unlocked: MSmall { text: @tr("外观风格"); }
+        if Theme.seasonal-unlocked: GridLayout { spacing: MobileTypography.small-gap;
+            for label[index] in Theme.seasonal-options: MButton {
+                col: root.stack-themes ? 0 : index; row: root.stack-themes ? index : 0;
+                text: label; selected: Theme.seasonal-choice == index;
+                geometry-key: "appearance-style:" + index;
+                clicked => { MobileActions.request(MobileIntent.appearance-style, "" + index, ""); }
+            }
+        }
+        if Theme.seasonal-unlocked: MDivider { }
+        if !Theme.seasonal: MSmall { text: @tr("主题"); }
+        if !Theme.seasonal: GridLayout { spacing: MobileTypography.small-gap;
             AppearanceThemeButton { index: 0; col: 0; row: 0; }
             AppearanceThemeButton { index: 1; col: root.stack-themes ? 0 : 1; row: root.stack-themes ? 1 : 0; }
             AppearanceThemeButton { index: 2; col: root.stack-themes ? 0 : 2; row: root.stack-themes ? 2 : 0; }
         }
-        MDivider { }
-        HorizontalLayout {
+        if !Theme.seasonal: MDivider { }
+        if !Theme.seasonal: HorizontalLayout {
             cross-axis-alignment: center; spacing: MobileTypography.gap;
             MText { text: @tr("强调色"); }
             MSmall { text: AccentPalette.accent-names[Theme.accent-index]; horizontal-stretch: 0; }
         }
-        swatches := GridLayout {
+        if !Theme.seasonal: swatches := GridLayout {
             property <int> columns: self.width >= 308px ? 6 : 3;
             spacing: 4px;
             AppearanceAccentButton { index: 0; col: 0; row: 0; }
@@ -51,7 +61,7 @@ export component AppearanceSettings inherits VerticalLayout {
             AppearanceAccentButton { index: 4; col: swatches.columns == 6 ? 4 : 1; row: swatches.columns == 6 ? 0 : 1; }
             AppearanceAccentButton { index: 5; col: swatches.columns == 6 ? 5 : 2; row: swatches.columns == 6 ? 0 : 1; }
         }
-        if root.custom-font-size: MDivider { }
+        if root.custom-font-size && !Theme.seasonal: MDivider { }
         if root.custom-font-size: HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.gap;
             MText { text: @tr("字号"); }
             MSelect { width: 128px; horizontal-stretch: 0; options: ["80%", "90%", "100%", "110%", "125%", "150%"];

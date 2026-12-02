@@ -1,0 +1,99 @@
+import { Theme } from "../theme/palette.slint";
+import { PostalAirmail, PostalLandscape, PostalPostmark } from "../theme/postal.slint";
+import { BrandIcon, Wordmark } from "brand.slint";
+import { ActionButton, Heading, PageScroll, Panel, Paragraph, Toggle } from "controls.slint";
+import { GeometryTarget } from "geometry.slint";
+
+export component SeasonalGreeting inherits Rectangle {
+    in property <bool> blocked;
+    in property <length> safe-top;
+    in property <length> safe-bottom;
+    in property <length> safe-left;
+    in property <length> safe-right;
+    out property <bool> opened: Theme.seasonal && !Theme.hide-seasonal-greeting && !root.acknowledged && !root.blocked;
+    property <bool> acknowledged;
+    property <bool> hide-next-time;
+    callback dismissed(bool);
+    callback visit-website();
+    public function finish(visit: bool) {
+        root.acknowledged = true;
+        root.dismissed(root.hide-next-time);
+        if visit { root.visit-website(); }
+    }
+    visible: root.opened;
+    if root.opened: Rectangle {
+        background: #030e17bd;
+        TouchArea { }
+        keyboard := FocusScope {
+            property <int> focused-item: -1;
+            init => { self.focus(); }
+            capture-key-pressed(event) => {
+                if event.text == Key.Escape || event.text == Key.Back {
+                    root.finish(false);
+                    return accept;
+                }
+                if event.text == Key.Tab {
+                    self.focused-item = self.focused-item < 0 ? (event.modifiers.shift ? 2 : 0)
+                        : mod(self.focused-item + (event.modifiers.shift ? 2 : 1), 3);
+                    if self.focused-item == 0 { hide-option.focus(); }
+                    if self.focused-item == 1 { dismiss.focus(); }
+                    if self.focused-item == 2 { website.focus(); }
+                    return accept;
+                }
+                return reject;
+            }
+            key-pressed(event) => { return accept; }
+            Panel {
+                x: root.safe-left + (root.width - root.safe-left - root.safe-right - self.width) / 2;
+                y: root.safe-top + (root.height - root.safe-top - root.safe-bottom - self.height) / 2;
+                width: min(root.width - root.safe-left - root.safe-right - 24px, 450px);
+                height: min(root.height - root.safe-top - root.safe-bottom - 24px, content.preferred-height);
+                border-color: Theme.trim;
+                border-radius: 16px;
+                clip: true;
+                PageScroll {
+                    content := VerticalLayout {
+                        padding: 16px; spacing: 10px; alignment: start;
+                        HorizontalLayout { height: 42px; spacing: 8px; cross-axis-alignment: center;
+                            BrandIcon { width: 42px; height: 42px; }
+                            Wordmark { width: 142px; height: 29px; }
+                            Rectangle { horizontal-stretch: 1; }
+                            PostalPostmark { width: 54px; height: 33px; }
+                        }
+                        if root.height - root.safe-top - root.safe-bottom >= 500px: PostalLandscape { connected: true; }
+                        Heading { text: @tr("圣诞快乐！"); font-size: 22px * Theme.text-scale; color: Theme.accent; }
+                        Paragraph { text: @tr("愿这个冬天，温暖与好消息都能准时送达。"); }
+                        Paragraph { text: @tr("官网也换上了圣诞新装，欢迎来看看。"); color: Theme.secondary; }
+                        Rectangle {
+                            height: max(44px, option-text.preferred-height + 8px);
+                            GeometryTarget { key: root.opened ? "seasonal-greeting-opt-out" : ""; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
+                            border-width: 1px; border-radius: 8px;
+                            border-color: keyboard.focused-item == 0 ? Theme.accent : transparent;
+                            accessible-role: checkbox;
+                            accessible-label: option-text.text;
+                            accessible-checked: root.hide-next-time;
+                            accessible-action-default => { root.hide-next-time = !root.hide-next-time; }
+                            TouchArea { mouse-cursor: pointer; clicked => { root.hide-next-time = !root.hide-next-time; } }
+                            HorizontalLayout {
+                                padding-left: 6px; padding-right: 6px; spacing: 10px; cross-axis-alignment: center;
+                                hide-option := Toggle { checked: root.hide-next-time; toggled(value) => { root.hide-next-time = value; } }
+                                option-text := Paragraph { text: @tr("以后不再显示"); }
+                            }
+                        }
+                        HorizontalLayout { alignment: end; spacing: 8px;
+                            dismiss := ActionButton {
+                                text: @tr("关闭"); geometry-key: root.opened ? "seasonal-greeting-close" : "";
+                                touch-height: 48px; clicked => { root.finish(false); }
+                            }
+                            website := ActionButton {
+                                text: @tr("访问官网"); geometry-key: root.opened ? "seasonal-greeting-website" : "";
+                                touch-height: 48px; primary: true; clicked => { root.finish(true); }
+                            }
+                        }
+                        PostalAirmail { width: parent.width - 32px; }
+                    }
+                }
+            }
+        }
+    }
+}

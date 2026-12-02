@@ -54,6 +54,7 @@ component ServiceCell inherits HomeSection {
 }
 
 export component NetworkInfo inherits HomeSection {
+    postal-postmark: true;
     in property <[OverviewItem]> items;
     in property <length> available-width;
     in property <bool> hidden;
