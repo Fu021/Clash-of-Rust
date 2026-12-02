@@ -2944,6 +2944,7 @@ class BuildTests(unittest.TestCase):
                          'scripts/ci_test_policy.py'):
                 self.assertTrue(ci_test_policy.select([path])['desktop_ui_tests'], path)
             for path in ('crates/client-ui/ui/mobile/shared/pages.slint',
+                         'apps/android/app/src/androidTest/java/org/clashofrust/android/ProxyTunTest.java',
                          'apps/android/native/src/android.rs',
                          'apps/android/native/tests/mobile_lists.rs',
                          'translations/android/rust/en.json',

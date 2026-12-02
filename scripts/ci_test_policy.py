@@ -139,7 +139,8 @@ def select(paths, extended=False):
         (path.startswith('crates/client-ui/ui/components/')
          and not path.startswith('crates/client-ui/ui/components/desktop-'))
         or path.startswith(('crates/client-ui/shared/', 'crates/client-ui/ui/mobile/', 'crates/client-ui/ui/theme/',
-                         'crates/client-ui/ui/icons/', 'apps/android/native/', 'resources/fonts/',
+                         'crates/client-ui/ui/icons/', 'apps/android/native/', 'apps/android/app/src/androidTest/',
+                         'resources/fonts/',
                          'translations/android/', 'translations/shared/',
                          'crates/mobile-ffi/src/', 'crates/client-core/src/config/',
                          'crates/client-core/src/connection/', 'crates/client-core/src/controller/',

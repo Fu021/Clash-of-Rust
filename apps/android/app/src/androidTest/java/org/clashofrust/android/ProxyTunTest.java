@@ -1847,6 +1847,16 @@ public class ProxyTunTest {
             StandardCharsets.UTF_8));
     }
 
+    private static void prepareSeasonalProfile(String language) throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        persistNetworkProfile(context);
+        JSONObject settings = seasonalSettings().put("language", language).put("proxy_mode", "off")
+            .put("global_override_enabled", true).put("appearance_style", "christmas")
+            .put("hide_seasonal_greeting", false);
+        Files.write(seasonalFile("settings.json").toPath(), settings.toString().getBytes(StandardCharsets.UTF_8));
+        Files.write(seasonalFile("merge.yaml").toPath(), "# COR: NORTH-POLE\n{}\n".getBytes(StandardCharsets.UTF_8));
+    }
+
     private static void startSeasonalActivity() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertFalse("The phase must start in a fresh application process", CoreBridge.ready());
@@ -1905,22 +1915,7 @@ public class ProxyTunTest {
     }
 
     @Test public void seasonalPreviewStylesAndEnglishWebsite() throws Exception {
-        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        assertFalse(CoreBridge.ready());
-        File root = seasonalFile("profiles");
-        assertTrue(root.isDirectory() || root.mkdirs());
-        String id = "d02bc9d8-698f-4eb9-8fe3-3c3562dec033";
-        Files.write(seasonalFile("profiles/" + id + ".yaml").toPath(),
-            "rules:\n  - MATCH,DIRECT\n".getBytes(StandardCharsets.UTF_8));
-        JSONArray profiles = new JSONArray().put(new JSONObject().put("id", id)
-            .put("name", "CI appearance").put("source", "ci-appearance.yaml").put("updated", 0)
-            .put("usage", JSONObject.NULL).put("builtin", false));
-        Files.write(seasonalFile("profiles.json").toPath(), profiles.toString().getBytes(StandardCharsets.UTF_8));
-        JSONObject settings = new JSONObject().put("active_profile", id).put("language", "en")
-            .put("proxy_mode", "off").put("global_override_enabled", true)
-            .put("appearance_style", "christmas");
-        Files.write(seasonalFile("settings.json").toPath(), settings.toString().getBytes(StandardCharsets.UTF_8));
-        Files.write(seasonalFile("merge.yaml").toPath(), "# COR: NORTH-POLE\n{}\n".getBytes(StandardCharsets.UTF_8));
+        prepareSeasonalProfile("en");
         startSeasonalActivity();
         seasonalVisit("/en/", false);
         previewNavigate(9);
@@ -1963,9 +1958,7 @@ public class ProxyTunTest {
     }
 
     @Test public void seasonalChineseWebsiteAndOptOut() throws Exception {
-        assertFalse(CoreBridge.ready());
-        JSONObject settings = seasonalSettings().put("language", "zh-CN");
-        Files.write(seasonalFile("settings.json").toPath(), settings.toString().getBytes(StandardCharsets.UTF_8));
+        prepareSeasonalProfile("zh-CN");
         startSeasonalActivity();
         seasonalVisit("/", true);
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
