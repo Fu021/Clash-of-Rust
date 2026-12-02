@@ -82,6 +82,8 @@ Windows x64 在 [CI 46154880045](https://github.com/Fu021/Clash-of-Rust/actions/
 
 官网背景提交 `ae855e74` 的 [CI 46842857644](https://github.com/Fu021/Clash-of-Rust/actions/runs/46842857644) 13 项通过。九组 Rust、三组 Android Go、Maven 和两套 Linux 编译镜像均恢复命中，保存步骤未重传，无保存失败或超时。预算作业删除三条旧项，从 41.78 降至 29.03 GiB，剩余十五条均属 `refs/heads/main`。
 
+`4ec175b2` 的[扩展 CI 46872690500](https://github.com/Fu021/Clash-of-Rust/actions/runs/46872690500) 七个作业因编译或测试失败。五份桌面 Rust 缓存完成上传并入库，Windows ARM64 精确命中。Android 三个 Rust 目标在编译完成前退出，未写入新缓存。三组 Android Go、Maven 和两套 Linux 构建镜像恢复成功。预算作业删除三条旧缓存，从 41.34 降至 29.96 GiB，剩余 14 条均属 `refs/heads/main`。
+
 ## main 基线与分支只读
 
 2026-11-11 的 CI `42978665228` 和 Memory `42978712845` 均通过。保留策略按用途合并新旧键名，每个目标仅保存 main 最新代。开发分支直接恢复可用基线，省掉差异归档的全目录扫描、构建后比较与叠加成本。

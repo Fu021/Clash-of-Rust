@@ -3784,7 +3784,7 @@ fn english_claude_report_keeps_original_keys_and_evidence() {
         proxy_bypass.value,
         "Matches Claude domains or all addresses"
     );
-    assert_eq!(proxy_bypass.source.as_str(), settings.to_str().unwrap());
+    assert_eq!(std::path::Path::new(proxy_bypass.source.as_str()), settings);
     assert!(proxy_bypass.detail.starts_with("Details: Claude requests"));
     assert!(proxy_bypass.detail.contains("\nAdvice: Remove unintended"));
     assert_eq!(

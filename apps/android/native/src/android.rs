@@ -5574,9 +5574,6 @@ fn presentation_snapshot(ui: &AndroidWindow) -> Value {
     let mut snapshot = json!({"core_running":data.get_core_running(),"vpn":data.get_vpn_connected(),
             "session_attempts":SESSION_ATTEMPTS.load(std::sync::atomic::Ordering::Acquire),
             "language":data.get_language().as_str(),"presentation_language":data.get_presentation_language().as_str(),
-            "seasonal":theme.get_seasonal(),"seasonal_unlocked":theme.get_seasonal_unlocked(),
-            "seasonal_choice":theme.get_seasonal_choice(),
-            "seasonal_greeting_open":ui.get_seasonal_greeting_open(),
             "application_scope":android.get_application_scope().as_str(),
             "page":ui.get_current_page(),"detail":ui.get_current_detail(),
             "working":data.get_working(),"profile_busy":data.get_profile_busy(),
@@ -5597,6 +5594,12 @@ fn presentation_snapshot(ui: &AndroidWindow) -> Value {
             "keyboard_inset":view.get_keyboard_inset(),
             "notice_active":!view.get_notice().is_empty(),"notice_error":view.get_notice_error(),
             "notice_modal":view.get_notice_modal(),"notice_revision":view.get_notice_revision()});
+    let appearance = json!({
+        "seasonal": theme.get_seasonal(),
+        "seasonal_unlocked": theme.get_seasonal_unlocked(),
+        "seasonal_choice": theme.get_seasonal_choice(),
+        "seasonal_greeting_open": ui.get_seasonal_greeting_open()
+    });
     let targets = json!({
             "notice_close_target":ui.get_notice_close_target().iter().collect::<Vec<_>>(),
             "profile_add_target":view.get_profile_add_target().iter().collect::<Vec<_>>(),
@@ -5641,7 +5644,7 @@ fn presentation_snapshot(ui: &AndroidWindow) -> Value {
         "application_policies_target_selected":!android.get_policies_target().is_empty(),
         "application_policies_reject_missing":android.get_policies_reject_missing()
     });
-    for section in [targets, applications, policies] {
+    for section in [appearance, targets, applications, policies] {
         if let Value::Object(fields) = section {
             snapshot.as_object_mut().unwrap().extend(fields);
         }
