@@ -15,6 +15,13 @@ from build_support import ROOT, opener
 def pack_icons():
     from PIL import Image
 
+    def resize_icon(image, size):
+        dimensions = (size, size)
+        color = image.getpixel((0, 0))[:3]
+        icon = Image.new('RGBA', dimensions, color)
+        icon.putalpha(image.getchannel('A').resize(dimensions, Image.Resampling.LANCZOS))
+        return icon
+
     output = ROOT/'resources/icons'
     output.mkdir(exist_ok=True)
     for name, source in {
@@ -25,13 +32,16 @@ def pack_icons():
         with Image.open(ROOT/'resources/icon-concepts'/source) as image:
             image = image.convert('RGBA')
             assert image.getpixel((0, 0))[3] == 0, f'{source} must have a transparent background'
-            thumbnail = image.resize((128, 128), Image.Resampling.LANCZOS)
+            assert all(low == high for low, high in image.getextrema()[:3]), f'{source} must use a solid fill'
+            thumbnail = resize_icon(image, 128)
             (output/f'{name}.rgba').write_bytes(thumbnail.tobytes())
-            thumbnail.save(output/f'{name}.png')
             if name == 'app':
-                image.resize((432, 432), Image.Resampling.LANCZOS).save(
-                    output/'app-android.png', optimize=True)
-                image.save(output/'app.ico', sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+                thumbnail.save(output/'app.png')
+                resize_icon(image, 432).save(output/'app-android.png', optimize=True)
+                sizes = (16, 24, 32, 48, 64, 128, 256)
+                frames = [resize_icon(image, size) for size in sizes]
+                frames[-1].save(output/'app.ico', sizes=[frame.size for frame in frames],
+                                append_images=frames[:-1])
 
 
 def prepare_country_names(proxy):

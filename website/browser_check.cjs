@@ -597,7 +597,7 @@ async function checkPostalAppearance(origin) {
       const page = await context.newPage();
       await page.clock.install({ time: new Date(fixture.start) });
       await page.goto(origin + "/", { waitUntil: "load" });
-      await page.evaluate(() => window.siteTheme.setMode("dark"));
+      await page.evaluate(() => window.siteTheme.setMode("light"));
       assert.equal(await page.locator("html").getAttribute("data-postal"), null);
       const hero = page.locator(".hero .scene img");
       assert.match(await hero.evaluate(image => image.currentSrc), /hero/);
@@ -607,28 +607,29 @@ async function checkPostalAppearance(origin) {
       assert.match(await hero.evaluate(image => image.currentSrc), /winter-post/);
       assert.notEqual(await hero.getAttribute("alt"), originalAlt);
       assert.match(await page.locator(".brand-cat img").evaluate(image => image.currentSrc), /cat-winter/);
-      assert.equal(await page.locator("html").getAttribute("data-theme-mode"), "dark");
+      assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+      assert.equal(await page.locator("html").getAttribute("data-theme-mode"), "light");
+      assert.equal(await page.locator("[data-theme-toggle]").isVisible(), false);
       const capture = page.locator('[data-capture-name="home"] [data-enlarge]');
-      for (const [mode, filename] of [["dark", "app-home-dark.png"], ["light", "app-home.png"]]) {
-        await page.evaluate(value => window.siteTheme.setMode(value), mode);
-        assert.ok((await capture.getAttribute("href")).endsWith(filename));
-        assert.ok((await capture.locator("img").evaluate(async image => {
-          await image.decode();
-          return image.currentSrc;
-        })).endsWith(filename));
-      }
+      assert.match(await capture.getAttribute("href"), /app-home-dark\.png$/);
+      assert.match(await capture.locator("img").evaluate(async image => {
+        await image.decode();
+        return image.currentSrc;
+      }), /app-home-dark\.png$/);
       assert.ok((await page.locator('[data-capture-name="home"] figcaption').innerText()).includes(snapshot.tag.slice(1)));
-      await page.evaluate(() => window.siteTheme.setMode("dark"));
       await page.locator("[data-set-lang]").tap();
       assert.equal(await page.locator("html").getAttribute("lang"), "en");
       assert.equal(await page.locator("html").getAttribute("data-postal"), "");
+      assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
       await page.clock.setSystemTime(new Date(fixture.end));
       await page.evaluate(() => dispatchEvent(new Event("focus")));
       await page.clock.fastForward(10000);
       assert.equal(await page.locator("html").getAttribute("data-postal"), null);
-      assert.equal(await page.locator("html").getAttribute("data-theme-mode"), "dark");
+      assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+      assert.equal(await page.locator("html").getAttribute("data-theme-mode"), "light");
+      assert.equal(await page.locator("[data-theme-toggle]").isVisible(), true);
       assert.match(await page.locator(".hero .scene img").evaluate(image => image.currentSrc), /hero/);
-      assert.match(await page.locator('[data-capture-name="home"] [data-enlarge]').getAttribute("href"), /app-home-en-dark/);
+      assert.match(await page.locator('[data-capture-name="home"] [data-enlarge]').getAttribute("href"), /app-home-en\.png$/);
       assert.ok(await page.locator('[data-capture-name="home"] figcaption').isVisible());
       await page.clock.setSystemTime(new Date(fixture.start));
       await page.evaluate(() => dispatchEvent(new Event("focus")));
@@ -647,8 +648,13 @@ async function checkPostalAppearance(origin) {
 async function checkPostalPreview(origin) {
   const banners = { start: "start", guide: "manual", tui: "terminal", cli: "guide",
     tools: "tools", download: "station", releases: "versions" };
-  for (const [width, language, size] of [[360, "", "-small"], [1280, "/en", ""]]) {
-    const context = await browser.newContext({ viewport: { width, height: 800 }, serviceWorkers: "block" });
+  const sizes = [360, 800, 1280].flatMap(width => ["", "/en"].map(language => [width, language]));
+  for (const [width, language] of sizes) {
+    const size = width <= 640 ? "-small" : "";
+    const context = await browser.newContext({
+      viewport: { width, height: 800 }, isMobile: width === 360, hasTouch: width === 360,
+      serviceWorkers: "block",
+    });
     await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await context.addInitScript(() => {
       const NativeDate = window.Date;
@@ -660,6 +666,7 @@ async function checkPostalPreview(origin) {
       const page = await context.newPage();
       await page.goto(origin + language + "/");
       const root = page.locator("html");
+      await page.evaluate(() => siteTheme.setMode("light"));
       assert.equal(await page.evaluate(() => corPreview("INVALID")), false);
       assert.equal(await root.getAttribute("data-postal"), null);
       assert.equal(await page.evaluate(() => corPreview("NORTH-POLE")), true);
@@ -670,6 +677,19 @@ async function checkPostalPreview(origin) {
         await element.decode();
         return new URL(element.currentSrc).pathname;
       });
+      const verifyAppearance = async () => {
+        assert.equal(await root.getAttribute("data-postal"), "");
+        assert.equal(await root.getAttribute("data-theme"), "dark");
+        assert.equal(await page.locator("[data-theme-toggle]").isVisible(), false);
+        assert.equal(await page.locator("body").evaluate(element => getComputedStyle(element).colorScheme), "dark");
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--paper").trim()), "#0b2532");
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        for (const selector of [".top", ".foot"]) {
+          assert.match(await imagePath(page.locator(`${selector} .brand-wordmark img`)), /\/wordmark-winter\.webp$/);
+        }
+        assert.match(await imagePath(page.locator(".brand-cat img")), /\/cat-winter\.png$/);
+      };
+      await verifyAppearance();
       assert.match(await imagePath(cat), /\/cat-winter\.png$/);
       const otherTab = await context.newPage();
       await otherTab.goto(origin + language + "/");
@@ -677,7 +697,7 @@ async function checkPostalPreview(origin) {
       await otherTab.close();
       for (const [route, artwork] of Object.entries(banners)) {
         await page.goto(origin + language + "/" + route);
-        assert.equal(await root.getAttribute("data-postal"), "");
+        await verifyAppearance();
         const expected = `/assets/winter-${artwork}${size}.webp`;
         const image = page.locator(".banner img");
         assert.equal(await imagePath(image), expected);
@@ -688,6 +708,9 @@ async function checkPostalPreview(origin) {
       assert.equal(await root.getAttribute("data-postal"), "");
       assert.equal(await page.evaluate(() => corPreview()), true);
       assert.equal(await root.getAttribute("data-postal"), null);
+      assert.equal(await root.getAttribute("data-theme"), "light");
+      assert.equal(await page.locator("[data-theme-toggle]").isVisible(), true);
+      assert.match(await imagePath(page.locator(".top .brand-wordmark img")), /\/wordmark\.svg$/);
       assert.match(await imagePath(page.locator(".banner img")), /\/versions(?:-small)?\.webp$/);
       await page.reload();
       assert.equal(await root.getAttribute("data-postal"), null);

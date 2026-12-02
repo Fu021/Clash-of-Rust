@@ -49,8 +49,10 @@ jobs:
           sys.path.insert(0, 'scripts')
           from ci_test_policy import changed_paths
           try:
-              selected = any(path.startswith('website/') or path == '.github/workflows/ci.yml'
-                             for path in changed_paths())
+              selected = any(path.startswith(('website/', 'resources/appearance/')) or path in (
+                  '.github/workflows/ci.yml', 'resources/icons/app.png', 'resources/icons/wordmark-light.svg',
+                  'resources/icons/wordmark-dark.svg',
+              ) for path in changed_paths())
           except Exception:
               selected = True
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:

@@ -43,6 +43,7 @@ class SiteTests(unittest.TestCase):
             shutil.copyfile(original_root/name, build.ROOT/name)
         icons = build.ROOT.parent / "resources/icons"
         icons.mkdir(parents=True)
+        shutil.copyfile(REPO_ROOT/"resources/icons/app.png", icons/"app.png")
         for theme in ("light", "dark"):
             shutil.copyfile(REPO_ROOT/f"resources/icons/wordmark-{theme}.svg", icons/f"wordmark-{theme}.svg")
         shutil.copytree(REPO_ROOT/"resources/appearance", build.ROOT.parent/"resources/appearance")
@@ -160,6 +161,8 @@ class SiteTests(unittest.TestCase):
                 else:
                     self.assertFalse(current)
     def test_theme_assets_and_initialization(self):
+        self.assertEqual((build.DIST/"assets/cat.png").read_bytes(),
+                         (REPO_ROOT/"resources/icons/app.png").read_bytes())
         self.assertEqual((build.DIST/"assets/wordmark-dark.svg").read_bytes(),
                          (REPO_ROOT/"resources/icons/wordmark-dark.svg").read_bytes())
         for page in build.DIST.rglob("*.html"):
@@ -318,12 +321,17 @@ class SiteTests(unittest.TestCase):
     def test_postal_artwork_on_both_languages(self):
         banners = {'start': 'start', 'guide': 'manual', 'tui': 'terminal', 'cli': 'guide',
                    'tools': 'tools', 'download': 'station', 'releases': 'versions'}
+        shared = REPO_ROOT / 'resources/appearance'
+        for name in ('cat-winter.png', 'wordmark-winter.webp', 'winter-post.webp',
+                     'winter-post-small.webp', 'winter-post-narrow.webp'):
+            self.assertEqual((build.DIST/'assets'/name).read_bytes(), (shared/name).read_bytes())
         for name in banners.values():
             for size in ('', '-small'):
                 asset = build.DIST/'assets'/f'winter-{name}{size}.webp'
                 with asset.open('rb') as image:
                     header = image.read(12)
                 self.assertEqual(header[:4] + header[8:], b'RIFFWEBP', asset.name)
+                self.assertEqual(asset.read_bytes(), (shared/asset.name).read_bytes())
         for language in ('', 'en'):
             for page, name in banners.items():
                 source = (build.DIST/language/f'{page}.html').read_text()
@@ -334,6 +342,9 @@ class SiteTests(unittest.TestCase):
             for page in ('index', 'download'):
                 source = (build.DIST/language/f'{page}.html').read_text()
                 self.assertRegex(source, r'(?s)class="ask".*?data-postal-source[^>]+cat-winter\.png')
+            for page in build.PAGES:
+                source = (build.DIST/language/f'{page}.html').read_text()
+                self.assertEqual(len(re.findall(r'class="brand-wordmark"><source data-postal-source[^>]+wordmark-winter\.webp', source)), 2)
 
     def test_traceable_gui_and_real_terminal_captures(self):
         captures = json.loads((build.SRC/'content/screenshots.json').read_text())

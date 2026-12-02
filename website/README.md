@@ -30,7 +30,7 @@ python3 -B website/export_preview.py
 
 `theme.js` 在样式之前初始化配色，`site.js` 同步按钮与昼夜插画。插画解码后短暂淡入，等待上限为 1.2 秒。三份字体预加载，慢网下允许保留系统字体，避免加载后再次换字重排。没有 JavaScript 时沿用系统配色，导航和正文继续可用。
 
-节日外观按浏览器本地日期启用，首页、内页插画和品牌图标一起切换。GUI/TUI 画面继续使用当前正式版，GUI 浅深色与放大链接保持同步。维护者可用 `theme.js` 中的控制台预览入口在当前标签页检阅，切换页面和刷新后继续预览，无参调用恢复按日期判断。
+节日外观按浏览器本地日期启用，双语页面统一采用夜间配色并隐藏右上角明暗切换按钮。结束后恢复保存的昼夜偏好。首页、内页插画、页眉和页脚字标及品牌图标从[共享素材](../resources/appearance/README.md)切换。GUI/TUI 画面继续使用当前正式版，GUI 在节日期间显示现有深色图，缩略图和放大链接保持同步。维护者可用 `theme.js` 中的控制台预览入口在当前标签页检阅，切换页面和刷新后继续预览，无参调用恢复按日期判断。
 
 ## 每次发布都同步
 
@@ -44,7 +44,7 @@ python3 -B website/export_preview.py
 
 真实浏览器与多尺寸长图检查交给现有 CI 的 `Website validation`，仅在网站或 CI 工作流变化时安装锁定的 Playwright 并运行；不在资源受限主机运行。该任务独立于客户端编译，使用只读权限，浏览器缓存仅存本次 runner。检查脚本自行构建后，串行核对十六个页面的 360×640 手机、800×1280 平板与 1280×800 桌面布局、首页连续缩放和 80%～200% CSS 缩放，以及中文默认、语言切换、三类手册和旧深链、折叠菜单与目录、图片放大、轮播及暂停、减少动态效果与无 JavaScript 回退。手机启用移动设备与触摸仿真，用触摸操作菜单、目录、截图和轮播。下载测试模拟 GitHub 正常、离线、缺校验文件和非法链接，浏览器不访问外网。每页保留中英文桌面/手机长图，中文另存平板长图，报告为短期 `website-browser-report` 附件；总预算五分钟，失败不自动整轮重跑。设备仿真及 CSS 缩放回归不代替真机与系统缩放验收。`package.json` 和锁文件只服务于测试，构建与 Cloudflare 部署仍只需 Python 标准库。
 
-浏览器回归还覆盖手机版版本记录的当前页标记、两个时区的四季昼夜边界与跨季切换、手动主题跨页与语言／标签页同步、存储不可用和无脚本深色回退；分别保存日间与夜间截图，检查插画和深浅字标。
+共用猫标、字标和共享外观素材有变动时，也运行网站验证。浏览器回归还覆盖手机版版本记录的当前页标记、两个时区的四季昼夜边界与跨季切换、手动主题跨页与语言／标签页同步、存储不可用和无脚本深色回退；分别保存日间与夜间截图，检查插画和深浅字标。
 
 页脚访客数统计功能启用以来的独立浏览器。同一站点的页面、语言和标签页共用 IndexedDB 中的随机标识。Worker 只保存该标识的摘要，并用 SQLite 唯一约束去重。换浏览器、换设备或清除站点数据会重新计数。浏览器存储不可用时只查询总数，接口离线、静态预览或禁用 JavaScript 时隐藏计数。测试同一浏览器同时打开中英文页面、刷新和接口失败。需要连同计数接口预览时，先构建网站，再在仓库根目录运行 `npx wrangler dev`，使用本地的计数存储。
 
@@ -77,6 +77,6 @@ python3 -B website/export_preview.py
 
 迁移官网域名时，同步核对网站的 canonical、语言声明、站点地图、访客接口允许的主机，以及双语 README、Issue 模板和客户端指南入口。Search Console 使用 Cloudflare DNS 中 `fu021.uk` 的 TXT 记录验证，页面不嵌入 Google HTML 验证标签。旧域名的跨域永久跳转由 Cloudflare 管理，配置后应验证旧页面在跳转时保留路径和查询参数。
 
-为避免无关客户端提交触发网站构建，在 Workers 项目的 **Settings → Build → Build watch paths** 配置 Include paths，加入 `website/*`、`wrangler.toml`、`resources/icons/wordmark-light.svg`、`resources/icons/wordmark-dark.svg` 和 `resources/appearance/*`，Exclude paths 留空。这覆盖网站源码、构建脚本、部署配置、共享字标和外观资源。该配置在 Cloudflare 账户中保存，保存后分别用网站输入变化和无关文件变化验证。按 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/)，空 push、至少 20 个提交或至少 3000 个文件变化仍会直接构建。
+为避免无关客户端提交触发网站构建，在 Workers 项目的 **Settings → Build → Build watch paths** 配置 Include paths，加入 `website/*`、`wrangler.toml`、`resources/icons/app.png`、`resources/icons/wordmark-light.svg`、`resources/icons/wordmark-dark.svg` 和 `resources/appearance/*`，Exclude paths 留空。这覆盖网站源码、构建脚本、部署配置、共享品牌和外观资源。该配置在 Cloudflare 账户中保存，保存后分别用网站输入变化和无关文件变化验证。按 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/)，空 push、至少 20 个提交或至少 3000 个文件变化仍会直接构建。
 
 构建复制 `_headers`、`_redirects`、`robots.txt` 和 `sitemap.xml`，canonical 与双语 alternate 均使用正式域名。旧 `/features` 跳至中文指南，`/zh/*` 跳至对应中文根路径，`/download` 继续有效。间距样式转换为外部规则以兼容 CSP；搜索引擎收录不作保证。

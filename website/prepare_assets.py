@@ -91,7 +91,6 @@ def screenshots(options):
                                    "source": "production-slint-preview"}
     for source, target in copies:
         shutil.copyfile(source, target)
-    shutil.copyfile(REPO / "resources/icons/app.png", OUT / "cat.png")
     write_captures("screenshots", records)
     write_captures("terminal", terminal)
     print(f"  {len(copies)} bilingual light and dark GUI previews")

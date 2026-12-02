@@ -74,6 +74,10 @@ Windows x64 在 [CI 46154880045](https://github.com/Fu021/Clash-of-Rust/actions/
 
 `77219fc0` 的 [CI 46686214801](https://github.com/Fu021/Clash-of-Rust/actions/runs/46686214801) 13 项通过。八组 Rust 缓存完整上传并入库，Windows ARM64 复用已有缓存；三组 Android Go 和两套 Linux 编译镜像恢复成功。Maven 未命中，重建后上传 223,987,440 字节，新条目 `11391733438` 已入库。macOS Intel 上传 3,727,432,846 字节，新条目 `11392858951` 已入库。预算作业删除四条旧项，从 36.46 降至 27.41 GiB，剩余 15 条均属 `main`；未发现缓存保存错误或超时。
 
+`f27cf823` 的 [CI 46704232505](https://github.com/Fu021/Clash-of-Rust/actions/runs/46704232505) 13 项通过。九组 Rust 和共享 Maven 新缓存全部入库，macOS Intel 新条目 `11398910703` 为 3.68 GiB。三组 Android Go 和两套 Linux 编译镜像恢复成功。预算作业删除四条旧 Rust 缓存，从 37.76 降至 28.67 GiB，剩余 14 条均属 `main`。ARM64 编译镜像命中后未出现在清单中，预算作业未记录删除该条，原因待确认。未发现缓存保存错误或超时。
+
+官网外观提交 `c1ea1038` 的 [CI 46821780497](https://github.com/Fu021/Clash-of-Rust/actions/runs/46821780497) 13 项通过。八组 Rust 和 Linux ARM64 编译镜像新增条目已入库，Windows ARM64、三组 Android Go 与 Linux x64 编译镜像复用。Maven 恢复成功，收尾清单中未见该条目，预算日志未记录删除，原因未确认。预算作业删除六条旧项，从 46.23 降至 28.83 GiB，最终 14 条均属 `refs/heads/main`。未发现缓存保存错误或超时。
+
 ## main 基线与分支只读
 
 2026-11-11 的 CI `42978665228` 和 Memory `42978712845` 均通过。保留策略按用途合并新旧键名，每个目标仅保存 main 最新代。开发分支直接恢复可用基线，省掉差异归档的全目录扫描、构建后比较与叠加成本。

@@ -264,7 +264,9 @@ def layout(lang, page, title, description, body, release_data, file_links=False)
     nav = "".join(
         f'<a href="{name}.html"{current if name == page or name == "guide" and page in ("tui", "cli") else ""}>{label}</a>'
         for name, label in text["nav"].items())
-    wordmark = (f'<picture class="brand-wordmark"><source data-night media="(prefers-color-scheme: dark)" '
+    wordmark = (f'<picture class="brand-wordmark"><source data-postal-source media="not all" '
+                f'srcset="{root}assets/wordmark-winter.webp" width="960" height="189">'
+                '<source data-night media="(prefers-color-scheme: dark)" '
                 f'srcset="{root}assets/wordmark-dark.svg"><img class="wordmark" src="{root}assets/wordmark.svg" '
                 'width="116" height="19" alt=""></picture>')
     foot = text["foot_links"]
@@ -353,10 +355,17 @@ def build(file_links=False):
         shutil.rmtree(DIST)
     (DIST / "en").mkdir(parents=True)
     shutil.copytree(SRC / "assets", DIST / "assets")
+    shutil.copyfile(ROOT.parent / "resources/icons/app.png", DIST / "assets/cat.png")
     shutil.copyfile(ROOT.parent / "resources/icons/wordmark-light.svg", DIST / "assets/wordmark.svg")
     shutil.copyfile(ROOT.parent / "resources/icons/wordmark-dark.svg", DIST / "assets/wordmark-dark.svg")
-    for name in ("cat-winter.png", "paper-grain.png", "postmark.svg", "sprig.svg", "winter-home-compact.png"):
-        shutil.copyfile(ROOT.parent / "resources/appearance" / name, DIST / "assets" / name)
+    appearance = ROOT.parent / "resources/appearance"
+    seasonal_assets = (
+        "cat-winter.png", "wordmark-winter.webp", "paper-grain.png", "postmark.svg",
+        "winter-home-compact.png", "winter-post.webp", "winter-post-small.webp", "winter-post-narrow.webp",
+        *(f"winter-{name}{size}.webp" for name in POSTAL_BANNERS for size in ("", "-small")),
+    )
+    for name in seasonal_assets:
+        shutil.copyfile(appearance / name, DIST / "assets" / name)
     for name in ("site.css", "site.js", "theme.js"):
         shutil.copyfile(SRC / name, DIST / name)
     for name in ("_headers", "_redirects", "robots.txt", "sitemap.xml"):

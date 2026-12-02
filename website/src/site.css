@@ -607,53 +607,38 @@ main { animation: page-enter .24s ease-out both; }
 .night .product-shot { margin-top:0; }
 
 :root[data-postal] {
-  color-scheme: light;
-  --paper: #f4ebd8;
-  --card: #fff7e8;
-  --sky: #d9e8ed;
-  --ink: #253842;
-  --soft: #48535a;
-  --line: #81654960;
-  --rust: #8b2934;
-  --night: #112e3b;
-  --wash: #946f4814;
-  --switch: #946f480e;
-  --switch-hover: #946f481e;
-  --core-block: #39576a66;
-  --source-line: #9f474663;
-  --source-wash: #9f474613;
-  --yours-ink: #285a43;
+  --paper: #0b2532;
+  --card: #173641;
+  --sky: #142f3d;
+  --ink: #fff1d4;
+  --soft: #d9d3c3;
+  --line: #d6ad7270;
+  --rust: #f2ca8d;
+  --night: #102c37;
+  --wash: #faf0cb15;
+  --switch: #f2dfba0b;
+  --switch-hover: #f2dfba22;
+  --core-block: #a3b9c070;
+  --source-line: #d6ad7270;
+  --source-wash: #e1bc7812;
+  --yours-ink: #a7dbb2;
   --command-paper: #11242d;
-  --hover-ink: #fff7e8;
+  --hover-ink: var(--paper);
   --postal-gold: #c79b5c;
-  --postal-ink: #fff1d4;
-  --postal-night: #0b2532;
   --postal-airmail: repeating-linear-gradient(125deg, #ae5046 0 6px, transparent 6px 15px, #537a96 15px 21px, transparent 21px 30px);
-  --postal-paper: linear-gradient(#fff3e1ed, #f4e5ccf0), url(assets/paper-grain.png);
+  --postal-paper: linear-gradient(#1c3d49f5, #132f3bf5), url(assets/paper-grain.png);
 }
+[data-postal] body { background: linear-gradient(#0b2532f5, #0d2b38f2), url(assets/paper-grain.png); }
+[data-postal] .theme-toggle.js-only { display: none !important; }
 [data-postal] .top {
-  --ink: var(--postal-ink);
-  --soft: #ecd9b5;
-  --card: #1d3b47;
-  --rust: #ecc889;
-  --line: #c79b5c85;
-  position: relative;
   background: linear-gradient(#0a2432eb, #122f3deb), url(assets/paper-grain.png);
-  color: var(--ink);
   border-bottom: 1px solid var(--postal-gold);
 }
-[data-postal] .top .wrap { position: relative; }
-[data-postal] .top .wrap::before {
-  content: "";
-  position: absolute; inset: 0 auto auto 9.7rem;
-  width: 9.1rem; height: 3.3rem;
-  background: url(assets/sprig.svg) left top / contain no-repeat;
-  pointer-events: none;
-}
+[data-postal] .wordmark { width: clamp(8.5rem, 15vw, 12rem); }
 [data-postal] .btn:not(.ghost) {
   --edge: var(--postal-gold);
   background: linear-gradient(#a0473a, #792720);
-  color: var(--postal-ink);
+  color: var(--ink);
   box-shadow: inset 0 0 0 2px #f0c28038, 0 2px 6px #06162140;
 }
 [data-postal] .btn:not(.ghost):hover { background: #651c28; }
@@ -661,35 +646,14 @@ main { animation: page-enter .24s ease-out both; }
   --edge: #c79b5c85;
   background: #102f3c;
 }
-[data-postal] .top .brand-wordmark { position: relative; }
-[data-postal] .top .brand-wordmark img { filter: brightness(0) invert(.91) sepia(.22); }
-[data-postal] .top .brand-wordmark::after {
-  content: ""; position: absolute; inset: 0 33% auto auto; width: 6px; height: 6px;
-  background: #ecc889;
-  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
-}
-[data-postal] .page-index {
-  --paper: var(--postal-night);
-  --card: #173641;
-  --sky: #142f3d;
-  --ink: var(--postal-ink);
-  --soft: #e2d9c4;
-  --rust: #f2ca8d;
-  --line: #d6ad7270;
-  --wash: #faf0cb15;
-  --switch: #f2dfba0b;
-  --switch-hover: #f2dfba22;
-  background: linear-gradient(#0b2532f5, #0d2b38ef), url(assets/paper-grain.png);
-}
 [data-postal] .hero {
   padding-top: clamp(2rem, 4vw, 3.6rem);
   background: #052234;
-  color: var(--postal-ink);
 }
 [data-postal] .hero-copy { text-shadow: 0 2px 10px #02162278; }
 [data-postal] .hero .actions { margin-top: 1.45rem; }
 [data-postal] .hero .ghost { --edge: var(--postal-gold); background: #0d2839; }
-[data-postal] .hero .ghost:hover { background: #234354; color: var(--postal-ink); }
+[data-postal] .hero .ghost:hover { background: #234354; color: var(--ink); }
 [data-postal] .hero .scene { margin-top: clamp(-12rem, -11.5vw, -5rem); }
 [data-postal] .hero .scene picture {
   mask: linear-gradient(transparent, #000 21%, #000 94%, transparent);
@@ -709,18 +673,11 @@ main { animation: page-enter .24s ease-out both; }
   background: var(--postal-airmail) 0 0 / 100% 3px no-repeat;
 }
 [data-postal] .page-index :is(.memory-section, #features, .versions) > .wrap {
-  --paper: #f8ecd8;
-  --card: #fff6e6;
-  --ink: #283741;
-  --soft: #48535a;
-  --rust: #892c2d;
-  --line: #9a74485c;
   position: relative;
-  color: var(--ink);
   padding: clamp(1.25rem, 3.5vw, 3rem);
-  border: 1px solid #c59560;
+  border: 1px solid var(--postal-gold);
   border-radius: 17px 21px 16px 21px;
-  box-shadow: inset 0 0 0 4px #fff8eac0, 0 7px 22px #0219214d;
+  box-shadow: inset 0 0 0 4px #c79b5c24, 0 7px 22px #0219214d;
   background: var(--postal-paper);
 }
 [data-postal] .page-index :is(.memory-section, .versions) > .wrap::after {
@@ -751,29 +708,23 @@ main { animation: page-enter .24s ease-out both; }
 [data-postal] .demo-view, [data-postal] .demo-view .frame { border-color: #cda46d; }
 [data-postal] .page-index .night {
   padding: clamp(2.2rem, 5vw, 4rem) 0;
-  background: #102c37;
   border-block: 1px dashed #c79b5c9c;
 }
 [data-postal] .page-index .night .frame { --edge: #c79b5c85; }
-[data-postal] .page-index .ask {
-  background: url(assets/winter-home-compact.png) center bottom / cover no-repeat;
-  background-image: linear-gradient(#0b2532 2%, #0b2532d0 39%, #0b253252 100%), url(assets/winter-home-compact.png);
+[data-postal] .ask {
+  background: linear-gradient(#0b2532 2%, #0b2532d9 45%, #0b253280), url(assets/winter-home-compact.png) center bottom / cover no-repeat;
   border-bottom: 1px solid var(--postal-gold);
 }
-[data-postal] .page-index .ask .wrap { text-shadow: 0 2px 12px #041923; }
-[data-postal] .page-index .ask .ghost { --edge: var(--postal-gold); }
+[data-postal] .ask .wrap { text-shadow: 0 2px 12px #041923; }
+[data-postal] .ask .ghost { --edge: var(--postal-gold); }
 [data-postal] .foot { border-top: 1px solid var(--postal-gold); padding-top: 2.2rem; }
-[data-postal] .page-index .foot { margin-top: 0; }
+[data-postal] :is(.page-index, .page-download) .foot { margin-top: 0; }
 @media (min-width: 870px) {
   [data-postal] .memory-section > .wrap { display: grid; grid-template-columns: 3fr 2fr; column-gap: 1.6rem; }
   [data-postal] .memory-section > .wrap > :not(.memory-stats) { grid-column: 1 / -1; }
   [data-postal] .memory-stats { gap: 1.3rem; }
 }
-@media (max-width: 1000px) {
-  [data-postal] .top .wrap::before { width: 6.6rem; height: 2.4rem; }
-}
 @media (max-width: 640px) {
-  [data-postal] .top .wrap::before { left: 8.4rem; opacity: .75; }
   [data-postal] .hero .scene { gap: .3rem; margin-top: -1.4rem; padding-bottom: .5rem; }
   [data-postal] .hero .scene img { aspect-ratio: 787 / 493; }
   [data-postal] .hero .scene picture { mask: linear-gradient(transparent, #000 22%, #000 96%, transparent); }

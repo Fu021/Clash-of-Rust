@@ -35,11 +35,11 @@
     const postal = preview || (now >= postalStart && now < postalEnd);
     const [dayStart, nightStart] = daylightHours(now.getMonth());
     const minute = now.getHours() * 60 + now.getMinutes();
-    const dark = mode === "dark" || (mode === "auto" && (minute < dayStart || minute >= nightStart));
+    const dark = postal || mode === "dark" || (mode === "auto" && (minute < dayStart || minute >= nightStart));
     root.toggleAttribute("data-postal", postal);
     root.dataset.theme = dark ? "dark" : "light";
     root.dataset.themeMode = mode;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", postal ? "#112e3b" : dark ? "#101d23" : "#f8f3e7");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", postal ? "#0b2532" : dark ? "#101d23" : "#f8f3e7");
     document.dispatchEvent(new Event("site-theme-change"));
     if (!document.hidden) {
       let delay = Infinity;
