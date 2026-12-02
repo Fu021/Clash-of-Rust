@@ -6640,6 +6640,9 @@ runpy.run_path(str(script), run_name='__main__')
                          'applicationRoutingPersistsAndKeepsOtherAppsOnline',
                          'quickTileRestoresColdCoreWithoutOpeningTheActivity',
                          'measurementDiagnosticsDistinguishFailuresAndExport',
+                         'seasonalPreviewStylesAndEnglishWebsite',
+                         'seasonalChineseWebsiteAndOptOut',
+                         'seasonalOptOutSurvivesProcessRestart',
                          'updateInstallConsentRestoresOnceAndRejectsReplacedApk')
         for failed_case, log_error, captured_log in (
                 (None,None,'network test complete'),
@@ -6647,6 +6650,7 @@ runpy.run_path(str(script), run_name='__main__')
                 (candidate_cases[1],None,'application routing test failed'),
                 (candidate_cases[2],None,'tile test failed'),
                 (candidate_cases[3],None,'diagnostic export test failed'),
+                (candidate_cases[6],None,'seasonal preference restart test failed'),
                 (candidate_cases[0],None,'instrumentation transport timeout'),
                 (None,RuntimeError('Android test log end marker is missing'),'partial log'),
                 (None,None,'Mobile runtime stopped: core failure')):
