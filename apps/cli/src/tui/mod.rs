@@ -7,6 +7,7 @@ mod model;
 mod network;
 mod override_editor;
 mod panels;
+mod pointer;
 mod render;
 mod rules;
 mod settings;
@@ -24,6 +25,7 @@ use clash_client_runtime::{
 };
 use input::Key;
 use model::{Action, Page, State, Target};
+use pointer::{Click, Hits};
 use std::{io::IsTerminal, time::Duration};
 use tokio::task::JoinHandle;
 
@@ -257,7 +259,7 @@ pub async fn edit_override(args: &Args) -> Result<()> {
             "Editing requires an interactive terminal; scripts can use cor config override apply -"
         )
     );
-    let mut terminal = terminal::Terminal::enter(!args.flag("no-color"), language)?;
+    let mut terminal = terminal::Terminal::enter(!args.flag("no-color"), language, false)?;
     if override_editor::open(args, &mut terminal, false).await? {
         drop(terminal);
         println!(
@@ -280,6 +282,7 @@ pub async fn run(args: &Args) -> Result<()> {
     let mut terminal = Some(terminal::Terminal::enter(
         !args.flag("no-color"),
         args.language(),
+        true,
     )?);
     let mut current_args = args.clone();
     let mut follow_preference = !args.flag("lang") && !args.flag("demo");
@@ -297,6 +300,7 @@ pub async fn run(args: &Args) -> Result<()> {
     let mut update_request: Option<Request<Check<Available>>> = None;
     let mut last_refresh = tokio::time::Instant::now() - Duration::from_secs(5);
     let mut dirty = true;
+    let mut hits = Hits::default();
     let mut previous_size = (0, 0);
     loop {
         let size = terminal.as_ref().unwrap().size(state.language)?;
@@ -316,6 +320,19 @@ pub async fn run(args: &Args) -> Result<()> {
             std::time::Instant::now(),
         );
         for key in keys {
+            let (key, item) = match key {
+                Key::Pointer(kind, column, row) if !dirty => match hits.target(kind, column, row) {
+                    Some(Click::Key(key))
+                        if matches!(key, Key::Enter | Key::Escape) || !state.entering_text() =>
+                    {
+                        (key, None)
+                    }
+                    Some(Click::Item(index)) => (Key::Enter, Some(index)),
+                    _ => continue,
+                },
+                Key::Pointer(..) => continue,
+                key => (key, None),
+            };
             if key == Key::Interrupt || (key == Key::Char('q') && !state.entering_text()) {
                 return Ok(());
             }
@@ -335,19 +352,21 @@ pub async fn run(args: &Args) -> Result<()> {
                 continue;
             }
             let page = state.page;
-            match state.key(key) {
+            let action = match item {
+                Some(index) => pointer::select(&mut state, index),
+                None => state.key(key),
+            };
+            match action {
                 Action::None => {}
                 Action::EditOverride => {
                     request = None;
                     update_request = None;
                     state.updates.checking = false;
-                    state.message = match override_editor::open(
-                        &current_args,
-                        terminal.as_mut().unwrap(),
-                        state.demo,
-                    )
-                    .await
-                    {
+                    let terminal = terminal.as_mut().unwrap();
+                    terminal.set_mouse_capture(false)?;
+                    let result = override_editor::open(&current_args, terminal, state.demo).await;
+                    terminal.set_mouse_capture(true)?;
+                    state.message = match result {
                         Ok(true) => Some(
                             state
                                 .language
@@ -442,6 +461,7 @@ pub async fn run(args: &Args) -> Result<()> {
                     terminal = Some(terminal::Terminal::enter(
                         !args.flag("no-color"),
                         state.language,
+                        true,
                     )?);
                     input = input::Decoder::default();
                     state.form = None;
@@ -767,10 +787,9 @@ pub async fn run(args: &Args) -> Result<()> {
             last_refresh = tokio::time::Instant::now();
         }
         if dirty {
-            terminal
-                .as_mut()
-                .unwrap()
-                .draw(&render::frame(&state, size.0, size.1))?;
+            let (frame, next_hits) = render::interactive_frame(&state, size.0, size.1);
+            terminal.as_mut().unwrap().draw(&frame)?;
+            hits = next_hits;
             dirty = false;
         }
         tokio::time::sleep(Duration::from_millis(40)).await;

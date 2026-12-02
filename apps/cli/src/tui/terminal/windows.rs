@@ -1,14 +1,17 @@
 use crate::tui::input::Utf16Decoder;
 use anyhow::{Result, ensure};
 use clash_client_core::config::Language;
+use std::io::Write;
 use windows_sys::Win32::{
     Foundation::HANDLE,
     System::Console::{
-        CONSOLE_SCREEN_BUFFER_INFO, ENABLE_ECHO_INPUT, ENABLE_EXTENDED_FLAGS, ENABLE_LINE_INPUT,
-        ENABLE_PROCESSED_INPUT, ENABLE_QUICK_EDIT_MODE, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
-        GetConsoleMode, GetConsoleScreenBufferInfo, GetNumberOfConsoleInputEvents, GetStdHandle,
-        INPUT_RECORD, KEY_EVENT, ReadConsoleInputW, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-        SetConsoleMode,
+        CONSOLE_SCREEN_BUFFER_INFO, DOUBLE_CLICK, ENABLE_ECHO_INPUT, ENABLE_EXTENDED_FLAGS,
+        ENABLE_LINE_INPUT, ENABLE_MOUSE_INPUT, ENABLE_PROCESSED_INPUT, ENABLE_QUICK_EDIT_MODE,
+        ENABLE_VIRTUAL_TERMINAL_PROCESSING, FROM_LEFT_1ST_BUTTON_PRESSED, GetConsoleMode,
+        GetConsoleScreenBufferInfo, GetNumberOfConsoleInputEvents, GetStdHandle, INPUT_RECORD,
+        KEY_EVENT, LEFT_ALT_PRESSED, LEFT_CTRL_PRESSED, MOUSE_EVENT, MOUSE_WHEELED,
+        RIGHT_ALT_PRESSED, RIGHT_CTRL_PRESSED, ReadConsoleInputW, SHIFT_PRESSED, STD_INPUT_HANDLE,
+        STD_OUTPUT_HANDLE, SetConsoleMode,
     },
 };
 
@@ -18,6 +21,8 @@ pub struct Mode {
     input_mode: u32,
     output_mode: u32,
     characters: Utf16Decoder,
+    mouse: bool,
+    left_pressed: bool,
 }
 
 impl Mode {
@@ -39,6 +44,8 @@ impl Mode {
             input_mode,
             output_mode,
             characters: Utf16Decoder::default(),
+            mouse: false,
+            left_pressed: false,
         };
         ensure!(
             unsafe {
@@ -48,7 +55,8 @@ impl Mode {
                         & !(ENABLE_ECHO_INPUT
                             | ENABLE_LINE_INPUT
                             | ENABLE_PROCESSED_INPUT
-                            | ENABLE_QUICK_EDIT_MODE),
+                            | ENABLE_QUICK_EDIT_MODE
+                            | ENABLE_MOUSE_INPUT),
                 )
             } != 0,
             "{}{}",
@@ -71,7 +79,7 @@ impl Mode {
         Ok(mode)
     }
 
-    pub fn size(&self, language: Language) -> Result<(usize, usize)> {
+    fn screen(&self, language: Language) -> Result<CONSOLE_SCREEN_BUFFER_INFO> {
         let mut info = std::mem::MaybeUninit::<CONSOLE_SCREEN_BUFFER_INFO>::uninit();
         ensure!(
             unsafe { GetConsoleScreenBufferInfo(self.output, info.as_mut_ptr()) } != 0,
@@ -79,11 +87,33 @@ impl Mode {
             language.text("无法读取控制台尺寸：", "Could not read the console size: "),
             std::io::Error::last_os_error()
         );
-        let info = unsafe { info.assume_init() };
+        Ok(unsafe { info.assume_init() })
+    }
+
+    pub fn size(&self, language: Language) -> Result<(usize, usize)> {
+        let info = self.screen(language)?;
         Ok((
             (info.srWindow.Right - info.srWindow.Left + 1) as usize,
             (info.srWindow.Bottom - info.srWindow.Top + 1) as usize,
         ))
+    }
+
+    pub fn set_mouse_capture(&mut self, enabled: bool) -> Result<()> {
+        let mut mode = (self.input_mode | ENABLE_EXTENDED_FLAGS)
+            & !(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
+        if enabled {
+            mode = (mode | ENABLE_MOUSE_INPUT) & !ENABLE_QUICK_EDIT_MODE;
+        } else {
+            mode &= !ENABLE_MOUSE_INPUT;
+        }
+        ensure!(
+            unsafe { SetConsoleMode(self.input, mode) } != 0,
+            "{}",
+            std::io::Error::last_os_error()
+        );
+        self.mouse = enabled;
+        self.left_pressed = false;
+        Ok(())
     }
 
     pub fn read(&mut self, language: Language) -> Result<Vec<u8>> {
@@ -108,6 +138,42 @@ impl Mode {
                 break;
             }
             let record = unsafe { record.assume_init() };
+            if self.mouse && u32::from(record.EventType) == MOUSE_EVENT {
+                let event = unsafe { record.Event.MouseEvent };
+                let pressed = event.dwButtonState & FROM_LEFT_1ST_BUTTON_PRESSED != 0;
+                let was_pressed = std::mem::replace(&mut self.left_pressed, pressed);
+                if event.dwControlKeyState
+                    & (SHIFT_PRESSED
+                        | LEFT_ALT_PRESSED
+                        | RIGHT_ALT_PRESSED
+                        | LEFT_CTRL_PRESSED
+                        | RIGHT_CTRL_PRESSED)
+                    != 0
+                {
+                    continue;
+                }
+                let button = match event.dwEventFlags {
+                    0 | DOUBLE_CLICK if pressed && !was_pressed => 0,
+                    MOUSE_WHEELED => {
+                        if (event.dwButtonState >> 16) as i16 > 0 {
+                            64
+                        } else {
+                            65
+                        }
+                    }
+                    _ => continue,
+                };
+                let window = self.screen(language)?.srWindow;
+                let pos = event.dwMousePosition;
+                if (window.Left..=window.Right).contains(&pos.X)
+                    && (window.Top..=window.Bottom).contains(&pos.Y)
+                {
+                    let column = i32::from(pos.X) - i32::from(window.Left) + 1;
+                    let row = i32::from(pos.Y) - i32::from(window.Top) + 1;
+                    write!(&mut bytes, "\x1b[<{button};{column};{row}M")?;
+                }
+                continue;
+            }
             if u32::from(record.EventType) != KEY_EVENT {
                 continue;
             }

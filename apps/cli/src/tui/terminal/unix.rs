@@ -38,6 +38,10 @@ impl Mode {
         Ok((usize::from(size.ws_col), usize::from(size.ws_row)))
     }
 
+    pub fn set_mouse_capture(&mut self, _enabled: bool) -> Result<()> {
+        Ok(())
+    }
+
     pub fn read(&mut self, language: Language) -> Result<Vec<u8>> {
         let mut descriptor = libc::pollfd {
             fd: libc::STDIN_FILENO,

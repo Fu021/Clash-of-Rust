@@ -1,4 +1,8 @@
 use super::model::{Page, State};
+use super::{
+    input::Key,
+    pointer::{Click, Hits},
+};
 use crate::messages;
 use clash_client_core::config::Language;
 use unicode_width::UnicodeWidthStr;
@@ -18,6 +22,43 @@ pub(super) enum Tone {
 pub(super) struct Line {
     pub text: String,
     pub tone: Tone,
+}
+
+#[derive(Clone)]
+pub(super) struct BodyLine {
+    text: String,
+    tone: Tone,
+    click: Option<Click>,
+}
+
+impl From<(String, Tone)> for BodyLine {
+    fn from((text, tone): (String, Tone)) -> Self {
+        Self {
+            text,
+            tone,
+            click: None,
+        }
+    }
+}
+
+impl BodyLine {
+    pub fn clickable(mut self, click: Click) -> Self {
+        self.click = Some(click);
+        self
+    }
+
+    pub fn wrap(self, width: usize) -> impl Iterator<Item = Self> {
+        wrap(&self.text, width).into_iter().map(move |text| Self {
+            text,
+            tone: self.tone,
+            click: self.click.clone(),
+        })
+    }
+
+    #[cfg(test)]
+    pub fn into_text(self) -> String {
+        self.text
+    }
 }
 
 pub(super) fn fit(text: &str, width: usize) -> String {
@@ -94,15 +135,15 @@ pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
 }
 
 pub(super) fn list(
-    header: Vec<(String, Tone)>,
-    items: impl Iterator<Item = (String, Tone)>,
+    header: Vec<BodyLine>,
+    items: impl Iterator<Item = BodyLine>,
     selected: usize,
     width: usize,
     height: usize,
-) -> Vec<(String, Tone)> {
+) -> Vec<BodyLine> {
     list_rows(
         header,
-        items.map(|(text, tone)| (wrap(&text, width), tone)),
+        items.map(|line| line.wrap(width)),
         selected,
         width,
         height,
@@ -111,33 +152,33 @@ pub(super) fn list(
 }
 
 pub(super) fn list_rows(
-    header: Vec<(String, Tone)>,
-    items: impl Iterator<Item = (Vec<String>, Tone)>,
+    header: Vec<BodyLine>,
+    items: impl Iterator<Item = impl IntoIterator<Item = BodyLine>>,
     selected: usize,
     width: usize,
     height: usize,
     reserved_rows: usize,
-) -> Vec<(String, Tone)> {
+) -> Vec<BodyLine> {
     if height == 0 {
         return Vec::new();
     }
     let mut lines: Vec<_> = header
         .into_iter()
-        .flat_map(|(text, tone)| wrap(&text, width).into_iter().map(move |text| (text, tone)))
+        .flat_map(|line| line.wrap(width))
         .take(height.saturating_sub(reserved_rows.max(1)))
         .collect();
     let available = height - lines.len();
     let mut rows = Vec::new();
     let mut item_starts = Vec::new();
     let mut selected_range = (0, 0);
-    for (index, (item_lines, tone)) in items
+    for (index, item_lines) in items
         .enumerate()
         .skip(selected.saturating_sub(available - 1))
         .take(available)
     {
         let start = rows.len();
         item_starts.push(start);
-        rows.extend(item_lines.into_iter().map(|text| (text, tone)));
+        rows.extend(item_lines);
         if index == selected {
             selected_range = (start, rows.len());
         }
@@ -161,32 +202,18 @@ pub(super) fn list_rows(
     lines
 }
 
-fn navigation(state: &State) -> [String; 2] {
-    let items = Page::ALL.map(|target| {
-        let number = Page::ALL.iter().position(|page| *page == target).unwrap() + 1;
-        (target, format!("{number} {}", target.title(state.language)))
-    });
-    let mut rows = [String::new(), String::new()];
-    for (row, items) in rows.iter_mut().zip(items.chunks(4)) {
-        row.push_str("  ");
-        for (index, (target, label)) in items.iter().enumerate() {
-            if index > 0 {
-                row.push_str("     ");
-            }
-            row.push(if state.page == *target { '[' } else { ' ' });
-            row.push_str(label);
-            row.push(if state.page == *target { ']' } else { ' ' });
-        }
-    }
-    rows
+#[cfg(test)]
+pub(super) fn frame(state: &State, columns: usize, rows: usize) -> Vec<Line> {
+    interactive_frame(state, columns, rows).0
 }
 
-pub(super) fn frame(state: &State, columns: usize, rows: usize) -> Vec<Line> {
+pub(super) fn interactive_frame(state: &State, columns: usize, rows: usize) -> (Vec<Line>, Hits) {
     if columns == 0 || rows == 0 {
-        return Vec::new();
+        return (Vec::new(), Hits::default());
     }
     let width = columns.clamp(1, 161) - 1;
     let height = rows.min(60);
+    let mut hits = Hits::new(width);
     let mut lines = Vec::with_capacity(height);
     let line = |text: String, tone| Line {
         text: fit(&text, width),
@@ -204,15 +231,33 @@ pub(super) fn frame(state: &State, columns: usize, rows: usize) -> Vec<Line> {
         page => page.title(state.language),
     };
     if height <= 2 {
-        let (text, tone) = focus_line(state, width);
+        let BodyLine { text, tone, click } = focus_line(state, width);
+        if let Some(click) = click {
+            hits.add(0, 0, text.width(), click);
+        }
+        hits.body(0..1);
         lines.push(line(text, tone));
         if height == 2 {
-            lines.push(line(footer::compact_help(state).into(), Tone::Muted));
+            let help = footer::compact_help(state);
+            if help.width() <= width {
+                hits.help(1, help);
+            }
+            lines.push(line(help.into(), Tone::Muted));
         }
-        return lines;
+        return (lines, hits);
     }
-    let navigation = navigation(state);
-    let expanded_navigation = rows >= 24 && navigation.iter().all(|row| row.width() <= width);
+    let labels = std::array::from_fn::<_, 8, _>(|index| {
+        let page = Page::ALL[index];
+        let title = page.title(state.language);
+        let number = index + 1;
+        if page == state.page {
+            format!("[{number} {title}]")
+        } else {
+            format!(" {number} {title} ")
+        }
+    });
+    let navigation = [labels[..4].join("     "), labels[4..].join("     ")];
+    let expanded_navigation = rows >= 24 && navigation.iter().all(|row| row.width() + 2 <= width);
     if expanded_navigation {
         let status = if state.demo {
             state.language.text("演示 · 不连接后台", "Demo · Offline")
@@ -229,7 +274,20 @@ pub(super) fn frame(state: &State, columns: usize, rows: usize) -> Vec<Line> {
             Tone::Accent,
         ));
         lines.push(line(String::new(), Tone::Plain));
-        lines.extend(navigation.into_iter().map(|text| line(text, Tone::Accent)));
+        for (row, (text, labels)) in navigation.into_iter().zip(labels.chunks(4)).enumerate() {
+            let mut column = 2;
+            for (index, label) in labels.iter().enumerate() {
+                let number = (b'1' + (row * 4 + index) as u8) as char;
+                hits.add(
+                    lines.len(),
+                    column,
+                    label.width(),
+                    Click::Key(Key::Char(number)),
+                );
+                column += label.width() + 5;
+            }
+            lines.push(line(format!("  {text}"), Tone::Accent));
+        }
         lines.push(line(
             format!("  {}", "─".repeat(width.saturating_sub(4))),
             Tone::Muted,
@@ -242,16 +300,38 @@ pub(super) fn frame(state: &State, columns: usize, rows: usize) -> Vec<Line> {
             Tone::Accent,
         ));
         if height >= 10 {
-            lines.push(line(
-                state
-                    .language
-                    .text("1–8 切页 · Tab 下一页", "1–8 Switch page · Tab Next")
-                    .into(),
-                Tone::Muted,
-            ));
+            let hint = state
+                .language
+                .text("1–8 切页 · Tab 下一页", "1–8 Switch page · Tab Next");
+            let digits = "1 2 3 4 5 6 7 8";
+            let (text, column, step) = if hint.width() + 2 + digits.len() <= width {
+                (format!("{hint}  {digits}"), hint.width() + 2, 2)
+            } else if hint.width() + 10 <= width {
+                (format!("{hint}  12345678"), hint.width() + 2, 1)
+            } else if digits.len() + 2 + "Tab Next".len() <= width {
+                let next = state.language.text("Tab 下一页", "Tab Next");
+                hits.add(
+                    lines.len(),
+                    digits.len() + 2,
+                    next.width(),
+                    Click::Key(Key::Tab),
+                );
+                (format!("{digits}  {next}"), 0, 2)
+            } else {
+                (digits.into(), 0, 2)
+            };
+            for (index, number) in ('1'..='8').enumerate() {
+                hits.add(
+                    lines.len(),
+                    column + step * index,
+                    1,
+                    Click::Key(Key::Char(number)),
+                );
+            }
+            lines.push(line(text, Tone::Muted));
         }
     }
-    let footer = footer::lines(state, width, height, lines.len(), spacious);
+    let footer = footer::lines(state, width, height, lines.len(), spacious, &mut hits);
     let footer_height = footer.len();
     let body_height = height.saturating_sub(lines.len() + footer_height);
     let body = if state.fake_ip.is_some() {
@@ -259,16 +339,22 @@ pub(super) fn frame(state: &State, columns: usize, rows: usize) -> Vec<Line> {
     } else if state.form.is_some() {
         super::panels::editor(state, content_width(columns, rows), body_height)
     } else if state.searching && body_height <= 2 {
-        vec![(
-            format!(
-                "{}{} ▏",
-                state.language.text("输入中：", "Typing: "),
-                state.query
-            ),
-            Tone::Selected,
-        )]
+        vec![
+            (
+                format!(
+                    "{}{} ▏",
+                    state.language.text("输入中：", "Typing: "),
+                    state.query
+                ),
+                Tone::Selected,
+            )
+                .into(),
+        ]
     } else if state.connection.is_some() {
         super::panels::connection(state, content_width(columns, rows), body_height)
+            .into_iter()
+            .map(BodyLine::from)
+            .collect()
     } else {
         match state.page {
             Page::Home => super::home::panel(state, content_width(columns, rows), body_height),
@@ -288,11 +374,16 @@ pub(super) fn frame(state: &State, columns: usize, rows: usize) -> Vec<Line> {
             Page::Rules => super::rules::panel(state, content_width(columns, rows), body_height),
         }
     };
-    for (text, tone) in body
+    hits.body(lines.len()..height - footer_height);
+    for BodyLine { text, tone, click } in body
         .into_iter()
-        .filter(|(text, _)| spacious || !text.is_empty())
+        .filter(|line| spacious || !line.text.is_empty())
         .take(body_height)
     {
+        let column = if spacious { 2 } else { 0 };
+        if let Some(click) = click {
+            hits.add(lines.len(), column, text.trim_end().width(), click);
+        }
         lines.push(Line {
             text: fit(
                 &format!("{}{text}", if spacious { "  " } else { "" }),
@@ -308,28 +399,34 @@ pub(super) fn frame(state: &State, columns: usize, rows: usize) -> Vec<Line> {
         });
     }
     lines.extend(footer);
-    lines
+    (lines, hits)
 }
 
-fn focus_line(state: &State, width: usize) -> (String, Tone) {
+fn focus_line(state: &State, width: usize) -> BodyLine {
     if footer::has_notice(state) {
-        return notice(state);
+        return notice(state).into();
     }
     let content = if state.fake_ip.is_some() {
         super::fake_ip::panel(state, width, 1)
     } else if state.form.is_some() {
         super::panels::editor(state, width, 1)
     } else if state.searching {
-        vec![(
-            format!(
-                "{}{} ▏",
-                state.language.text("输入中：", "Typing: "),
-                state.query
-            ),
-            Tone::Selected,
-        )]
+        vec![
+            (
+                format!(
+                    "{}{} ▏",
+                    state.language.text("输入中：", "Typing: "),
+                    state.query
+                ),
+                Tone::Selected,
+            )
+                .into(),
+        ]
     } else if state.connection.is_some() {
         super::panels::connection(state, width, 1)
+            .into_iter()
+            .map(BodyLine::from)
+            .collect()
     } else {
         match state.page {
             Page::Home => super::home::panel(state, width, 1),
@@ -340,22 +437,25 @@ fn focus_line(state: &State, width: usize) -> (String, Tone) {
             Page::Profiles => super::catalog::profiles(state, width, 1),
             Page::Rules if state.shortcuts_open => super::catalog::rules(state, width, 1),
             Page::Rules => super::rules::panel(state, width, 1),
-            Page::Network => vec![(
-                super::network::rows(state, width)
-                    .get(state.selected)
-                    .map(|row| row.text.clone())
-                    .unwrap_or_else(|| {
-                        format!(
-                            "{} · {}",
-                            super::network::title(
-                                clash_client_core::network_tools::Tool::ALL[state.network_tool],
-                                state.language
-                            ),
-                            state.query
-                        )
-                    }),
-                Tone::Plain,
-            )],
+            Page::Network => vec![
+                (
+                    super::network::rows(state, width)
+                        .get(state.selected)
+                        .map(|row| row.text.clone())
+                        .unwrap_or_else(|| {
+                            format!(
+                                "{} · {}",
+                                super::network::title(
+                                    clash_client_core::network_tools::Tool::ALL[state.network_tool],
+                                    state.language
+                                ),
+                                state.query
+                            )
+                        }),
+                    Tone::Plain,
+                )
+                    .into(),
+            ],
         }
     };
     content.into_iter().next().unwrap_or_else(|| {
@@ -363,6 +463,7 @@ fn focus_line(state: &State, width: usize) -> (String, Tone) {
             state.language.text("没有匹配项", "No matches").into(),
             Tone::Muted,
         )
+            .into()
     })
 }
 
@@ -512,9 +613,9 @@ fn notice(state: &State) -> (String, Tone) {
     }
 }
 
-fn network(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
+fn network(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let tool = clash_client_core::network_tools::Tool::ALL[state.network_tool];
-    let mut lines = vec![(
+    let mut lines = vec![BodyLine::from((
         format!(
             "{}  {}/{}",
             super::network::title(tool, state.language),
@@ -522,25 +623,28 @@ fn network(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
             clash_client_core::network_tools::Tool::ALL.len()
         ),
         Tone::Accent,
-    )];
+    ))];
     if tool.needs_target() {
-        lines.push((
-            format!(
-                "{}{}{}{}",
-                state.language.text("目标", "Target"),
-                if state.searching {
-                    state.language.text("（输入中）", " (editing)")
-                } else {
-                    ""
-                },
-                state.language.text("：", ": "),
-                state.query
-            ),
-            Tone::Plain,
-        ));
+        lines.push(
+            BodyLine::from((
+                format!(
+                    "{}{}{}{}",
+                    state.language.text("目标", "Target"),
+                    if state.searching {
+                        state.language.text("（输入中）", " (editing)")
+                    } else {
+                        ""
+                    },
+                    state.language.text("：", ": "),
+                    state.query
+                ),
+                Tone::Plain,
+            ))
+            .clickable(Click::Key(Key::Char('/'))),
+        );
     }
     lines.extend([
-        (
+        BodyLine::from((
             format!(
                 "{}{}{}",
                 state.language.text("参数", "Parameters"),
@@ -548,16 +652,18 @@ fn network(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
                 super::network::summary(tool, &state.network_options, state.language)
             ),
             Tone::Muted,
-        ),
+        ))
+        .clickable(Click::Key(Key::Char('o'))),
         (
             super::network::hint(tool, state.language).into(),
             Tone::Muted,
-        ),
-        (String::new(), Tone::Plain),
+        )
+            .into(),
+        (String::new(), Tone::Plain).into(),
     ]);
     let mut lines = lines
         .into_iter()
-        .flat_map(|(text, tone)| wrap(&text, width).into_iter().map(move |line| (line, tone)))
+        .flat_map(|line| line.wrap(width))
         .collect::<Vec<_>>();
     if !state.network_results.is_empty() {
         lines.truncate(height / 2);
@@ -566,12 +672,12 @@ fn network(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
         super::network::rows(state, width)
             .into_iter()
             .skip(state.selected)
-            .map(|row| (row.text, Tone::Plain)),
+            .map(|row| BodyLine::from((row.text, Tone::Plain))),
     );
     lines
 }
 
-fn disconnected(width: usize, height: usize, language: Language) -> Vec<(String, Tone)> {
+fn disconnected(width: usize, height: usize, language: Language) -> Vec<BodyLine> {
     wrap(
         language.text(
             "尚未连接后台；按 1 回首页启动后台与内核。",
@@ -581,11 +687,11 @@ fn disconnected(width: usize, height: usize, language: Language) -> Vec<(String,
     )
     .into_iter()
     .take(height)
-    .map(|text| (text, Tone::Warning))
+    .map(|text| (text, Tone::Warning).into())
     .collect()
 }
 
-fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<(String, Tone)> {
+fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<BodyLine> {
     let items = state.items();
     let Some(poll) = &state.poll else {
         return disconnected(width, height, state.language);
@@ -606,12 +712,13 @@ fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<(Str
         clash_client_core::proxy_order::NodeSort::Name => language.text("名称排序", "Name"),
     };
     let mut rows = vec![
-        (
+        BodyLine::from((
             messages::tui_node_count(language, items.len(), group),
             Tone::Plain,
-        ),
-        (messages::tui_node_sort_hint(language, sort), Tone::Muted),
-        (
+        )),
+        BodyLine::from((messages::tui_node_sort_hint(language, sort), Tone::Muted))
+            .clickable(Click::Key(Key::Char('s'))),
+        BodyLine::from((
             format!(
                 "{}{}{}{}",
                 language.text("搜索", "Search"),
@@ -624,8 +731,9 @@ fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<(Str
                 state.query
             ),
             Tone::Muted,
-        ),
-        (String::new(), Tone::Plain),
+        ))
+        .clickable(Click::Key(Key::Char('/'))),
+        (String::new(), Tone::Plain).into(),
     ];
     if state
         .group
@@ -639,18 +747,21 @@ fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<(Str
                 "Automatic group · The core selects a node; choose AUTO or a node in the parent manual group",
             ).into(),
             Tone::Muted,
-        );
+        ).into();
     }
     if !spacious {
-        rows.retain(|(text, _)| !text.is_empty());
+        rows.retain(|line| !line.text.is_empty());
     }
     if items.is_empty() {
         return list(
             rows,
-            std::iter::once((
-                language.text("没有匹配项", "No matches").into(),
-                Tone::Muted,
-            )),
+            std::iter::once(
+                (
+                    language.text("没有匹配项", "No matches").into(),
+                    Tone::Muted,
+                )
+                    .into(),
+            ),
             0,
             width,
             height,
@@ -683,7 +794,7 @@ fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<(Str
             .and_then(|group| proxies.get(group))
             .is_some_and(|group| group.now.as_str() == *name);
         let selected = index == state.selected;
-        (
+        BodyLine::from((
             if width < 50 || name.width() > name_width || info.width() > 8 {
                 format!(
                     "{} {name} · {info}{}",
@@ -714,12 +825,13 @@ fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<(Str
             } else {
                 Tone::Plain
             },
-        )
+        ))
+        .clickable(Click::Item(index))
     });
     list(rows, entries, state.selected, width, height)
 }
 
-fn connections(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
+fn connections(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let Some(poll) = &state.poll else {
         return disconnected(width, height, state.language);
     };
@@ -729,8 +841,9 @@ fn connections(state: &State, width: usize, height: usize) -> Vec<(String, Tone)
         (
             messages::tui_connection_count(language, poll.snapshot.connection_count, items.len()),
             Tone::Plain,
-        ),
-        (
+        )
+            .into(),
+        BodyLine::from((
             format!(
                 "{}{}{}{}",
                 language.text("搜索", "Search"),
@@ -743,7 +856,8 @@ fn connections(state: &State, width: usize, height: usize) -> Vec<(String, Tone)
                 state.query
             ),
             Tone::Muted,
-        ),
+        ))
+        .clickable(Click::Key(Key::Char('/'))),
     ];
     let entries = items.iter().enumerate().map(|(index, id)| {
         let connection = poll
@@ -759,7 +873,7 @@ fn connections(state: &State, width: usize, height: usize) -> Vec<(String, Tone)
         } else {
             name
         };
-        (
+        BodyLine::from((
             if width < 50 {
                 format!("{} {name}", if index == state.selected { "›" } else { " " })
             } else {
@@ -776,7 +890,8 @@ fn connections(state: &State, width: usize, height: usize) -> Vec<(String, Tone)
             } else {
                 Tone::Plain
             },
-        )
+        ))
+        .clickable(Click::Item(index))
     });
     let mut rows = list(header, entries, state.selected, width, height);
     if let Some(id) = items.get(state.selected)
@@ -816,9 +931,7 @@ fn connections(state: &State, width: usize, height: usize) -> Vec<(String, Tone)
         rows.extend(
             detail
                 .into_iter()
-                .flat_map(|(text, tone)| {
-                    wrap(&text, width).into_iter().map(move |text| (text, tone))
-                })
+                .flat_map(|line| BodyLine::from(line).wrap(width))
                 .take(height.saturating_sub(rows.len())),
         );
     }

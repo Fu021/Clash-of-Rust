@@ -1,5 +1,8 @@
 use super::{
-    super::model::{Page, State},
+    super::{
+        model::{Page, State},
+        pointer::Hits,
+    },
     Line, Tone, fit, wrap,
 };
 use crate::messages;
@@ -24,7 +27,9 @@ pub(super) fn has_notice(state: &State) -> bool {
 
 pub(super) fn compact_help(state: &State) -> &'static str {
     let language = state.language;
-    if state.entering_text() {
+    if state.waiting_confirmation() {
+        language.text("Enter 确认 · Esc 取消", "Enter confirm · Esc cancel")
+    } else if state.entering_text() {
         language.text("Ctrl+C 退出 · Esc 返回", "Ctrl+C quit · Esc back")
     } else if state.page == Page::Home && state.form.is_none() && state.updates.pending.is_none() {
         language.text("Enter 操作 · q 退出", "Enter action · q quit")
@@ -180,18 +185,37 @@ pub(super) fn lines(
     height: usize,
     header_height: usize,
     spacious: bool,
+    hits: &mut Hits,
 ) -> Vec<Line> {
     let line = |text: &str, tone| Line {
         text: fit(text, width),
         tone,
     };
-    let (notice, tone) = super::notice(state);
-    if height < 10 {
-        return vec![if has_notice(state) {
-            line(&notice, tone)
+    let (mut notice, tone) = super::notice(state);
+    let confirm = compact_help(state);
+    let show_confirmation = state.waiting_confirmation() && confirm.width() <= width && height >= 5;
+    if show_confirmation && let Some(index) = notice.rfind(confirm) {
+        let before = notice[..index].trim_end();
+        let after = notice[index + confirm.len()..].trim_start_matches([' ', '；']);
+        notice = if after.is_empty() {
+            before.into()
         } else {
-            line(compact_help(state), Tone::Muted)
-        }];
+            format!("{before} {after}")
+        };
+    }
+    if height < 10 {
+        if show_confirmation {
+            hits.help(height - 1, confirm);
+            return vec![line(&notice, tone), line(confirm, Tone::Muted)];
+        }
+        if has_notice(state) {
+            return vec![line(&notice, tone)];
+        }
+        let help = compact_help(state);
+        if help.width() <= width {
+            hits.help(height - 1, help);
+        }
+        return vec![line(help, Tone::Muted)];
     }
     let budget = height.saturating_sub(header_height + 3 + if spacious { 2 } else { 0 });
     let mut help = wrap_help(help(state), width);
@@ -218,12 +242,12 @@ pub(super) fn lines(
     if spacious {
         lines.push(line(&"─".repeat(width), Tone::Muted));
     }
-    lines.extend(
-        notice
-            .iter()
-            .map(|text| line(text, tone))
-            .chain(help.iter().map(|text| line(text, Tone::Muted))),
-    );
+    lines.extend(notice.iter().map(|text| line(text, tone)));
+    let help_start = height - help.len() - usize::from(spacious);
+    for (index, text) in help.iter().enumerate() {
+        hits.help(help_start + index, text);
+        lines.push(line(text, Tone::Muted));
+    }
     if spacious {
         lines.push(line(
             &if state.error.is_some() {

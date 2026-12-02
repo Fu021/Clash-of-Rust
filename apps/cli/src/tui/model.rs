@@ -437,6 +437,20 @@ impl State {
                 .is_some_and(|input| input.editing)
     }
 
+    pub fn waiting_confirmation(&self) -> bool {
+        self.execution.is_some()
+            || self.confirmation.is_some()
+            || self.updates.pending.is_some()
+            || self
+                .fake_ip
+                .as_ref()
+                .is_some_and(|editor| editor.pending.is_some())
+            || self
+                .rules
+                .as_ref()
+                .is_some_and(|rules| rules.pending.is_some())
+    }
+
     fn selected_node(&self) -> Option<String> {
         if self.page == Page::Profiles || self.page == Page::Nodes && self.group.is_some() {
             self.items()

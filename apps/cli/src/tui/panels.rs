@@ -1,9 +1,15 @@
-use super::{form, model::State, render::Tone};
+use super::{
+    form,
+    input::Key,
+    model::State,
+    pointer::Click,
+    render::{BodyLine, Tone},
+};
 
-pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
+pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let language = state.language;
     let mut lines = vec![
-        (
+        BodyLine::from((
             language
                 .text(
                     "设置 · Enter 打开；直接选择开关、模式或编辑数值",
@@ -11,20 +17,17 @@ pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<(Strin
                 )
                 .into(),
             Tone::Accent,
-        ),
-        (
+        )),
+        BodyLine::from((
             format!("{}{}", language.text("搜索：", "Search: "), state.query),
             Tone::Muted,
-        ),
+        ))
+        .clickable(Click::Key(Key::Char('/'))),
     ];
     let items = state.items();
     lines = lines
         .into_iter()
-        .flat_map(|(text, tone)| {
-            super::render::wrap(&text, width)
-                .into_iter()
-                .map(move |text| (text, tone))
-        })
+        .flat_map(|line| line.wrap(width))
         .take(height.saturating_sub(1))
         .collect();
     let available = height.saturating_sub(lines.len()).max(1);
@@ -34,7 +37,7 @@ pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<(Strin
     for (index, key) in items.iter().enumerate() {
         let next_category = super::settings::category(key, language);
         if next_category != category && available >= 3 {
-            rows.push((format!("── {next_category} ──"), Tone::Accent));
+            rows.push((format!("── {next_category} ──"), Tone::Accent).into());
             category = next_category;
         }
         let selected = index == state.selected;
@@ -54,9 +57,9 @@ pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<(Strin
             Tone::Plain
         };
         rows.extend(
-            super::render::wrap(&text, width)
-                .into_iter()
-                .map(|text| (text, tone)),
+            BodyLine::from((text, tone))
+                .clickable(Click::Item(index))
+                .wrap(width),
         );
         if selected {
             selected_range = (start, rows.len());
@@ -71,7 +74,7 @@ pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<(Strin
     lines
 }
 
-pub(super) fn tools(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
+pub(super) fn tools(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let header = vec![
         (
             state
@@ -82,20 +85,22 @@ pub(super) fn tools(state: &State, width: usize, height: usize) -> Vec<(String, 
                 )
                 .into(),
             Tone::Accent,
-        ),
-        (
+        )
+            .into(),
+        BodyLine::from((
             format!(
                 "{}{}",
                 state.language.text("搜索命令或说明：", "Search commands: "),
                 state.query
             ),
             Tone::Muted,
-        ),
+        ))
+        .clickable(Click::Key(Key::Char('/'))),
     ];
     let items = state.items();
     let rows = items.iter().enumerate().map(|(index, path)| {
         let spec = form::commands().find(|spec| spec.path == *path).unwrap();
-        (
+        BodyLine::from((
             format!(
                 "{} {}  · {}",
                 if index == state.selected { "›" } else { " " },
@@ -107,15 +112,16 @@ pub(super) fn tools(state: &State, width: usize, height: usize) -> Vec<(String, 
             } else {
                 Tone::Plain
             },
-        )
+        ))
+        .clickable(Click::Item(index))
     });
     super::render::list(header, rows, state.selected, width, height)
 }
 
-pub(super) fn editor(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
+pub(super) fn editor(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let form = state.form.as_ref().unwrap();
     let language = state.language;
-    let mut lines = if form.network == Some(super::network::Editor::Export) {
+    let lines = if form.network == Some(super::network::Editor::Export) {
         vec![
             (
                 language
@@ -200,13 +206,9 @@ pub(super) fn editor(state: &State, width: usize, height: usize) -> Vec<(String,
             ),
         ]
     };
-    lines = lines
+    let mut lines: Vec<_> = lines
         .into_iter()
-        .flat_map(|(text, tone)| {
-            super::render::wrap(&text, width)
-                .into_iter()
-                .map(move |line| (line, tone))
-        })
+        .flat_map(|line| BodyLine::from(line).wrap(width))
         .collect();
     lines.truncate(height / 3);
     let available = height.saturating_sub(lines.len()).max(1);
@@ -259,21 +261,16 @@ pub(super) fn editor(state: &State, width: usize, height: usize) -> Vec<(String,
             )
         };
         fields.extend(
-            super::render::wrap(
-                &format!("{} {text}", if selected { "›" } else { " " }),
-                width,
-            )
-            .into_iter()
-            .map(|line| {
-                (
-                    line,
-                    if selected {
-                        Tone::Selected
-                    } else {
-                        Tone::Plain
-                    },
-                )
-            }),
+            BodyLine::from((
+                format!("{} {text}", if selected { "›" } else { " " }),
+                if selected {
+                    Tone::Selected
+                } else {
+                    Tone::Plain
+                },
+            ))
+            .clickable(Click::Item(index))
+            .wrap(width),
         );
         if selected {
             selected_end = fields.len();

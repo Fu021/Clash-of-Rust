@@ -15,10 +15,11 @@ pub(super) struct Terminal {
     mode: platform::Mode,
     previous: Vec<Line>,
     color: bool,
+    mouse_capture: bool,
 }
 
 impl Terminal {
-    pub fn enter(color: bool, language: Language) -> Result<Self> {
+    pub fn enter(color: bool, language: Language, mouse: bool) -> Result<Self> {
         ensure!(
             std::env::var("TERM").as_deref() != Ok("dumb"),
             "{}",
@@ -27,15 +28,33 @@ impl Terminal {
                 "This terminal does not support the TUI; use cor status",
             )
         );
-        let terminal = Self {
+        let mut terminal = Self {
             mode: platform::Mode::enter(language)?,
             previous: Vec::new(),
             color: color && std::env::var_os("NO_COLOR").is_none(),
+            mouse_capture: false,
         };
         let mut output = std::io::stdout().lock();
         output.write_all(b"\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[2J")?;
         output.flush()?;
+        drop(output);
+        terminal.set_mouse_capture(mouse)?;
         Ok(terminal)
+    }
+
+    pub fn set_mouse_capture(&mut self, enabled: bool) -> Result<()> {
+        if self.mouse_capture != enabled {
+            self.mode.set_mouse_capture(enabled)?;
+            self.mouse_capture = enabled;
+            let mut output = std::io::stdout().lock();
+            output.write_all(if enabled {
+                b"\x1b[?1006h\x1b[?1000h"
+            } else {
+                b"\x1b[?1000l\x1b[?1006l"
+            })?;
+            output.flush()?;
+        }
+        Ok(())
     }
 
     pub fn size(&self, language: Language) -> Result<(usize, usize)> {
@@ -98,6 +117,7 @@ impl Terminal {
 
 impl Drop for Terminal {
     fn drop(&mut self) {
+        let _ = self.set_mouse_capture(false);
         let mut output = std::io::stdout().lock();
         let _ = output.write_all(b"\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?1049l");
         let _ = output.flush();

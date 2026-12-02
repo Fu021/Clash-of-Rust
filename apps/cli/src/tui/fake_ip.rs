@@ -1,7 +1,8 @@
 use super::{
     input::Key,
     model::{Action, State},
-    render::{Tone, wrap},
+    pointer::Click,
+    render::{BodyLine, Tone, wrap},
 };
 use anyhow::Error;
 use clash_client_core::config::{
@@ -314,7 +315,7 @@ fn review(state: &mut State) -> Action {
     Action::None
 }
 
-pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
+pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let editor = state.fake_ip.as_ref().unwrap();
     let language = state.language;
     let mut heading: Vec<_> = wrap(
@@ -323,13 +324,13 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
     )
     .into_iter()
     .take(height.saturating_sub(1))
-    .map(|line| (line, Tone::Accent))
+    .map(|line| (line, Tone::Accent).into())
     .collect();
     let available = height.saturating_sub(heading.len());
     let mut lines = Vec::new();
     let mut selected_range = (0, 0);
     let mut push = |text: String, tone| {
-        lines.extend(wrap(&text, width).into_iter().map(|line| (line, tone)));
+        lines.extend(BodyLine::from((text, tone)).wrap(width));
     };
     if let Some((_, description)) = &editor.pending {
         push(description.clone(), Tone::Selected);
@@ -431,12 +432,11 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
             } else {
                 Tone::Plain
             };
-            for text in wrap(
-                &format!("{} {text}", if selected { "›" } else { " " }),
-                width,
-            ) {
-                lines.push((text, tone));
-            }
+            lines.extend(
+                BodyLine::from((format!("{} {text}", if selected { "›" } else { " " }), tone))
+                    .clickable(Click::Item(index))
+                    .wrap(width),
+            );
             if selected {
                 selected_range.1 = lines.len();
             }

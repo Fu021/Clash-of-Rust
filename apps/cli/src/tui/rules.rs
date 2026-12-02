@@ -1,7 +1,8 @@
 use super::{
     input::Key,
     model::{Action, State},
-    render::{Tone, wrap},
+    pointer::Click,
+    render::{BodyLine, Tone},
 };
 use anyhow::{Context, Result, ensure};
 use clash_client_core::config::Language;
@@ -457,7 +458,7 @@ fn review(state: &mut State, change: RuleChange, description: String) {
     }
 }
 
-pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
+pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let language = state.language;
     let Some(browser) = &state.rules else {
         let message = match &state.poll {
@@ -584,17 +585,18 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
             .enumerate()
             .skip(selected.saturating_sub(available.saturating_sub(1)))
         {
-            header.extend(wrapped(
-                vec![(
+            header.extend(
+                BodyLine::from((
                     format!("{} {label}", if index == *selected { "›" } else { " " }),
                     if index == *selected {
                         Tone::Selected
                     } else {
                         Tone::Plain
                     },
-                )],
-                width,
-            ));
+                ))
+                .clickable(Click::Item(index))
+                .wrap(width),
+            );
         }
         header.truncate(height);
         return header;
@@ -652,17 +654,18 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
                 }
             };
             let selected = index == state.selected;
-            content.extend(wrapped(
-                vec![(
+            content.extend(
+                BodyLine::from((
                     format!("{} {label}", if selected { "›" } else { " " }),
                     if selected {
                         Tone::Selected
                     } else {
                         Tone::Plain
                     },
-                )],
-                width,
-            ));
+                ))
+                .clickable(Click::Item(index))
+                .wrap(width),
+            );
             if selected {
                 selected_end = content.len();
             }
@@ -686,9 +689,9 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
     lines
 }
 
-fn wrapped(lines: Vec<(String, Tone)>, width: usize) -> Vec<(String, Tone)> {
+fn wrapped(lines: Vec<(String, Tone)>, width: usize) -> Vec<BodyLine> {
     lines
         .into_iter()
-        .flat_map(|(text, tone)| wrap(&text, width).into_iter().map(move |text| (text, tone)))
+        .flat_map(|line| BodyLine::from(line).wrap(width))
         .collect()
 }

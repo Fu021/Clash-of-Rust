@@ -2,7 +2,8 @@ use super::{
     form::{self, Form},
     input::Key,
     model::{Action, State},
-    render::{Tone, rate, wrap},
+    pointer::Click,
+    render::{BodyLine, Tone, rate},
     settings,
 };
 use crate::messages;
@@ -415,7 +416,7 @@ fn update_status(state: &State) -> String {
     }
 }
 
-pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
+pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let language = state.language;
     let mut blocks = vec![(
         language
@@ -425,7 +426,7 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
             )
             .into(),
         Tone::Accent,
-        false,
+        None,
     )];
     if let Some(poll) = &state.poll {
         let owner = match poll.meta.owner {
@@ -447,7 +448,7 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
                 poll.meta.version
             ),
             Tone::Accent,
-            false,
+            None,
         ));
         let traffic = if poll.snapshot.running {
             messages::tui_traffic_summary(
@@ -464,7 +465,7 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
                 )
                 .into()
         };
-        blocks.push((traffic, Tone::Plain, false));
+        blocks.push((traffic, Tone::Plain, None));
         let route = if poll.snapshot.running {
             poll.snapshot
                 .active_route
@@ -486,7 +487,7 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
                 language.text("：", ": ")
             ),
             Tone::Muted,
-            false,
+            None,
         ));
     } else {
         blocks.push((
@@ -497,7 +498,7 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
                 )
                 .into(),
             Tone::Muted,
-            false,
+            None,
         ));
     }
     for (index, key) in items(state).iter().enumerate() {
@@ -549,16 +550,22 @@ pub(super) fn panel(state: &State, width: usize, height: usize) -> Vec<(String, 
             } else {
                 Tone::Plain
             },
-            selected,
+            Some(index),
         ));
     }
     let mut lines = Vec::new();
     let mut selected_end = 0;
     let mut selected_start = 0;
-    for (text, tone, selected) in blocks {
+    for (text, tone, item) in blocks {
         let start = lines.len();
-        lines.extend(wrap(&text, width).into_iter().map(|text| (text, tone)));
-        if selected {
+        let row = BodyLine::from((text, tone));
+        let row = if let Some(index) = item {
+            row.clickable(Click::Item(index))
+        } else {
+            row
+        };
+        lines.extend(row.wrap(width));
+        if item == Some(state.selected) {
             selected_start = start;
             selected_end = lines.len();
         }

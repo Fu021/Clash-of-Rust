@@ -101,6 +101,9 @@ class Session:
     def send(self, data):
         os.write(self.master, data)
 
+    def click(self, column, row):
+        self.send(f'\x1b[<0;{column};{row}M\x1b[<0;{column};{row}m'.encode('ascii'))
+
     def capture(self, directory, name):
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
@@ -143,6 +146,25 @@ class Session:
         else:
             with contextlib.suppress(Exception):
                 self.close(b'\x03')
+
+
+def verify_pointer(command):
+    with Session([*command, '--demo'], columns=100, rows=30) as terminal:
+        terminal.wait('[1 Home]')
+        terminal.click(terminal.screen[2].index('2 Nodes') + 1, 3)
+        terminal.wait('[2 Nodes]')
+        terminal.wait('4 members')
+        row = next(row for row, line in terminal.screen.items() if 'PROXY' in line and 'members' in line)
+        terminal.click(5, row + 1)
+        terminal.wait('日本 01')
+        row = next(row for row, line in terminal.screen.items() if '日本 01' in line)
+        terminal.click(5, row + 1)
+        terminal.wait('Esc cancel')
+        row, line = next((row, line) for row, line in terminal.screen.items() if 'Esc cancel' in line)
+        terminal.click(len(line[:line.index('Esc cancel')]) + 1, row + 1)
+        terminal.wait('Quitting keeps the background')
+        terminal.send(b'4')
+        terminal.wait('[4 Connections]')
 
 
 def verify(console, resources, report):
@@ -338,6 +360,9 @@ def verify(console, resources, report):
         terminal = Session([*command, '--demo'])
         terminal.wait('参考线路')
         terminal.close(b'\x03')
+        verify_pointer([str(console), '--lang=en', '--data-dir', str(data), 'ui'])
+        if data.exists():
+            raise RuntimeError('Terminal mouse input created backend data in demo mode')
     verify_settings(console, resources, report)
     (report/'verification.json').write_text(json.dumps({
         'status': 'passed', 'source': 'real-pty',
@@ -355,7 +380,8 @@ def verify(console, resources, report):
                    'profile-list-selection-and-included-shortcut-state',
                    'long-profile-name-and-source-survive-phone-resize',
                    'rule-list-sources-add-move-disable-delete-and-stale-confirmation',
-                   'q-restores-terminal', 'ctrl-c-restores-terminal'],
+                   'q-restores-terminal', 'ctrl-c-restores-terminal',
+                   'mouse-navigation-node-confirmation-and-keyboard-fallback'],
     }), encoding='utf-8')
 
 

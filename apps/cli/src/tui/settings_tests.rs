@@ -103,7 +103,7 @@ async fn changed_subscription_shows_the_selected_language_in_shortcuts() {
             state.set_language(language);
             let lines = crate::tui::catalog::rules(&state, 120, 24)
                 .into_iter()
-                .map(|(line, _)| line)
+                .map(render::BodyLine::into_text)
                 .collect::<Vec<_>>()
                 .join("\n");
             assert!(lines.contains(expected), "{lines}");

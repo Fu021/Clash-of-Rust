@@ -1,7 +1,9 @@
 use super::{
-    input::{Decoder, Key, Utf16Decoder},
+    input::{Decoder, Key, Pointer, Utf16Decoder},
     model::{Action, Page, State, Target, demo_poll},
-    operation_failure, render,
+    operation_failure,
+    pointer::{self, Click},
+    render,
 };
 use clash_client_core::config::Language;
 use std::time::{Duration, Instant};
@@ -87,6 +89,98 @@ fn decoder_preserves_fragmented_unicode_and_arrow_sequences() {
         decoder.feed(b"\x1b[C\x1b[D", now),
         vec![Key::Right, Key::Left]
     );
+}
+
+#[test]
+fn mouse_reports_do_not_leak_into_shortcuts_or_paste() {
+    let now = Instant::now();
+    let mut decoder = Decoder::default();
+    assert!(decoder.feed(b"\x1b[<0;12", now).is_empty());
+    assert_eq!(
+        decoder.feed(b";3M\x1b[<0;12;3m\x1b[<65;1;5M\x1b[A", now),
+        [
+            Key::Pointer(Pointer::Click, 11, 2),
+            Key::Pointer(Pointer::ScrollDown, 0, 4),
+            Key::Up
+        ],
+    );
+    assert_eq!(
+        decoder.feed(
+            b"\x1b[<1;12;3M\x1b[<4;12;3M\x1b[<0;0;3M\x1b[<0;1;3;4M\x1b[<0;1;3Aq",
+            now
+        ),
+        [Key::Char('q')],
+    );
+    assert!(decoder.feed(b"\x1b[M ", now).is_empty());
+    assert_eq!(
+        decoder.feed(b"!#", now),
+        [Key::Pointer(Pointer::Click, 0, 2)]
+    );
+    assert_eq!(
+        decoder.feed(b"\x1b[200~\x1b[<0;12;3M\x1b[201~", now),
+        [Key::Paste("\x1b[<0;12;3M".into())],
+    );
+}
+
+#[test]
+fn pointer_targets_follow_display_columns_wrapping_and_confirmation() {
+    let mut state = State::new(true);
+    let (frame, hits) = render::interactive_frame(&state, 100, 30);
+    let nav = &frame[2].text;
+    let column = nav[..nav.find("2 节点").unwrap()].width();
+    assert!(matches!(
+        hits.target(Pointer::Click, column, 2),
+        Some(Click::Key(Key::Char('2')))
+    ));
+    assert!(hits.target(Pointer::Click, 0, 2).is_none());
+
+    state.set_language(Language::English);
+    state.page = Page::Tools;
+    state.query = "profile directory".into();
+    let (frame, hits) = render::interactive_frame(&state, 36, 16);
+    assert!(matches!(
+        hits.target(Pointer::Click, 6, 1),
+        Some(Click::Key(Key::Char('4')))
+    ));
+    let row = frame
+        .iter()
+        .position(|line| {
+            line.tone == render::Tone::Selected && line.text.contains("profile directory")
+        })
+        .unwrap();
+    assert!(matches!(
+        hits.target(Pointer::Click, 2, row),
+        Some(Click::Item(0))
+    ));
+    assert!(matches!(
+        hits.target(Pointer::Click, 0, row + 1),
+        Some(Click::Item(0))
+    ));
+    pointer::select(&mut state, 0);
+    assert_eq!(state.form.as_ref().unwrap().spec.path, "profile directory");
+    state.execution = Some(
+        state
+            .form
+            .as_ref()
+            .unwrap()
+            .args(&crate::args::parse(["ui".into()]).unwrap())
+            .unwrap(),
+    );
+    assert!(matches!(pointer::select(&mut state, 0), Action::None));
+    assert!(state.execution.is_some());
+    let (frame, hits) = render::interactive_frame(&state, 100, 30);
+    let (row, line) = frame
+        .iter()
+        .enumerate()
+        .find(|(_, line)| line.text.contains("Enter confirm · Esc cancel · q quit"))
+        .unwrap();
+    let column = line.text[..line.text.find("Esc cancel").unwrap()].width();
+    assert!(matches!(
+        hits.target(Pointer::Click, column, row),
+        Some(Click::Key(Key::Escape))
+    ));
+    state.key(Key::Escape);
+    assert!(state.execution.is_none());
 }
 
 #[test]

@@ -1,8 +1,16 @@
 use std::time::{Duration, Instant};
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Pointer {
+    Click,
+    ScrollUp,
+    ScrollDown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Key {
     Char(char),
+    Pointer(Pointer, usize, usize),
     Paste(String),
     PasteTooLarge,
     Up,
@@ -23,6 +31,33 @@ pub(super) enum Key {
     Toggle,
     Copy,
     Undo,
+}
+
+fn pointer(button: usize, column: usize, row: usize) -> Option<Key> {
+    let kind = match button {
+        0 => Pointer::Click,
+        64 => Pointer::ScrollUp,
+        65 => Pointer::ScrollDown,
+        _ => return None,
+    };
+    Some(Key::Pointer(
+        kind,
+        column.checked_sub(1)?,
+        row.checked_sub(1)?,
+    ))
+}
+
+fn sgr_pointer(parameters: &[u8]) -> Option<Key> {
+    let mut fields = std::str::from_utf8(parameters).ok()?.split(';');
+    let mut number = || {
+        fields
+            .next()
+            .filter(|field| field.bytes().all(|byte| byte.is_ascii_digit()))?
+            .parse::<usize>()
+            .ok()
+    };
+    let key = pointer(number()?, number()?, number()?);
+    key.filter(|_| fields.next().is_none())
 }
 
 #[cfg(any(windows, test))]
@@ -126,6 +161,24 @@ impl Decoder {
                             break;
                         }
                         (1, Some(Key::Escape))
+                    } else if self.bytes.starts_with(b"\x1b[M") {
+                        if self.bytes.len() >= 6 {
+                            let button = self.bytes[3].checked_sub(32);
+                            let column = self.bytes[4].checked_sub(32);
+                            let row = self.bytes[5].checked_sub(32);
+                            (
+                                6,
+                                button
+                                    .zip(column.zip(row))
+                                    .and_then(|(button, (column, row))| {
+                                        pointer(button.into(), column.into(), row.into())
+                                    }),
+                            )
+                        } else if now.duration_since(since) < Duration::from_millis(80) {
+                            break;
+                        } else {
+                            (self.bytes.len(), None)
+                        }
                     } else if matches!(self.bytes[1], b'[' | b'O') {
                         let end = self
                             .bytes
@@ -138,6 +191,10 @@ impl Decoder {
                             Some(end) => (
                                 end + 1,
                                 match self.bytes[end] {
+                                    b'M' if self.bytes.starts_with(b"\x1b[<") => {
+                                        sgr_pointer(&self.bytes[3..end])
+                                    }
+                                    _ if self.bytes.starts_with(b"\x1b[<") => None,
                                     b'A' => Some(Key::Up),
                                     b'B' => Some(Key::Down),
                                     b'C' => Some(Key::Right),

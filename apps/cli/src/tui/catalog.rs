@@ -1,4 +1,12 @@
-use super::{form::Form, model::State, render, render::Tone, settings};
+use super::{
+    form::Form,
+    input::Key,
+    model::State,
+    pointer::Click,
+    render,
+    render::{BodyLine, Tone},
+    settings,
+};
 use crate::messages;
 use anyhow::{Context, Result, ensure};
 use clash_client_core::{
@@ -139,7 +147,7 @@ pub(super) fn open_shortcut(state: &State, key: &str) -> Result<Form> {
     )
 }
 
-pub(super) fn profiles(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
+pub(super) fn profiles(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let language = state.language;
     let header = vec![
         (
@@ -150,24 +158,29 @@ pub(super) fn profiles(state: &State, width: usize, height: usize) -> Vec<(Strin
                 )
                 .into(),
             Tone::Accent,
-        ),
-        (
+        )
+            .into(),
+        BodyLine::from((
             language.text("[o] 全局覆写", "[o] Global override").into(),
             Tone::Accent,
-        ),
+        ))
+        .clickable(Click::Key(Key::Char('o'))),
     ];
     let Some(poll) = &state.poll else {
         return super::render::list(
             header,
-            std::iter::once((
-                language
-                    .text(
-                        "后台未连接；未读取订阅",
-                        "Backend disconnected; subscriptions unavailable",
-                    )
+            std::iter::once(
+                (
+                    language
+                        .text(
+                            "后台未连接；未读取订阅",
+                            "Backend disconnected; subscriptions unavailable",
+                        )
+                        .into(),
+                    Tone::Warning,
+                )
                     .into(),
-                Tone::Warning,
-            )),
+            ),
             0,
             width,
             height,
@@ -177,15 +190,18 @@ pub(super) fn profiles(state: &State, width: usize, height: usize) -> Vec<(Strin
     if items.is_empty() {
         return super::render::list(
             header,
-            std::iter::once((
-                language
-                    .text(
-                        "没有匹配的订阅；清除搜索或在操作页添加。",
-                        "No matching subscriptions; clear the search or add one under Actions.",
-                    )
+            std::iter::once(
+                (
+                    language
+                        .text(
+                            "没有匹配的订阅；清除搜索或在操作页添加。",
+                            "No matching subscriptions; clear the search or add one under Actions.",
+                        )
+                        .into(),
+                    Tone::Muted,
+                )
                     .into(),
-                Tone::Muted,
-            )),
+            ),
             0,
             width,
             height,
@@ -200,19 +216,21 @@ pub(super) fn profiles(state: &State, width: usize, height: usize) -> Vec<(Strin
             .unwrap();
         let current = poll.meta.settings.active_profile.as_deref() == Some(id);
         let selected = index == state.selected;
-        (
-            profile_lines(profile, current, selected, width, height, language),
-            if selected {
-                Tone::Selected
-            } else {
-                Tone::Plain
-            },
-        )
+        profile_lines(profile, current, selected, width, height, language)
     };
     let reserved_rows = items
         .get(state.selected)
-        .map_or(1, |id| row(state.selected, id).0.len());
-    let rows = items.iter().enumerate().map(|(index, id)| row(index, id));
+        .map_or(1, |id| row(state.selected, id).len());
+    let rows = items.iter().enumerate().map(|(index, id)| {
+        let tone = if index == state.selected {
+            Tone::Selected
+        } else {
+            Tone::Plain
+        };
+        row(index, id)
+            .into_iter()
+            .map(move |text| BodyLine::from((text, tone)).clickable(Click::Item(index)))
+    });
     render::list_rows(header, rows, state.selected, width, height, reserved_rows)
 }
 
@@ -341,7 +359,7 @@ fn a_cramped_subscription_keeps_its_expiry_with_reordered_words() {
     assert_eq!(profile_summary_lines(&parts, 10, 1), ["2027-05-14"]);
 }
 
-pub(super) fn rules(state: &State, width: usize, height: usize) -> Vec<(String, Tone)> {
+pub(super) fn rules(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let language = state.language;
     let profile_name = state
         .poll
@@ -363,7 +381,8 @@ pub(super) fn rules(state: &State, width: usize, height: usize) -> Vec<(String, 
                 )
                 .into(),
             Tone::Accent,
-        ),
+        )
+            .into(),
         (
             format!(
                 "{profile_name} · {}",
@@ -373,7 +392,8 @@ pub(super) fn rules(state: &State, width: usize, height: usize) -> Vec<(String, 
                 )
             ),
             Tone::Muted,
-        ),
+        )
+            .into(),
     ];
     let problem = match &state.poll {
         None => Some(
@@ -432,7 +452,7 @@ pub(super) fn rules(state: &State, width: usize, height: usize) -> Vec<(String, 
     if let Some(problem) = problem {
         return super::render::list(
             header,
-            std::iter::once((problem, Tone::Warning)),
+            std::iter::once((problem, Tone::Warning).into()),
             0,
             width,
             height,
@@ -442,12 +462,15 @@ pub(super) fn rules(state: &State, width: usize, height: usize) -> Vec<(String, 
     if items.is_empty() {
         return super::render::list(
             header,
-            std::iter::once((
-                language
-                    .text("没有匹配的快捷规则", "No matching rule shortcuts")
+            std::iter::once(
+                (
+                    language
+                        .text("没有匹配的快捷规则", "No matching rule shortcuts")
+                        .into(),
+                    Tone::Muted,
+                )
                     .into(),
-                Tone::Muted,
-            )),
+            ),
             0,
             width,
             height,
@@ -472,7 +495,7 @@ pub(super) fn rules(state: &State, width: usize, height: usize) -> Vec<(String, 
             if index == state.selected { "›" } else { " " },
             settings::title(key, state.language)
         );
-        (
+        BodyLine::from((
             text,
             if index == state.selected {
                 Tone::Selected
@@ -481,7 +504,8 @@ pub(super) fn rules(state: &State, width: usize, height: usize) -> Vec<(String, 
             } else {
                 Tone::Plain
             },
-        )
+        ))
+        .clickable(Click::Item(index))
     });
     super::render::list(header, rows, state.selected, width, height)
 }
