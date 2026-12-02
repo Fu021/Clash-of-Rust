@@ -13,7 +13,9 @@
   </div>
   <div class="scene">
     <picture>
-      <img src="{{root}}assets/hero.webp" srcset="{{root}}assets/hero-small.webp 887w, {{root}}assets/hero.webp 1774w, {{root}}assets/hero@2x.webp 3548w" sizes="100vw" width="1774" height="887" alt="A country railway junction: tracks lead to a bridge, a town and a siding, with a blue cat watching from the signal cabin." fetchpriority="high">
+      <source data-postal-source data-postal-narrow media="not all" srcset="{{root}}assets/winter-post-narrow.webp">
+      <source data-postal-source media="not all" srcset="{{root}}assets/winter-post-small.webp 887w, {{root}}assets/winter-post.webp 1774w" sizes="100vw">
+      <img src="{{root}}assets/hero.webp" srcset="{{root}}assets/hero-small.webp 887w, {{root}}assets/hero.webp 1774w, {{root}}assets/hero@2x.webp 3548w" sizes="100vw" width="1774" height="887" alt="A country railway junction: tracks lead to a bridge, a town and a siding, with a blue cat watching from the signal cabin." data-postal-alt="A snowy railway junction at night. Three tracks lead to a bridge, a village and a mail train beside the signal cabin, where a blue cat sits on the balcony." fetchpriority="high">
     </picture>
     <p class="tag proxy"><b>Proxy</b><span>Through a node</span></p>
     <p class="tag direct"><b>Direct</b><span>On your network</span></p>
@@ -75,7 +77,7 @@
 
 <section class="ask">
   <div class="wrap">
-    <img src="{{root}}assets/cat.png" alt="" width="150" height="150" loading="lazy">
+    {{ask-cat}}
     <div>
       <h2>Help make connections better.</h2>
       <p>Report a problem, contribute, or give the project a star.</p>

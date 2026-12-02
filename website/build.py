@@ -64,6 +64,16 @@ CAPTURES = {
     "applications": ("Android 应用分流：筛选并选择进入 VPN 的应用", "Android routing: find and select the apps that enter the VPN"),
 }
 
+POSTAL_BANNERS = {
+    "start": ("戴圣诞帽的蓝猫拿着线路图，在雪夜站台等车。", "A blue cat in a Santa hat holds a route map on a snowy platform."),
+    "manual": ("蓝猫在暖灯下翻看铁路手册，窗外是雪夜的铁路。", "A blue cat reads a railway manual by lamplight, with snowy tracks outside."),
+    "terminal": ("蓝猫在挂着松枝的调度室里操作终端，窗外是雪地道岔。", "A blue cat uses the terminal in a decorated signal box overlooking snowy points."),
+    "guide": ("戴圣诞帽的蓝猫在雪地里查看铁路线路图。", "A blue cat in a Santa hat checks the railway map in the snow."),
+    "tools": ("蓝猫提灯检查雪地中的道岔，旁边是工具箱和信号灯。", "A blue cat inspects the snowy points by lantern, beside a tool box and signal lights."),
+    "station": ("蓝猫蹲在雪夜邮站的包裹车上，旁边是亮着灯的货车。", "A blue cat sits on a parcel trolley at a snowy station beside a lit freight car."),
+    "versions": ("蓝猫在挂着松枝灯串的雪地站台公告栏上张贴新告示。", "A blue cat pins a new notice to the decorated board at a snowy station."),
+}
+
 
 def render_capture(name, lang, root, captures):
     capture = captures[lang][name]
@@ -208,18 +218,27 @@ def render_tools(kind, lang, data, root):
     raise ValueError(f"unknown tools block: {kind}")
 
 
-def render_artwork(body, root):
-    def night_sources(match):
+def render_artwork(body, root, lang):
+    def artwork_sources(match):
         picture = match[0]
-        image = re.search(r'assets/(hero|start|manual|guide|tools|station|versions)\.webp', picture)
+        image = re.search(r'assets/(hero|start|manual|terminal|guide|tools|station|versions)\.webp', picture)
         if not image:
             return picture
         name = image[1]
-        return (f'<picture><source data-night data-small media="(prefers-color-scheme: dark) and (max-width: 640px)" '
-                f'srcset="{root}assets/{name}-night-small.webp">'
-                f'<source data-night media="(prefers-color-scheme: dark)" srcset="{root}assets/{name}-night.webp">'
-                + picture.removeprefix("<picture>"))
-    return re.sub(r"<picture>.*?</picture>", night_sources, body, flags=re.S)
+        postal = ""
+        if name in POSTAL_BANNERS:
+            alt = escape(POSTAL_BANNERS[name][0 if lang == "zh" else 1])
+            picture = picture.replace("<img ", f'<img data-postal-alt="{alt}" ', 1)
+            postal = (f'<source data-postal-source data-postal-narrow media="not all" '
+                      f'srcset="{root}assets/winter-{name}-small.webp">'
+                      f'<source data-postal-source media="not all" srcset="{root}assets/winter-{name}.webp">')
+        night = ""
+        if name != "terminal":
+            night = (f'<source data-night data-small media="(prefers-color-scheme: dark) and (max-width: 640px)" '
+                     f'srcset="{root}assets/{name}-night-small.webp">'
+                     f'<source data-night media="(prefers-color-scheme: dark)" srcset="{root}assets/{name}-night.webp">')
+        return f'<picture>{postal}{night}' + picture.removeprefix("<picture>")
+    return re.sub(r"<picture>.*?</picture>", artwork_sources, body, flags=re.S)
 
 
 def site_path(lang, page):
@@ -249,7 +268,7 @@ def layout(lang, page, title, description, body, release_data, file_links=False)
                 f'srcset="{root}assets/wordmark-dark.svg"><img class="wordmark" src="{root}assets/wordmark.svg" '
                 'width="116" height="19" alt=""></picture>')
     foot = text["foot_links"]
-    body = render_artwork(body, root)
+    body = render_artwork(body, root, lang)
     release_json = json.dumps(release_data, ensure_ascii=True).replace("<", "\\u003c")
     structured_data = ""
     if page == "index":
@@ -271,7 +290,7 @@ def layout(lang, page, title, description, body, release_data, file_links=False)
 <link rel="alternate" hreflang="zh-CN" href="{SITE_URL}{site_path('zh', page)}">
 <link rel="alternate" hreflang="x-default" href="{SITE_URL}{site_path('zh', page)}">
 <meta property="og:site_name" content="Clash of Rust">
-{structured_data}<link rel="icon" href="{root}assets/cat.png">
+{structured_data}<link rel="icon" href="{root}assets/cat.png" data-postal-icon="{root}assets/cat-winter.png">
 <link rel="preload" href="{root}assets/fonts/national-park.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{root}assets/fonts/departure-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{root}assets/fonts/noto-sans-sc-display.woff2" as="font" type="font/woff2" crossorigin>
@@ -282,7 +301,7 @@ def layout(lang, page, title, description, body, release_data, file_links=False)
 <a class="skip" href="#main">{text['skip']}</a>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="index.html" aria-label="{text['home']}"><img src="{root}assets/cat.png" alt="" width="30" height="30">{wordmark}</a>
+    <a class="brand" href="index.html" aria-label="{text['home']}"><picture class="brand-cat"><source data-postal-source media="not all" srcset="{root}assets/cat-winter.png"><img src="{root}assets/cat.png" alt="" width="30" height="30"></picture>{wordmark}</a>
     <nav class="main-nav" aria-label="{text['nav_label']}">{nav}</nav>
     <div class="header-actions">
       <a class="lang" href="{other}" lang="{'zh-CN' if lang == 'en' else 'en'}" aria-label="{text['other_label']}" data-set-lang="{'zh' if lang == 'en' else 'en'}">{text['other_lang']}</a>
@@ -336,6 +355,8 @@ def build(file_links=False):
     shutil.copytree(SRC / "assets", DIST / "assets")
     shutil.copyfile(ROOT.parent / "resources/icons/wordmark-light.svg", DIST / "assets/wordmark.svg")
     shutil.copyfile(ROOT.parent / "resources/icons/wordmark-dark.svg", DIST / "assets/wordmark-dark.svg")
+    for name in ("cat-winter.png", "paper-grain.png", "postmark.svg", "sprig.svg", "winter-home-compact.png"):
+        shutil.copyfile(ROOT.parent / "resources/appearance" / name, DIST / "assets" / name)
     for name in ("site.css", "site.js", "theme.js"):
         shutil.copyfile(SRC / name, DIST / name)
     for name in ("_headers", "_redirects", "robots.txt", "sitemap.xml"):
@@ -374,6 +395,9 @@ def build(file_links=False):
             body = re.sub(r"\{\{tools:(\w+)\}\}", lambda match: render_tools(match.group(1), lang, data, ""), body)
             body = re.sub(r"\{\{shot:(\w+)\}\}", lambda match: render_capture(match.group(1), lang, root, captures), body)
             body = re.sub(r"\{\{terminal:(\w+)\}\}", lambda match: render_terminal(match.group(1), lang, terminal), body)
+            body = body.replace("{{ask-cat}}",
+                                f'<picture><source data-postal-source media="not all" srcset="{root}assets/cat-winter.png">'
+                                f'<img src="{root}assets/cat.png" alt="" width="150" height="150" loading="lazy"></picture>')
             body = (body.replace("{{root}}", root).replace("{{repo}}", REPO_URL).replace("{{docs}}", DOCS_URL)
                     .replace("{{star}}", STAR))
             if page == "download":

@@ -15,23 +15,39 @@ const themeNames = {
   light: say("Day", "日间"),
   dark: say("Night", "夜间"),
 };
-let renderedTheme;
+let renderedAppearance;
 let artworkRevision = 0;
 function syncTheme() {
-  const { theme, themeMode } = document.documentElement.dataset;
-  if (renderedTheme !== theme) {
-    renderedTheme = theme;
+  const root = document.documentElement;
+  const { theme, themeMode } = root.dataset;
+  const postal = root.hasAttribute("data-postal");
+  const appearance = `${theme}:${postal}`;
+  if (renderedAppearance !== appearance) {
+    renderedAppearance = appearance;
     const revision = ++artworkRevision;
-    const root = document.documentElement;
     root.classList.add("theme-loading");
+    for (const source of $$("source[data-postal-source]")) {
+      source.media = postal ? (source.hasAttribute("data-postal-narrow") ? "(max-width: 640px)" : "all") : "not all";
+      const image = source.parentElement.querySelector("img[data-postal-alt]");
+      if (image) {
+        image.dataset.originalAlt ??= image.alt;
+        image.alt = postal ? image.dataset.postalAlt : image.dataset.originalAlt;
+      }
+    }
+    const favicon = $('link[rel="icon"][data-postal-icon]');
+    if (favicon) {
+      favicon.dataset.originalIcon ??= favicon.getAttribute("href");
+      favicon.href = postal ? favicon.dataset.postalIcon : favicon.dataset.originalIcon;
+    }
     for (const source of $$("source[data-night]")) {
-      source.media = theme === "dark" ? source.hasAttribute("data-small") ? "(max-width: 640px)" : "all" : "not all";
+      const night = theme === "dark" && !(postal && source.parentElement.querySelector("[data-postal-source]"));
+      source.media = night ? source.hasAttribute("data-small") ? "(max-width: 640px)" : "all" : "not all";
     }
     const finish = () => {
       if (revision === artworkRevision) root.classList.remove("theme-loading");
     };
     const deadline = setTimeout(finish, 1200);
-    Promise.all($$(".scene img, .brand-wordmark img").map(image => image.decode().catch(() => {}))).then(() => {
+    Promise.all($$(".scene img, .brand-wordmark img, .brand-cat img").map(image => image.decode().catch(() => {}))).then(() => {
       clearTimeout(deadline);
       finish();
     });

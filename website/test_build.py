@@ -45,6 +45,7 @@ class SiteTests(unittest.TestCase):
         icons.mkdir(parents=True)
         for theme in ("light", "dark"):
             shutil.copyfile(REPO_ROOT/f"resources/icons/wordmark-{theme}.svg", icons/f"wordmark-{theme}.svg")
+        shutil.copytree(REPO_ROOT/"resources/appearance", build.ROOT.parent/"resources/appearance")
         cls.data=json.loads((build.SRC/'content/releases.json').read_text(encoding='utf-8'))
         build.build()
     def test_current_snapshot(self):
@@ -314,6 +315,26 @@ class SiteTests(unittest.TestCase):
             home = (build.DIST/language/'index.html').read_text()
             self.assertNotIn('hero-narrow.webp', home)
             self.assertNotIn('data-demo-play', home)
+    def test_postal_artwork_on_both_languages(self):
+        banners = {'start': 'start', 'guide': 'manual', 'tui': 'terminal', 'cli': 'guide',
+                   'tools': 'tools', 'download': 'station', 'releases': 'versions'}
+        for name in banners.values():
+            for size in ('', '-small'):
+                asset = build.DIST/'assets'/f'winter-{name}{size}.webp'
+                with asset.open('rb') as image:
+                    header = image.read(12)
+                self.assertEqual(header[:4] + header[8:], b'RIFFWEBP', asset.name)
+        for language in ('', 'en'):
+            for page, name in banners.items():
+                source = (build.DIST/language/f'{page}.html').read_text()
+                self.assertRegex(source, rf'data-postal-source data-postal-narrow[^>]+winter-{name}-small\.webp')
+                self.assertRegex(source, rf'data-postal-source[^>]+winter-{name}\.webp')
+                self.assertIn('data-postal-alt=', source)
+                self.assertNotIn('winter-app-', source)
+            for page in ('index', 'download'):
+                source = (build.DIST/language/f'{page}.html').read_text()
+                self.assertRegex(source, r'(?s)class="ask".*?data-postal-source[^>]+cat-winter\.png')
+
     def test_traceable_gui_and_real_terminal_captures(self):
         captures = json.loads((build.SRC/'content/screenshots.json').read_text())
         terminal = json.loads((build.SRC/'content/terminal.json').read_text())
@@ -346,6 +367,7 @@ class SiteTests(unittest.TestCase):
             for page in ('index', 'start', 'guide', 'tui', 'tools'):
                 source = (build.DIST/('' if language == 'zh' else 'en')/(page+'.html')).read_text()
                 self.assertIn(f'data-capture-language="{language}"', source)
+                self.assertNotIn('winter-app-', source)
                 self.assertEqual(set(re.findall(r'data-capture-version="([^"]+)"', source)), {stable_version})
                 if page != 'guide':
                     self.assertIn('terminal-capture', source)

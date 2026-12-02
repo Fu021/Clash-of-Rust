@@ -583,6 +583,121 @@ async function checkThemes(origin) {
   report.themes_and_local_time = "passed";
 }
 
+async function checkPostalAppearance(origin) {
+  for (const fixture of [
+    { timezone: "Asia/Shanghai", start: "2026-12-19T23:59:50+08:00", end: "2026-12-26T23:59:50+08:00" },
+    { timezone: "America/Los_Angeles", start: "2026-12-19T23:59:50-08:00", end: "2026-12-26T23:59:50-08:00" },
+  ]) {
+    const context = await browser.newContext({
+      viewport: { width: 360, height: 640 }, timezoneId: fixture.timezone,
+      isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block",
+    });
+    await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    try {
+      const page = await context.newPage();
+      await page.clock.install({ time: new Date(fixture.start) });
+      await page.goto(origin + "/", { waitUntil: "load" });
+      await page.evaluate(() => window.siteTheme.setMode("dark"));
+      assert.equal(await page.locator("html").getAttribute("data-postal"), null);
+      const hero = page.locator(".hero .scene img");
+      assert.match(await hero.evaluate(image => image.currentSrc), /hero/);
+      const originalAlt = await hero.getAttribute("alt");
+      await page.clock.fastForward(10000);
+      assert.equal(await page.locator("html").getAttribute("data-postal"), "");
+      assert.match(await hero.evaluate(image => image.currentSrc), /winter-post/);
+      assert.notEqual(await hero.getAttribute("alt"), originalAlt);
+      assert.match(await page.locator(".brand-cat img").evaluate(image => image.currentSrc), /cat-winter/);
+      assert.equal(await page.locator("html").getAttribute("data-theme-mode"), "dark");
+      const capture = page.locator('[data-capture-name="home"] [data-enlarge]');
+      for (const [mode, filename] of [["dark", "app-home-dark.png"], ["light", "app-home.png"]]) {
+        await page.evaluate(value => window.siteTheme.setMode(value), mode);
+        assert.ok((await capture.getAttribute("href")).endsWith(filename));
+        assert.ok((await capture.locator("img").evaluate(async image => {
+          await image.decode();
+          return image.currentSrc;
+        })).endsWith(filename));
+      }
+      assert.ok((await page.locator('[data-capture-name="home"] figcaption').innerText()).includes(snapshot.tag.slice(1)));
+      await page.evaluate(() => window.siteTheme.setMode("dark"));
+      await page.locator("[data-set-lang]").tap();
+      assert.equal(await page.locator("html").getAttribute("lang"), "en");
+      assert.equal(await page.locator("html").getAttribute("data-postal"), "");
+      await page.clock.setSystemTime(new Date(fixture.end));
+      await page.evaluate(() => dispatchEvent(new Event("focus")));
+      await page.clock.fastForward(10000);
+      assert.equal(await page.locator("html").getAttribute("data-postal"), null);
+      assert.equal(await page.locator("html").getAttribute("data-theme-mode"), "dark");
+      assert.match(await page.locator(".hero .scene img").evaluate(image => image.currentSrc), /hero/);
+      assert.match(await page.locator('[data-capture-name="home"] [data-enlarge]').getAttribute("href"), /app-home-en-dark/);
+      assert.ok(await page.locator('[data-capture-name="home"] figcaption').isVisible());
+      await page.clock.setSystemTime(new Date(fixture.start));
+      await page.evaluate(() => dispatchEvent(new Event("focus")));
+      await page.clock.fastForward(10000);
+      assert.equal(await page.locator("html").getAttribute("data-postal"), "");
+      await page.clock.setSystemTime(new Date(fixture.end).getTime() + 10000);
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      assert.equal(await page.locator("html").getAttribute("data-postal"), null);
+    } finally {
+      await context.close();
+    }
+  }
+  report.postal_appearance_boundaries = "passed";
+}
+
+async function checkPostalPreview(origin) {
+  const banners = { start: "start", guide: "manual", tui: "terminal", cli: "guide",
+    tools: "tools", download: "station", releases: "versions" };
+  for (const [width, language, size] of [[360, "", "-small"], [1280, "/en", ""]]) {
+    const context = await browser.newContext({ viewport: { width, height: 800 }, serviceWorkers: "block" });
+    await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await context.addInitScript(() => {
+      const NativeDate = window.Date;
+      window.Date = class extends NativeDate {
+        constructor(...args) { super(...(args.length ? args : [2026, 11, 19, 12])); }
+      };
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto(origin + language + "/");
+      const root = page.locator("html");
+      assert.equal(await page.evaluate(() => corPreview("INVALID")), false);
+      assert.equal(await root.getAttribute("data-postal"), null);
+      assert.equal(await page.evaluate(() => corPreview("NORTH-POLE")), true);
+      assert.equal(await root.getAttribute("data-postal"), "");
+      const cat = page.locator(".ask img");
+      const imagePath = image => image.evaluate(async element => {
+        element.loading = "eager";
+        await element.decode();
+        return new URL(element.currentSrc).pathname;
+      });
+      assert.match(await imagePath(cat), /\/cat-winter\.png$/);
+      const otherTab = await context.newPage();
+      await otherTab.goto(origin + language + "/");
+      assert.equal(await otherTab.locator("html").getAttribute("data-postal"), null);
+      await otherTab.close();
+      for (const [route, artwork] of Object.entries(banners)) {
+        await page.goto(origin + language + "/" + route);
+        assert.equal(await root.getAttribute("data-postal"), "");
+        const expected = `/assets/winter-${artwork}${size}.webp`;
+        const image = page.locator(".banner img");
+        assert.equal(await imagePath(image), expected);
+        assert.equal(await image.getAttribute("alt"), await image.getAttribute("data-postal-alt"));
+        if (route === "download") assert.match(await imagePath(cat), /\/cat-winter\.png$/);
+      }
+      await page.reload();
+      assert.equal(await root.getAttribute("data-postal"), "");
+      assert.equal(await page.evaluate(() => corPreview()), true);
+      assert.equal(await root.getAttribute("data-postal"), null);
+      assert.match(await imagePath(page.locator(".banner img")), /\/versions(?:-small)?\.webp$/);
+      await page.reload();
+      assert.equal(await root.getAttribute("data-postal"), null);
+    } finally {
+      await context.close();
+    }
+  }
+  report.postal_preview = "passed";
+}
+
 async function checkCaptureThemes(origin) {
   const records = JSON.parse(fs.readFileSync(path.join(__dirname, "src/content/screenshots.json"), "utf8"));
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
@@ -697,6 +812,8 @@ async function run() {
   await checkDownloadFallbacks(origin);
   await checkBenchmarkDetails(origin);
   await checkThemes(origin);
+  await checkPostalAppearance(origin);
+  await checkPostalPreview(origin);
   await checkCaptureThemes(origin);
   await checkVisitors(origin);
   const context = await browser.newContext({

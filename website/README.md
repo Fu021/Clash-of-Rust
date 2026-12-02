@@ -30,6 +30,8 @@ python3 -B website/export_preview.py
 
 `theme.js` 在样式之前初始化配色，`site.js` 同步按钮与昼夜插画。插画解码后短暂淡入，等待上限为 1.2 秒。三份字体预加载，慢网下允许保留系统字体，避免加载后再次换字重排。没有 JavaScript 时沿用系统配色，导航和正文继续可用。
 
+节日外观按浏览器本地日期启用，首页、内页插画和品牌图标一起切换。GUI/TUI 画面继续使用当前正式版，GUI 浅深色与放大链接保持同步。维护者可用 `theme.js` 中的控制台预览入口在当前标签页检阅，切换页面和刷新后继续预览，无参调用恢复按日期判断。
+
 ## 每次发布都同步
 
 每次公开正式版后执行独立 [loop-website](../docs/loop-website.md#每轮检查与修复)，逐页逐段核对双语正文和全部图片。用实际正式版来源刷新网站和双语 README 的软件画面，再检查线上部署。客户端发布前准备对应说明，公开后再核对实际日期和附件；不重复客户端构建或发布验收。网站内容、版本记录和下载入口仅提供正式版，预发布不单独更新网站。
@@ -75,6 +77,6 @@ python3 -B website/export_preview.py
 
 迁移官网域名时，同步核对网站的 canonical、语言声明、站点地图、访客接口允许的主机，以及双语 README、Issue 模板和客户端指南入口。Search Console 使用 Cloudflare DNS 中 `fu021.uk` 的 TXT 记录验证，页面不嵌入 Google HTML 验证标签。旧域名的跨域永久跳转由 Cloudflare 管理，配置后应验证旧页面在跳转时保留路径和查询参数。
 
-为避免无关客户端提交触发网站构建，在 Workers 项目的 **Settings → Build → Build watch paths** 配置 Include paths，加入 `website/*`、`wrangler.toml`、`resources/icons/wordmark-light.svg`、`resources/icons/wordmark-dark.svg`，Exclude paths 留空。这覆盖网站源码、构建脚本、部署配置和共享字标。该配置在 Cloudflare 账户中保存；保存后分别用网站输入变化和无关文件变化验证。按 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/)，空 push、至少 20 个提交或至少 3000 个文件变化仍会直接构建。
+为避免无关客户端提交触发网站构建，在 Workers 项目的 **Settings → Build → Build watch paths** 配置 Include paths，加入 `website/*`、`wrangler.toml`、`resources/icons/wordmark-light.svg`、`resources/icons/wordmark-dark.svg` 和 `resources/appearance/*`，Exclude paths 留空。这覆盖网站源码、构建脚本、部署配置、共享字标和外观资源。该配置在 Cloudflare 账户中保存，保存后分别用网站输入变化和无关文件变化验证。按 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/)，空 push、至少 20 个提交或至少 3000 个文件变化仍会直接构建。
 
 构建复制 `_headers`、`_redirects`、`robots.txt` 和 `sitemap.xml`，canonical 与双语 alternate 均使用正式域名。旧 `/features` 跳至中文指南，`/zh/*` 跳至对应中文根路径，`/download` 继续有效。间距样式转换为外部规则以兼容 CSP；搜索引擎收录不作保证。
