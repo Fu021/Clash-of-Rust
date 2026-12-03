@@ -1,5 +1,9 @@
 name: Ubuntu build environment
 description: Reuse the frozen compiler container through GitHub Actions cache
+inputs:
+  cold-cache:
+    description: Build the compiler container without restoring or saving the cross-run cache
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -8,6 +12,7 @@ runs:
       shell: bash
       run: python3 scripts/linux_ci.py cache-keys
     - name: Restore compiler container with retries
+      if: inputs.cold-cache != 'true'
       id: restore
       uses: ./.github/actions/cache-restore-retry
       with:
@@ -21,7 +26,7 @@ runs:
         COR_LINUX_BUILD_CACHE: ${{ runner.temp }}/cor-linux-build-cache
       run: python3 scripts/linux_ci.py cache-image
     - name: Save compiler container
-      if: github.ref == 'refs/heads/main' && steps.prepare.outputs.ready == 'true' && steps.restore.outputs.cache-hit != 'true'
+      if: github.ref == 'refs/heads/main' && inputs.cold-cache != 'true' && steps.prepare.outputs.ready == 'true' && steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       continue-on-error: true
       with:

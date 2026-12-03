@@ -1,4 +1,5 @@
 name: CI
+run-name: ${{ inputs.cold_cache && 'CI cold cache' || '' }}
 on:
   push:
     branches: [main]
@@ -15,6 +16,10 @@ on:
         default: false
       proxy_benchmark:
         description: Compare desktop loopback proxy throughput and local node latency
+        type: boolean
+        default: false
+      cold_cache:
+        description: Run the full platform matrix without restoring or saving Actions caches
         type: boolean
         default: false
 env:
@@ -188,6 +193,7 @@ jobs:
       - name: Set the isolated Gradle home
         run: printf 'GRADLE_USER_HOME=%s/cor-android-gradle\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Look up Android Maven dependencies
+        if: ${{ !inputs.cold_cache }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         continue-on-error: true
         timeout-minutes: 5
@@ -201,6 +207,7 @@ jobs:
             'apps/android/**/gradle.lockfile', 'apps/android/**/dependency-locks/*.lockfile') }}
           lookup-only: true
       - name: Restore Android Maven dependencies with retries
+        if: ${{ !inputs.cold_cache }}
         id: maven_cache
         uses: ./.github/actions/cache-restore-retry
         timeout-minutes: 25
@@ -276,7 +283,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
       - name: Save verified Android Maven dependencies for main
-        if: github.ref == 'refs/heads/main' && steps.maven_cache.outputs.cache-hit != 'true' && steps.maven_cache.outputs.cache-primary-key != ''
+        if: github.ref == 'refs/heads/main' && !inputs.cold_cache && steps.maven_cache.outputs.cache-hit != 'true' && steps.maven_cache.outputs.cache-primary-key != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         continue-on-error: true
         timeout-minutes: 5
@@ -351,6 +358,7 @@ jobs:
               output.write('prefix=' + identity['prefix'] + '\nlegacy_prefix=' + identity['legacy_prefix'] + '\npaths<<CACHE_PATHS\n' +
                   '\n'.join(identity['paths']) + '\nCACHE_PATHS\n')
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        if: ${{ !inputs.cold_cache }}
         timeout-minutes: 5
         continue-on-error: true
         id: rust_github
@@ -364,6 +372,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           lookup-only: true
       - name: Look up compatible Android workspace objects
+        if: ${{ !inputs.cold_cache }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         timeout-minutes: 5
         continue-on-error: true
@@ -375,6 +384,7 @@ jobs:
             ${{ steps.rust_identity.outputs.legacy_prefix }}-
           lookup-only: true
       - name: Restore Android workspace with retries
+        if: ${{ !inputs.cold_cache }}
         id: rust_fallback
         uses: ./.github/actions/cache-restore-retry
         timeout-minutes: 25
@@ -392,6 +402,7 @@ jobs:
       - name: Restore verified shared source downloads
         run: python3 scripts/build_inputs.py restore-go --directory target/shared-go
       - name: Restore Android Go compilation with retries
+        if: ${{ !inputs.cold_cache }}
         id: go_cache
         uses: ./.github/actions/cache-restore-retry
         timeout-minutes: 25
@@ -457,7 +468,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/android.py build --arch ${{ matrix.arch }} --gradle-offline
       - name: Retain completed Android compiler objects after later failures
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.cold_cache }}
         shell: python
         run: |
           import sys
@@ -465,7 +476,7 @@ jobs:
           from action_cache import allow_completed_compiler_cache
           allow_completed_compiler_cache('.')
       - name: Save Android Go compilation
-        if: github.ref == 'refs/heads/main' && steps.go_cache.outputs.cache-hit != 'true' && steps.go_cache.outcome == 'success'
+        if: github.ref == 'refs/heads/main' && !inputs.cold_cache && steps.go_cache.outputs.cache-hit != 'true' && steps.go_cache.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         continue-on-error: true
         timeout-minutes: 3
@@ -621,6 +632,7 @@ jobs:
                   '\nlegacy_prefix=' + identity['legacy_prefix'] + '\npaths<<CACHE_PATHS\n' +
                   '\n'.join(identity['paths']) + '\nCACHE_PATHS\n')
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        if: ${{ !inputs.cold_cache }}
         timeout-minutes: ${{ matrix.system == 'macos' && matrix.arch == 'x64' && 12 || matrix.system == 'windows' && matrix.arch == 'x64' && 8 || 5 }}
         continue-on-error: true
         id: rust_github
@@ -636,6 +648,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           lookup-only: true
       - name: Look up compatible native workspace objects
+        if: ${{ !inputs.cold_cache }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         timeout-minutes: 5
         continue-on-error: true
@@ -647,6 +660,7 @@ jobs:
             ${{ steps.rust_identity.outputs.legacy_prefix }}-
           lookup-only: true
       - name: Restore compatible native workspace with retries
+        if: ${{ !inputs.cold_cache }}
         id: rust_fallback
         uses: ./.github/actions/cache-restore-retry
         timeout-minutes: 25
@@ -673,6 +687,8 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/linux-build-cache
         timeout-minutes: 35
+        with:
+          cold-cache: ${{ inputs.cold_cache && 'true' || 'false' }}
       - name: Prepare frozen native resources on the host
         env:
           GH_TOKEN: ${{ github.token }}
@@ -691,7 +707,7 @@ jobs:
               command = [sys.executable, 'scripts/linux_ci.py', 'ci']
           subprocess.run(command, check=True)
       - name: Retain completed native compiler objects after later failures
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.cold_cache }}
         run: |
           import sys
           sys.path.insert(0, 'scripts')
@@ -853,7 +869,7 @@ jobs:
         shell: python
         env:
           GH_TOKEN: ${{ github.token }}
-          CACHE_READ_ONLY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          CACHE_READ_ONLY: ${{ inputs.cold_cache || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
           CACHE_POLICY_SCRIPT: ${{ github.ref == 'refs/heads/main' && 'scripts/workflow_storage.py' || '.cache-policy-main/scripts/workflow_storage.py' }}
           PYTHONDONTWRITEBYTECODE: '1'
         run: |

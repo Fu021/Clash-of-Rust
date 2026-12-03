@@ -24,6 +24,8 @@ Android 恢复了旧编译对象且交叉 Clippy 报 Slint 或 `slint_macros` �
 
 `scripts/workflow_storage.py` 按创建时间保留最新缓存，移除旧代、已退役键及非 `main` 缓存。VM 宿主工具的前缀由当前 Linux 矩阵定义，撤出矩阵的工具配置随收尾清理。`--dry-run` 列出计划删除的条目，`--read-only` 只盘点。CI 和 Memory 共用串行收尾，运行取消时跳过清理。当最新基线超过 **30 GiB** 时，脚本记录告警并保留这些基线。仓库上限与费用见[缓存容量](cache-capacity.md#当前上限与保留预算)。
 
+手动运行 CI 时可选 `cold_cache=true`。该模式跳过跨运行的 Rust、Android Go/Maven 和 Linux 编译容器缓存读写，收尾只读取清单。同轮依赖快照、Android 共享依赖、平台矩阵和测试选择照常执行。和同一提交的常规 CI 对照时，分别记录排队、运行、缓存恢复与保存耗时。
+
 ## 下载与产物
 
 - Gradle、NSIS、Mihomo、Geo、独立 Python 和 Linux 云镜像从公开上游下载，按固定摘要校验。Linux APT 软件包通过各发行版的签名索引核验。
