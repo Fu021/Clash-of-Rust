@@ -3,6 +3,7 @@ import { AndroidSurface } from "app.slint";
 import "../../../../../resources/fonts/SourceHanSansCN-Regular.otf";
 import { AndroidData } from "state.slint";
 import { MobileData, MobileView } from "../shared/state.slint";
+import { YamlDocument } from "../../components/yaml-document.slint";
 export component AndroidPreview inherits Window {
     in-out property <bool> preview-long-names <=> scene.preview-long-names;
     preferred-width: 393px; preferred-height: 852px;
@@ -16,9 +17,15 @@ export component AndroidPreview inherits Window {
     in-out property <bool> preview-dark <=> scene.preview-dark;
     in-out property <bool> preview-seasonal <=> scene.preview-seasonal;
     in-out property <bool> preview-seasonal-unlocked <=> scene.preview-seasonal-unlocked;
+    in-out property <int> preview-seasonal-choice <=> scene.preview-seasonal-choice;
     in-out property <bool> preview-greeting <=> scene.preview-greeting;
     in-out property <bool> preview-connected <=> scene.preview-connected;
     in-out property <bool> preview-core-running <=> scene.preview-core-running;
+    in-out property <bool> preview-global-override;
+    changed preview-global-override => {
+        YamlDocument.available = root.preview-global-override;
+        MobileData.global-override-enabled = root.preview-global-override;
+    }
     in-out property <length> inset-top <=> scene.inset-top;
     in-out property <length> inset-bottom <=> scene.inset-bottom;
     in-out property <length> inset-left <=> scene.inset-left;

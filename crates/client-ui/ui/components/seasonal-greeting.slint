@@ -47,23 +47,28 @@ export component SeasonalGreeting inherits Rectangle {
                 x: root.safe-left + (root.width - root.safe-left - root.safe-right - self.width) / 2;
                 y: root.safe-top + (root.height - root.safe-top - root.safe-bottom - self.height) / 2;
                 width: min(root.width - root.safe-left - root.safe-right - 24px, 450px);
-                height: min(root.height - root.safe-top - root.safe-bottom - 24px, content.preferred-height);
+                height: min(root.height - root.safe-top - root.safe-bottom - 24px, layout.preferred-height);
                 border-color: Theme.trim;
                 border-radius: 16px;
                 clip: true;
-                PageScroll {
-                    content := VerticalLayout {
-                        padding: 16px; spacing: 10px; alignment: start;
-                        HorizontalLayout { height: 42px; spacing: 8px; cross-axis-alignment: center;
-                            BrandIcon { width: 42px; height: 42px; }
-                            Wordmark { width: 142px; height: 29px; }
-                            Rectangle { horizontal-stretch: 1; }
-                            PostalPostmark { width: 54px; height: 33px; }
+                layout := VerticalLayout { spacing: 0px;
+                    PageScroll {
+                        preferred-height: content.preferred-height;
+                        content := VerticalLayout {
+                            padding: 16px; spacing: 10px; alignment: start;
+                            HorizontalLayout { height: 42px; spacing: 8px; cross-axis-alignment: center;
+                                BrandIcon { width: 42px; height: 42px; }
+                                Wordmark { width: 142px; height: 29px; }
+                                Rectangle { horizontal-stretch: 1; }
+                                PostalPostmark { width: 54px; height: 33px; }
+                            }
+                            if root.height - root.safe-top - root.safe-bottom >= 500px: PostalLandscape { connected: true; }
+                            Heading { text: @tr("圣诞快乐！"); font-size: 22px * Theme.text-scale; color: Theme.accent; }
+                            Paragraph { text: @tr("愿这个冬天，温暖与好消息都能准时送达。"); }
+                            Paragraph { text: @tr("官网也换上了圣诞新装，欢迎来看看。"); color: Theme.secondary; }
                         }
-                        if root.height - root.safe-top - root.safe-bottom >= 500px: PostalLandscape { connected: true; }
-                        Heading { text: @tr("圣诞快乐！"); font-size: 22px * Theme.text-scale; color: Theme.accent; }
-                        Paragraph { text: @tr("愿这个冬天，温暖与好消息都能准时送达。"); }
-                        Paragraph { text: @tr("官网也换上了圣诞新装，欢迎来看看。"); color: Theme.secondary; }
+                    }
+                    VerticalLayout { padding: 16px; padding-top: 0px; spacing: 10px;
                         Rectangle {
                             height: max(44px, option-text.preferred-height + 8px);
                             GeometryTarget { key: root.opened ? "seasonal-greeting-opt-out" : ""; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }

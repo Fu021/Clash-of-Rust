@@ -17,41 +17,42 @@ import { YamlDocument } from "../../components/yaml-document.slint";
 
 component RulesHeaderButton inherits MButton {
     compact: true; quiet: true;
-    width: max(80px, measure.preferred-width + 16px); horizontal-stretch: 0;
-    measure := MSmall { text: root.text; font-size: MobileTypography.font-size(13); visible: false; }
+    in property <length> width-limit;
+    width: min(root.width-limit, max(80px, root.natural-width + 4px)); horizontal-stretch: 0;
 }
 
 component RulesHeaderActions inherits HorizontalLayout {
+    in property <length> available-width;
+    property <bool> has-override: YamlDocument.available && MobileData.global-override-enabled;
+    property <length> button-width-limit: (root.available-width - (root.has-override ? 4px : 0px)) / (root.has-override ? 2 : 1);
+    horizontal-stretch: 0;
     alignment: end; cross-axis-alignment: center; spacing: 4px;
-    if YamlDocument.available && MobileData.global-override-enabled: RulesHeaderButton {
+    if root.has-override: RulesHeaderButton {
         geometry-key: "rules-global-override";
+        width-limit: root.button-width-limit;
         text: @tr("全局覆写");
         clicked => { YamlDocument.open(1, ""); }
     }
     RulesHeaderButton {
         geometry-key: "rule-shortcuts-open";
+        width-limit: root.button-width-limit;
         text: @tr("快捷规则");
         enabled: !MobileData.protected && !MobileData.protection-pending && !MobileData.working;
         clicked => { MobileView.shortcuts-open = true; }
     }
 }
 
-component HeaderStatus inherits VerticalLayout {
-    in property <bool> compact;
-    in property <bool> rules-shortcut;
+component HeaderStatus inherits HorizontalLayout {
     horizontal-stretch: 0;
-    spacing: 6px; alignment: center; min-width: status-row.min-width;
-    status-row := HorizontalLayout { alignment: end; cross-axis-alignment: center; spacing: 8px;
-        if MobileData.protection-health > 0: ProtectionBadge {
-            health: MobileData.protection-health;
-            touch-size: 48px;
-            enabled: !MobileView.modal && !MobileView.notice-modal;
-            clicked => { MobileView.navigate(8); }
-        }
-        if root.rules-shortcut: RulesHeaderActions { }
-        MTag {
-            text: MobileData.core-running ? @tr("● 内核运行中") : @tr("○ 内核未运行"); tone: MobileData.core-running ? 1 : 4;
-        }
+    cross-axis-alignment: center; spacing: 8px;
+    if MobileData.protection-health > 0: ProtectionBadge {
+        health: MobileData.protection-health;
+        width: 48px; height: 48px; touch-size: 48px;
+        enabled: !MobileView.modal && !MobileView.notice-modal;
+        clicked => { MobileView.navigate(8); }
+    }
+    MTag {
+        text: MobileData.core-running ? @tr("● 内核运行中") : @tr("○ 内核未运行"); tone: MobileData.core-running ? 1 : 4;
     }
 }
 
@@ -101,12 +102,9 @@ export component MobileFrame inherits Rectangle {
     property <length> usable-height: max(0px, root.height - MobileView.safe-top - MobileView.safe-bottom - MobileView.keyboard-inset);
     property <bool> short: root.height - MobileView.safe-top - MobileView.safe-bottom < 480px;
     property <bool> narrow: root.usable-width < 640px && !root.short;
-    property <bool> stacked-header: root.narrow && Theme.text-scale >= 1.25;
     property <bool> rules-header-actions: MobileView.page == 4 && !root.detail-page && !root.standalone-detail;
-    property <bool> wrap-rules-header-actions: root.rules-header-actions && root.narrow
-        && YamlDocument.available && MobileData.global-override-enabled
-        && (root.usable-width < 370px || root.stacked-header);
-    property <bool> inline-rules-status: root.wrap-rules-header-actions && root.stacked-header && MobileData.protection-health == 0;
+    property <bool> wrap-rules-header-actions: root.rules-header-actions
+        && (root.narrow || header.width < 420 * MobileTypography.font-size(13) / 13);
     property <bool> expanded: root.usable-width >= 1024px && !root.short;
     property <bool> bottom: root.narrow && MobileView.keyboard-inset == 0px;
     property <length> nav-width: root.narrow ? 0px : root.expanded ? root.sidebar-width : 76px;
@@ -273,7 +271,7 @@ export component MobileFrame inherits Rectangle {
                 Rectangle {
                     horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; clip: true;
                     height: Theme.seasonal ? (root.narrow ? 26px : 34px) : 0px;
-                    if Theme.seasonal && (!root.narrow || root.has-back) && self.width >= 72px && !root.stacked-header: PostalSprig {
+                    if Theme.seasonal && (!root.narrow || root.has-back) && self.width >= 72px: PostalSprig {
                         x: 0px; y: (parent.height - self.height) / 2;
                         width: min(parent.width, root.narrow ? 78px : 106px); height: root.narrow ? 24px : 34px;
                     }
@@ -282,14 +280,10 @@ export component MobileFrame inherits Rectangle {
                         width: 50px; height: 30px; opacity: 0.45;
                     }
                 }
-                if root.inline-rules-status || (!root.stacked-header && !(root.narrow && MobileView.page == 4 && !root.standalone-detail)): HeaderStatus {
-                    compact: root.usable-height < 600px;
-                    rules-shortcut: root.rules-header-actions && !root.wrap-rules-header-actions;
-                }
-                if root.rules-header-actions && root.narrow && !root.wrap-rules-header-actions: RulesHeaderActions { horizontal-stretch: 0; }
+                if root.rules-header-actions && !root.wrap-rules-header-actions: RulesHeaderActions { available-width: header.width; }
+                HeaderStatus { }
               }
-              if root.wrap-rules-header-actions: RulesHeaderActions { }
-              if root.stacked-header && !root.inline-rules-status: HeaderStatus { compact: root.usable-height < 600px; }
+              if root.wrap-rules-header-actions: RulesHeaderActions { available-width: header.width; }
             }
         }
         protection-alert := ProtectionAlert {

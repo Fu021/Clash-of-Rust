@@ -43,6 +43,7 @@ export component Preview inherits AppWindow {
     in-out property <bool> preview-dark <=> UiData.dark;
     in-out property <bool> preview-seasonal;
     in-out property <bool> preview-seasonal-unlocked;
+    in-out property <int> preview-seasonal-choice <=> Theme.seasonal-choice;
     changed preview-seasonal => { Theme.seasonal = self.preview-seasonal; }
     changed preview-seasonal-unlocked => { Theme.seasonal-unlocked = self.preview-seasonal-unlocked; }
     in-out property <bool> preview-greeting;

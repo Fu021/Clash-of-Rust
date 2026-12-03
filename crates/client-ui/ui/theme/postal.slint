@@ -13,8 +13,7 @@ export component PostalLandscape inherits Rectangle {
         image-fit: cover;
     }
     if root.inline-art: Rectangle {
-        x: 0px; width: min(126px, parent.width / 4); height: parent.height;
-        background: @linear-gradient(90deg, #1a3945 0%, #1a394500 100%);
+        background: @linear-gradient(90deg, #1a3945 0%, #1a3945ed 27%, #1a3945d6 53%, #1a394570 76%, #1a394500 100%);
     }
     if !root.connected: Rectangle { background: #12253628; }
     Rectangle {

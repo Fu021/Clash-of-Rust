@@ -24,7 +24,6 @@ component TrafficMetric inherits Rectangle {
 
 export component HomePage inherits PageSurface {
     property <length> choice-width: (root.width - (Theme.text-scale > 1.25 ? 28px : 36px)) / (Theme.text-scale > 1.25 ? 1 : 2);
-    property <bool> inline-postal-art: Theme.seasonal && root.width >= 650px * Theme.text-scale;
     PageScroll {
         content-y <=> UiData.scroll-home;
         VerticalLayout {
@@ -37,7 +36,7 @@ export component HomePage inherits PageSurface {
                 composer := VerticalLayout { spacing: 0px;
                     Rectangle {
                       height: connection.preferred-height;
-                      if root.inline-postal-art: PostalLandscape {
+                      if Theme.seasonal: PostalLandscape {
                           x: parent.width * 0.27; width: parent.width - self.x; height: parent.height;
                           inline-art: true; connected: UiData.running && UiData.proxy-mode != 2;
                       }
@@ -67,7 +66,6 @@ export component HomePage inherits PageSurface {
                         }
                       }
                     }
-                    if Theme.seasonal && !root.inline-postal-art: PostalLandscape { connected: UiData.running && UiData.proxy-mode != 2; }
                     if !Theme.seasonal: Divider { }
                     GridLayout { padding: 10px; spacing: 8px;
                         ChoiceBar {

@@ -139,6 +139,7 @@ pub fn show_error(document: &YamlDocument<'_>, error: &str, language: Language) 
         .map(|part| super::yaml_core::error_message::localize(part, language))
         .collect::<Vec<_>>()
         .join(": ");
+    document.set_error_summary(detail.lines().next().unwrap_or_default().into());
     document.set_error(detail.into());
 }
 

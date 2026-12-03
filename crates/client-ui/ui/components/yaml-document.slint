@@ -32,6 +32,7 @@ export global YamlDocument {
     in-out property <bool> applied;
     in-out property <bool> hide-credentials;
     in-out property <string> error;
+    in-out property <string> error-summary;
     in-out property <int> start;
     in-out property <int> end;
     in-out property <int> total;
@@ -239,6 +240,11 @@ export component YamlDocumentPanel inherits PageSurface {
     property <length> touch-height: root.compact ? 42px : 0px;
     property <length> row-height: max(1px, input.preferred-height / max(1, YamlDocument.line-count));
     property <length> gutter-width: max(36px, gutter-measure.preferred-width + 16px);
+    property <string> status: YamlDocument.error != "" ? YamlDocument.error
+        : YamlDocument.busy || YamlDocument.writing ? @tr("正在处理…")
+        : YamlDocument.mode == 1 && YamlDocument.protected ? @tr("Claude 保护期间只读") : "";
+    property <string> status-summary: YamlDocument.error != ""
+        ? (YamlDocument.error-summary != "" ? YamlDocument.error-summary : @tr("错误")) : root.status;
     background: Theme.canvas;
     clip: true;
     GeometryTarget { key: "yaml-document"; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
@@ -401,8 +407,9 @@ export component YamlDocumentPanel inherits PageSurface {
                 }
             }
             Rectangle { height: 1px; background: Theme.subtle-line; }
-          Rectangle {
+          editor-viewport := Rectangle {
           clip: true; vertical-stretch: 1; min-height: 0px;
+          GeometryTarget { key: "yaml-editor-viewport"; bounds: [editor-viewport.absolute-position.x, editor-viewport.absolute-position.y, editor-viewport.width, editor-viewport.height]; }
           gutter := Rectangle {
             x: 1px; y: 1px; width: root.gutter-width; height: parent.height - 2px;
             background: Theme.inset; clip: true;
@@ -506,12 +513,27 @@ export component YamlDocumentPanel inherits PageSurface {
           }
           }
           Rectangle { height: 1px; background: Theme.subtle-line; }
-          HorizontalLayout {
+          footer := HorizontalLayout {
             padding-left: Theme.content-gap; padding-right: 4px; min-height: 26px;
             spacing: 4px; cross-axis-alignment: center;
-            Caption { text: @tr("{}:{}", YamlDocument.line, YamlDocument.column); }
+            position := Caption { text: @tr("{}:{}", YamlDocument.line, YamlDocument.column); horizontal-stretch: 0; }
             if YamlDocument.mode == 1 && (YamlDocument.dirty || YamlDocument.enabled != YamlDocument.saved-enabled): Caption {
                 text: @tr("未应用"); color: Theme.warning; width: self.preferred-width; horizontal-stretch: 0;
+            }
+            Rectangle {
+                height: position.preferred-height;
+                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                clip: true;
+                accessible-role: text;
+                accessible-label: root.status;
+                GeometryTarget { key: "yaml-editor-footer"; bounds: [footer.absolute-position.x, footer.absolute-position.y, footer.width, footer.height]; }
+                Text {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    text: root.status-summary;
+                    font-size: Theme.detail-size;
+                    color: YamlDocument.error == "" ? Theme.secondary : Theme.danger;
+                    vertical-alignment: center; overflow: elide;
+                }
             }
             if YamlDocument.mode >= 2 && (YamlDocument.start > 0 || YamlDocument.end < YamlDocument.total): ActionButton {
                 text: @tr("上一段"); compact: true; quiet: true; touch-height: root.touch-height;
@@ -525,11 +547,6 @@ export component YamlDocumentPanel inherits PageSurface {
             }
           }
           }
-        }
-        if YamlDocument.error != "" || YamlDocument.busy || YamlDocument.writing || (YamlDocument.mode == 1 && YamlDocument.protected): Caption {
-            text: YamlDocument.error != "" ? YamlDocument.error : YamlDocument.busy || YamlDocument.writing ? @tr("正在处理…") : @tr("Claude 保护期间只读");
-            color: YamlDocument.error == "" ? Theme.secondary : Theme.danger;
-            wrap: word-wrap;
         }
         if YamlDocument.mode == 1 && YamlDocument.loaded: HorizontalLayout {
             spacing: Theme.content-gap; cross-axis-alignment: center;

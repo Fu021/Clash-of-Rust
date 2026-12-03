@@ -11,6 +11,14 @@ component AppearanceThemeButton inherits MButton {
     clicked => { Theme.appearance = root.index; MobileActions.request(MobileIntent.appearance, "" + root.index, ""); }
 }
 
+component AppearanceStyleButton inherits MButton {
+    in property <int> index;
+    text: Theme.seasonal-options[root.index];
+    selected: Theme.seasonal-choice == root.index;
+    geometry-key: "appearance-style:" + root.index;
+    clicked => { MobileActions.request(MobileIntent.appearance-style, "" + root.index, ""); }
+}
+
 component AppearanceAccentButton inherits MButton {
     in property <int> index;
     min-width: 48px;
@@ -31,15 +39,12 @@ export component AppearanceSettings inherits VerticalLayout {
     MCard {
         if Theme.seasonal-unlocked: MSmall { text: @tr("外观风格"); }
         if Theme.seasonal-unlocked: GridLayout { spacing: MobileTypography.small-gap;
-            for label[index] in Theme.seasonal-options: MButton {
-                col: root.stack-themes ? 0 : index; row: root.stack-themes ? index : 0;
-                text: label; selected: Theme.seasonal-choice == index;
-                geometry-key: "appearance-style:" + index;
-                clicked => { MobileActions.request(MobileIntent.appearance-style, "" + index, ""); }
-            }
+            AppearanceStyleButton { index: 0; col: 0; row: 0; }
+            AppearanceStyleButton { index: 1; col: root.stack-themes ? 0 : 1; row: root.stack-themes ? 1 : 0; }
+            AppearanceStyleButton { index: 2; col: root.stack-themes ? 0 : 2; row: root.stack-themes ? 2 : 0; }
         }
-        if Theme.seasonal-unlocked: MDivider { }
-        if !Theme.seasonal: MSmall { text: @tr("主题"); }
+        if Theme.seasonal-unlocked && (!Theme.seasonal || root.custom-font-size): MDivider { }
+        if !Theme.seasonal: MSmall { text: Theme.seasonal-unlocked ? @tr("明暗模式") : @tr("主题"); }
         if !Theme.seasonal: GridLayout { spacing: MobileTypography.small-gap;
             AppearanceThemeButton { index: 0; col: 0; row: 0; }
             AppearanceThemeButton { index: 1; col: root.stack-themes ? 0 : 1; row: root.stack-themes ? 1 : 0; }

@@ -28,6 +28,12 @@ slint::slint! {
     export { Intent, UiActions } from "../ui/state.slint";
     import { Theme } from "../ui/theme/palette.slint";
     export { UiGeometry } from "../ui/components/geometry.slint";
+    import { YamlDocumentPanel } from "../ui/components/yaml-document.slint";
+    export { YamlDocument } from "../ui/components/yaml-document.slint";
+
+    export component DesktopYamlProbe inherits Window {
+        YamlDocumentPanel { width: parent.width; height: parent.height; }
+    }
 
     export component DesktopIpReportProbe inherits Window {
         default-font-family: "Source Han Sans CN";
@@ -176,6 +182,143 @@ fn headless(width: u32, height: u32) -> (Rc<MinimalSoftwareWindow>, Rc<Cell<Dura
     slint::platform::set_platform(Box::new(Headless(adapter.clone(), clock.clone()))).unwrap();
     adapter.set_size(slint::PhysicalSize::new(width, height));
     (adapter, clock)
+}
+
+#[test]
+fn proxy_node_columns_keep_the_same_width_across_themes_and_rows() {
+    use clash_client_ui as desktop;
+
+    let (adapter, clock) = headless(950, 700);
+    let window = desktop::AppWindow::new().unwrap();
+    let data = window.global::<desktop::UiData>();
+    data.set_page(1);
+    data.set_ready(true);
+    let node = |index, kind: &str| desktop::NodeItem {
+        group: "Proxy".into(),
+        name: format!("node-{index}").into(),
+        kind: kind.into(),
+        delay: "888 ms".into(),
+        valid: true,
+        ..Default::default()
+    };
+    let nodes = slint::VecModel::from(vec![
+        desktop::NodePair {
+            left: node(1, "AnyTLS"),
+            right: node(2, "Shadowsocks"),
+        },
+        desktop::NodePair {
+            left: node(3, "VLESS"),
+            right: node(4, "Trojan"),
+        },
+        desktop::NodePair {
+            left: node(5, "Direct"),
+            ..Default::default()
+        },
+    ]);
+    data.set_groups(
+        Rc::new(slint::VecModel::from(vec![desktop::GroupItem {
+            id: "Proxy".into(),
+            title: "Proxy".into(),
+            expanded: true,
+            nodes: Rc::new(nodes).into(),
+            ..Default::default()
+        }]))
+        .into(),
+    );
+    let targets = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    let measured = targets.clone();
+    let geometry = window.global::<desktop::UiGeometry>();
+    geometry.set_enabled(true);
+    geometry.on_measured(move |key, bounds| {
+        measured
+            .borrow_mut()
+            .insert(key.to_string(), bounds.iter().collect::<Vec<_>>());
+    });
+    window.show().unwrap();
+    for (width, columns) in [(900, 2), (950, 3)] {
+        adapter.set_size(slint::PhysicalSize::new(width, 700));
+        let mut baseline = None;
+        for seasonal in [false, true] {
+            window.global::<desktop::Theme>().set_seasonal(seasonal);
+            advance(&clock, Duration::from_millis(300));
+            targets.borrow_mut().clear();
+            geometry.set_revision(geometry.get_revision().wrapping_add(1));
+            frame(&adapter, width as usize, 700);
+            let bounds = targets.borrow();
+            let cards = (1..=5)
+                .map(|index| &bounds[&format!("node:node-{index}")])
+                .collect::<Vec<_>>();
+            let positions = cards
+                .iter()
+                .map(|card| (card[0], card[2]))
+                .collect::<Vec<_>>();
+            if let Some(ordinary) = &baseline {
+                assert_eq!(&positions, ordinary);
+            } else {
+                baseline = Some(positions);
+            }
+            for (index, card) in cards.iter().enumerate() {
+                assert!((card[2] - cards[0][2]).abs() < 1.);
+                assert!((card[0] - cards[index % columns][0]).abs() < 1.);
+            }
+            let last_column = cards[columns - 1];
+            assert!((last_column[0] + last_column[2] - (width as f32 - 40.)).abs() < 2.);
+        }
+    }
+    window.hide().unwrap();
+}
+
+#[test]
+fn yaml_editor_status_does_not_move_the_viewport_or_actions() {
+    let (adapter, clock) = headless(800, 450);
+    let window = DesktopYamlProbe::new().unwrap();
+    let document = window.global::<YamlDocument>();
+    document.set_mode(1);
+    document.set_loaded(true);
+    document.set_text("dns:\n    enable: true".into());
+    let targets = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    let measured = targets.clone();
+    let geometry = window.global::<UiGeometry>();
+    geometry.set_enabled(true);
+    geometry.on_measured(move |key, bounds| {
+        measured
+            .borrow_mut()
+            .insert(key.to_string(), bounds.iter().collect::<Vec<_>>());
+    });
+    window.show().unwrap();
+    let mut baseline = None;
+    for (busy, writing, error, protected) in [
+        (false, false, "", false),
+        (true, false, "", false),
+        (false, true, "", false),
+        (
+            false,
+            false,
+            "A long validation error with more detail than the footer can fit.\nAnother line.\nA third line.",
+            false,
+        ),
+        (false, false, "", true),
+        (false, false, "", false),
+    ] {
+        document.set_busy(busy);
+        document.set_writing(writing);
+        document.set_error(error.into());
+        document.set_protected(protected);
+        advance(&clock, Duration::from_millis(300));
+        targets.borrow_mut().clear();
+        geometry.set_revision(geometry.get_revision().wrapping_add(1));
+        frame(&adapter, 800, 450);
+        let bounds = targets.borrow();
+        let current = [
+            "yaml-editor-viewport",
+            "yaml-editor-footer",
+            "yaml-find",
+            "yaml-apply",
+        ]
+        .map(|key| bounds[key].clone());
+        assert_eq!(&current, baseline.get_or_insert_with(|| current.clone()));
+    }
+    window.hide().unwrap();
 }
 
 #[test]

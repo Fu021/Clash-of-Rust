@@ -250,6 +250,9 @@ msgstr "Appearance"
 msgid "外观风格"
 msgstr "Appearance style"
 
+msgid "明暗模式"
+msgstr "Light and dark"
+
 msgid "自动"
 msgstr "Automatic"
 

@@ -37,8 +37,13 @@ component NodeCard inherits ContentPanel {
         HorizontalLayout { col: 0; row: 0; colspan: 3; cross-axis-alignment: center; spacing: Theme.content-gap;
             Label { text: root.node.name; preferred-width: 0px; font-size: 14px * Theme.text-scale; font-weight: root.node.selected ? 600 : 500; }
         }
-        if !Theme.seasonal: Caption { col: 0; row: 1; text: root.node.kind; horizontal-stretch: 1; }
-        if Theme.seasonal: Badge { col: 0; row: 1; text: root.node.kind; tone: 4; }
+        Rectangle { col: 0; row: 1; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+            if !Theme.seasonal: Caption { text: root.node.kind; }
+            if Theme.seasonal: Badge {
+                x: 0px; y: (parent.height - self.height) / 2;
+                text: root.node.kind; tone: 4; width-limit: parent.width;
+            }
+        }
         ActionButton { col: 1; row: 1; geometry-key: "node-detail:" + root.node.name; text: root.detailed ? @tr("收起") : @tr("详情"); compact: true; quiet: true; clicked => { root.detail-requested(); } }
         ActionButton { col: 2; row: 1; geometry-key: "node-delay:" + root.node.name; text: root.node.delay; compact: true; quiet: true; text-color: Theme.tone-color(root.node.tone); enabled: UiData.running && !UiData.working;
             accessible-label: @tr("测速 {}，{}", root.node.name, root.node.delay);
@@ -114,7 +119,8 @@ export component ProxiesPage inherits PageSurface {
                         grid := CardGrid {
                             list-view: PageViews.nodes-list;
                             minimum-card-width: 196px;
-                            available-width: root.width - 2 * Theme.card-padding - Theme.page-gap - Theme.content-gap;
+                            available-width: self.width;
+                            property <length> column-width: max(0px, (self.width - (self.columns - 1) * Theme.page-gap) / self.columns);
                             property <[NodePair]> pairs: group.expanded ? group.nodes : group-card.closing-nodes;
                             property <int> count: self.pairs.length == 0 ? 0 : self.pairs.length * 2 - (self.pairs[self.pairs.length - 1].right.valid ? 0 : 1);
                             pure function node(index: int) -> NodeItem {
@@ -122,7 +128,7 @@ export component ProxiesPage inherits PageSurface {
                             }
                             for row in floor((grid.count + grid.columns - 1) / grid.columns): HorizontalLayout { cross-axis-alignment: start; spacing: Theme.page-gap;
                                 for column in grid.columns: VerticalLayout {
-                                    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; alignment: start;
+                                    width: grid.column-width; alignment: start;
                                     if row * grid.columns + column < grid.count: NodeCard {
                                         list-view: PageViews.nodes-list;
                                         node: grid.node(row * grid.columns + column);

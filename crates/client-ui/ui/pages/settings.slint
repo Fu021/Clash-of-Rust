@@ -127,27 +127,19 @@ export component SettingsPage inherits PageSurface {
                 appearance-section := SettingsSection {
                     title: @tr("外观");
                     ListPanel {
-                        if Theme.seasonal-unlocked: Rectangle {
-                            horizontal-stretch: 1; vertical-stretch: 0;
-                            height: choices.preferred-height;
-                            choices := VerticalLayout {
-                                x: 0px; y: 0px; width: parent.width;
-                                padding-left: Theme.card-padding; padding-right: Theme.card-padding;
-                                padding-top: 10px; padding-bottom: 10px; spacing: 6px;
-                                Label { text: @tr("外观风格"); }
-                                ChoiceBar {
-                                    available-width: 296px * Theme.text-scale;
-                                    horizontal-stretch: 0;
-                                    geometry-prefix: "appearance-style";
-                                    options: Theme.seasonal-options;
-                                    selected: Theme.seasonal-choice;
-                                    enabled: !UiData.exiting && UiData.ready;
-                                    chosen(index) => { UiActions.dispatch(Intent.appearance-style, "" + index, ""); }
-                                }
+                        if Theme.seasonal-unlocked: FormRow { title: @tr("外观风格");
+                            ChoiceBar {
+                                available-width: 330px * Theme.text-scale;
+                                horizontal-stretch: 0;
+                                geometry-prefix: "appearance-style";
+                                options: Theme.seasonal-options;
+                                selected: Theme.seasonal-choice;
+                                enabled: !UiData.exiting && UiData.ready;
+                                chosen(index) => { UiActions.dispatch(Intent.appearance-style, "" + index, ""); }
                             }
                         }
                         if Theme.seasonal-unlocked: Divider { }
-                        if !Theme.seasonal: FormRow { title: @tr("主题");
+                        if !Theme.seasonal: FormRow { title: Theme.seasonal-unlocked ? @tr("明暗模式") : @tr("主题");
                             ChoiceBar {
                                 available-width: 220px * Theme.text-scale; horizontal-stretch: 0;
                                 options: [@tr("浅色"), @tr("深色"), @tr("跟随系统")];

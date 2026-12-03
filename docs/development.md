@@ -18,14 +18,13 @@
 
 桌面构建通过 `desktop_cargo_scope` 限定已确认的桌面和共享包，新的 workspace 成员默认排除，确认职责后才可加入；Android 只选择移动宿主和移动运行时及其共享依赖。不得直接用未限定范围的 `cargo build/test/clippy --workspace` 代替平台构建。桌面和移动编译目录、CI 缓存族彼此独立；发现混入对方产物时清理受影响缓存，并用新的缓存版本分别重建，不能回退到旧缓存。缓存处理见[缓存分工](workflows/cache-coverage.md)。
 
-本地分别运行界面回归的示例：
+本地桌面界面回归可直接运行以下命令。
 
 ```sh
 CARGO_TARGET_DIR=target/desktop cargo test -p clash-client-ui --test desktop_lists --release --locked -- --test-threads=1
-CARGO_TARGET_DIR=target/mobile cargo test -p clash-android --features mobile-ui-tests --lib --test mobile_lists --test scroll_remount --test claude_report_blocks --release --locked -- --test-threads=1
 ```
 
-Android 的生产窗口回归通过 `--lib` 共用一次 Slint 编译；列表、滚动和报告探针继续使用各自的轻量窗口。
+Android 自动化测试统一由 GitHub Actions 执行。提交后用[同提交 CI](workflows/ci.md#ci)验证移动宿主、界面回归及 APK，需要多版本模拟器验收时运行 [Android Compatibility](workflows/android-compatibility.md)。本地可做 Slint 静态检查和外观预览。CI 的生产窗口回归通过 `--lib` 共用一次 Slint 编译，列表、滚动和报告探针使用各自的轻量窗口。
 
 本地 `target` 体积和可回收构建产物按[磁盘管理](workflows/local-development.md#本地-rust-构建与磁盘管理)检查；不能把另一端已有的构建结果当作当前端的验证。
 本地 `scripts/android.py build` 默认使用 `target/mobile`，也可指定其他独立的 `CARGO_TARGET_DIR`；手工执行 Cargo 时同样显式选择所属端的目录。
