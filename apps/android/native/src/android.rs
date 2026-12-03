@@ -1158,6 +1158,7 @@ async fn run_loop(
     } = opened;
     let saved_protection_recovery =
         SavedProtectionRecovery::for_process(&session.store.root, startup.language);
+    let theme_revision = config::theme_pack::revision(&session.store.root);
     let mut state = State {
         session,
         presentation_language: startup.language,
@@ -1230,7 +1231,7 @@ async fn run_loop(
         update_confirmation: None,
         profile_picker: ProfilePicker::default(),
         theme_picker: None,
-        theme_revision: config::theme_pack::revision(&startup.store.root),
+        theme_revision,
         picked_profile_name: None,
     };
     if let Some(error) = state.saved_protection_recovery.last_error() {
