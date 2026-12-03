@@ -318,7 +318,9 @@ enum Message {
     ImportDialog(bool),
     AccentDialog(bool),
     PickFile(bool),
+    PickTheme,
     FilePicked(bool, Result<Option<std::path::PathBuf>, String>),
+    ThemeInstalled(Result<String, String>),
     #[cfg(target_os = "macos")]
     FilePickStarted(bool, FilePickSession),
     Claude(claude_view::Event),
@@ -482,6 +484,8 @@ struct App {
     connection_lookup: connection_lookup::Lookup,
     picking_file: bool,
     picking_profile: Option<String>,
+    picking_theme: bool,
+    theme_pack_revision: i32,
     system_dark: bool,
     engine: Option<Arc<Mutex<Engine>>>,
     view_revision: u64,
@@ -621,6 +625,10 @@ impl App {
         app.window_state = window_state;
         app.prepare_initialization(update::startup_outcome());
         app.installation_root = Store::default_root().ok();
+        app.theme_pack_revision = app
+            .installation_root
+            .as_deref()
+            .map_or(0, clash_client_core::config::theme_pack::revision);
         app.read_installation_notice(None);
         app.trace_startup("process_start");
         if let Ok(store) = startup_store() {
@@ -727,6 +735,8 @@ impl App {
             connection_lookup: connection_lookup::Lookup::default(),
             picking_file: false,
             picking_profile: None,
+            picking_theme: false,
+            theme_pack_revision: 0,
             system_dark: settings.dark,
             rule_state: rules_view::State::default(),
             claude: claude_view::State::default(),
@@ -1157,7 +1167,9 @@ impl App {
             | Message::ImportDialog(_)
             | Message::AccentDialog(_)
             | Message::PickFile(_)
-            | Message::FilePicked(..) => {}
+            | Message::PickTheme
+            | Message::FilePicked(..)
+            | Message::ThemeInstalled(..) => {}
             #[cfg(target_os = "macos")]
             Message::FilePickStarted(..) => {}
             Message::Claude(event) => return self.claude_event(event),

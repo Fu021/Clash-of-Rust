@@ -31,7 +31,7 @@ export enum Intent {
     check-update, install-update, cancel-update, open-release, update-prereleases, open-guide,
     confirm, cancel-confirm, close-detail, copy, escape, focus-search, quit, rule-drop,
     overview-refresh, overview-privacy, group-pagination, profile-pagination,
-    dismiss-seasonal-greeting, open-website,
+    dismiss-seasonal-greeting, open-website, import-theme, remove-theme, export-theme-prompt,
 }
 export struct Choice { id: string, label: string }
 
@@ -71,6 +71,7 @@ export global UiData {
     in-out property <length> scroll-dialog;
     in-out property <length> scroll-navigation;
     in-out property <int> accent;
+    in-out property <int> theme-pack-revision;
     in-out property <[DetailItem]> connection-details;
     in-out property <string> connection-selected-id;
     in-out property <string> modal-copy;

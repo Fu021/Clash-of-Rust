@@ -335,6 +335,18 @@ msgstr "Close all"
 msgid "导出"
 msgstr "Export"
 
+msgid "主题包"
+msgstr "Theme package"
+
+msgid "导入主题包"
+msgstr "Import theme"
+
+msgid "移除"
+msgstr "Remove"
+
+msgid "Agent 提示词"
+msgstr "Agent prompt"
+
 msgid "清空"
 msgstr "Clear"
 

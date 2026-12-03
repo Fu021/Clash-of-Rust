@@ -8,7 +8,7 @@ use std::sync::{
 
 static NEXT_ID: AtomicI32 = AtomicI32::new(1);
 
-fn next_id() -> Option<i32> {
+pub(crate) fn next_id() -> Option<i32> {
     NEXT_ID
         .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
             (current > 0).then(|| current.checked_add(1)).flatten()

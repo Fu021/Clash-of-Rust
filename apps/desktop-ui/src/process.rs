@@ -3,7 +3,8 @@ use crate::{activation, apply, apply_if_current, intent, repaint, view_state};
 use clash_client_core as yaml_core;
 use clash_client_core::config::{Language, LanguagePreference};
 use clash_client_ui::{
-    AppWindow, Motion, Theme, UiActions, UiData, YamlDocument, YamlHighlight, models::ViewModels,
+    AppWindow, Motion, Theme, ThemePackPalette, UiActions, UiData, YamlDocument, YamlHighlight,
+    models::ViewModels,
 };
 use clash_desktop_protocol::{self as wire, HostPacket, UiEvent, WindowCommand};
 use slint::{
@@ -17,6 +18,8 @@ use std::{
     sync::mpsc,
     time::Duration,
 };
+#[path = "../../../crates/client-ui/shared/theme_pack.rs"]
+mod theme_pack;
 #[path = "../../../crates/client-ui/shared/yaml_document.rs"]
 mod yaml_document;
 thread_local! {static FRONTEND:RefCell<Option<Frontend>>=const{RefCell::new(None)};}
@@ -28,6 +31,7 @@ struct Frontend {
     revision: Rc<Cell<u64>>,
     pending_copy: Rc<RefCell<Option<PendingCopy>>>,
     reclaim: Timer,
+    theme_root: Option<std::path::PathBuf>,
 }
 struct PendingCopy {
     host_revision: i32,
@@ -302,14 +306,14 @@ fn geometry(output: &mpsc::Sender<UiEvent>, window: &AppWindow) {
         },
     );
 }
-fn appearance(frame: &wire::Frame, window: &AppWindow) {
+fn appearance(frame: &wire::Frame, window: &AppWindow, root: Option<&std::path::Path>) {
     let theme = window.global::<Theme>();
     theme.set_appearance(frame.appearance);
     theme.set_system_dark(frame.dark);
     theme.set_accent_index(frame.accent);
     theme.set_text_scale(frame.text_scale as f32 / 100.);
     theme.set_hide_seasonal_greeting(frame.hide_seasonal_greeting);
-    theme.set_seasonal(frame.seasonal);
+    theme_pack::apply(&theme, root, frame.theme_pack_revision, frame.seasonal);
     theme.set_seasonal_unlocked(frame.seasonal_unlocked);
     theme.set_seasonal_choice(frame.seasonal_choice);
 }
@@ -392,7 +396,8 @@ pub fn run() -> anyhow::Result<()> {
     let mut models = ViewModels::default();
     models.attach(&window.global::<UiData>());
     apply(&frame, &window.global::<UiData>(), &mut models);
-    appearance(&frame, &window);
+    let theme_root = clash_client_core::config::Store::default_root().ok();
+    appearance(&frame, &window, theme_root.as_deref());
     window
         .window()
         .set_size(slint::LogicalSize::new(size.width, size.height));
@@ -606,6 +611,7 @@ pub fn run() -> anyhow::Result<()> {
             revision,
             pending_copy,
             reclaim: Timer::default(),
+            theme_root,
         })
     });
     let opened = output.clone();
@@ -725,7 +731,7 @@ fn packet(bytes: &[u8]) {
                         clash_desktop_shell::platform::memory::release_unused_heap,
                     );
                 }
-                appearance(&data, &front.window);
+                appearance(&data, &front.window, front.theme_root.as_deref());
                 repaint::invalidate(front.window.window());
                 if view_ready && let Some(view) = front.pending_view.take() {
                     view_state::restore(&view, &front.window);
@@ -784,7 +790,9 @@ fn packet(bytes: &[u8]) {
                     data.set_focus_target(target.into());
                     data.set_focus_revision(data.get_focus_revision().wrapping_add(1));
                 }
-                WindowCommand::PickFile(id) => pick_file(id, &front.window, &front.output),
+                WindowCommand::PickFile { id, theme } => {
+                    pick_file(id, theme, &front.window, &front.output)
+                }
             },
             HostPacket::Open { .. } => {
                 send(&front.output, UiEvent::Error("重复的界面初始化消息".into()))
@@ -793,13 +801,13 @@ fn packet(bytes: &[u8]) {
     });
 }
 #[cfg(target_os = "macos")]
-fn pick_file(id: u64, window: &AppWindow, output: &mpsc::Sender<UiEvent>) {
+fn pick_file(id: u64, theme: bool, window: &AppWindow, output: &mpsc::Sender<UiEvent>) {
     use clash_client_core::config::LanguagePreference;
     use clash_desktop_shell::file_dialog;
     let language = LanguagePreference::from_tag(window.global::<UiData>().get_language().as_str())
         .unwrap_or_default()
         .resolve_desktop();
-    match file_dialog::begin(language) {
+    match file_dialog::begin(language, theme) {
         Ok(receiver) => {
             let output = output.clone();
             std::thread::spawn(move || {
@@ -819,7 +827,7 @@ fn pick_file(id: u64, window: &AppWindow, output: &mpsc::Sender<UiEvent>) {
     }
 }
 #[cfg(not(target_os = "macos"))]
-fn pick_file(id: u64, _: &AppWindow, output: &mpsc::Sender<UiEvent>) {
+fn pick_file(id: u64, _: bool, _: &AppWindow, output: &mpsc::Sender<UiEvent>) {
     send(
         output,
         UiEvent::FilePicked {

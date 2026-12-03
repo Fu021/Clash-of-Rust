@@ -2873,7 +2873,8 @@ class BuildTests(unittest.TestCase):
         lifecycle = 'localProxyAndRealTunCarryTrafficAndDisconnectCleanly'
         tile = 'quickTileRestoresColdCoreWithoutOpeningTheActivity'
         diagnostic = 'measurementDiagnosticsDistinguishFailuresAndExport'
-        seasonal = ('seasonalPreviewStylesAndEnglishWebsite', 'seasonalChineseWebsiteAndOptOut',
+        seasonal = ('themePackageImportAndFailure', 'themePackageReopenExportAndRemove',
+                    'seasonalPreviewStylesAndEnglishWebsite', 'seasonalChineseWebsiteAndOptOut',
                     'seasonalOptOutSurvivesProcessRestart')
         source = (build.ROOT/'apps/android/app/src/androidTest/java/org/clashofrust/android/ProxyTunTest.java').read_text()
         for name in (basic, routing, lifecycle, tile, diagnostic, *seasonal):
@@ -6641,6 +6642,8 @@ runpy.run_path(str(script), run_name='__main__')
                          'applicationRoutingPersistsAndKeepsOtherAppsOnline',
                          'quickTileRestoresColdCoreWithoutOpeningTheActivity',
                          'measurementDiagnosticsDistinguishFailuresAndExport',
+                         'themePackageImportAndFailure',
+                         'themePackageReopenExportAndRemove',
                          'seasonalPreviewStylesAndEnglishWebsite',
                          'seasonalChineseWebsiteAndOptOut',
                          'seasonalOptOutSurvivesProcessRestart',
@@ -6651,7 +6654,7 @@ runpy.run_path(str(script), run_name='__main__')
                 (candidate_cases[1],None,'application routing test failed'),
                 (candidate_cases[2],None,'tile test failed'),
                 (candidate_cases[3],None,'diagnostic export test failed'),
-                (candidate_cases[6],None,'seasonal preference restart test failed'),
+                ('seasonalOptOutSurvivesProcessRestart',None,'seasonal preference restart test failed'),
                 (candidate_cases[0],None,'instrumentation transport timeout'),
                 (None,RuntimeError('Android test log end marker is missing'),'partial log'),
                 (None,None,'Mobile runtime stopped: core failure')):

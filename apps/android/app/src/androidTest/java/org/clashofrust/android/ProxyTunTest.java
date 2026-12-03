@@ -1847,6 +1847,120 @@ public class ProxyTunTest {
             StandardCharsets.UTF_8));
     }
 
+    private static byte[] exampleTheme() throws Exception {
+        try (InputStream source = InstrumentationRegistry.getInstrumentation().getContext()
+                .getAssets().open("north-pole.cor-theme")) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = source.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            return bytes.toByteArray();
+        }
+    }
+
+    private static void startThemeSettings() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        assertFalse("The phase must start in a fresh application process", CoreBridge.ready());
+        context.startActivity(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        await("Theme settings did not initialize", () -> MainActivity.diagnostics().optBoolean("live")
+            && MainActivity.diagnostics().optBoolean("core_running"));
+        waitForAppWindow();
+        dismissErrorDialogIfPresent(false);
+        previewNavigate(9);
+    }
+
+    private static void submitThemeFile(File source) throws Exception {
+        MainActivity activity = resumedActivity();
+        assertNotNull(activity);
+        previewScrollableTarget("theme-pack-import", "preview-content");
+        await("Theme document picker did not open",
+            () -> !inStage(androidx.test.runner.lifecycle.Stage.RESUMED, false));
+        java.lang.reflect.Field pickerField = MainActivity.class.getDeclaredField("filePicker");
+        pickerField.setAccessible(true);
+        MainActivity.FilePicker picker = (MainActivity.FilePicker) pickerField.get(null);
+        assertTrue("Document picker did not reserve the theme request", picker.isTheme());
+        try {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() ->
+                activity.onActivityResult(picker.lastCode(), android.app.Activity.RESULT_OK,
+                    new Intent().setData(Uri.fromFile(source))));
+        } finally {
+            closeDiagnosticPicker();
+        }
+        waitForAppWindow();
+    }
+
+    @Test public void themePackageImportAndFailure() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        persistNetworkProfile(context);
+        Files.deleteIfExists(seasonalFile("appearance.cor-theme").toPath());
+        Files.write(seasonalFile("settings.json").toPath(),
+            seasonalSettings().put("appearance_style", "original").put("theme_mode", "light")
+                .put("proxy_mode", "off").put("global_override_enabled", false)
+                .toString().getBytes(StandardCharsets.UTF_8));
+        startThemeSettings();
+        assertFalse(MainActivity.diagnostics().optBoolean("dark", true));
+        byte[] expected = exampleTheme();
+        File source = File.createTempFile("appearance-", ".cor-theme", context.getCacheDir());
+        File installed = seasonalFile("appearance.cor-theme");
+        try {
+            Files.write(source.toPath(), expected);
+            submitThemeFile(source);
+            await("Theme did not load after import", () -> {
+                JSONObject ui = MainActivity.diagnostics();
+                return ui.optBoolean("theme_pack_installed") && ui.optBoolean("seasonal")
+                    && ui.optBoolean("dark") && !ui.optBoolean("seasonal_greeting_open");
+            });
+            assertArrayEquals(expected, Files.readAllBytes(installed.toPath()));
+            int notice = MainActivity.diagnostics().optInt("notice_revision");
+            Files.write(source.toPath(), "not a theme archive".getBytes(StandardCharsets.UTF_8));
+            submitThemeFile(source);
+            await("Invalid theme did not produce a recoverable error", () -> {
+                JSONObject ui = MainActivity.diagnostics();
+                return ui.optBoolean("notice_error")
+                    && ui.optInt("notice_revision") > notice && ui.optBoolean("theme_pack_installed");
+            });
+            assertArrayEquals(expected, Files.readAllBytes(installed.toPath()));
+        } finally {
+            Files.deleteIfExists(source.toPath());
+        }
+    }
+
+    @Test public void themePackageReopenExportAndRemove() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        assertArrayEquals(exampleTheme(), Files.readAllBytes(seasonalFile("appearance.cor-theme").toPath()));
+        startThemeSettings();
+        await("Theme did not load after process restart", () -> {
+            JSONObject ui = MainActivity.diagnostics();
+            return ui.optBoolean("dark") && ui.optBoolean("theme_pack_installed");
+        });
+        MainActivity activity = resumedActivity();
+        assertNotNull(activity);
+        previewScrollableTarget("theme-prompt-export", "preview-content");
+        await("Agent prompt document picker did not open",
+            () -> !inStage(androidx.test.runner.lifecycle.Stage.RESUMED, false));
+        java.lang.reflect.Field pending = MainActivity.class.getDeclaredField("exportContent");
+        pending.setAccessible(true);
+        java.lang.reflect.Field failure = MainActivity.class.getDeclaredField("documentFailure");
+        failure.setAccessible(true);
+        File exported = File.createTempFile("appearance-agent-", ".md", context.getCacheDir());
+        try {
+            String prompt = (String) pending.get(activity);
+            assertNotNull("Agent prompt is missing", prompt);
+            assertTrue("Agent prompt does not describe the theme package", prompt.contains("assets/landscape.svg"));
+            saveDiagnosticReport(activity, exported, prompt, failure);
+        } finally {
+            Files.deleteIfExists(exported.toPath());
+            closeDiagnosticPicker();
+        }
+        waitForAppWindow();
+        previewScrollableTarget("theme-pack-remove", "preview-content");
+        await("Removing the theme did not restore the original light setting", () -> {
+            JSONObject ui = MainActivity.diagnostics();
+            return !ui.optBoolean("dark", true) && !ui.optBoolean("theme_pack_installed", true)
+                && !seasonalFile("appearance.cor-theme").exists();
+        });
+    }
+
     private static void prepareSeasonalProfile(String language) throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         persistNetworkProfile(context);

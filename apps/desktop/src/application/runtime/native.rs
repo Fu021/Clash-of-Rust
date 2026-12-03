@@ -16,7 +16,7 @@ pub trait Host {
     fn focus(&mut self, target: &str);
     fn system_theme(&self) -> theme::Mode;
     #[cfg(target_os = "macos")]
-    fn pick_file(&mut self) -> Result<clash_of_rust::file_dialog::Session, String> {
+    fn pick_file(&mut self, _theme: bool) -> Result<clash_of_rust::file_dialog::Session, String> {
         Err("没有可用的界面窗口".into())
     }
     fn quit(&mut self);

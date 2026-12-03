@@ -305,10 +305,11 @@ public final class MainActivity extends NativeActivity {
                 case "pick-file": {
                     if (!(data.get("request") instanceof Integer request) || request <= 0)
                         throw new IOException(AppLanguage.current(this).getString(R.string.import_request_invalid));
+                    boolean theme = data.optBoolean("theme");
                     runOnUiThread(() -> {
                         if (resumedVpnActivity == null && isFinishing()) {
                             emitFileCancelled(request);
-                        } else if (!filePicker.reserve(request)) {
+                        } else if (!filePicker.reserve(request, theme)) {
                             emitFileError(request, AppLanguage.current(this).getString(
                                 R.string.import_in_progress));
                         } else if (resumedVpnActivity != null) {
@@ -528,12 +529,16 @@ public final class MainActivity extends NativeActivity {
         private int lastCode = 0x3fff;
         private int request;
         private boolean launched;
+        private boolean theme;
 
-        boolean reserve(int nextRequest) {
+        boolean reserve(int nextRequest, boolean nextTheme) {
             if (request != 0) return request == nextRequest;
             request = nextRequest;
+            theme = nextTheme;
             return true;
         }
+
+        boolean isTheme() { return theme; }
 
         int launch() {
             if (request == 0 || launched) return 0;
@@ -550,6 +555,7 @@ public final class MainActivity extends NativeActivity {
             int previous = request;
             request = 0;
             launched = false;
+            theme = false;
             return previous;
         }
 
@@ -573,19 +579,27 @@ public final class MainActivity extends NativeActivity {
         }
     }
 
-    private static void readPickedFile(Context context, Uri uri, int request) {
+    private static void readPickedFile(Context context, Uri uri, int request, boolean theme) {
         try {
             ContentResolver resolver = context.getContentResolver();
             ByteArrayOutputStream out = new ByteArrayOutputStream();
+            int limit = (theme ? 2 : 10) * 1024 * 1024;
             try (InputStream in = resolver.openInputStream(uri)) {
                 if (in == null) throw new IOException(AppLanguage.current(context).getString(R.string.import_read_failed));
                 byte[] buffer = new byte[8192];
                 int count;
                 while ((count = in.read(buffer)) != -1) {
-                    if (out.size() + count > 10 * 1024 * 1024)
-                        throw new IOException(AppLanguage.current(context).getString(R.string.import_too_large));
+                    if (out.size() + count > limit) {
+                        int message = theme ? R.string.theme_import_too_large : R.string.import_too_large;
+                        throw new IOException(AppLanguage.current(context).getString(message));
+                    }
                     out.write(buffer, 0, count);
                 }
+            }
+            if (theme) {
+                emit("file", new JSONObject().put("request", request).put("content",
+                    android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)));
+                return;
             }
             String name = AppLanguage.current(context).getString(R.string.import_default_name);
             try (android.database.Cursor cursor = resolver.query(uri,
@@ -631,6 +645,7 @@ public final class MainActivity extends NativeActivity {
             return;
         }
         if (request != SAVE) {
+            boolean theme = filePicker.isTheme();
             int picker = filePicker.complete(request);
             if (picker == 0) return;
             if (result == RESULT_CANCELED) {
@@ -643,7 +658,7 @@ public final class MainActivity extends NativeActivity {
                 return;
             }
             Context context = getApplicationContext();
-            try { documentReaders.execute(() -> readPickedFile(context, uri, picker)); }
+            try { documentReaders.execute(() -> readPickedFile(context, uri, picker, theme)); }
             catch (RejectedExecutionException error) {
                 emitFileError(picker, AppLanguage.current(this).getString(R.string.import_failed, error));
             }
@@ -671,6 +686,7 @@ public final class MainActivity extends NativeActivity {
         });
         worker.shutdown();
     }
+
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
         if (request == NOTIFICATIONS) {

@@ -21,6 +21,7 @@ use crate::{
     },
 };
 use anyhow::{Context, Result, ensure};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use clash_mobile_runtime::{NativeHost, Session, Snapshot, core};
 use core::{api, config, model::contains_query, proxy_order, rule_manager};
 use futures_util::{StreamExt, stream};
@@ -52,6 +53,8 @@ mod fonts;
 mod language_ui;
 #[path = "live_language.rs"]
 mod live_language;
+#[path = "../../../../crates/client-ui/shared/theme_pack.rs"]
+mod theme_pack;
 #[path = "yaml_ui.rs"]
 mod yaml_ui;
 
@@ -420,6 +423,8 @@ struct State {
     update_generation: u64,
     update_confirmation: Option<core::update::channel::Consent>,
     profile_picker: ProfilePicker,
+    theme_picker: Option<i32>,
+    theme_revision: i32,
     picked_profile_name: Option<String>,
 }
 
@@ -1224,6 +1229,8 @@ async fn run_loop(
         update_generation: 0,
         update_confirmation: None,
         profile_picker: ProfilePicker::default(),
+        theme_picker: None,
+        theme_revision: config::theme_pack::revision(&startup.store.root),
         picked_profile_name: None,
     };
     if let Some(error) = state.saved_protection_recovery.last_error() {
@@ -1604,12 +1611,12 @@ async fn run_loop(
                 } else {
                     state.notice_error = false;
                     state.notice_critical = false;
-                    state.notice_followup = matches!(intent, MobileIntent::ExportDiagnostics | MobileIntent::CopyDiagnostics | MobileIntent::ReportIssue);
+                    state.notice_followup = matches!(intent, MobileIntent::ExportDiagnostics | MobileIntent::CopyDiagnostics | MobileIntent::ReportIssue | MobileIntent::ExportThemePrompt);
                     let recovering_protection = intent == MobileIntent::RestartCore
                         && state.saved_protection_recovery.is_active();
                     match handle(&mut state, request).await {
                         Ok(()) => {
-                            if intent != MobileIntent::PickFile
+                            if intent != MobileIntent::PickFile && intent != MobileIntent::ImportTheme
                                 && !recovering_protection
                                 && (intent != MobileIntent::RestartCore
                                     || state.protection_rollback_error.is_none())
@@ -1645,6 +1652,7 @@ async fn run_loop(
                                 | MobileIntent::ProfilePage | MobileIntent::ProfilePagination
                                 | MobileIntent::Appearance | MobileIntent::AppearanceStyle | MobileIntent::Accent | MobileIntent::TextScale
                                 | MobileIntent::HideSeasonalGreeting | MobileIntent::OpenWebsite
+                                | MobileIntent::ImportTheme | MobileIntent::RemoveTheme | MobileIntent::ExportThemePrompt
                                 | MobileIntent::Language) {
                                 if let Some(job) = refresh_job.take() { job.abort(); }
                                 refresh_generation += 1;
@@ -2336,7 +2344,7 @@ async fn run_loop(
             Some(config::ThemeMode::Light) => 1,
             _ => 2,
         };
-        let dark_bars = dark || style.christmas;
+        let dark_bars = dark || style.christmas || state.theme_revision != 0;
         if system_bars_state != Some((appearance, dark_bars))
             && state
                 .session
@@ -3037,6 +3045,42 @@ fn settle_picker(
 
 async fn native_event(state: &mut State, value: &Value) -> Result<()> {
     let language = state.presentation_language;
+    let kind = value["event"].as_str().unwrap_or("");
+    if matches!(kind, "file" | "file-cancelled" | "file-error")
+        && let Some(request) = state.theme_picker
+        && value["value"]["request"].as_i64() == Some(i64::from(request))
+    {
+        state.theme_picker = None;
+        EVENTS.finish_file(request);
+        let failure = language.text("主题包导入失败", "Theme import failed");
+        match kind {
+            "file-cancelled" => return Ok(()),
+            "file-error" => {
+                let detail = value["value"]["message"].as_str().unwrap_or(failure);
+                anyhow::bail!("{detail}");
+            }
+            _ => {}
+        }
+        let bytes = value["value"]["content"].as_str().context(failure)?;
+        ensure!(
+            bytes.len() <= config::theme_pack::MAX_BYTES.div_ceil(3) * 4,
+            "{failure}"
+        );
+        let bytes = BASE64.decode(bytes).context(failure)?;
+        let root = state.session.store.root.clone();
+        let name = tokio::task::spawn_blocking(move || config::theme_pack::install(&root, &bytes))
+            .await?
+            .context(failure)?;
+        state.theme_revision = state.theme_revision.wrapping_add(1).max(1);
+        state.completed = Some(MobileIntent::ImportTheme);
+        state.notice = match language {
+            config::Language::SimplifiedChinese => format!("已导入主题包“{name}”"),
+            config::Language::English => format!("Imported theme “{name}”"),
+        };
+        state.notice_error = false;
+        state.notice_followup = true;
+        return Ok(());
+    }
     match value["event"].as_str().unwrap_or("") {
         "vpn-authorized" => {
             let result = state
@@ -3404,6 +3448,11 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
             };
         }
         MobileIntent::PickFile => {
+            ensure!(
+                state.theme_picker.is_none(),
+                "{}",
+                language.text("本地文件选择窗口已打开", "The file picker is already open")
+            );
             let request = state.profile_picker.begin().context(language.text(
                 "请先打开添加订阅表单",
                 "Open the add subscription form first",
@@ -3418,6 +3467,45 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 EVENTS.finish_file(request);
                 return Err(error);
             }
+        }
+        MobileIntent::ImportTheme => {
+            ensure!(
+                state.theme_picker.is_none() && state.profile_picker.pending().is_none(),
+                "{}",
+                language.text("本地文件选择窗口已打开", "The file picker is already open")
+            );
+            let request = profile_picker::next_id().context(language.text(
+                "无法打开主题包选择窗口",
+                "Cannot open the theme file picker",
+            ))?;
+            EVENTS.expect_file(request);
+            state.theme_picker = Some(request);
+            if let Err(error) = session
+                .native
+                .request(json!({"op":"pick-file", "request":request,"theme":true}))
+            {
+                state.theme_picker = None;
+                EVENTS.finish_file(request);
+                return Err(error);
+            }
+        }
+        MobileIntent::RemoveTheme => {
+            ensure!(
+                state.theme_picker.is_none(),
+                "{}",
+                language.text("本地文件选择窗口已打开", "The file picker is already open")
+            );
+            config::theme_pack::remove(&state.session.store.root)?;
+            state.theme_revision = 0;
+            state.notice = language.text("已移除主题包", "Theme removed").into();
+            state.notice_error = false;
+        }
+        MobileIntent::ExportThemePrompt => {
+            session.native.request(json!({
+                "op":"export",
+                "name":config::theme_pack::PROMPT_NAME,
+                "content":config::theme_pack::AGENT_PROMPT,
+            }))?;
         }
         MobileIntent::ProfileNew => {
             if let Some(request) = state.profile_picker.pending() {
@@ -4046,6 +4134,7 @@ struct ConnectionDetailProjection {
     rows: Vec<(&'static str, String)>,
 }
 struct Projection {
+    data_root: PathBuf,
     language: config::Language,
     application_policies: application_policies::View,
     overview: core::overview::Presentation,
@@ -4119,6 +4208,7 @@ struct Projection {
     protection_retry: bool,
     protection_status: String,
     protection_health: core::protection::status::Status,
+    theme_pack_revision: i32,
 }
 struct ReportRow {
     id: String,
@@ -4621,6 +4711,7 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
         language,
     );
     Projection {
+        data_root: s.store.root.clone(),
         language,
         application_policies: state.application_policies.view(s, language),
         overview: state.overview.present_in(s.running, language),
@@ -4721,6 +4812,7 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
                 || (guard_enabled && (!s.running || !protected_vpn_attached(s)))),
         protection_status,
         protection_health,
+        theme_pack_revision: state.theme_revision,
         policies: document.map(|d| d.policies.clone()).unwrap_or_default(),
         shortcuts: std::array::from_fn(|index| {
             document.is_some_and(|doc| doc.included[index] || s.draft.enabled[index])
@@ -5549,7 +5641,12 @@ fn apply(ui: &AndroidWindow, p: Projection) {
     }
     theme.set_accent_index(accent_index(p.settings.accent_color));
     theme.set_hide_seasonal_greeting(p.settings.hide_seasonal_greeting);
-    theme.set_seasonal(p.appearance.christmas);
+    theme_pack::apply(
+        &theme,
+        Some(&p.data_root),
+        p.theme_pack_revision,
+        p.appearance.christmas,
+    );
     theme.set_seasonal_unlocked(p.appearance.unlocked);
     theme.set_seasonal_choice(p.settings.appearance_style.index());
     // Read back the actual Slint globals; diagnostics must reveal stale presentation too.
@@ -5592,6 +5689,7 @@ fn presentation_snapshot(ui: &AndroidWindow) -> Value {
         "seasonal": theme.get_seasonal(),
         "seasonal_unlocked": theme.get_seasonal_unlocked(),
         "seasonal_choice": theme.get_seasonal_choice(),
+        "theme_pack_installed": theme.get_pack_revision() != 0,
         "seasonal_greeting_open": ui.get_seasonal_greeting_open()
     });
     let targets = json!({

@@ -3,7 +3,7 @@ import { DesktopNotice, DiagnosticActions } from "components/notice.slint";
 import { UiData, UiActions, Intent } from "state.slint";
 import { Theme } from "theme/palette.slint";
 import { PostalHorizon, PostalSidebarScene, PostalSprig } from "theme/postal.slint";
-export { Theme } from "theme/palette.slint";
+export { Theme, ThemePackPalette } from "theme/palette.slint";
 export { Motion } from "components/motion.slint";
 export { PageViews } from "components/view-toggle.slint";
 export { UiGeometry } from "components/geometry.slint";
@@ -63,7 +63,7 @@ export component AppWindow inherits Window {
     min-height: root.window-min-height;
     default-font-family: "Source Han Sans CN";
     default-font-size: Theme.body-size;
-    icon: Theme.seasonal ? @image-url("../../../resources/appearance/cat-winter.png")
+    icon: Theme.seasonal ? Theme.pack-cat
         : @image-url("../../../resources/icons/app.png");
     property <int> appearance: UiData.appearance;
     property <float> font-scale: UiData.text-scale / 100.0;

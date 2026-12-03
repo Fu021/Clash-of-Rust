@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 clash-client-ui = { path = "../../crates/client-ui" }
-clash-client-core = { path = "../../crates/client-core" }
+clash-client-core = { path = "../../crates/client-core", features = ["theme-packs"] }
 clash-desktop-protocol = { path = "../../crates/desktop-protocol" }
 clash-desktop-shell = { path = "../../crates/desktop-shell" }
 slint.workspace = true

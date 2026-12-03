@@ -427,28 +427,35 @@ impl App {
                     ))
                 }
             }
-            Message::PickFile(edit) => {
+            Message::PickFile(_) | Message::PickTheme => {
                 if self.picking_file || self.exiting || self.working {
                     return Some(none());
                 }
                 self.picking_file = true;
-                self.picking_profile = if *edit {
+                self.picking_theme = matches!(message, Message::PickTheme);
+                let edit = matches!(message, Message::PickFile(true));
+                self.picking_profile = if edit {
                     self.profile_editor.as_ref().map(|p| p.id.clone())
                 } else {
                     None
                 };
-                let edit = *edit;
                 #[cfg(target_os = "macos")]
-                let task = runtime::native::call(move |host| match host.pick_file() {
-                    Ok(receiver) => Message::FilePickStarted(
-                        edit,
-                        Arc::new(std::sync::Mutex::new(Some(receiver))),
-                    ),
-                    Err(error) => Message::FilePicked(edit, Err(error)),
-                });
+                let task = {
+                    let theme = self.picking_theme;
+                    runtime::native::call(move |host| match host.pick_file(theme) {
+                        Ok(receiver) => Message::FilePickStarted(
+                            edit,
+                            Arc::new(std::sync::Mutex::new(Some(receiver))),
+                        ),
+                        Err(error) => Message::FilePicked(edit, Err(error)),
+                    })
+                };
                 #[cfg(not(target_os = "macos"))]
                 let task = Task::perform(
-                    clash_of_rust::file_dialog::choose(self.presentation_language),
+                    clash_of_rust::file_dialog::choose(
+                        self.presentation_language,
+                        self.picking_theme,
+                    ),
                     move |r| Message::FilePicked(edit, r),
                 );
                 task
@@ -473,6 +480,14 @@ impl App {
             Message::FilePicked(edit, result) => {
                 self.picking_file = false;
                 let target = self.picking_profile.take();
+                if std::mem::take(&mut self.picking_theme) {
+                    if let Ok(Some(path)) = result {
+                        return Some(self.install_theme(path.clone()));
+                    } else if let Err(error) = result {
+                        self.show_notice(error.clone(), true);
+                    }
+                    return Some(none());
+                }
                 match result {
                     Ok(Some(path)) => {
                         if *edit {
@@ -497,6 +512,11 @@ impl App {
                     }
                     Ok(None) => {}
                 }
+                none()
+            }
+            Message::ThemeInstalled(result) => {
+                self.picking_file = false;
+                self.finish_theme_import(result);
                 none()
             }
             Message::Key(desktop_runtime::keyboard::Event::KeyPressed {

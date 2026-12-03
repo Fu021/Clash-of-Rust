@@ -1,4 +1,12 @@
 // Design A: solid surfaces, restrained outlines, and a neutral, legible palette.
+export struct ThemePackPalette {
+    canvas: color, canvas-bottom: color, sidebar: color, sidebar-bottom: color,
+    surface: color, inset: color, raised: color, panel-top: color, panel-bottom: color,
+    ink: color, secondary: color, muted: color, trim: color, line: color, subtle-line: color,
+    chrome-hover: color, accent: color, accent-wash: color, primary: color, primary-bottom: color,
+    success: color, success-wash: color,
+}
+
 export global Theme {
     in-out property <float> text-scale: 1;
     out property <length> body-size: 15px * text-scale;
@@ -20,36 +28,45 @@ export global Theme {
     in-out property <bool> seasonal-unlocked;
     in-out property <int> seasonal-choice;
     in-out property <bool> hide-seasonal-greeting;
+    in-out property <ThemePackPalette> pack-palette;
+    in-out property <string> pack-name;
+    in-out property <int> pack-revision;
+    in-out property <bool> pack-example-active;
+    in-out property <image> pack-cat;
+    in-out property <image> pack-wordmark;
+    in-out property <image> pack-landscape;
+    in-out property <image> pack-sprig;
+    in-out property <image> pack-postmark;
     out property <[string]> seasonal-options: [@tr("自动"), @tr("原有主题"), @tr("圣诞主题")];
-    out property <color> trim: #c79b5c;
+    out property <color> trim: seasonal ? pack-palette.trim : accent;
     out property <color> chrome-ink: ink;
     out property <color> chrome-detail: secondary;
     out property <brush> chrome-active: seasonal ? postal-red : inset;
-    out property <color> chrome-hover: seasonal ? #294955 : surface;
+    out property <color> chrome-hover: seasonal ? pack-palette.chrome-hover : surface;
     out property <bool> dark: seasonal || appearance == 0 || (appearance == 2 && system-dark);
-    out property <color> canvas: seasonal ? #0b2532 : dark ? #232321 : #faf9f7;
-    out property <color> sidebar: seasonal ? #0a2432 : dark ? #1b1b1a : #f3f2ee;
-    out property <color> surface: seasonal ? #173641 : dark ? #2a2a28 : #ffffff;
-    out property <color> inset: seasonal ? #11242d : dark ? #1e1e1d : #f3f2ee;
-    out property <color> raised: seasonal ? #234653 : dark ? #31312f : #ffffff;
-    out property <color> ink: seasonal ? #fff1d4 : dark ? #f0efec : #1a1a18;
-    out property <color> secondary: seasonal ? #d9d3c3 : dark ? #c2c0b7 : #55534e;
-    out property <color> muted: seasonal ? #b1c0c3 : dark ? #aaa79f : #716e67;
-    out property <color> line: seasonal ? #d6ad7270 : dark ? #f0efec2b : #1a1a181a;
-    out property <color> subtle-line: seasonal ? #d6ad7236 : dark ? #f0efec17 : #1a1a1814;
-    out property <brush> content-fill: seasonal ? @linear-gradient(180deg, #0b2532 0%, #0d2b38 100%) : canvas;
-    out property <brush> chrome-fill: seasonal ? @linear-gradient(180deg, #0a2432 0%, #122f3d 100%) : sidebar;
-    out property <brush> panel-fill: seasonal ? @linear-gradient(180deg, #1c3d49 0%, #132f3b 100%) : surface;
-    out property <brush> postal-red: @linear-gradient(180deg, #a0473a 0%, #792720 100%);
+    out property <color> canvas: seasonal ? pack-palette.canvas : dark ? #232321 : #faf9f7;
+    out property <color> sidebar: seasonal ? pack-palette.sidebar : dark ? #1b1b1a : #f3f2ee;
+    out property <color> surface: seasonal ? pack-palette.surface : dark ? #2a2a28 : #ffffff;
+    out property <color> inset: seasonal ? pack-palette.inset : dark ? #1e1e1d : #f3f2ee;
+    out property <color> raised: seasonal ? pack-palette.raised : dark ? #31312f : #ffffff;
+    out property <color> ink: seasonal ? pack-palette.ink : dark ? #f0efec : #1a1a18;
+    out property <color> secondary: seasonal ? pack-palette.secondary : dark ? #c2c0b7 : #55534e;
+    out property <color> muted: seasonal ? pack-palette.muted : dark ? #aaa79f : #716e67;
+    out property <color> line: seasonal ? pack-palette.line : dark ? #f0efec2b : #1a1a181a;
+    out property <color> subtle-line: seasonal ? pack-palette.subtle-line : dark ? #f0efec17 : #1a1a1814;
+    out property <brush> content-fill: seasonal ? @linear-gradient(180deg, canvas 0%, pack-palette.canvas-bottom 100%) : canvas;
+    out property <brush> chrome-fill: seasonal ? @linear-gradient(180deg, sidebar 0%, pack-palette.sidebar-bottom 100%) : sidebar;
+    out property <brush> panel-fill: seasonal ? @linear-gradient(180deg, pack-palette.panel-top 0%, pack-palette.panel-bottom 100%) : surface;
+    out property <brush> postal-red: @linear-gradient(180deg, primary 0%, pack-palette.primary-bottom 100%);
     in-out property <int> accent-index: 0;
-    out property <color> accent: seasonal ? #f2ca8d : dark ? AccentPalette.dark-colors[accent-index] : AccentPalette.accent-colors[accent-index];
-    out property <color> accent-wash: seasonal ? #554234 : dark ? AccentPalette.dark-washes[accent-index] : AccentPalette.light-washes[accent-index];
-    out property <color> primary: seasonal ? #a0473a : AccentPalette.accent-colors[accent-index];
+    out property <color> accent: seasonal ? pack-palette.accent : dark ? AccentPalette.dark-colors[accent-index] : AccentPalette.accent-colors[accent-index];
+    out property <color> accent-wash: seasonal ? pack-palette.accent-wash : dark ? AccentPalette.dark-washes[accent-index] : AccentPalette.light-washes[accent-index];
+    out property <color> primary: seasonal ? pack-palette.primary : AccentPalette.accent-colors[accent-index];
     out property <brush> primary-fill: seasonal ? postal-red : primary;
     out property <color> primary-edge: seasonal ? trim : primary;
     out property <color> primary-ink: seasonal ? ink : #ffffff;
-    out property <color> success: seasonal ? #a7dbb2 : dark ? #7ec598 : #2f7a4c;
-    out property <color> success-wash: seasonal ? #22453f : dark ? #203c34 : #edf8f0;
+    out property <color> success: seasonal ? pack-palette.success : dark ? #7ec598 : #2f7a4c;
+    out property <color> success-wash: seasonal ? pack-palette.success-wash : dark ? #203c34 : #edf8f0;
     out property <color> warning: dark ? #e2b464 : #a2641a;
     out property <color> warning-wash: dark ? #3b3428 : #fff7e5;
     out property <color> danger: dark ? #ef8b7f : #b4372b;

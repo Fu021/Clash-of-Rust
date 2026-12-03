@@ -65,6 +65,7 @@
     <string name="import_in_progress">A local configuration picker is already open.</string>
     <string name="import_request_invalid">The local file request is invalid.</string>
     <string name="import_too_large">The subscription exceeds 10 MiB.</string>
+    <string name="theme_import_too_large">The theme package exceeds 2 MiB.</string>
     <string name="import_default_name">Imported configuration</string>
     <string name="vpn_authorization_pending">A VPN authorization request is already in progress.</string>
     <string name="vpn_authorization_open_failed">Could not open VPN authorization: %1$s</string>

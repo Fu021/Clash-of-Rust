@@ -10,7 +10,8 @@ export component SeasonalGreeting inherits Rectangle {
     in property <length> safe-bottom;
     in property <length> safe-left;
     in property <length> safe-right;
-    out property <bool> opened: Theme.seasonal && !Theme.hide-seasonal-greeting && !root.acknowledged && !root.blocked;
+    out property <bool> opened: Theme.seasonal && Theme.pack-revision == 0
+        && !Theme.hide-seasonal-greeting && !root.acknowledged && !root.blocked;
     property <bool> acknowledged;
     property <bool> hide-next-time;
     callback dismissed(bool);

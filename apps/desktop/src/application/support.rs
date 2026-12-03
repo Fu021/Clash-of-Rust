@@ -116,6 +116,100 @@ impl App {
         self.prepare_diagnostics(context, false)
     }
 
+    pub(super) fn install_theme(&mut self, path: std::path::PathBuf) -> Task<Message> {
+        let language = self.presentation_language;
+        let Some(root) = self.installation_root.clone() else {
+            self.show_notice(
+                language
+                    .text(
+                        "无法确定应用数据目录",
+                        "Cannot locate the application data directory",
+                    )
+                    .into(),
+                true,
+            );
+            return Task::none();
+        };
+        self.picking_file = true;
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    use clash_client_core::config::theme_pack;
+                    theme_pack::read(&path)
+                        .and_then(|bytes| theme_pack::install(&root, &bytes))
+                        .map_err(|error| format!("{error:#}"))
+                })
+                .await
+                .map_err(|error| error.to_string())?
+            },
+            Message::ThemeInstalled,
+        )
+    }
+
+    pub(super) fn finish_theme_import(&mut self, result: &Result<String, String>) {
+        match result {
+            Ok(name) => {
+                self.theme_pack_revision = self.theme_pack_revision.wrapping_add(1).max(1);
+                self.show_notice(
+                    match self.presentation_language {
+                        Language::SimplifiedChinese => format!("已导入主题包“{name}”"),
+                        Language::English => format!("Imported theme “{name}”"),
+                    },
+                    false,
+                );
+            }
+            Err(error) => self.show_notice(error.clone(), true),
+        }
+    }
+
+    pub(super) fn remove_theme(&mut self) {
+        let Some(root) = self
+            .installation_root
+            .as_deref()
+            .filter(|_| !self.picking_file)
+        else {
+            return;
+        };
+        match clash_client_core::config::theme_pack::remove(root) {
+            Ok(()) => {
+                self.theme_pack_revision = 0;
+                self.show_notice(
+                    match self.presentation_language {
+                        Language::SimplifiedChinese => "已移除主题包".into(),
+                        Language::English => "Theme removed".into(),
+                    },
+                    false,
+                );
+            }
+            Err(error) => self.show_notice(format!("{error:#}"), true),
+        }
+    }
+
+    pub(super) fn export_theme_prompt(&mut self) {
+        let Some(root) = self.installation_root.clone() else {
+            self.show_notice("无法确定应用数据目录".into(), true);
+            return;
+        };
+        let directory = root.join("exports");
+        let path = directory.join(clash_client_core::config::theme_pack::PROMPT_NAME);
+        match clash_client_core::config::atomic_write(
+            &path,
+            clash_client_core::config::theme_pack::AGENT_PROMPT.as_bytes(),
+        ) {
+            Ok(()) => {
+                self.show_notice(
+                    match self.presentation_language {
+                        Language::SimplifiedChinese => format!("提示词已导出：{}", path.display()),
+                        Language::English => format!("Prompt exported: {}", path.display()),
+                    },
+                    false,
+                );
+                let _ = clash_desktop_shell::platform::open_directory(&directory);
+            }
+            Err(error) => self.show_notice(format!("{error:#}"), true),
+        }
+    }
+
     pub(super) fn prepare_diagnostics(&mut self, context: &str, reporting: bool) -> Task<Message> {
         if self.diagnosing {
             return Task::none();

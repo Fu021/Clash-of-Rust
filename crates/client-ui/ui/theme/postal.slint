@@ -9,49 +9,49 @@ export component PostalLandscape inherits Rectangle {
     background: Theme.canvas;
     Image {
         width: parent.width; height: parent.height;
-        source: @image-url("../../../../resources/appearance/winter-home-compact.png");
+        source: Theme.pack-landscape;
         image-fit: cover;
     }
     if root.inline-art: Rectangle {
-        background: @linear-gradient(90deg, #1a3945 0%, #1a3945ed 27%, #1a3945d6 53%, #1a394570 76%, #1a394500 100%);
+        background: @linear-gradient(90deg, Theme.surface 0%, Theme.surface.with-alpha(0.93) 27%, Theme.surface.with-alpha(0.84) 53%, Theme.surface.with-alpha(0.44) 76%, transparent 100%);
     }
-    if !root.connected: Rectangle { background: #12253628; }
+    if !root.connected: Rectangle { background: Theme.inset.with-alpha(0.16); }
     Rectangle {
         x: 0px; y: parent.height - 1px; width: parent.width; height: 1px;
-        background: root.connected ? #c89b57 : #9eb7c3;
+        background: root.connected ? Theme.trim : Theme.muted;
     }
 }
 
 export component PostalSprig inherits Image {
-    source: @image-url("../../../../resources/appearance/sprig.svg");
+    source: Theme.pack-sprig;
     image-fit: contain;
 }
 
 export component PostalPostmark inherits Image {
-    source: @image-url("../../../../resources/appearance/postmark.svg");
+    source: Theme.pack-postmark;
     image-fit: contain;
 }
 
 export component PostalSidebarScene inherits Rectangle {
     clip: true;
     Image {
-        source: @image-url("../../../../resources/appearance/winter-home-compact.png");
+        source: Theme.pack-landscape;
         width: parent.width; height: parent.height; image-fit: cover;
     }
     Rectangle {
-        background: @linear-gradient(180deg, #0d2937 0%, #0d293730 30%, #0d29374a 72%, #122f3d 100%);
+        background: @linear-gradient(180deg, Theme.sidebar 0%, Theme.sidebar.with-alpha(0.19) 30%, Theme.sidebar.with-alpha(0.29) 72%, Theme.pack-palette.sidebar-bottom 100%);
     }
 }
 
 export component PostalHorizon inherits Rectangle {
     clip: true;
     Image {
-        source: @image-url("../../../../resources/appearance/winter-home-compact.png");
+        source: Theme.pack-landscape;
         width: parent.width; height: parent.height;
         image-fit: cover; opacity: 0.20;
     }
     Rectangle {
-        background: @linear-gradient(180deg, #0d2b38 0%, #0d2b3800 68%, #0d2b3870 100%);
+        background: @linear-gradient(180deg, Theme.pack-palette.canvas-bottom 0%, transparent 68%, Theme.pack-palette.canvas-bottom.with-alpha(0.44) 100%);
     }
 }
 
@@ -71,7 +71,7 @@ export component PostalAirmail inherits Rectangle {
         x: 8px + index * 16px; y: 0px;
         width: 9px; height: 3px;
         viewbox-width: 9; viewbox-height: 3;
-        fill: mod(index, 2) == 0 ? #a1504e : #547d9b;
+        fill: mod(index, 2) == 0 ? Theme.primary : Theme.muted;
         commands: "M3 0H9L6 3H0Z";
     }
 }

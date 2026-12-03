@@ -57,6 +57,7 @@ android {
     sourceSets["main"].jniLibs.directories.add(layout.projectDirectory.dir("native-libs").asFile.path)
     sourceSets["main"].assets.directories.add(layout.projectDirectory.dir("offline-assets").asFile.path)
     sourceSets["main"].res.directories.add(layout.projectDirectory.dir("generated-res").asFile.path)
+    sourceSets["androidTest"].assets.directories.add(layout.projectDirectory.dir("../../../resources/appearance/examples").asFile.path)
     lint { abortOnError = true }
 }
 dependencies {

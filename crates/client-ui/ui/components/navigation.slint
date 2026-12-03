@@ -16,7 +16,7 @@ export component NavigationItem inherits Rectangle {
     height: max(36px, Theme.body-size * 1.5 + 10px);
     border-radius: 8px;
     border-width: 1px;
-    border-color: root.keyboard-focus && key-scope.has-focus ? (Theme.seasonal ? #f4d49c : Theme.accent)
+    border-color: root.keyboard-focus && key-scope.has-focus ? Theme.accent
         : Theme.seasonal && root.selected ? Theme.trim : transparent;
     property <bool> keyboard-focus;
     property <bool> interactive: !ControlAccess.modal-blocked() && !ControlAccess.notice-blocked();

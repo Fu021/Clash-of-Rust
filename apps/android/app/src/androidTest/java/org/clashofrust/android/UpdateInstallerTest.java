@@ -43,7 +43,7 @@ public class UpdateInstallerTest {
                     code.set(activity.installPermission.begin(source, false));
                     assertTrue(UpdateInstaller.PermissionRequest.handles(code.get()));
                     MainActivity.FilePicker picker = new MainActivity.FilePicker();
-                    assertTrue(picker.reserve(42));
+                    assertTrue(picker.reserve(42, false));
                     assertFalse(UpdateInstaller.PermissionRequest.handles(picker.launch()));
                 } catch (IOException error) {
                     throw new AssertionError(error);

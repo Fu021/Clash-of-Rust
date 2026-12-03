@@ -19,6 +19,8 @@ pub mod source_view;
 pub use locale::{Language, LanguagePreference};
 pub mod appearance;
 mod ports;
+#[cfg(feature = "theme-packs")]
+pub mod theme_pack;
 pub use ports::reserve_controller;
 mod profile;
 pub use profile::Profile;

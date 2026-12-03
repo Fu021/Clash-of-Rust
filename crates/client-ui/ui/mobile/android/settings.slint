@@ -109,14 +109,14 @@ export component AndroidSettings inherits PageSurface {
         VerticalLayout { alignment: start; spacing: 20px;
             AndroidHelp { }
             if root.width < 760px: VerticalLayout { alignment: start; spacing: 20px; padding-bottom: 20px;
-                AndroidLanguage { } AndroidConnection { } AndroidNetwork { } AppearanceSettings { custom-font-size: false; } AndroidUpdates { } ScheduleSettings { }
+                AndroidLanguage { } AndroidConnection { } AndroidNetwork { } AppearanceSettings { custom-font-size: false; theme-pack-support: true; } AndroidUpdates { } ScheduleSettings { }
             }
             if root.width >= 760px: HorizontalLayout { spacing: 20px; width: root.width;
                 VerticalLayout { width: (root.width - 20px) / 2; horizontal-stretch: 0; alignment: start; spacing: 20px;
                     AndroidLanguage { } AndroidConnection { } AndroidNetwork { }
                 }
                 VerticalLayout { width: (root.width - 20px) / 2; horizontal-stretch: 0; alignment: start; spacing: 20px;
-                    AppearanceSettings { custom-font-size: false; } AndroidUpdates { } ScheduleSettings { }
+                    AppearanceSettings { custom-font-size: false; theme-pack-support: true; } AndroidUpdates { } ScheduleSettings { }
                 }
             }
         }

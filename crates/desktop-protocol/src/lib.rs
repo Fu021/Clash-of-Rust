@@ -90,7 +90,7 @@ impl<T: Clone> List<T> {
 }
 include!(concat!(env!("OUT_DIR"), "/contract.rs"));
 
-pub const PROTOCOL: u32 = 25;
+pub const PROTOCOL: u32 = 26;
 pub const LIMIT: usize = 8 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Size {
@@ -130,7 +130,10 @@ pub enum WindowCommand {
     Resize(Size),
     MinSize(Option<Size>),
     FocusInput(String),
-    PickFile(u64),
+    PickFile {
+        id: u64,
+        theme: bool,
+    },
     Yaml {
         id: i32,
         result: Result<String, String>,

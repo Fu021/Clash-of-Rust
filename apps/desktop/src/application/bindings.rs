@@ -1147,7 +1147,7 @@ impl native::Host for DesktopHost {
         }
     }
     #[cfg(target_os = "macos")]
-    fn pick_file(&mut self) -> Result<clash_of_rust::file_dialog::Session, String> {
+    fn pick_file(&mut self, theme: bool) -> Result<clash_of_rust::file_dialog::Session, String> {
         let Some(window) = self.window.as_ref().filter(|w| w.closing.is_none()) else {
             return Err("没有可用的界面窗口".into());
         };
@@ -1155,7 +1155,10 @@ impl native::Host for DesktopHost {
         let id = self.next_picker;
         let (sender, receiver) = tokio::sync::oneshot::channel();
         self.pickers.insert(id, sender);
-        window.send(HostPacket::Command(wire::WindowCommand::PickFile(id)));
+        window.send(HostPacket::Command(wire::WindowCommand::PickFile {
+            id,
+            theme,
+        }));
         Ok(receiver)
     }
     fn quit(&mut self) {

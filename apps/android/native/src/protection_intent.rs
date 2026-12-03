@@ -30,6 +30,9 @@ fn allowed(intent: MobileIntent, value: &str) -> bool {
             | MobileIntent::RestartCore
             | MobileIntent::Appearance
             | MobileIntent::AppearanceStyle
+            | MobileIntent::ImportTheme
+            | MobileIntent::RemoveTheme
+            | MobileIntent::ExportThemePrompt
             | MobileIntent::HideSeasonalGreeting
             | MobileIntent::Accent
             | MobileIntent::TextScale

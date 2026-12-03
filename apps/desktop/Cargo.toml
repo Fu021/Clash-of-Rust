@@ -12,7 +12,7 @@ path = "src/tun_launcher.rs"
 
 [dependencies]
 clash-client-runtime = { path = "../../crates/client-runtime" }
-clash-client-core = { path = "../../crates/client-core" }
+clash-client-core = { path = "../../crates/client-core", features = ["theme-packs"] }
 clash-desktop-protocol = { path = "../../crates/desktop-protocol" }
 clash-desktop-shell = { path = "../../crates/desktop-shell" }
 arboard = { version = "3.7", default-features = false }

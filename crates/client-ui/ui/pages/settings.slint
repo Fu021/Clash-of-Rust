@@ -127,7 +127,7 @@ export component SettingsPage inherits PageSurface {
                 appearance-section := SettingsSection {
                     title: @tr("外观");
                     ListPanel {
-                        if Theme.seasonal-unlocked: FormRow { title: @tr("外观风格");
+                        if Theme.seasonal-unlocked && Theme.pack-revision == 0: FormRow { title: @tr("外观风格");
                             ChoiceBar {
                                 available-width: 330px * Theme.text-scale;
                                 horizontal-stretch: 0;
@@ -138,7 +138,7 @@ export component SettingsPage inherits PageSurface {
                                 chosen(index) => { UiActions.dispatch(Intent.appearance-style, "" + index, ""); }
                             }
                         }
-                        if Theme.seasonal-unlocked: Divider { }
+                        if Theme.seasonal-unlocked && Theme.pack-revision == 0: Divider { }
                         if !Theme.seasonal: FormRow { title: Theme.seasonal-unlocked ? @tr("明暗模式") : @tr("主题");
                             ChoiceBar {
                                 available-width: 220px * Theme.text-scale; horizontal-stretch: 0;
@@ -155,6 +155,15 @@ export component SettingsPage inherits PageSurface {
                         if !Theme.seasonal: Divider { }
                         FormRow { title: @tr("字号");
                             Select { geometry-key: "text-scale"; width: 100px; horizontal-stretch: 0; value: "" + UiData.text-scale + "%"; options: ["80%", "90%", "100%", "110%", "125%", "150%"]; enabled: !UiData.exiting; selected(index, value) => { UiActions.dispatch(Intent.text-scale, value, ""); } }
+                        }
+                        Divider { }
+                        FormRow { title: @tr("主题包"); hint: Theme.pack-revision != 0 ? Theme.pack-name : "";
+                            ActionButton { text: @tr("导入主题包"); compact: true; enabled: !UiData.exiting; clicked => { UiActions.dispatch(Intent.import-theme, "", ""); } }
+                            if Theme.pack-revision != 0: ActionButton { text: @tr("移除"); compact: true; quiet: true; enabled: !UiData.exiting; clicked => { UiActions.dispatch(Intent.remove-theme, "", ""); } }
+                        }
+                        Divider { }
+                        FormRow { title: @tr("Agent 提示词");
+                            ActionButton { text: @tr("导出"); compact: true; enabled: !UiData.exiting; clicked => { UiActions.dispatch(Intent.export-theme-prompt, "", ""); } }
                         }
                         Divider { }
                         FormRow { title: @tr("窗口大小");

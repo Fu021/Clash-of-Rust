@@ -12,7 +12,7 @@ export enum MobileIntent {
     rule-shortcut, log-level, clear-logs, export-logs, export-diagnostics, copy-diagnostics, report-issue, probe, network-tool, probe-cancel,
     site-start, site-cancel, site-category, site-filter, site-retest, site-probe, site-detail, claude-start, claude-browser-retry, claude-cancel, claude-protection, export-report,
     appearance, appearance-style, accent, text-scale, language, dns-override, ipv6, udp, save-ports, interval, subscription-interval, update-interval, update-geo, check-update, install-update, cancel-update, open-release, update-prereleases, fake-ip, fake-ip-add, fake-ip-remove, fake-ip-restore-defaults, open-guide,
-    hide-seasonal-greeting, open-website,
+    hide-seasonal-greeting, open-website, import-theme, remove-theme, export-theme-prompt,
 }
 export global MobileActions {
     callback request(MobileIntent, string, string);

@@ -8,6 +8,9 @@ fn allowed_during_protection(intent: Intent, value: &str) -> bool {
             | Intent::RestartCore
             | Intent::Appearance
             | Intent::AppearanceStyle
+            | Intent::ImportTheme
+            | Intent::RemoveTheme
+            | Intent::ExportThemePrompt
             | Intent::DismissSeasonalGreeting
             | Intent::AccentPicker
             | Intent::AccentColor
@@ -308,6 +311,15 @@ impl App {
                 "1" => ThemeMode::Light,
                 _ => ThemeMode::System,
             }),
+            Intent::ImportTheme => Message::PickTheme,
+            Intent::RemoveTheme => {
+                self.remove_theme();
+                return Task::none();
+            }
+            Intent::ExportThemePrompt => {
+                self.export_theme_prompt();
+                return Task::none();
+            }
             Intent::AppearanceStyle => {
                 use clash_client_core::config::appearance::{Appearance, Style};
                 let appearance =

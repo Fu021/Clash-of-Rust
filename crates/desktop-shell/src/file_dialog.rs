@@ -1,4 +1,4 @@
-//! OS-native YAML selection, loaded only when requested. No GTK UI or browser.
+//! OS-native file selection, loaded only when requested.
 use crate::{config::Language, messages};
 use std::path::PathBuf;
 
@@ -11,12 +11,15 @@ pub fn closed_message(language: Language) -> &'static str {
 }
 
 #[cfg(target_os = "macos")]
-pub fn begin(language: Language) -> Result<Session, String> {
+pub fn begin(language: Language, theme: bool) -> Result<Session, String> {
     use objc2::Message;
     use objc2_app_kit::{NSApplication, NSModalResponseOK, NSOpenPanel};
-    use objc2_foundation::MainThreadMarker;
+    use objc2_foundation::{MainThreadMarker, NSString};
     let mtm = MainThreadMarker::new().ok_or(messages::file_dialog_main_thread(language))?;
     let panel = NSOpenPanel::openPanel(mtm);
+    if theme {
+        panel.setMessage(Some(&NSString::from_str(title(language, true))));
+    }
     panel.setCanChooseDirectories(false);
     panel.setCanChooseFiles(true);
     panel.setAllowsMultipleSelection(false);
@@ -52,13 +55,13 @@ pub fn begin(language: Language) -> Result<Session, String> {
 }
 
 #[cfg(windows)]
-pub async fn choose(language: Language) -> Result<Option<PathBuf>, String> {
-    tokio::task::spawn_blocking(move || windows_choose(language))
+pub async fn choose(language: Language, theme: bool) -> Result<Option<PathBuf>, String> {
+    tokio::task::spawn_blocking(move || windows_choose(language, theme))
         .await
         .map_err(|e| e.to_string())?
 }
 #[cfg(windows)]
-fn windows_choose(language: Language) -> Result<Option<PathBuf>, String> {
+fn windows_choose(language: Language, theme: bool) -> Result<Option<PathBuf>, String> {
     use windows::Win32::{
         System::Com::{
             CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
@@ -86,7 +89,7 @@ fn windows_choose(language: Language) -> Result<Option<PathBuf>, String> {
         let _com = Com;
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
             .map_err(|e| e.to_string())?;
-        let title: Vec<u16> = messages::file_dialog_title(language)
+        let title: Vec<u16> = title(language, theme)
             .encode_utf16()
             .chain(std::iter::once(0))
             .collect();
@@ -113,8 +116,8 @@ fn windows_choose(language: Language) -> Result<Option<PathBuf>, String> {
 }
 
 #[cfg(target_os = "linux")]
-pub async fn choose(language: Language) -> Result<Option<PathBuf>, String> {
-    async fn open(language: Language) -> anyhow::Result<Option<PathBuf>> {
+pub async fn choose(language: Language, theme: bool) -> Result<Option<PathBuf>, String> {
+    async fn open(language: Language, theme: bool) -> anyhow::Result<Option<PathBuf>> {
         use futures_util::StreamExt;
         use zbus::{OwnedObjectPath, OwnedVariant, Proxy, Variant};
         let connection = zbus::Connection::session().await?;
@@ -148,10 +151,7 @@ pub async fn choose(language: Language) -> Result<Option<PathBuf>, String> {
             ("directory", Variant::from(false)),
         ]);
         let handle: OwnedObjectPath = chooser
-            .call(
-                "OpenFile",
-                &("", messages::file_dialog_title(language), options),
-            )
+            .call("OpenFile", &("", title(language, theme), options))
             .await?;
         anyhow::ensure!(
             handle.as_str() == path,
@@ -184,7 +184,15 @@ pub async fn choose(language: Language) -> Result<Option<PathBuf>, String> {
             .map_err(|_| anyhow::anyhow!(messages::file_dialog_requires_local_file(language)))?;
         Ok(Some(path))
     }
-    open(language)
+    open(language, theme)
         .await
         .map_err(|error| messages::file_dialog_failed(language, format_args!("{error:#}")))
+}
+
+fn title(language: Language, theme: bool) -> &'static str {
+    if theme {
+        language.text("选择主题包", "Select theme package")
+    } else {
+        messages::file_dialog_title(language)
+    }
 }

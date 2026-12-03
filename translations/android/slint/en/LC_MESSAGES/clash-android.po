@@ -1510,6 +1510,15 @@ msgstr "Confirm removal"
 msgid "移除"
 msgstr "Remove"
 
+msgid "导入主题包"
+msgstr "Import theme"
+
+msgid "移除主题包"
+msgstr "Remove theme"
+
+msgid "导出 Agent 提示词"
+msgstr "Export agent prompt"
+
 msgid "移除后，这些应用将跟随订阅规则。"
 msgstr "These apps will follow subscription rules after removal."
 
