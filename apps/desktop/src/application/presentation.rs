@@ -997,7 +997,7 @@ impl App {
         );
         data.set_site_exit_flagged(flag.is_some());
         data.set_site_exit_flag(flag.unwrap_or_default().into());
-        let categories: Vec<_> = report
+        let categories = report
             .categories
             .into_iter()
             .map(|category| {
@@ -1013,16 +1013,7 @@ impl App {
                 }
             })
             .collect();
-        reconcile(
-            &models.categories,
-            categories
-                .chunks(2)
-                .map(|pair| CategoryPair {
-                    left: pair[0].clone(),
-                    right: pair.get(1).cloned().unwrap_or_default(),
-                })
-                .collect(),
-        );
+        reconcile(&models.categories, categories);
         let indices: Vec<_> = (0..ip_check::services().len())
             .filter(|index| self.site_matches(*index, query))
             .collect();

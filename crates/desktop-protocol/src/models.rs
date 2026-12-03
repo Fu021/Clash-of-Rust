@@ -11,7 +11,7 @@ pub struct ViewModels {
     pub connections: List<ConnectionItem>,
     pub rules: List<RuleItem>,
     pub logs: List<LogItem>,
-    pub categories: List<CategoryPair>,
+    pub categories: List<CategoryItem>,
     pub site_results: List<ReportItem>,
     pub claude_results: List<ReportItem>,
 }

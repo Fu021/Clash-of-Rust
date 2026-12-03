@@ -1,8 +1,10 @@
 import { PageSurface, Disclosure, Entrance, Motion } from "../../components/motion.slint";
+import { PageTurn } from "../../components/page-turn.slint";
 import { ListReorderGesture, ListReorderPreview } from "../../components/list-reorder.slint";
 import { PageViews, ViewModeIcon } from "../../components/view-toggle.slint";
-import { GeometryTarget } from "../../components/geometry.slint";
+import { GeometryTarget, UiGeometry } from "../../components/geometry.slint";
 import { IpStatusText } from "../../components/ip-status.slint";
+import { ReportColumns, ReportColumn } from "../../components/report-columns.slint";
 import { Panel } from "../../components/controls.slint";
 import { NetworkTools, NetworkToolMenu, NetworkToolHeading, NetworkToolOptions } from "../../components/network-tools.slint";
 import { MobileTypography } from "typography.slint";
@@ -130,6 +132,7 @@ export component MobileHome inherits PageSurface {
 
 component NodeCard inherits MCard {
     postal-ticket: true;
+    if UiGeometry.enabled: GeometryTarget { key: "proxy-node:" + root.group + "/" + root.item.name; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
     in property <NodeItem> item;
     in property <string> group;
     in property <bool> detailed;
@@ -188,7 +191,18 @@ export component MobileProxies inherits PageSurface {
         self.detail-node = self.detail-group == group && self.detail-node == node ? "" : node;
         self.detail-group = group;
     }
-    MScroll { content-key: MobileView.query + "/" + MobileView.node-sort + "/" + MobileData.group-page-index + "/" + (MobileData.groups-paginated ? "paged" : "all"); VerticalLayout { alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
+    pager := PageTurn {
+        context: scroll.content-key + "/" + MobileData.group-page-index; viewport-top: scroll.absolute-position.y;
+        scroll-y <=> scroll.content-y; bottom: min(0px, scroll.height - scroll.content-height);
+        turn(direction, group-id) => {
+            if group-id == "" {
+                MobileActions.request(MobileIntent.group-page, "" + max(0, MobileData.group-page-index + direction), "");
+            } else {
+                MobileActions.request(MobileIntent.node-page, group-id, "" + direction);
+            }
+        }
+    }
+    scroll := MScroll { content-key: MobileView.query + "/" + MobileView.node-sort + "/" + (MobileData.groups-paginated ? "paged" : "all"); VerticalLayout { alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
         HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
             MButton { geometry-key: "nodes-view"; width: 48px; height: 48px; horizontal-stretch: 0; quiet: true;
                 accessible-label: PageViews.nodes-list ? @tr("切换到宫格视图") : @tr("切换到列表视图");
@@ -214,7 +228,7 @@ export component MobileProxies inherits PageSurface {
                 clicked => { MobileActions.request(MobileIntent.delay-all, "", ""); }
             }
         }
-        HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
+        group-summary := HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
             MSmall { text: MobileData.group-page; }
             MButton { geometry-key: "groups-pagination"; text: MobileData.groups-paginated ? @tr("显示全部") : @tr("分页显示"); compact: true; quiet: true; width: max(100px, MobileTypography.font-size(13) * 7 + 20px); horizontal-stretch: 0;
                 clicked => { MobileActions.request(MobileIntent.group-pagination, MobileData.groups-paginated ? "false" : "true", ""); }
@@ -266,9 +280,10 @@ export component MobileProxies inherits PageSurface {
                     }
                     HorizontalLayout { alignment: start;
                         MPagination {
+                            geometry-key: "group-node-page:" + group.id;
                             status: group.page; previous-enabled: group.previous; next-enabled: group.next;
                             compact: root.width >= 640px; horizontal-stretch: self.compact ? 0 : 1;
-                            turn(direction) => { MobileActions.request(MobileIntent.node-page, group.id, "" + direction); }
+                            turn(direction) => { pager.request-at(direction, group.id, group-body.absolute-position.y); }
                         }
                     }
                 }
@@ -277,7 +292,7 @@ export component MobileProxies inherits PageSurface {
         if MobileData.groups-paginated: MPagination {
             geometry-key: "groups-page";
             status: MobileData.group-page; previous-enabled: MobileData.group-previous; next-enabled: MobileData.group-next;
-            compact: root.width < 360px; turn(direction) => { MobileActions.request(MobileIntent.group-page, "" + max(0, MobileData.group-page-index + direction), ""); }
+            compact: root.width < 360px; turn(direction) => { pager.request-at(direction, "", group-summary.absolute-position.y + group-summary.height + MobileTypography.gap); }
         }
     } }
 }
@@ -299,7 +314,12 @@ export component MobileSubscriptions inherits PageSurface {
     motion-revision: PageViews.profiles-list ? 1 : 0;
     motion-enabled: Motion.layout-active;
     property <string> expanded-id;
-    MScroll { content-key: MobileView.query + "/" + MobileData.profile-page-index + "/" + (MobileData.profiles-paginated ? "paged" : "all"); VerticalLayout { alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
+    pager := PageTurn {
+        context: scroll.content-key + "/" + MobileData.profile-page-index; viewport-top: scroll.absolute-position.y;
+        scroll-y <=> scroll.content-y; bottom: min(0px, scroll.height - scroll.content-height);
+        turn(direction, scope) => { MobileActions.request(MobileIntent.profile-page, "" + max(0, MobileData.profile-page-index + direction), ""); }
+    }
+    scroll := MScroll { content-key: MobileView.query + "/" + (MobileData.profiles-paginated ? "paged" : "all"); VerticalLayout { alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
         HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
             MButton { geometry-key: "profiles-view"; width: 48px; height: 48px; horizontal-stretch: 0; quiet: true;
                 accessible-label: PageViews.profiles-list ? @tr("切换到宫格视图") : @tr("切换到列表视图");
@@ -401,7 +421,7 @@ export component MobileSubscriptions inherits PageSurface {
         if MobileData.profiles-paginated: MPagination {
             geometry-key: "profiles-page";
             status: MobileData.profile-page; previous-enabled: MobileData.profile-previous; next-enabled: MobileData.profile-next;
-            compact: root.width < 360px; turn(direction) => { MobileActions.request(MobileIntent.profile-page, "" + max(0, MobileData.profile-page-index + direction), ""); }
+            compact: root.width < 360px; turn(direction) => { pager.request-at(direction, "", profile-grid.absolute-position.y); }
         }
     } }
 }
@@ -549,25 +569,31 @@ component ConnectionsRow inherits Rectangle {
     if !root.last: MDivider { y: parent.height - 1px; width: parent.width; }
 }
 component ConnectionsFooter inherits HorizontalLayout {
+    callback page-requested(int);
     alignment: start; vertical-stretch: 0;
     MPagination {
         geometry-key: "connections-pagination";
         status: MobileData.connection-page;
         previous-enabled: MobileData.connection-previous; next-enabled: MobileData.connection-next;
         compact: root.width >= 640px; horizontal-stretch: self.compact ? 0 : 1;
-        turn(direction) => { MobileActions.request(MobileIntent.connection-page, "" + direction, ""); }
+        turn(direction) => { root.page-requested(direction); }
     }
 }
 export component MobileConnections inherits PageSurface {
     property <bool> scrolling-footer: root.height < 420px || Theme.text-scale > 1.25 || MobileView.keyboard-inset > 0px;
     property <int> last-list-index: max(1, MobileData.connections.length) + (root.scrolling-footer ? 1 : 0);
+    pager := PageTurn {
+        context: list.content-key + "/" + MobileData.connection-page-index;
+        scroll-y <=> list.content-y; bottom: min(0px, list.visible-height - list.content-height);
+        turn(direction, scope) => { MobileActions.request(MobileIntent.connection-page, "" + direction, ""); }
+    }
     VerticalLayout { spacing: MobileTypography.gap;
         Panel {
             GeometryTarget { key: "connections-card"; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
             GeometryTarget { key: "connections-list"; bounds: [list.absolute-position.x, list.absolute-position.y, list.width, list.height]; }
             clip: true;
             list := ListView { x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
-                content-key: MobileData.connection-page-index + "/" + MobileView.query + "/" + MobileView.connection-sort;
+                content-key: MobileView.query + "/" + MobileView.connection-sort;
                 for index in root.last-list-index + 1: Rectangle {
                     height: index == 0 ? header.header-height : content.preferred-height;
                     TouchArea {
@@ -579,7 +605,7 @@ export component MobileConnections inherits PageSurface {
                     content := VerticalLayout { x: 0px; y: 0px; width: parent.width; height: self.preferred-height; alignment: start; spacing: 0px;
                         if index > 0 && index <= MobileData.connections.length: ConnectionsRow { item: MobileData.connections[index - 1]; last: index == MobileData.connections.length; }
                         if index == 1 && MobileData.connections.length == 0: MSmall { text: @tr("没有匹配的连接"); height: 64px; horizontal-alignment: center; }
-                        if root.scrolling-footer && index == root.last-list-index: ConnectionsFooter { }
+                        if root.scrolling-footer && index == root.last-list-index: ConnectionsFooter { page-requested(direction) => { pager.request(direction, "", -header.header-height); } }
                     }
                 }
             }
@@ -589,7 +615,7 @@ export component MobileConnections inherits PageSurface {
                 ConnectionsToolbar { }
             }
         }
-        if !root.scrolling-footer: ConnectionsFooter { }
+        if !root.scrolling-footer: ConnectionsFooter { page-requested(direction) => { pager.request(direction, "", 0px); } }
     }
 }
 
@@ -685,15 +711,17 @@ export component RulesRow inherits MCard {
     }
 }
 component RulesFooter inherits GridLayout {
+    callback page-requested(int);
     property <bool> wide: root.width >= 640px && Theme.text-scale <= 1.25;
     spacing: MobileTypography.gap; vertical-stretch: 0;
     padding-top: MobileTypography.small-gap; padding-bottom: MobileTypography.small-gap;
     MPagination {
+        geometry-key: "rules-pagination";
         col: 0; row: 0; compact: true; horizontal-stretch: root.wide ? 0 : 1;
         alignment: root.wide ? start : center;
         status: MobileData.rule-page;
         previous-enabled: !MobileData.working && MobileData.rule-previous; next-enabled: !MobileData.working && MobileData.rule-next;
-        turn(direction) => { MobileActions.request(MobileIntent.rule-page, "" + direction, ""); }
+        turn(direction) => { root.page-requested(direction); }
     }
     if MobileData.rule-dirty: MCard {
         col: root.wide ? 1 : 0; row: root.wide ? 0 : 1;
@@ -716,6 +744,11 @@ export component MobileRules inherits PageSurface {
     property <int> displayed-rows: max(1, MobileData.rules.length);
     property <length> card-padding: root.width < 420px ? 8px : Theme.card-padding;
     property <bool> scrolling-footer: root.height < 420px || Theme.text-scale > 1.25 || MobileView.keyboard-inset > 0px;
+    pager := PageTurn {
+        context: list.content-key + "/" + MobileData.rule-page-index;
+        scroll-y <=> list.content-y; bottom: min(0px, list.visible-height - list.content-height);
+        turn(direction, scope) => { if !MobileData.working { MobileActions.request(MobileIntent.rule-page, "" + direction, ""); } }
+    }
     VerticalLayout { spacing: MobileTypography.gap;
         Rectangle {
             clip: true;
@@ -735,7 +768,7 @@ export component MobileRules inherits PageSurface {
             }
             list := ListView {
                 width: parent.width; height: parent.height;
-                content-key: MobileData.rule-page-index + "/" + MobileView.query + "/" + MobileData.rule-profile + "/" + MobileView.rule-source;
+                content-key: MobileView.query + "/" + MobileData.rule-profile + "/" + MobileView.rule-source;
                 mouse-drag-pan-enabled: !gesture.reordering;
                 content-y <=> MobileView.rules-scroll-y;
                 for index in root.displayed-rows + (root.scrolling-footer ? 2 : 1): Rectangle {
@@ -755,7 +788,7 @@ export component MobileRules inherits PageSurface {
                             text: @tr("没有匹配的规则");
                             height: root.row-extent - Theme.content-gap;
                         }
-                        if root.scrolling-footer && index == root.displayed-rows + 1: RulesFooter { }
+                        if root.scrolling-footer && index == root.displayed-rows + 1: RulesFooter { page-requested(direction) => { pager.request(direction, "", -header.header-height); } }
                     }
                 }
             }
@@ -780,7 +813,7 @@ export component MobileRules inherits PageSurface {
                 x: root.card-padding; y: 0px; height: list.visible-height;
                 enabled: !MobileData.protected && !MobileData.protection-pending && !MobileData.working && !MobileView.modal;
                 cancel-requested: MobileView.rule-drag-id == "";
-                context: list.content-key + "/" + MobileView.detail + "/" + (root.width / 1px) + "/" + Theme.text-scale;
+                context: pager.context + "/" + MobileView.detail + "/" + (root.width / 1px) + "/" + Theme.text-scale;
                 row-count: MobileData.rules.length; row-height: root.row-extent;
                 header-height: root.toolbar-extent + root.card-padding;
                 scroll-content-height: list.content-height; scroll-y <=> list.content-y;
@@ -800,7 +833,7 @@ export component MobileRules inherits PageSurface {
                 cancelled => { MobileView.rule-drag-id = ""; MobileView.rule-drag-target = ""; }
             }
         }
-        if !root.scrolling-footer: RulesFooter { }
+        if !root.scrolling-footer: RulesFooter { page-requested(direction) => { pager.request(direction, "", 0px); } }
     }
 }
 
@@ -947,10 +980,11 @@ component CategoryCard inherits MCard {
     in property <CategoryItem> item;
     interactive: true; clicked => { MobileView.category = root.item.id; MobileActions.request(MobileIntent.site-category, root.item.id, ""); MobileView.detail = 6; }
     vertical-padding: 12px; horizontal-padding: 12px; gap: 6px;
-    MText { text: IpStatusText.label(root.item.title); font-weight: 600; font-size: MobileTypography.font-size(15); }
+    MText { text: IpStatusText.label(root.item.title); font-weight: 600; font-size: MobileTypography.font-size(15); wrap: word-wrap; height: self.preferred-height; }
     MHeading { text: root.item.count; color: root.item.tone == 2 ? Theme.warning : Theme.accent; font-size: MobileTypography.font-size(24); }
-    MSmall { text: root.item.detail; wrap: word-wrap; font-size: MobileTypography.font-size(12); }
+    MSmall { text: root.item.detail; wrap: word-wrap; font-size: MobileTypography.font-size(12); height: self.preferred-height; }
     MSmall { text: @tr("查看详情 ›"); color: Theme.accent; font-size: MobileTypography.font-size(12); }
+    GeometryTarget { key: "ip-category:" + root.item.id; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
 }
 export component MobileIpCheck inherits PageSurface {
     MScroll { VerticalLayout { alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
@@ -971,12 +1005,12 @@ export component MobileIpCheck inherits PageSurface {
             MSmall { text: MobileData.site-summary; wrap: word-wrap; }
             MProgress { value: MobileData.progress; }
         }
-        for pair in MobileData.categories: VerticalLayout { spacing: MobileTypography.gap;
-            if root.width < 340px || Theme.text-scale > 1.25: CategoryCard { item: pair.left; }
-            if (root.width < 340px || Theme.text-scale > 1.25) && pair.right.id != "": CategoryCard { item: pair.right; }
-            if root.width >= 340px && Theme.text-scale <= 1.25: HorizontalLayout { spacing: MobileTypography.gap;
-                CategoryCard { item: pair.left; }
-                if pair.right.id != "": CategoryCard { item: pair.right; }
+        if MobileData.categories.length > 0: categories := ReportColumns {
+            card-count: MobileData.categories.length;
+            for column in categories.visible-columns: ReportColumn {
+                for row in categories.rows(column): CategoryCard {
+                    item: MobileData.categories[row * categories.columns + column];
+                }
             }
         }
         MButton { text: @tr("IP 信息与全部结果"); clicked => { MobileView.category = "all"; MobileActions.request(MobileIntent.site-category, "all", ""); MobileView.detail = 6; } }

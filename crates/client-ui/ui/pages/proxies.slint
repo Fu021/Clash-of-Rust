@@ -1,4 +1,5 @@
 import { ListView } from "../components/page-list.slint";
+import { PageTurn } from "../components/page-turn.slint";
 import { PageSurface, Disclosure, Motion } from "../components/motion.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent, NodeItem, NodePair } from "../state.slint";
@@ -55,6 +56,17 @@ export component ProxiesPage inherits PageSurface {
     motion-enabled: Motion.layout-active;
     property <string> detail-group;
     property <string> detail-node;
+    pager := PageTurn {
+        context: list.content-key; viewport-top: list.absolute-position.y;
+        scroll-y <=> list.content-y; bottom: min(0px, list.visible-height - list.content-height);
+        turn(direction, group-id) => {
+            if group-id == "" {
+                UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset + direction * 8), "");
+            } else {
+                UiActions.dispatch(Intent.group-page, group-id, direction > 0 ? "true" : "false");
+            }
+        }
+    }
     VerticalLayout {
             spacing: Theme.page-gap;
             HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
@@ -62,7 +74,7 @@ export component ProxiesPage inherits PageSurface {
                 Field { placeholder: @tr("搜索节点或代理组"); focus-id: "page-search"; text <=> UiData.query; edited(value) => { UiActions.dispatch(Intent.query, value, ""); } }
                 Select { geometry-key: "node-sort"; width: 172px; horizontal-stretch: 0; options: [@tr("延迟从低到高"), @tr("延迟从高到低"), @tr("名称排序")]; value: self.options[UiData.node-sort]; selected(index, value) => { UiActions.dispatch(Intent.node-sort, "" + index, ""); } }
             }
-            ListView {
+            list := ListView {
                 content-key: UiData.page-offset + "/" + UiData.query + "/" + UiData.node-sort + "/" + (UiData.groups-paginated ? "paged" : "all");
                 content-y <=> UiData.scroll-proxies;
                 for group in UiData.groups: VerticalLayout {
@@ -125,8 +137,8 @@ export component ProxiesPage inherits PageSurface {
                         }
                         HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                             Caption { text: group.expanded ? group.page : group-card.closing-page; }
-                            ActionButton { text: @tr("上一页"); compact: true; quiet: true; enabled: group.previous; clicked => { UiActions.dispatch(Intent.group-page, group.id, "false"); } }
-                            ActionButton { text: @tr("下一页"); compact: true; quiet: true; enabled: group.next; clicked => { UiActions.dispatch(Intent.group-page, group.id, "true"); } }
+                            ActionButton { text: @tr("上一页"); geometry-key: "group-node-previous:" + group.id; compact: true; quiet: true; enabled: group.previous; clicked => { pager.request-at(-1, group.id, grid.absolute-position.y); } }
+                            ActionButton { text: @tr("下一页"); geometry-key: "group-node-next:" + group.id; compact: true; quiet: true; enabled: group.next; clicked => { pager.request-at(1, group.id, grid.absolute-position.y); } }
                         }
                     }
                 }
@@ -143,8 +155,8 @@ export component ProxiesPage inherits PageSurface {
                     accessible-label: UiData.groups-paginated ? @tr("当前分页显示，切换为显示全部代理组") : @tr("当前显示全部代理组，切换为每页八组");
                     clicked => { UiActions.dispatch(Intent.group-pagination, UiData.groups-paginated ? "false" : "true", ""); }
                 }
-                if UiData.groups-paginated: ActionButton { text: @tr("上一页"); geometry-key: "group-pagination-previous"; enabled: UiData.previous; clicked => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset - 8), ""); } }
-                if UiData.groups-paginated: ActionButton { text: @tr("下一页"); geometry-key: "group-pagination-next"; enabled: UiData.next; clicked => { UiActions.dispatch(Intent.list-page, "" + (UiData.page-offset + 8), ""); } }
+                if UiData.groups-paginated: ActionButton { text: @tr("上一页"); geometry-key: "group-pagination-previous"; enabled: UiData.previous; clicked => { pager.request(-1, "", 0px); } }
+                if UiData.groups-paginated: ActionButton { text: @tr("下一页"); geometry-key: "group-pagination-next"; enabled: UiData.next; clicked => { pager.request(1, "", 0px); } }
             }
         }
 }

@@ -3,6 +3,7 @@ import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent, ProfileItem } from "../state.slint";
 import { Label, Caption, ContentPanel, ActionButton, Badge, Field } from "../components/controls.slint";
 import { ListView } from "../components/page-list.slint";
+import { PageTurn } from "../components/page-turn.slint";
 import { GeometryTarget } from "../components/geometry.slint";
 import { PageViews, ViewToggle } from "../components/view-toggle.slint";
 import { YamlDocument } from "../components/yaml-document.slint";
@@ -101,6 +102,11 @@ component ProfileCard inherits ContentPanel {
 }
 
 export component SubscriptionsPage inherits PageSurface {
+    pager := PageTurn {
+        context: grid.content-key; scroll-y <=> grid.content-y;
+        bottom: min(0px, grid.visible-height - grid.content-height);
+        turn(direction, scope) => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset + direction * 60), ""); }
+    }
     motion-revision: PageViews.profiles-list ? 1 : 0;
     motion-enabled: Motion.layout-active;
     property <string> expanded-id;
@@ -145,8 +151,8 @@ export component SubscriptionsPage inherits PageSurface {
                     text: UiData.profiles-paginated ? @tr("显示全部") : @tr("分页显示");
                     clicked => { UiActions.dispatch(Intent.profile-pagination, UiData.profiles-paginated ? "false" : "true", ""); }
                 }
-                if UiData.profiles-paginated: ActionButton { text: @tr("上一页"); quiet: true; compact: true; enabled: UiData.previous; clicked => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset - 60), ""); } }
-                if UiData.profiles-paginated: ActionButton { text: @tr("下一页"); quiet: true; compact: true; enabled: UiData.next; clicked => { UiActions.dispatch(Intent.list-page, "" + (UiData.page-offset + 60), ""); } }
+                if UiData.profiles-paginated: ActionButton { text: @tr("上一页"); quiet: true; compact: true; enabled: UiData.previous; clicked => { pager.request(-1, "", 0px); } }
+                if UiData.profiles-paginated: ActionButton { text: @tr("下一页"); quiet: true; compact: true; enabled: UiData.next; clicked => { pager.request(1, "", 0px); } }
             }
         }
 }

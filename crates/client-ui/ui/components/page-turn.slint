@@ -1,0 +1,47 @@
+import { Motion } from "motion.slint";
+
+export component PageTurn {
+    in property <string> context;
+    in property <length> bottom;
+    in property <length> viewport-top;
+    in-out property <length> scroll-y;
+    callback turn(int, string);
+
+    property <bool> pending;
+    property <int> direction;
+    property <string> scope;
+    property <length> from-y;
+    property <length> to-y;
+    property <float> progress: root.pending ? 1 : 0;
+    animate progress { duration: Motion.reveal; easing: ease-out; enabled: root.pending && Motion.layout-active; }
+
+    public function request(direction: int, scope: string, offset: length) {
+        if root.pending { return; }
+        let target = clamp(offset, root.bottom, 0px);
+        if !Motion.layout-active || abs(root.scroll-y - target) <= 1px {
+            root.scroll-y = target;
+            root.turn(direction, scope);
+        } else {
+            root.direction = direction;
+            root.scope = scope;
+            root.from-y = root.scroll-y;
+            root.to-y = target;
+            root.pending = true;
+        }
+    }
+
+    public function request-at(direction: int, scope: string, anchor-y: length) {
+        root.request(direction, scope, root.scroll-y + root.viewport-top - anchor-y);
+    }
+
+    changed context => { root.pending = false; }
+    changed progress => {
+        if root.pending {
+            root.scroll-y = clamp(root.from-y + (root.to-y - root.from-y) * root.progress, root.bottom, 0px);
+            if root.progress >= 1 {
+                root.pending = false;
+                root.turn(root.direction, root.scope);
+            }
+        }
+    }
+}

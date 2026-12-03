@@ -1,0 +1,24 @@
+import { Theme } from "../theme/palette.slint";
+
+export component ReportColumns inherits Rectangle {
+    in property <int> card-count;
+    out property <int> columns: root.width < 680px * Theme.text-scale ? 1 : root.width < 1040px * Theme.text-scale ? 2 : 3;
+    out property <int> visible-columns: min(root.columns, root.card-count);
+    public pure function rows(column: int) -> int {
+        return ceil((root.card-count - column) / root.columns);
+    }
+    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; vertical-stretch: 0;
+    height: blocks.preferred-height;
+    blocks := HorizontalLayout {
+        x: 0px; width: root.width;
+        spacing: Theme.page-gap; cross-axis-alignment: start;
+        @children
+    }
+}
+
+export component ReportColumn inherits VerticalLayout {
+    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+    height: self.preferred-height;
+    alignment: start; spacing: Theme.page-gap;
+    @children
+}

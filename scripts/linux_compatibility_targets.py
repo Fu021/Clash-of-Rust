@@ -87,7 +87,7 @@ DEB_CONTAINER_INPUTS = {
     ('zorin', '18.1'): {
         'patches.asc': ZORIN_PATCHES_KEY,
         'base-files.deb': {
-            'url': 'https://ppa.launchpadcontent.net/zorinos/patches/ubuntu/pool/main/b/base-files/'
+            'url': 'https://launchpad.net/~zorinos/+archive/ubuntu/patches/+build/32745935/+files/'
                    'base-files_13ubuntu10.4+zorin2_amd64.deb',
             'sha256': '22cf137b5ac4a9e6a0a08faa928166b67256f99f1213113f111ca19f2ea50114',
         },

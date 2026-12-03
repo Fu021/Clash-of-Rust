@@ -1,4 +1,7 @@
 import { PageSurface, ProgressTrack } from "../components/motion.slint";
+import { PageTurn } from "../components/page-turn.slint";
+import { ReportColumns, ReportColumn } from "../components/report-columns.slint";
+import { GeometryTarget } from "../components/geometry.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent, CategoryItem } from "../state.slint";
 import { IpStatusText } from "../components/ip-status.slint";
@@ -10,19 +13,25 @@ component CategoryCard inherits ContentPanel {
     interactive: true;
     clicked => { UiActions.dispatch(Intent.site-open-category, root.item.id, ""); }
     HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
-        Heading { text: IpStatusText.label(root.item.title); }
+        Heading { text: IpStatusText.label(root.item.title); wrap: word-wrap; }
         Label { text: root.item.count; color: root.item.tone == 2 ? Theme.warning : Theme.accent; horizontal-alignment: right; font-size: 22px * Theme.text-scale; }
     }
-    Caption { text: root.item.detail; wrap: word-wrap; }
+    Caption { text: root.item.detail; wrap: word-wrap; height: self.preferred-height; }
     Caption { text: @tr("查看分类详情 →"); color: Theme.accent; }
+    GeometryTarget { key: "ip-category:" + root.item.id; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
 }
 
 export component IpCheckPage inherits PageSurface {
     property <int> status-columns: root.width >= 860px * Theme.text-scale ? 5 : root.width >= 540px * Theme.text-scale ? 3 : 2;
     property <bool> compact-results: root.width < 640px * Theme.text-scale;
     motion-revision: UiData.sites-report ? 0 : 1;
-    PageScroll {
-        content-key: (UiData.sites-report ? "report" : "details") + "/" + UiData.page-offset + "/" + UiData.query + "/" + UiData.site-category + "/" + UiData.site-status + "/" + UiData.site-region;
+    pager := PageTurn {
+        context: scroll.content-key + "/" + UiData.page-offset; viewport-top: scroll.absolute-position.y;
+        scroll-y <=> scroll.content-y; bottom: min(0px, scroll.visible-height - scroll.content-height);
+        turn(direction, scope) => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset + direction * 60), ""); }
+    }
+    scroll := PageScroll {
+        content-key: (UiData.sites-report ? "report" : "details") + "/" + UiData.query + "/" + UiData.site-category + "/" + UiData.site-status + "/" + UiData.site-region;
         content-y <=> UiData.scroll-sites;
         x: 0px; width: parent.width + Theme.content-gap;
         VerticalLayout {
@@ -58,10 +67,13 @@ export component IpCheckPage inherits PageSurface {
             }
             if UiData.sites-report: VerticalLayout {
                 spacing: Theme.page-gap;
-                for pair in UiData.categories: HorizontalLayout { cross-axis-alignment: center; spacing: Theme.page-gap;
-                    CategoryCard { item: pair.left; }
-                    if pair.right.id != "": CategoryCard { item: pair.right; }
-                    if pair.right.id == "": Rectangle { horizontal-stretch: 1; }
+                if UiData.categories.length > 0: categories := ReportColumns {
+                    card-count: UiData.categories.length;
+                    for column in categories.visible-columns: ReportColumn {
+                        for row in categories.rows(column): CategoryCard {
+                            item: UiData.categories[row * categories.columns + column];
+                        }
+                    }
                 }
                 ActionButton { text: @tr("IP 信息与全部检测结果 →"); clicked => { UiActions.dispatch(Intent.site-open-category, "", ""); } }
             }
@@ -72,7 +84,7 @@ export component IpCheckPage inherits PageSurface {
                     Field { placeholder: @tr("搜索平台、地区或结果"); focus-id: "page-search"; text <=> UiData.query; edited(value) => { UiActions.dispatch(Intent.query, value, ""); } }
                     ActionButton { text: @tr("重测分类"); enabled: UiData.running && !UiData.sites-busy; clicked => { UiActions.dispatch(Intent.site-retest, "", ""); } }
                 }
-                GridLayout { spacing: Theme.content-gap;
+                filters := GridLayout { spacing: Theme.content-gap;
                     Select { col: 0; row: 0; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; geometry-key: "site-category"; options: UiData.site-category-options; value: UiData.site-category; display-value(value) => { IpStatusText.label(value) } selected(index, value) => { UiActions.dispatch(Intent.site-category, value, ""); } }
                     Select { col: 1; row: 0; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; geometry-key: "site-status"; options: UiData.site-status-options; value: UiData.site-status; display-value(value) => { IpStatusText.label(value) } selected(index, value) => { UiActions.dispatch(Intent.site-status, value, ""); } }
                     Select { col: root.compact-results ? 0 : 2; row: root.compact-results ? 1 : 0; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; geometry-key: "site-region"; options: UiData.site-region-options; value: UiData.site-region; display-value(value) => { IpStatusText.label(value) } selected(index, value) => { UiActions.dispatch(Intent.site-region, value, ""); } }
@@ -116,8 +128,8 @@ export component IpCheckPage inherits PageSurface {
                 }
                 HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                     Caption { text: UiData.page-status; }
-                    ActionButton { text: @tr("上一页"); enabled: UiData.previous; clicked => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset - 60), ""); } }
-                    ActionButton { text: @tr("下一页"); enabled: UiData.next; clicked => { UiActions.dispatch(Intent.list-page, "" + (UiData.page-offset + 60), ""); } }
+                    ActionButton { text: @tr("上一页"); enabled: UiData.previous; clicked => { pager.request-at(-1, "", filters.absolute-position.y + filters.height + Theme.page-gap); } }
+                    ActionButton { text: @tr("下一页"); enabled: UiData.next; clicked => { pager.request-at(1, "", filters.absolute-position.y + filters.height + Theme.page-gap); } }
                 }
             }
         }

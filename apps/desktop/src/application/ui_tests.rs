@@ -3528,7 +3528,6 @@ fn ip_report_projects_skipped_authentication_and_real_zero_in_both_languages() {
             let category = data
                 .get_categories()
                 .iter()
-                .flat_map(|pair| [pair.left, pair.right])
                 .find(|category| category.id == service.group.as_str())
                 .unwrap();
             let category_total = ip_check::services()
@@ -4729,7 +4728,7 @@ fn list_navigation_resets_scroll_but_background_refresh_preserves_reading_positi
 }
 
 #[test]
-fn claude_risk_pages_and_categories_start_at_the_top() {
+fn claude_risk_pages_return_to_results_and_category_changes_reset_the_page() {
     use clash_client_ui::ReportItem;
     ui_testing::initialize(950, 700);
     let app = fixture(Page::Claude);
@@ -4742,6 +4741,7 @@ fn claude_risk_pages_and_categories_start_at_the_top() {
     models.attach(&data);
     app.present_slint(&data, &mut models);
     data.set_claude_filter(1);
+    data.set_claude_next(true);
     data.set_claude_results(
         std::rc::Rc::new(slint::VecModel::from(vec![
             ReportItem {
@@ -4755,14 +4755,23 @@ fn claude_risk_pages_and_categories_start_at_the_top() {
         ]))
         .into(),
     );
+    let events = pointer_events(&window);
     window.show().unwrap();
     motion_frame(&window, 0);
-    data.set_scroll_claude(-300.);
+    data.set_scroll_claude(-10_000.);
     motion_frame(&window, 0);
-    assert_eq!(data.get_scroll_claude(), -300.);
+    let start = data.get_scroll_claude();
+    assert!(start < -300.);
+    click_target(&window, "claude-results-next");
+    assert_eq!(
+        events.borrow().last(),
+        Some(&(Intent::ClaudePage, "1".into(), "".into()))
+    );
+    let results = data.get_scroll_claude();
+    assert!((start..0.).contains(&results));
     data.set_claude_result_page(1);
     motion_frame(&window, 0);
-    assert_eq!(data.get_scroll_claude(), 0.);
+    assert_eq!(data.get_scroll_claude(), results);
     data.set_scroll_claude(-300.);
     motion_frame(&window, 0);
     data.set_claude_filter(2);

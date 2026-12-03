@@ -57,7 +57,7 @@ pub struct ViewModels {
     pub connections: Rc<VecModel<ConnectionItem>>,
     pub rules: Rc<VecModel<RuleItem>>,
     pub logs: Rc<VecModel<LogItem>>,
-    pub categories: Rc<VecModel<CategoryPair>>,
+    pub categories: Rc<VecModel<CategoryItem>>,
     pub site_results: Rc<VecModel<ReportItem>>,
     pub claude_results: Rc<VecModel<ReportItem>>,
     nodes: BTreeMap<String, Rc<VecModel<NodePair>>>,

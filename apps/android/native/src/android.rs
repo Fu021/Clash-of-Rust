@@ -5125,19 +5125,13 @@ fn apply(ui: &AndroidWindow, p: Projection) {
         data.get_categories(),
         rows(
             p.categories
-                .chunks(2)
-                .map(|pair| {
-                    let item = |c: &(String, String, String, i32)| CategoryItem {
-                        id: c.0.clone().into(),
-                        title: c.0.clone().into(),
-                        count: c.1.clone().into(),
-                        detail: c.2.clone().into(),
-                        tone: c.3,
-                    };
-                    CategoryPair {
-                        left: item(&pair[0]),
-                        right: pair.get(1).map(item).unwrap_or_default(),
-                    }
+                .iter()
+                .map(|(name, count, detail, tone)| CategoryItem {
+                    id: name.clone().into(),
+                    title: name.clone().into(),
+                    count: count.clone().into(),
+                    detail: detail.clone().into(),
+                    tone: *tone,
                 })
                 .collect(),
         ),

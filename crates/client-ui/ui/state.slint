@@ -1,7 +1,7 @@
 import { ControlAccess } from "components/control-access.slint";
 import { YamlDocument } from "components/yaml-document.slint";
-import { DetailItem, FakeIpExclusionItem, NodeItem, NodePair, GroupItem, ProfileItem, ConnectionItem, RuleItem, LogItem, ReportItem, OverviewItem, CategoryItem, CategoryPair } from "models.slint";
-export { DetailItem, FakeIpExclusionItem, NodeItem, NodePair, GroupItem, ProfileItem, ConnectionItem, RuleItem, LogItem, ReportItem, OverviewItem, CategoryItem, CategoryPair } from "models.slint";
+import { DetailItem, FakeIpExclusionItem, NodeItem, NodePair, GroupItem, ProfileItem, ConnectionItem, RuleItem, LogItem, ReportItem, OverviewItem, CategoryItem } from "models.slint";
+export { DetailItem, FakeIpExclusionItem, NodeItem, NodePair, GroupItem, ProfileItem, ConnectionItem, RuleItem, LogItem, ReportItem, OverviewItem, CategoryItem } from "models.slint";
 
 // Presentation values only. Rust owns validation, effects and saved settings.
 export enum Intent {
@@ -124,7 +124,7 @@ export global UiData {
     in-out property <string> log-level: "全部等级";
     in-out property <[string]> network-results;
     in-out property <int> network-tool;
-    in-out property <[CategoryPair]> categories;
+    in-out property <[CategoryItem]> categories;
     in-out property <[ReportItem]> site-results;
     in-out property <[ReportItem]> claude-results;
     in-out property <[string]> shortcuts;

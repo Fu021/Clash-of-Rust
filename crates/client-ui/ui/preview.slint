@@ -207,10 +207,7 @@ export component Preview inherits AppWindow {
             {id: "copilot", title: "Microsoft Copilot", value: "不可用或受限 · 固定演示结果", tone: 3},
             {id: "netflix", title: "Netflix", value: "确认可用 · 固定演示结果", country: "香港", flag: "🇨🇳", flagged: true, source: "香港", tone: 1, delay: "128 ms", delay-tone: 1}
         ];
-        UiData.categories = [
-            {left: {id: "AI", title: "AI", count: "4", detail: "确认可用 1 · 部分可用 1 · 仅网页可达 1 · 结果未确认 1", tone: 1}, right: {id: "全球", title: "全球", count: "19", detail: "确认可用 14 · 仅网页可达 2 · 不可用或受限 3", tone: 2}},
-            {left: {id: "日本", title: "日本", count: "12", detail: "确认可用 6 · 仅网页可达 2 · 不可用或受限 4", tone: 2}, right: {id: "香港", title: "香港", count: "13", detail: "确认可用 8 · 仅网页可达 1 · 不可用或受限 4", tone: 2}},
-            {left: {id: "欧洲", title: "欧洲", count: "12", detail: "确认可用 12", tone: 1}, right: {id: "台湾", title: "台湾", count: "13", detail: "确认可用 8 · 不可用或受限 5", tone: 2}}];
+        UiData.categories = PreviewReports.ip-categories;
         UiData.claude-normal = "5"; UiData.claude-risk = "3"; UiData.claude-clues = "5";
         UiData.claude-status = "检测完成 · 浏览器自动采样已回传";
         root.refresh-report();

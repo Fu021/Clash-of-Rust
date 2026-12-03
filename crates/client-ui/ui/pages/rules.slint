@@ -1,4 +1,5 @@
 import { Motion, PageSurface } from "../components/motion.slint";
+import { PageTurn } from "../components/page-turn.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent, RuleItem } from "../state.slint";
 import { RuleDragHandle } from "../components/rule-drag.slint";
@@ -98,9 +99,14 @@ export component RulesPage inherits PageSurface {
         spacing: Theme.page-gap;
         Rectangle {
             min-height: 0px; vertical-stretch: 1;
+            pager := PageTurn {
+                context: root.drag-context; viewport-top: scroll.absolute-position.y; scroll-y <=> scroll.content-y;
+                bottom: min(0px, scroll.visible-height - scroll.content-height);
+                turn(direction, scope) => { if !UiData.working { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset + direction * 60), ""); } }
+            }
             scroll := PageScroll {
                 x: 0px; width: parent.width + Theme.content-gap; height: parent.height;
-                content-key: UiData.page-offset + "/" + UiData.query + "/" + UiData.rule-profile-id;
+                content-key: UiData.query + "/" + UiData.rule-profile-id;
                 content-y <=> UiData.scroll-rules;
                 VerticalLayout {
                     alignment: start; padding-right: Theme.content-gap; spacing: Theme.page-gap;
@@ -179,8 +185,8 @@ export component RulesPage inherits PageSurface {
         }
         HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
             Caption { text: UiData.page-status; }
-            ActionButton { text: @tr("上一页"); compact: true; enabled: !UiData.working && UiData.previous; clicked => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset - 60), ""); } }
-            ActionButton { text: @tr("下一页"); compact: true; enabled: !UiData.working && UiData.next; clicked => { UiActions.dispatch(Intent.list-page, "" + (UiData.page-offset + 60), ""); } }
+            ActionButton { text: @tr("上一页"); compact: true; enabled: !UiData.working && UiData.previous; clicked => { pager.request-at(-1, "", rules.absolute-position.y); } }
+            ActionButton { text: @tr("下一页"); compact: true; enabled: !UiData.working && UiData.next; clicked => { pager.request-at(1, "", rules.absolute-position.y); } }
         }
     }
 }

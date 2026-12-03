@@ -1,4 +1,5 @@
 import { PageSurface, ProgressTrack } from "../components/motion.slint";
+import { PageTurn } from "../components/page-turn.slint";
 import { DiagnosticActions } from "../components/notice.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
@@ -7,8 +8,13 @@ import { PageScroll, Caption, Heading, Panel, ContentPanel, RowPanel, ActionButt
 import { ToolHeading } from "../components/sections.slint";
 export component AiCheckPage inherits PageSurface {
     motion-revision: UiData.claude-filter + 1;
-    PageScroll {
-        content-key: UiData.claude-filter + "/" + UiData.claude-result-page;
+    pager := PageTurn {
+        context: scroll.content-key + "/" + UiData.claude-result-page; viewport-top: scroll.absolute-position.y;
+        scroll-y <=> scroll.content-y; bottom: min(0px, scroll.visible-height - scroll.content-height);
+        turn(direction, scope) => { UiActions.dispatch(Intent.claude-page, "" + max(0, UiData.claude-result-page + direction), ""); }
+    }
+    scroll := PageScroll {
+        content-key: "" + UiData.claude-filter;
         content-y <=> UiData.scroll-claude;
         x: 0px; width: parent.width + Theme.content-gap;
         VerticalLayout {
@@ -55,11 +61,11 @@ export component AiCheckPage inherits PageSurface {
                     Caption { text: UiData.claude-result-status; horizontal-alignment: right; }
                 }
                 Heading { text: [@tr("实时保护与异常拦截"), @tr("Claude 连接与选路"), @tr("出口与 IP 属性"), @tr("DNS 与 WebRTC"), @tr("浏览器与配置")][UiData.claude-filter]; }
-                FindingList { items: UiData.claude-results; }
+                findings := FindingList { items: UiData.claude-results; }
                 HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                     Caption { text: UiData.claude-result-status; }
-                    ActionButton { text: @tr("上一页"); compact: true; enabled: UiData.claude-previous; clicked => { UiActions.dispatch(Intent.claude-page, "" + (UiData.claude-result-page - 1), ""); } }
-                    ActionButton { text: @tr("下一页"); compact: true; enabled: UiData.claude-next; clicked => { UiActions.dispatch(Intent.claude-page, "" + (UiData.claude-result-page + 1), ""); } }
+                    ActionButton { text: @tr("上一页"); compact: true; enabled: UiData.claude-previous; clicked => { pager.request-at(-1, "", findings.absolute-position.y); } }
+                    ActionButton { text: @tr("下一页"); geometry-key: "claude-results-next"; compact: true; enabled: UiData.claude-next; clicked => { pager.request-at(1, "", findings.absolute-position.y); } }
                 }
             }
         }

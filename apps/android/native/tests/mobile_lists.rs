@@ -36,7 +36,8 @@ slint::slint! {
     import { IosSurface } from "../../../../crates/client-ui/ui/mobile/ios/app.slint";
     import { PageViews } from "../../../../crates/client-ui/ui/components/view-toggle.slint";
     import { NoticeCountdown } from "../../../../crates/client-ui/ui/components/motion.slint";
-    export { GroupItem, ProfileItem } from "../../../../crates/client-ui/ui/models.slint";
+    export { GroupItem, ProfileItem, NodeItem, NodePair } from "../../../../crates/client-ui/ui/models.slint";
+    export { Motion } from "../../../../crates/client-ui/ui/components/motion.slint";
     export { ConnectionItem } from "../../../../crates/client-ui/ui/models.slint";
     export { ReportItem } from "../../../../crates/client-ui/ui/models.slint";
     export { MobileActions, MobileIntent, MobileView } from "../../../../crates/client-ui/ui/mobile/shared/state.slint";
@@ -1110,6 +1111,47 @@ fn report_sections_share_one_panel_without_gaps_from_hidden_rows() {
         targets.borrow()["claude-report"][3] < 1.,
         "clearing results must not leave an empty report card"
     );
+    probe.hide().unwrap();
+}
+
+#[test]
+fn android_ip_report_stacks_cards_at_their_own_height() {
+    let (adapter, clock) = headless(1280, 800);
+    let probe = AndroidPreview::new().unwrap();
+    probe.set_preview_page(7);
+    let targets = Rc::new(RefCell::new(
+        std::collections::BTreeMap::<String, Vec<f32>>::new(),
+    ));
+    let observed = targets.clone();
+    let geometry = probe.global::<UiGeometry>();
+    geometry.on_measured(move |key, bounds| {
+        observed
+            .borrow_mut()
+            .insert(key.to_string(), bounds.iter().collect());
+    });
+    geometry.set_enabled(true);
+    probe.show().unwrap();
+    for (width, height, scale, columns) in [(1280, 800, 1., 2), (360, 640, 1.5, 1)] {
+        adapter.set_size(slint::PhysicalSize::new(width, height));
+        probe.set_text_scale(scale);
+        advance(&clock, Duration::from_millis(300));
+        frame(&adapter, width as usize, height as usize);
+        targets.borrow_mut().clear();
+        geometry.set_revision(geometry.get_revision().wrapping_add(1));
+        frame(&adapter, width as usize, height as usize);
+        let bounds = targets.borrow();
+        let cards = ["AI", "全球", "日本", "香港", "欧洲", "台湾", "美国"]
+            .map(|id| &bounds[&format!("ip-category:{id}")]);
+        for (index, card) in cards.iter().enumerate().skip(columns) {
+            let above = cards[index - columns];
+            assert!((card[0] - above[0]).abs() < 1.);
+            assert!((card[1] - above[1] - above[3] - 12.).abs() < 1.);
+        }
+        if columns == 2 {
+            assert!((cards[0][1] - cards[1][1]).abs() < 1.);
+            assert!(cards[2][1] > cards[3][1]);
+        }
+    }
     probe.hide().unwrap();
 }
 
@@ -3701,6 +3743,134 @@ fn mobile_group_search_and_pagination_remain_available_during_protection() {
         &(MobileIntent::Query, "proxies".into(), "x".into())
     );
     groups.hide().unwrap();
+}
+
+#[test]
+fn mobile_node_pagination_returns_to_its_group_on_a_narrow_touchscreen() {
+    use i_slint_core::{input::TouchPhase, lengths::LogicalPoint, platform::InternalEvent};
+
+    let (adapter, clock) = headless(360, 640);
+    let window = MobileGroupsProbe::new().unwrap();
+    window.set_text_scale(1.5);
+    window.set_core_running(true);
+    window.global::<Motion>().set_initialized(true);
+    let node = |index| NodeItem {
+        group: "Proxy".into(),
+        name: format!("node-{index}").into(),
+        kind: "Direct".into(),
+        valid: true,
+        ..Default::default()
+    };
+    let pairs = move |first, last| {
+        (first..=last)
+            .step_by(2)
+            .map(|index| NodePair {
+                left: node(index),
+                right: if index < last {
+                    node(index + 1)
+                } else {
+                    NodeItem::default()
+                },
+            })
+            .collect::<Vec<_>>()
+    };
+    let nodes = Rc::new(slint::VecModel::from(pairs(1, 48)));
+    let group = GroupItem {
+        id: "Proxy".into(),
+        title: "Proxy".into(),
+        nodes: nodes.clone().into(),
+        expanded: true,
+        next: true,
+        ..Default::default()
+    };
+    let groups = Rc::new(slint::VecModel::from(vec![
+        GroupItem {
+            id: "earlier".into(),
+            title: "Earlier group".into(),
+            ..Default::default()
+        },
+        group.clone(),
+    ]));
+    window.set_groups(groups.clone().into());
+    let targets = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    let measured = targets.clone();
+    let geometry = window.global::<UiGeometry>();
+    geometry.set_enabled(true);
+    geometry.on_measured(move |key, bounds| {
+        measured
+            .borrow_mut()
+            .insert(key.to_string(), bounds.iter().collect::<Vec<_>>());
+    });
+    let turns = Rc::new(Cell::new(0));
+    let dispatched = turns.clone();
+    window
+        .global::<MobileActions>()
+        .on_request(move |intent, id, direction| {
+            if intent == MobileIntent::NodePage {
+                assert_eq!(id, "Proxy");
+                assert_eq!(direction, "1");
+                dispatched.set(dispatched.get() + 1);
+                let mut group = group.clone();
+                group.next = false;
+                group.previous = true;
+                let next = pairs(49, 61);
+                let length = next.len();
+                for (index, pair) in next.into_iter().enumerate() {
+                    nodes.set_row_data(index, pair);
+                }
+                while nodes.row_count() > length {
+                    nodes.remove(nodes.row_count() - 1);
+                }
+                groups.set_row_data(1, group);
+            }
+        });
+    window.show().unwrap();
+    let render = || {
+        targets.borrow_mut().clear();
+        geometry.set_revision(geometry.get_revision() + 1);
+        frame(&adapter, 360, 640);
+        advance(&clock, Duration::ZERO);
+    };
+    advance(&clock, Duration::from_millis(300));
+    render();
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(180., 510.),
+            delta_x: 0.,
+            delta_y: -10_000.,
+        });
+    advance(&clock, Duration::from_secs(1));
+    render();
+    let next = targets.borrow()["group-node-page:Proxy:next"].clone();
+    let start = targets.borrow()["proxy-node:Proxy/node-1"][1];
+    assert!(
+        start < -400. && next[1] >= 0. && next[1] + next[3] <= 640.,
+        "{start} {next:?}"
+    );
+    let position = LogicalPoint::new(next[0] + next[2] / 2., next[1] + next[3] / 2.);
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        window
+            .window()
+            .dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                id: 1,
+                position,
+                phase,
+                event_time: None,
+                history: Default::default(),
+            }));
+        advance(&clock, Duration::from_millis(80));
+    }
+    render();
+    assert_eq!(turns.get(), 0);
+    assert!((start..0.).contains(&targets.borrow()["proxy-node:Proxy/node-1"][1]));
+    advance(&clock, Duration::from_millis(240));
+    render();
+    assert_eq!(turns.get(), 1);
+    let first = targets.borrow()["proxy-node:Proxy/node-49"].clone();
+    assert!(first[1] >= -1. && first[1] + first[3] <= 640., "{first:?}");
+    assert!(targets.borrow()["proxy-group:earlier"][1] < 0.);
+    window.hide().unwrap();
 }
 
 #[test]

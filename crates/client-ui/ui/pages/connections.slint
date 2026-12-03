@@ -1,4 +1,5 @@
 import { PageSurface } from "../components/motion.slint";
+import { PageTurn } from "../components/page-turn.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
 import { PageScroll, Label, Caption, Panel, ActionButton, Field, Badge } from "../components/controls.slint";
@@ -126,6 +127,11 @@ component ConnectionCloseSlot inherits VerticalLayout {
     }
 }
 export component ConnectionsPage inherits PageSurface {
+    pager := PageTurn {
+        context: scroll.content-key; scroll-y <=> scroll.content-y;
+        bottom: min(0px, scroll.visible-height - scroll.content-height);
+        turn(direction, scope) => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset + direction * 60), ""); }
+    }
     property <string> sort-field: UiData.connection-sort;
     property <bool> sort-descending: UiData.descending;
     property <length> available: root.width - 24px - 48px - 72px;
@@ -184,8 +190,8 @@ export component ConnectionsPage inherits PageSurface {
         }
         HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
             Caption { text: UiData.page-status; }
-            ActionButton { text: @tr("上一页"); enabled: UiData.previous; clicked => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset - 60), ""); } }
-            ActionButton { text: @tr("下一页"); enabled: UiData.next; clicked => { UiActions.dispatch(Intent.list-page, "" + (UiData.page-offset + 60), ""); } }
+            ActionButton { text: @tr("上一页"); enabled: UiData.previous; clicked => { pager.request(-1, "", 0px); } }
+            ActionButton { text: @tr("下一页"); enabled: UiData.next; clicked => { pager.request(1, "", 0px); } }
         }
     }
     property <length> row-height: max(52px, Theme.body-size * 2.4 + 14px);

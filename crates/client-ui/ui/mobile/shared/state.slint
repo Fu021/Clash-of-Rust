@@ -1,6 +1,6 @@
 // Mobile presentation contract. Native hosts supply data and execute requests.
 // Only domain row types are reused; mobile views never read desktop UiData.
-import { GroupItem, ProfileItem, ConnectionItem, RuleItem, LogItem, CategoryPair, ReportItem, DetailItem, FakeIpExclusionItem, OverviewItem } from "../../models.slint";
+import { GroupItem, ProfileItem, ConnectionItem, RuleItem, LogItem, CategoryItem, ReportItem, DetailItem, FakeIpExclusionItem, OverviewItem } from "../../models.slint";
 import { ControlAccess } from "../../components/control-access.slint";
 import { YamlDocument } from "../../components/yaml-document.slint";
 
@@ -98,7 +98,7 @@ export global MobileData {
     in-out property <string> claude-browser-status;
     in-out property <bool> claude-browser-retry;
     in-out property <[LogItem]> logs;
-    in-out property <[CategoryPair]> categories;
+    in-out property <[CategoryItem]> categories;
     in-out property <[ReportItem]> site-results;
     in-out property <[ReportItem]> claude-results;
     in-out property <string> exit-flag;

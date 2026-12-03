@@ -19,12 +19,22 @@ slint::slint! {
     import { LogsPage } from "../ui/pages/logs.slint";
     import { SettingsPage, SettingsNavigation } from "../ui/pages/settings.slint";
     import { NetworkPage } from "../ui/pages/network.slint";
+    import { IpCheckPage } from "../ui/pages/ip-check.slint";
+    import { PreviewReports } from "../ui/preview-reports.slint";
+    import "../../../resources/fonts/SourceHanSansCN-Regular.otf";
     import { UiData } from "../ui/state.slint";
     import { ConnectionItem, LogItem } from "../ui/models.slint";
     export { ConnectionItem, LogItem } from "../ui/models.slint";
     export { Intent, UiActions } from "../ui/state.slint";
     import { Theme } from "../ui/theme/palette.slint";
     export { UiGeometry } from "../ui/components/geometry.slint";
+
+    export component DesktopIpReportProbe inherits Window {
+        default-font-family: "Source Han Sans CN";
+        in-out property <float> text-scale <=> Theme.text-scale;
+        init => { UiData.sites-report = true; UiData.categories = PreviewReports.ip-categories; }
+        IpCheckPage { width: parent.width; height: parent.height; }
+    }
 
     export component DesktopConnectionsProbe inherits Window {
         preferred-width: 1050px; preferred-height: 540px;
@@ -166,6 +176,137 @@ fn headless(width: u32, height: u32) -> (Rc<MinimalSoftwareWindow>, Rc<Cell<Dura
     slint::platform::set_platform(Box::new(Headless(adapter.clone(), clock.clone()))).unwrap();
     adapter.set_size(slint::PhysicalSize::new(width, height));
     (adapter, clock)
+}
+
+#[test]
+fn node_pagination_returns_to_the_first_row_before_showing_a_one_node_page() {
+    use clash_client_ui as desktop;
+
+    let (adapter, clock) = headless(950, 700);
+    let window = desktop::AppWindow::new().unwrap();
+    let data = window.global::<desktop::UiData>();
+    data.set_page(1);
+    data.set_ready(true);
+    data.set_running(true);
+    window.global::<desktop::PageViews>().set_nodes_list(true);
+    let nodes = Rc::new(slint::VecModel::default());
+    let group = desktop::GroupItem {
+        id: "Proxy".into(),
+        title: "Proxy".into(),
+        expanded: true,
+        next: true,
+        nodes: nodes.clone().into(),
+        ..Default::default()
+    };
+    let groups = Rc::new(slint::VecModel::from(vec![group.clone()]));
+    data.set_groups(groups.clone().into());
+    let node = |index| desktop::NodeItem {
+        group: "Proxy".into(),
+        name: format!("node-{index}").into(),
+        kind: "Direct".into(),
+        valid: true,
+        ..Default::default()
+    };
+    let first_page = move || {
+        (1..=60)
+            .step_by(2)
+            .map(|index| desktop::NodePair {
+                left: node(index),
+                right: node(index + 1),
+            })
+            .collect::<Vec<_>>()
+    };
+    nodes.set_vec(first_page());
+    let targets = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    let measured = targets.clone();
+    let geometry = window.global::<desktop::UiGeometry>();
+    geometry.set_enabled(true);
+    geometry.on_measured(move |key, bounds| {
+        measured
+            .borrow_mut()
+            .insert(key.to_string(), bounds.iter().collect::<Vec<_>>());
+    });
+    let turns = Rc::new(Cell::new(0));
+    let dispatched = turns.clone();
+    let weak = window.as_weak();
+    window
+        .global::<desktop::UiActions>()
+        .on_dispatch(move |intent, id, next| {
+            if intent == desktop::Intent::GroupPage {
+                assert_eq!(id, "Proxy");
+                dispatched.set(dispatched.get() + 1);
+                let mut group = group.clone();
+                group.next = next != "true";
+                group.previous = !group.next;
+                nodes.set_vec(if group.next {
+                    first_page()
+                } else {
+                    vec![desktop::NodePair {
+                        left: node(61),
+                        ..Default::default()
+                    }]
+                });
+                groups.set_row_data(0, group);
+                assert!(
+                    weak.upgrade()
+                        .unwrap()
+                        .global::<desktop::UiData>()
+                        .get_scroll_proxies()
+                        > -100.
+                );
+            }
+        });
+    window.show().unwrap();
+    let render = || {
+        targets.borrow_mut().clear();
+        geometry.set_revision(geometry.get_revision() + 1);
+        frame(&adapter, 950, 700);
+        advance(&clock, Duration::ZERO);
+    };
+    let click = |key: &str| {
+        let bounds = targets.borrow()[key].clone();
+        assert!(
+            bounds[1] > 0. && bounds[1] + bounds[3] <= 700.,
+            "{bounds:?}"
+        );
+        let position = LogicalPosition::new(bounds[0] + bounds[2] / 2., bounds[1] + bounds[3] / 2.);
+        for event in [
+            WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            },
+        ] {
+            window.window().dispatch_event(event);
+        }
+    };
+    advance(&clock, Duration::from_millis(300));
+    render();
+    data.set_scroll_proxies(-100_000.);
+    render();
+    let start = data.get_scroll_proxies();
+    assert!(start < -400.);
+    click("group-node-next:Proxy");
+    advance(&clock, Duration::from_millis(80));
+    render();
+    assert_eq!(turns.get(), 0);
+    assert!((start..-100.).contains(&data.get_scroll_proxies()));
+    advance(&clock, Duration::from_millis(240));
+    render();
+    assert_eq!(turns.get(), 1);
+    let bounds = targets.borrow()["node:node-61"].clone();
+    assert!(
+        bounds[1] >= 0. && bounds[1] + bounds[3] < 700.,
+        "{bounds:?}"
+    );
+    window.global::<desktop::Motion>().set_reduced_motion(true);
+    click("group-node-previous:Proxy");
+    advance(&clock, Duration::ZERO);
+    assert_eq!(turns.get(), 2);
+    window.hide().unwrap();
 }
 
 #[test]
@@ -543,6 +684,46 @@ fn desktop_logs_keep_focus_for_the_same_record_and_reject_a_replaced_row() {
     current.accessible_action(&AccessibilityAction::Default);
     expect_detail("raw second");
     desktop.hide().unwrap();
+}
+
+#[test]
+fn desktop_ip_report_stacks_cards_at_their_own_height() {
+    let (adapter, clock) = headless(950, 700);
+    let probe = DesktopIpReportProbe::new().unwrap();
+    let targets = Rc::new(RefCell::new(
+        std::collections::BTreeMap::<String, Vec<f32>>::new(),
+    ));
+    let observed = targets.clone();
+    let geometry = probe.global::<UiGeometry>();
+    geometry.on_measured(move |key, bounds| {
+        observed
+            .borrow_mut()
+            .insert(key.to_string(), bounds.iter().collect());
+    });
+    geometry.set_enabled(true);
+    probe.show().unwrap();
+    for (width, scale, columns) in [(950, 1., 2), (950, 1.5, 1), (1280, 1., 3)] {
+        adapter.set_size(slint::PhysicalSize::new(width, 700));
+        probe.set_text_scale(scale);
+        advance(&clock, Duration::from_millis(300));
+        frame(&adapter, width as usize, 700);
+        targets.borrow_mut().clear();
+        geometry.set_revision(geometry.get_revision().wrapping_add(1));
+        frame(&adapter, width as usize, 700);
+        let bounds = targets.borrow();
+        let cards = ["AI", "全球", "日本", "香港", "欧洲", "台湾", "美国"]
+            .map(|id| &bounds[&format!("ip-category:{id}")]);
+        for (index, card) in cards.iter().enumerate().skip(columns) {
+            let above = cards[index - columns];
+            assert!((card[0] - above[0]).abs() < 1.);
+            assert!((card[1] - above[1] - above[3] - 12.).abs() < 1.);
+        }
+        if columns > 1 {
+            assert!((cards[0][1] - cards[1][1]).abs() < 1.);
+            assert!(cards[columns][1] > cards[columns + 1][1]);
+        }
+    }
+    probe.hide().unwrap();
 }
 
 #[test]

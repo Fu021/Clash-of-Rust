@@ -1,4 +1,5 @@
 import { PageSurface } from "../components/motion.slint";
+import { PageTurn } from "../components/page-turn.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
 import { PageScroll, Label, Caption, Panel, ActionButton, Field, Badge, Select } from "../components/controls.slint";
@@ -56,6 +57,11 @@ component LogSlot inherits VerticalLayout {
 }
 
 export component LogsPage inherits PageSurface {
+    pager := PageTurn {
+        context: scroll.content-key; scroll-y <=> scroll.content-y;
+        bottom: min(0px, scroll.visible-height - scroll.content-height);
+        turn(direction, scope) => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset + direction * 60), ""); }
+    }
     VerticalLayout {
         spacing: Theme.page-gap;
         HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
@@ -69,7 +75,7 @@ export component LogsPage inherits PageSurface {
         }
         Panel {
             vertical-stretch: 1;
-            PageScroll {
+            scroll := PageScroll {
                 content-key: UiData.page-offset + "/" + UiData.query + "/" + UiData.log-level;
                 content-y <=> UiData.scroll-logs;
                 VerticalLayout {
@@ -81,8 +87,8 @@ export component LogsPage inherits PageSurface {
         HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
             Caption { text: UiData.page-status; }
             ActionButton { text: @tr("导出诊断"); enabled: !UiData.diagnosing; clicked => { UiActions.dispatch(Intent.export-diagnostics, "", ""); } }
-            ActionButton { text: @tr("上一页"); enabled: UiData.previous; clicked => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset - 60), ""); } }
-            ActionButton { text: @tr("下一页"); enabled: UiData.next; clicked => { UiActions.dispatch(Intent.list-page, "" + (UiData.page-offset + 60), ""); } }
+            ActionButton { text: @tr("上一页"); enabled: UiData.previous; clicked => { pager.request(-1, "", 0px); } }
+            ActionButton { text: @tr("下一页"); enabled: UiData.next; clicked => { pager.request(1, "", 0px); } }
         }
     }
 }

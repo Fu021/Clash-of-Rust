@@ -1,6 +1,15 @@
-import { ReportItem } from "models.slint";
+import { CategoryItem, ReportItem } from "models.slint";
 
 export global PreviewReports {
+    out property <[CategoryItem]> ip-categories: [
+        {id: "AI", title: "AI", count: "6", detail: "确认可用 1 · 部分可用 1 · 仅网页可达 1 · 信息已识别 1 · 不可用或受限 1 · 结果未确认 1", tone: 2},
+        {id: "全球", title: "全球", count: "19", detail: "确认可用 19", tone: 1},
+        {id: "日本", title: "日本", count: "12", detail: "确认可用 6 · 仅网页可达 2 · 不可用或受限 4", tone: 2},
+        {id: "香港", title: "香港", count: "13", detail: "确认可用 8 · 仅网页可达 1 · 不可用或受限 4", tone: 2},
+        {id: "欧洲", title: "欧洲", count: "12", detail: "确认可用 12", tone: 1},
+        {id: "台湾", title: "台湾", count: "13", detail: "确认可用 8 · 不可用或受限 5", tone: 2},
+        {id: "美国", title: "美国", count: "9", detail: "确认可用 5 · 部分可用 2 · 结果未确认 2", tone: 1}
+    ];
     out property <[ReportItem]> normal: [
         {id: "dns", title: "实际递归 DNS", value: "203.0.113.53", country: "香港", flag: "🇨🇳", flagged: true, detail: "说明：固定演示结果，不代表真实检测。", source: "浏览器采样", tone: 1},
         {id: "exit", title: "出口地区", value: "香港 · 固定演示结果", detail: "说明：仅用于布局预览，不代表真实检测。", source: "服务响应", tone: 1},
