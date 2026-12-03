@@ -507,6 +507,9 @@ fn run(app: slint::android::AndroidApp) -> Result<()> {
                     | "notice-retry-core"
                     | "retry-core"
                     | "retry-protection"
+                    | "theme-pack-import"
+                    | "theme-pack-remove"
+                    | "theme-prompt-export"
             ))
         {
             return;
