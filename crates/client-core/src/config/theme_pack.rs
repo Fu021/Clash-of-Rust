@@ -319,7 +319,7 @@ fn svg_picture(data: &[u8], width: u32, height: u32) -> Result<Picture> {
     );
     resvg::render(&tree, placement, &mut pixels.as_mut());
     ensure!(
-        pixels.data().chunks_exact(4).any(|pixel| pixel[3] != 0),
+        pixels.pixels().iter().any(|pixel| pixel.alpha() != 0),
         "SVG has no visible artwork"
     );
     Ok(Picture {

@@ -7,7 +7,7 @@ use crate::{
         self, CONNECTION_PAGE_SIZE, ConnectionPageCursor, ConnectionPager, LogMessage,
     },
     network_probe::NetworkProbe,
-    profile_picker::{Outcome, ProfilePicker, Settlement},
+    profile_picker::{self, Outcome, ProfilePicker, Settlement},
     protection_presentation::{self, PendingVpnRestoration, VpnRestoration},
     request_gate::RequestGate,
     settings_input, site_report,
@@ -3495,7 +3495,7 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 "{}",
                 language.text("本地文件选择窗口已打开", "The file picker is already open")
             );
-            config::theme_pack::remove(&state.session.store.root)?;
+            config::theme_pack::remove(&session.store.root)?;
             state.theme_revision = 0;
             state.notice = language.text("已移除主题包", "Theme removed").into();
             state.notice_error = false;
