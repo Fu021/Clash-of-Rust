@@ -23,7 +23,7 @@ runs:
       id: prepare
       shell: bash
       env:
-        COR_LINUX_BUILD_CACHE: ${{ runner.temp }}/cor-linux-build-cache
+        COR_LINUX_BUILD_CACHE: ${{ inputs.cold-cache != 'true' && format('{0}/cor-linux-build-cache', runner.temp) || '' }}
       run: python3 scripts/linux_ci.py cache-image
     - name: Save compiler container
       if: github.ref == 'refs/heads/main' && inputs.cold-cache != 'true' && steps.prepare.outputs.ready == 'true' && steps.restore.outputs.cache-hit != 'true'

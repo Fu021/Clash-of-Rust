@@ -283,7 +283,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
       - name: Save verified Android Maven dependencies for main
-        if: github.ref == 'refs/heads/main' && !inputs.cold_cache && steps.maven_cache.outputs.cache-hit != 'true' && steps.maven_cache.outputs.cache-primary-key != ''
+        if: github.ref == 'refs/heads/main' && steps.maven_cache.outputs.cache-hit != 'true' && steps.maven_cache.outputs.cache-primary-key != '' && !inputs.cold_cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         continue-on-error: true
         timeout-minutes: 5
