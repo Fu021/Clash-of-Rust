@@ -1867,6 +1867,11 @@ public class ProxyTunTest {
         waitForAppWindow();
         dismissErrorDialogIfPresent(false);
         previewNavigate(9);
+        openThemeManager();
+    }
+
+    private static void openThemeManager() throws Exception {
+        previewScrollableTarget("theme-manager-open", "preview-content");
     }
 
     private static void submitThemeFile(File source) throws Exception {
@@ -1911,6 +1916,14 @@ public class ProxyTunTest {
                     && ui.optBoolean("dark") && !ui.optBoolean("seasonal_greeting_open");
             });
             assertArrayEquals(expected, Files.readAllBytes(installed.toPath()));
+            previewScrollableTarget("theme-choice:1", "preview-content");
+            await("Light mode did not apply while retaining the installed theme", () -> {
+                JSONObject ui = MainActivity.diagnostics();
+                return !ui.optBoolean("dark", true) && ui.optBoolean("theme_pack_installed")
+                    && !ui.optBoolean("theme_pack_active", true)
+                    && seasonalSettings().optBoolean("theme_pack_disabled");
+            });
+            assertArrayEquals(expected, Files.readAllBytes(installed.toPath()));
             int notice = MainActivity.diagnostics().optInt("notice_revision");
             Files.write(source.toPath(), "not a theme archive".getBytes(StandardCharsets.UTF_8));
             submitThemeFile(source);
@@ -1929,9 +1942,15 @@ public class ProxyTunTest {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertArrayEquals(exampleTheme(), Files.readAllBytes(seasonalFile("appearance.cor-theme").toPath()));
         startThemeSettings();
-        await("Theme did not load after process restart", () -> {
+        await("Built-in selection did not survive process restart", () -> {
             JSONObject ui = MainActivity.diagnostics();
-            return ui.optBoolean("dark") && ui.optBoolean("theme_pack_installed");
+            return !ui.optBoolean("dark", true) && ui.optBoolean("theme_pack_installed")
+                && !ui.optBoolean("theme_pack_active", true);
+        });
+        previewScrollableTarget("theme-choice:4", "preview-content");
+        await("Installed theme could not be selected again", () -> {
+            JSONObject ui = MainActivity.diagnostics();
+            return ui.optBoolean("dark") && ui.optBoolean("theme_pack_active");
         });
         MainActivity activity = resumedActivity();
         assertNotNull(activity);
@@ -2033,9 +2052,10 @@ public class ProxyTunTest {
         startSeasonalActivity();
         seasonalVisit("/en/", false);
         previewNavigate(9);
-        for (int choice : new int[]{1, 0, 2}) {
-            previewScrollableTarget("appearance-style:" + choice, "preview-content");
-            final int expected = choice;
+        openThemeManager();
+        for (int choice : new int[]{1, 0, 3}) {
+            previewScrollableTarget("theme-choice:" + choice, "preview-content");
+            final int expected = choice == 3 ? 2 : choice;
             await("Seasonal appearance choice was not applied", () -> {
                 JSONObject ui = MainActivity.diagnostics();
                 return ui.optInt("seasonal_choice", -1) == expected

@@ -23,7 +23,7 @@ export enum Intent {
     claude-start, claude-cancel, claude-close-session, claude-protection, claude-confirm-protection,
     claude-filter, claude-page, claude-guide, claude-browser, claude-copy-script,
     claude-import, claude-export,
-    appearance, appearance-style, text-scale, accent-picker, accent-color, tray-speed, language, dns-override, fake-ip,
+    appearance, theme-choice, text-scale, accent-picker, accent-color, tray-speed, language, dns-override, fake-ip,
     fake-ip-editor, fake-ip-input, fake-ip-add, fake-ip-remove, fake-ip-restore-defaults, ipv6, udp,
     autostart, mixed-port, save-ports, window-width, window-height,
     reset-window, interval-input, save-interval, subscription-interval-input, save-subscription-interval, update-geo,
@@ -72,6 +72,7 @@ export global UiData {
     in-out property <length> scroll-navigation;
     in-out property <int> accent;
     in-out property <int> theme-pack-revision;
+    in-out property <bool> theme-pack-enabled: true;
     in-out property <[DetailItem]> connection-details;
     in-out property <string> connection-selected-id;
     in-out property <string> modal-copy;

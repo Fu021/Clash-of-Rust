@@ -516,8 +516,7 @@ impl App {
             }
             Message::ThemeInstalled(result) => {
                 self.picking_file = false;
-                self.finish_theme_import(result);
-                none()
+                self.finish_theme_import(result)
             }
             Message::Key(desktop_runtime::keyboard::Event::KeyPressed {
                 key, modifiers, ..

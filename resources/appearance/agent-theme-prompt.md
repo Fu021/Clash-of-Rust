@@ -2,7 +2,7 @@
 
 Make a `.cor-theme` file for Clash of Rust desktop and Android based on my brief below.
 Use the built-in `postal` template, a dark palette with fixed host layout and artwork slots.
-Return the finished archive for me to inspect and import through Settings → Appearance.
+Return the finished archive for me to inspect and import through Settings → Appearance → Themes.
 
 ## Archive
 

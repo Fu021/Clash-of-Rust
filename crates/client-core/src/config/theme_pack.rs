@@ -93,6 +93,12 @@ pub struct Pack {
     pub pictures: [Picture; 5],
 }
 
+pub struct Preview {
+    pub name: String,
+    pub palette: Palette,
+    pub landscape: Picture,
+}
+
 fn read_entry(
     archive: &mut ZipArchive<Cursor<&[u8]>>,
     name: &str,
@@ -337,7 +343,7 @@ fn simple_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
 }
 
-pub fn parse(data: &[u8]) -> Result<Pack> {
+fn read_manifest(data: &[u8]) -> Result<(ZipArchive<Cursor<&[u8]>>, Manifest)> {
     ensure!(
         data.len() <= MAX_BYTES && data.starts_with(b"PK\x03\x04"),
         "Expected a ZIP theme pack up to 2 MiB"
@@ -368,6 +374,11 @@ pub fn parse(data: &[u8]) -> Result<Pack> {
         "Invalid theme name"
     );
     manifest.palette.check()?;
+    Ok((archive, manifest))
+}
+
+pub fn parse(data: &[u8]) -> Result<Pack> {
+    let (mut archive, manifest) = read_manifest(data)?;
     let pictures = ASSETS.map(|(name, width, height)| {
         svg_picture(&read_entry(&mut archive, name, MAX_BYTES)?, width, height)
             .with_context(|| format!("Invalid theme artwork: {name}"))
@@ -407,6 +418,22 @@ pub fn load(root: &Path) -> Result<Pack> {
     parse(&read(&root.join(FILE_NAME))?)
 }
 
+pub fn load_preview(root: &Path) -> Result<Preview> {
+    let data = read(&root.join(FILE_NAME))?;
+    let (mut archive, manifest) = read_manifest(&data)?;
+    let (name, width, height) = ASSETS[2];
+    let landscape = svg_picture(
+        &read_entry(&mut archive, name, MAX_BYTES)?,
+        width.div_ceil(4),
+        height.div_ceil(4),
+    )?;
+    Ok(Preview {
+        name: manifest.name,
+        palette: manifest.palette,
+        landscape,
+    })
+}
+
 pub fn install(root: &Path, data: &[u8]) -> Result<String> {
     let pack = parse(data)?;
     super::atomic_write(&root.join(FILE_NAME), data)?;
@@ -432,6 +459,20 @@ mod tests {
         let reopened = load(root.path()).unwrap();
         assert!(!reopened.name.is_empty());
         assert_eq!(reopened.name, installed_pack);
+        let thumbnail = load_preview(root.path()).unwrap();
+        assert_eq!(thumbnail.name, reopened.name);
+        assert_eq!(thumbnail.palette.canvas, reopened.palette.canvas);
+        assert_eq!(
+            (thumbnail.landscape.width, thumbnail.landscape.height),
+            (175, 67)
+        );
+        assert!(
+            thumbnail
+                .landscape
+                .premultiplied_rgba
+                .iter()
+                .any(|&byte| byte != 0)
+        );
         assert_eq!(revision(root.path()), 1);
         assert!(
             reopened

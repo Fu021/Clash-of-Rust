@@ -371,6 +371,11 @@ impl App {
             set_theme_pack_revision,
             self.theme_pack_revision
         );
+        set!(
+            get_theme_pack_enabled,
+            set_theme_pack_enabled,
+            !self.settings.theme_pack_disabled
+        );
         let style = clash_client_core::config::appearance::Appearance::current(
             &self.settings,
             self.installation_root.as_deref(),

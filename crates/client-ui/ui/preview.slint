@@ -26,6 +26,10 @@ export component Preview inherits AppWindow {
     in-out property <bool> preview-motion;
     changed preview-motion => { Motion.enabled = root.preview-motion; }
     in-out property <bool> preview-sidebar-collapsed <=> root.sidebar-collapsed;
+    in-out property <bool> preview-theme-manager <=> root.theme-manager-open;
+    in-out property <int> preview-theme-pack <=> Theme.pack-revision;
+    in-out property <bool> preview-theme-pack-active <=> Theme.pack-active;
+    in-out property <string> preview-theme-pack-name <=> Theme.pack-name;
     in-out property <bool> preview-list-view;
     changed preview-list-view => { PageViews.nodes-list = root.preview-list-view; PageViews.profiles-list = root.preview-list-view; }
     in-out property <int> preview-page <=> UiData.page;

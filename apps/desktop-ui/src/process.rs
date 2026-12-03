@@ -313,7 +313,13 @@ fn appearance(frame: &wire::Frame, window: &AppWindow, root: Option<&std::path::
     theme.set_accent_index(frame.accent);
     theme.set_text_scale(frame.text_scale as f32 / 100.);
     theme.set_hide_seasonal_greeting(frame.hide_seasonal_greeting);
-    theme_pack::apply(&theme, root, frame.theme_pack_revision, frame.seasonal);
+    theme_pack::apply(
+        &theme,
+        root,
+        frame.theme_pack_revision,
+        frame.theme_pack_enabled,
+        frame.seasonal,
+    );
     theme.set_seasonal_unlocked(frame.seasonal_unlocked);
     theme.set_seasonal_choice(frame.seasonal_choice);
 }

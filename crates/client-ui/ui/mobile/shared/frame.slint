@@ -43,6 +43,8 @@ component RulesHeaderActions inherits HorizontalLayout {
 }
 
 component HeaderStatus inherits HorizontalLayout {
+    in property <bool> compact;
+    property <string> core-status: MobileData.core-running ? @tr("● 内核运行中") : @tr("○ 内核未运行");
     horizontal-stretch: 0;
     cross-axis-alignment: center; spacing: 8px;
     if MobileData.protection-health > 0: ProtectionBadge {
@@ -52,7 +54,10 @@ component HeaderStatus inherits HorizontalLayout {
         clicked => { MobileView.navigate(8); }
     }
     MTag {
-        text: MobileData.core-running ? @tr("● 内核运行中") : @tr("○ 内核未运行"); tone: MobileData.core-running ? 1 : 4;
+        text: root.compact ? (MobileData.core-running ? "●" : "○") : root.core-status;
+        accessible-role: text;
+        accessible-label: root.core-status;
+        tone: MobileData.core-running ? 1 : 4;
     }
 }
 
@@ -86,6 +91,7 @@ export component MobileFrame inherits Rectangle {
     in property <bool> compact-system-insets;
     in property <bool> standalone-detail;
     in property <string> standalone-title;
+    in property <bool> allow-compact-status;
     in property <bool> update-available;
     in property <bool> update-busy;
     in property <bool> update-downloading;
@@ -101,7 +107,7 @@ export component MobileFrame inherits Rectangle {
     property <length> usable-width: root.width - MobileView.safe-left - MobileView.safe-right;
     property <length> usable-height: max(0px, root.height - MobileView.safe-top - MobileView.safe-bottom - MobileView.keyboard-inset);
     property <bool> short: root.height - MobileView.safe-top - MobileView.safe-bottom < 480px;
-    property <bool> narrow: root.usable-width < 640px && !root.short;
+    out property <bool> narrow: root.usable-width < 640px && !root.short;
     property <bool> rules-header-actions: MobileView.page == 4 && !root.detail-page && !root.standalone-detail;
     property <bool> wrap-rules-header-actions: root.rules-header-actions
         && (root.narrow || header.width < 420 * MobileTypography.font-size(13) / 13);
@@ -281,7 +287,9 @@ export component MobileFrame inherits Rectangle {
                     }
                 }
                 if root.rules-header-actions && !root.wrap-rules-header-actions: RulesHeaderActions { available-width: header.width; }
-                HeaderStatus { }
+                HeaderStatus {
+                    compact: root.allow-compact-status && header.width < 360px * Theme.text-scale;
+                }
               }
               if root.wrap-rules-header-actions: RulesHeaderActions { available-width: header.width; }
             }

@@ -957,7 +957,7 @@ impl App {
                 !matches!(
                     (&action, queued),
                     (Action::Appearance(_), Action::Appearance(_))
-                        | (Action::AppearanceStyle(_), Action::AppearanceStyle(_))
+                        | (Action::ThemeChoice(_), Action::ThemeChoice(_))
                         | (Action::Accent(_), Action::Accent(_))
                         | (Action::TextScale(_), Action::TextScale(_))
                 )
@@ -3697,18 +3697,22 @@ mod async_state_tests {
 
     #[test]
     fn rapid_appearance_style_changes_keep_the_latest_choice_while_busy() {
-        use clash_client_core::config::appearance::Style;
+        use clash_client_core::config::appearance::{Style, ThemeChoice};
 
         let mut app = App::initial_state(Err(anyhow::anyhow!("isolated test")), None);
         app.busy = true;
-        for style in [Style::Christmas, Style::Original, Style::Christmas] {
-            let _ = app.dispatch(Action::AppearanceStyle(style));
+        for (choice, style) in [
+            (ThemeChoice::Christmas, Style::Christmas),
+            (ThemeChoice::Light, Style::Original),
+            (ThemeChoice::Christmas, Style::Christmas),
+        ] {
+            let _ = app.dispatch(Action::ThemeChoice(choice));
             assert_eq!(app.settings.appearance_style, style);
         }
         assert_eq!(app.queued_actions.len(), 1);
         assert!(matches!(
             app.queued_actions.front(),
-            Some(Action::AppearanceStyle(Style::Christmas))
+            Some(Action::ThemeChoice(ThemeChoice::Christmas))
         ));
     }
     fn app() -> App {

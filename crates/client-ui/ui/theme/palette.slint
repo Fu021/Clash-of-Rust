@@ -7,6 +7,16 @@ export struct ThemePackPalette {
     success: color, success-wash: color,
 }
 
+export global StandardColors {
+    pure public function canvas(dark: bool) -> color { return dark ? #232321 : #faf9f7; }
+    pure public function sidebar(dark: bool) -> color { return dark ? #1b1b1a : #f3f2ee; }
+    pure public function surface(dark: bool) -> color { return dark ? #2a2a28 : #ffffff; }
+    pure public function inset(dark: bool) -> color { return dark ? #1e1e1d : #f3f2ee; }
+    pure public function ink(dark: bool) -> color { return dark ? #f0efec : #1a1a18; }
+    pure public function secondary(dark: bool) -> color { return dark ? #c2c0b7 : #55534e; }
+    pure public function line(dark: bool) -> color { return dark ? #f0efec2b : #1a1a181a; }
+}
+
 export global Theme {
     in-out property <float> text-scale: 1;
     out property <length> body-size: 15px * text-scale;
@@ -31,6 +41,10 @@ export global Theme {
     in-out property <ThemePackPalette> pack-palette;
     in-out property <string> pack-name;
     in-out property <int> pack-revision;
+    in-out property <bool> pack-enabled: true;
+    in-out property <bool> pack-active;
+    in-out property <ThemePackPalette> pack-preview-palette;
+    in-out property <image> pack-preview-landscape;
     in-out property <bool> pack-example-active;
     in-out property <image> pack-cat;
     in-out property <image> pack-wordmark;
@@ -44,15 +58,15 @@ export global Theme {
     out property <brush> chrome-active: seasonal ? postal-red : inset;
     out property <color> chrome-hover: seasonal ? pack-palette.chrome-hover : surface;
     out property <bool> dark: seasonal || appearance == 0 || (appearance == 2 && system-dark);
-    out property <color> canvas: seasonal ? pack-palette.canvas : dark ? #232321 : #faf9f7;
-    out property <color> sidebar: seasonal ? pack-palette.sidebar : dark ? #1b1b1a : #f3f2ee;
-    out property <color> surface: seasonal ? pack-palette.surface : dark ? #2a2a28 : #ffffff;
-    out property <color> inset: seasonal ? pack-palette.inset : dark ? #1e1e1d : #f3f2ee;
+    out property <color> canvas: seasonal ? pack-palette.canvas : StandardColors.canvas(dark);
+    out property <color> sidebar: seasonal ? pack-palette.sidebar : StandardColors.sidebar(dark);
+    out property <color> surface: seasonal ? pack-palette.surface : StandardColors.surface(dark);
+    out property <color> inset: seasonal ? pack-palette.inset : StandardColors.inset(dark);
     out property <color> raised: seasonal ? pack-palette.raised : dark ? #31312f : #ffffff;
-    out property <color> ink: seasonal ? pack-palette.ink : dark ? #f0efec : #1a1a18;
-    out property <color> secondary: seasonal ? pack-palette.secondary : dark ? #c2c0b7 : #55534e;
+    out property <color> ink: seasonal ? pack-palette.ink : StandardColors.ink(dark);
+    out property <color> secondary: seasonal ? pack-palette.secondary : StandardColors.secondary(dark);
     out property <color> muted: seasonal ? pack-palette.muted : dark ? #aaa79f : #716e67;
-    out property <color> line: seasonal ? pack-palette.line : dark ? #f0efec2b : #1a1a181a;
+    out property <color> line: seasonal ? pack-palette.line : StandardColors.line(dark);
     out property <color> subtle-line: seasonal ? pack-palette.subtle-line : dark ? #f0efec17 : #1a1a1814;
     out property <brush> content-fill: seasonal ? @linear-gradient(180deg, canvas 0%, pack-palette.canvas-bottom 100%) : canvas;
     out property <brush> chrome-fill: seasonal ? @linear-gradient(180deg, sidebar 0%, pack-palette.sidebar-bottom 100%) : sidebar;

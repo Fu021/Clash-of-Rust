@@ -336,10 +336,28 @@ msgid "导出"
 msgstr "Export"
 
 msgid "主题包"
-msgstr "Theme package"
+msgstr "Theme pack"
 
 msgid "导入主题包"
 msgstr "Import theme"
+
+msgid "导出 Agent 提示词"
+msgstr "Export agent prompt"
+
+msgid "外观主题"
+msgstr "Themes"
+
+msgid "删除主题包"
+msgstr "Delete theme pack"
+
+msgid "默认"
+msgstr "Default"
+
+msgid "自定义主题"
+msgstr "Custom theme"
+
+msgid "替换主题包"
+msgstr "Replace theme pack"
 
 msgid "移除"
 msgstr "Remove"

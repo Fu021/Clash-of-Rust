@@ -1,5 +1,5 @@
 use super::{Theme, ThemePackPalette};
-use clash_client_core::config::theme_pack::{self, Color, Pack};
+use clash_client_core::config::theme_pack::{self, Color, Pack, Palette};
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use std::path::Path;
 
@@ -15,25 +15,51 @@ fn image(picture: theme_pack::Picture) -> Image {
     ))
 }
 
-pub(crate) fn apply(theme: &Theme<'_>, root: Option<&Path>, revision: i32, example_active: bool) {
-    if theme.get_pack_revision() == revision && theme.get_pack_example_active() == example_active {
+pub(crate) fn apply(
+    theme: &Theme<'_>,
+    root: Option<&Path>,
+    revision: i32,
+    pack_enabled: bool,
+    example_active: bool,
+) {
+    if theme.get_pack_revision() == revision
+        && theme.get_pack_enabled() == pack_enabled
+        && theme.get_pack_example_active() == example_active
+    {
         return;
     }
-    let pack = root
-        .filter(|_| revision != 0)
-        .and_then(|root| theme_pack::load(root).ok())
-        .or_else(|| {
-            example_active
-                .then(|| theme_pack::parse(theme_pack::EXAMPLE).ok())
-                .flatten()
-        });
+    let installed = root.filter(|_| revision != 0);
+    let custom = installed
+        .filter(|_| pack_enabled)
+        .and_then(|root| theme_pack::load(root).ok());
+    let preview = installed
+        .filter(|_| !pack_enabled)
+        .and_then(|root| theme_pack::load_preview(root).ok());
+    let name = custom
+        .as_ref()
+        .map(|pack| pack.name.as_str())
+        .or_else(|| preview.as_ref().map(|preview| preview.name.as_str()));
+    theme.set_pack_name(name.unwrap_or_default().into());
     theme.set_pack_revision(revision);
+    theme.set_pack_enabled(pack_enabled);
+    theme.set_pack_active(custom.is_some());
     theme.set_pack_example_active(example_active);
+    if let Some(preview) = preview {
+        theme.set_pack_preview_palette(palette(preview.palette));
+        theme.set_pack_preview_landscape(image(preview.landscape));
+    } else {
+        theme.set_pack_preview_palette(ThemePackPalette::default());
+        theme.set_pack_preview_landscape(Image::default());
+    }
+    let pack = custom.or_else(|| {
+        example_active
+            .then(|| theme_pack::parse(theme_pack::EXAMPLE).ok())
+            .flatten()
+    });
     set_resources(theme, pack);
 }
 
 fn set_resources(theme: &Theme<'_>, pack: Option<Pack>) {
-    theme.set_pack_name(pack.as_ref().map_or("", |pack| pack.name.as_str()).into());
     theme.set_seasonal(pack.is_some());
     let Some(pack) = pack else {
         theme.set_pack_palette(ThemePackPalette::default());
@@ -44,8 +70,17 @@ fn set_resources(theme: &Theme<'_>, pack: Option<Pack>) {
         theme.set_pack_postmark(Image::default());
         return;
     };
-    let colors = pack.palette;
-    theme.set_pack_palette(ThemePackPalette {
+    theme.set_pack_palette(palette(pack.palette));
+    let [cat, wordmark, landscape, sprig, postmark] = pack.pictures;
+    theme.set_pack_cat(image(cat));
+    theme.set_pack_wordmark(image(wordmark));
+    theme.set_pack_landscape(image(landscape));
+    theme.set_pack_sprig(image(sprig));
+    theme.set_pack_postmark(image(postmark));
+}
+
+fn palette(colors: Palette) -> ThemePackPalette {
+    ThemePackPalette {
         canvas: color(colors.canvas),
         canvas_bottom: color(colors.canvas_bottom),
         sidebar: color(colors.sidebar),
@@ -68,11 +103,5 @@ fn set_resources(theme: &Theme<'_>, pack: Option<Pack>) {
         primary_bottom: color(colors.primary_bottom),
         success: color(colors.success),
         success_wash: color(colors.success_wash),
-    });
-    let [cat, wordmark, landscape, sprig, postmark] = pack.pictures;
-    theme.set_pack_cat(self::image(cat));
-    theme.set_pack_wordmark(self::image(wordmark));
-    theme.set_pack_landscape(self::image(landscape));
-    theme.set_pack_sprig(self::image(sprig));
-    theme.set_pack_postmark(self::image(postmark));
+    }
 }

@@ -1,4 +1,4 @@
-use super::Settings;
+use super::{Settings, ThemeMode};
 use chrono::{Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -39,6 +39,56 @@ impl Style {
             "1" => Some(Self::Original),
             "2" => Some(Self::Christmas),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeChoice {
+    Default,
+    Light,
+    Dark,
+    Christmas,
+    Imported,
+}
+
+impl ThemeChoice {
+    pub fn from_index(value: &str) -> Option<Self> {
+        match value {
+            "0" => Some(Self::Default),
+            "1" => Some(Self::Light),
+            "2" => Some(Self::Dark),
+            "3" => Some(Self::Christmas),
+            "4" => Some(Self::Imported),
+            _ => None,
+        }
+    }
+
+    pub fn available(self, appearance: &Appearance, pack_installed: bool) -> bool {
+        match self {
+            Self::Christmas => appearance.unlocked,
+            Self::Imported => pack_installed,
+            _ => true,
+        }
+    }
+
+    pub fn apply(self, settings: &mut Settings) {
+        settings.theme_pack_disabled = self != Self::Imported;
+        match self {
+            Self::Default => {
+                settings.appearance_style = Style::Automatic;
+                settings.theme_mode = Some(ThemeMode::System);
+            }
+            Self::Light | Self::Dark => {
+                settings.appearance_style = Style::Original;
+                settings.theme_mode = Some(if self == Self::Light {
+                    ThemeMode::Light
+                } else {
+                    ThemeMode::Dark
+                });
+            }
+            Self::Christmas => settings.appearance_style = Style::Christmas,
+            Self::Imported => {}
         }
     }
 }
@@ -166,5 +216,25 @@ mod tests {
         assert!(saved.hide_seasonal_greeting);
         assert!(settings.presentation_change_only(&saved));
         assert_eq!(serde_json::to_value(saved).unwrap(), value);
+    }
+
+    #[test]
+    fn selecting_an_imported_theme_keeps_the_underlying_builtin_preference() {
+        let mut settings = Settings::default();
+        assert!(!settings.theme_pack_disabled);
+        ThemeChoice::Light.apply(&mut settings);
+        assert!(settings.theme_pack_disabled);
+        assert_eq!(settings.theme_mode, Some(ThemeMode::Light));
+        assert!(!Appearance::on_date(&settings, None, START).christmas);
+        let builtin = settings.clone();
+        ThemeChoice::Imported.apply(&mut settings);
+        assert!(!settings.theme_pack_disabled);
+        assert!(builtin.presentation_change_only(&settings));
+        assert_eq!(settings.theme_mode, Some(ThemeMode::Light));
+        assert_eq!(settings.appearance_style, Style::Original);
+        ThemeChoice::Default.apply(&mut settings);
+        assert_eq!(settings.theme_mode, Some(ThemeMode::System));
+        assert!(Appearance::on_date(&settings, None, START).christmas);
+        assert!(!Appearance::on_date(&settings, None, END).christmas);
     }
 }

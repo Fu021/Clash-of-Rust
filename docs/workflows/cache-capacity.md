@@ -98,6 +98,8 @@ Windows x64 在 [CI 46154880045](https://github.com/Fu021/Clash-of-Rust/actions/
 
 `d78ff801` 的 [CI 47090524742](https://github.com/Fu021/Clash-of-Rust/actions/runs/47090524742) 首轮 Android x64 宿主失联，七组 Rust 与共享 Maven 新条目入库，Windows ARM64、其余两组 Android Go 和两套 Linux 编译镜像命中。复跑 Android x64 编译完成，模拟器主题包专项失败，Rust 缓存仍完整上传 1,173,005,321 字节并写入条目 `11510545310`，Android x64 Go 缓存命中。两轮预算作业共删除七条旧项，最终十五条均属 `main`，共 25.98 GiB。
 
+`6521e714` 的 [CI 47105569689](https://github.com/Fu021/Clash-of-Rust/actions/runs/47105569689) 13 项通过。八组 Rust 新条目入库，含 macOS Intel `11511427922` 和 Android x64 `11512389232`。Windows ARM64、三组 Android Go 与两套 Linux 构建镜像命中复用。共享 Maven 命中后未出现在清单，预算日志未记录删除该条目。预算作业删除四条旧项，从 37.11 GiB 收至 25.77 GiB，剩余十四条均属 `main`。未发现缓存保存失败或超时。
+
 ## main 基线与分支只读
 
 2026-11-11 的 CI `42978665228` 和 Memory `42978712845` 均通过。保留策略按用途合并新旧键名，每个目标仅保存 main 最新代。开发分支直接恢复可用基线，省掉差异归档的全目录扫描、构建后比较与叠加成本。

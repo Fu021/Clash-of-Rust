@@ -7,7 +7,7 @@ fn allowed_during_protection(intent: Intent, value: &str) -> bool {
         Intent::Navigate
             | Intent::RestartCore
             | Intent::Appearance
-            | Intent::AppearanceStyle
+            | Intent::ThemeChoice
             | Intent::ImportTheme
             | Intent::RemoveTheme
             | Intent::ExportThemePrompt
@@ -320,12 +320,14 @@ impl App {
                 self.export_theme_prompt();
                 return Task::none();
             }
-            Intent::AppearanceStyle => {
-                use clash_client_core::config::appearance::{Appearance, Style};
+            Intent::ThemeChoice => {
+                use clash_client_core::config::appearance::{Appearance, ThemeChoice};
                 let appearance =
                     Appearance::current(&self.settings, self.installation_root.as_deref());
-                if let Some(style) = Style::from_index(a).filter(|_| appearance.unlocked) {
-                    return self.dispatch(Action::AppearanceStyle(style));
+                if let Some(choice) = ThemeChoice::from_index(a)
+                    .filter(|choice| choice.available(&appearance, self.theme_pack_revision != 0))
+                {
+                    return self.dispatch(Action::ThemeChoice(choice));
                 }
                 return Task::none();
             }

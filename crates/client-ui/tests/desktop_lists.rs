@@ -185,6 +185,79 @@ fn headless(width: u32, height: u32) -> (Rc<MinimalSoftwareWindow>, Rc<Cell<Dura
 }
 
 #[test]
+fn theme_cards_keep_equal_width_and_select_their_own_theme_after_reflow() {
+    use clash_client_ui as desktop;
+
+    let (adapter, clock) = headless(1440, 800);
+    let window = desktop::AppWindow::new().unwrap();
+    let data = window.global::<desktop::UiData>();
+    data.set_page(9);
+    data.set_ready(true);
+    window.set_theme_manager_open(true);
+    let theme = window.global::<desktop::Theme>();
+    theme.set_seasonal_unlocked(true);
+    theme.set_pack_revision(1);
+    theme.set_pack_name("A long name that belongs to the imported theme".into());
+    let targets = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    let measured = targets.clone();
+    let geometry = window.global::<desktop::UiGeometry>();
+    geometry.set_enabled(true);
+    geometry.on_measured(move |key, bounds| {
+        measured
+            .borrow_mut()
+            .insert(key.to_string(), bounds.iter().collect::<Vec<_>>());
+    });
+    let choice = Rc::new(RefCell::new(None));
+    let dispatched = choice.clone();
+    window
+        .global::<desktop::UiActions>()
+        .on_dispatch(move |intent, value, _| {
+            if intent == desktop::Intent::ThemeChoice {
+                *dispatched.borrow_mut() = Some(value);
+            }
+        });
+    window.show().unwrap();
+
+    let measure = |width, scale| {
+        adapter.set_size(slint::PhysicalSize::new(width, 800));
+        theme.set_text_scale(scale);
+        geometry.set_revision(geometry.get_revision().wrapping_add(1));
+        frame(&adapter, width as usize, 800);
+        advance(&clock, Duration::from_millis(300));
+        frame(&adapter, width as usize, 800);
+        let targets = targets.borrow();
+        let cards: Vec<_> = (0..5)
+            .map(|index| targets[&format!("theme-choice:{index}")].clone())
+            .collect();
+        for bounds in &cards {
+            assert!((bounds[2] - cards[0][2]).abs() <= 1.0, "{cards:?}");
+            assert!(bounds[0] + bounds[2] <= width as f32, "{cards:?}");
+        }
+        cards
+    };
+    let wide = measure(1440, 1.0);
+    assert!((wide[0][1] - wide[4][1]).abs() <= 1.0, "{wide:?}");
+    let narrow = measure(800, 1.5);
+    assert!(narrow[4][1] > narrow[0][1], "{narrow:?}");
+    assert!((narrow[3][0] - narrow[0][0]).abs() <= 1.0, "{narrow:?}");
+
+    let bounds = &narrow[4];
+    let position = LogicalPosition::new(bounds[0] + bounds[2] / 2.0, bounds[1] + bounds[3] / 2.0);
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position,
+        button: PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        });
+    assert_eq!(choice.borrow().as_deref(), Some("4"));
+    window.hide().unwrap();
+}
+
+#[test]
 fn proxy_node_columns_keep_the_same_width_across_themes_and_rows() {
     use clash_client_ui as desktop;
 

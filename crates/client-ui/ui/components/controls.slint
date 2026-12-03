@@ -196,6 +196,7 @@ export component ActionButton inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <bool> icon-only;
+    in property <bool> show-label: true;
     in property <bool> primary: false;
     in property <bool> selected: false;
     in property <bool> danger: false;
@@ -238,7 +239,7 @@ export component ActionButton inherits Rectangle {
     opacity: root.enabled || root.busy ? 1 : 0.5;
     animate background, border-color, opacity { duration: Motion.fast; enabled: Motion.active; }
     button-label := Label {
-        visible: !root.icon-only;
+        visible: root.show-label && !root.icon-only;
         y: root.press-offset;
         width: parent.width - (root.dropdown ? 24px : 0px);
         height: parent.height;

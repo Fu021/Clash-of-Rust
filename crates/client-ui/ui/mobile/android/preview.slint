@@ -3,6 +3,7 @@ import { AndroidSurface } from "app.slint";
 import "../../../../../resources/fonts/SourceHanSansCN-Regular.otf";
 import { AndroidData } from "state.slint";
 import { MobileData, MobileView } from "../shared/state.slint";
+import { Theme } from "../../theme/palette.slint";
 import { YamlDocument } from "../../components/yaml-document.slint";
 export component AndroidPreview inherits Window {
     in-out property <bool> preview-long-names <=> scene.preview-long-names;
@@ -14,6 +15,9 @@ export component AndroidPreview inherits Window {
     in-out property <bool> preview-network-detail <=> scene.preview-network-detail;
     in-out property <int> preview-network-tool <=> scene.preview-network-tool;
     in-out property <int> preview-detail <=> scene.preview-detail;
+    in-out property <int> preview-theme-pack <=> Theme.pack-revision;
+    in-out property <bool> preview-theme-pack-active <=> Theme.pack-active;
+    in-out property <string> preview-theme-pack-name <=> Theme.pack-name;
     in-out property <bool> preview-dark <=> scene.preview-dark;
     in-out property <bool> preview-seasonal <=> scene.preview-seasonal;
     in-out property <bool> preview-seasonal-unlocked <=> scene.preview-seasonal-unlocked;

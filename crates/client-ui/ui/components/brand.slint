@@ -33,6 +33,12 @@ export component Wordmark inherits Rectangle {
     }
 }
 
+export component PowerGlyph inherits Path {
+    viewbox-width: 24; viewbox-height: 24;
+    stroke-width: 2px;
+    commands: "M12 3.5V11.5 M6.6 6.8a7.5 7.5 0 1 0 10.8 0";
+}
+
 export component ConnectionPower inherits Rectangle {
     in property <bool> connected;
     in property <bool> enabled: true;
@@ -67,12 +73,10 @@ export component ConnectionPower inherits Rectangle {
         x: parent.width * 0.15; y: self.x; width: parent.width - self.x * 2; height: self.width;
         border-radius: self.width / 2; border-width: 1px; border-color: Theme.ink.with-alpha(0.49);
     }
-    Path {
+    PowerGlyph {
         width: parent.width * 0.42; height: self.width;
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-        viewbox-width: 24; viewbox-height: 24;
-        stroke: Theme.seasonal ? Theme.ink : root.connected ? #ffffff : Theme.secondary; stroke-width: 2px;
-        commands: "M12 3.5V11.5 M6.6 6.8a7.5 7.5 0 1 0 10.8 0";
+        stroke: Theme.seasonal ? Theme.ink : root.connected ? #ffffff : Theme.secondary;
     }
     keys := FocusScope {
         enabled: root.enabled;

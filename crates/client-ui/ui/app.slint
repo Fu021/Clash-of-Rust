@@ -29,6 +29,7 @@ import { NetworkPage } from "pages/network.slint";
 import { IpCheckPage } from "pages/ip-check.slint";
 import { AiCheckPage } from "pages/ai-check.slint";
 import { SettingsPage, SettingsNavigation } from "pages/settings.slint";
+import { ThemeManager } from "components/theme-manager.slint";
 import { AppDialog } from "dialogs/app-dialog.slint";
 import { YamlDocument, YamlDocumentPanel } from "components/yaml-document.slint";
 export { YamlDocument, YamlHighlight } from "components/yaml-document.slint";
@@ -49,7 +50,7 @@ export component AppWindow inherits Window {
     animate background { duration: Motion.appearance; enabled: Motion.active; }
     in-out property <bool> dark <=> UiData.dark;
     in-out property <int> page <=> UiData.page;
-    changed page => { YamlDocument.close(); }
+    changed page => { YamlDocument.close(); if self.page != 9 { root.theme-manager-open = false; } }
     property <bool> document-protected: UiData.protected || UiData.protection-pending;
     changed document-protected => { YamlDocument.protected = self.document-protected; }
     init => { YamlDocument.protected = self.document-protected; }
@@ -80,6 +81,7 @@ export component AppWindow inherits Window {
     property <bool> settings-header-navigation: content-area.width - 48px >= (600px + (UiData.protection-health > 0 ? 160px : 0px)) * Theme.text-scale;
     property <int> settings-active-section;
     property <int> settings-navigation-request: -1;
+    in-out property <bool> theme-manager-open;
     in-out property <bool> rule-shortcuts-open;
     property <string> rule-profile: UiData.rule-profile-id;
     property <string> previous-rule-profile;
@@ -110,6 +112,9 @@ export component AppWindow inherits Window {
             }
             if YamlDocument.mode > 0 && UiData.modal == 0 && event.text == Key.Escape {
                 YamlDocument.back(); return accept;
+            }
+            if root.theme-manager-open && UiData.modal == 0 && event.text == Key.Escape {
+                root.theme-manager-open = false; return accept;
             }
             return reject;
         }
@@ -187,12 +192,19 @@ export component AppWindow inherits Window {
                         enabled: !YamlDocument.writing;
                         clicked => { YamlDocument.request-close(); }
                     }
+                    if root.theme-manager-open: ActionButton {
+                        text: @tr("返回"); geometry-key: "theme-manager-back";
+                        icon: @image-url("icons/chevron-left.svg");
+                        icon-only: true; quiet: true; compact: true;
+                        clicked => { root.theme-manager-open = false; }
+                    }
                     Label {
-                        text: YamlDocument.mode == 1 ? @tr("全局覆写")
+                        text: root.theme-manager-open ? @tr("外观主题")
+                            : YamlDocument.mode == 1 ? @tr("全局覆写")
                             : YamlDocument.mode >= 2 ? @tr("订阅源码") : root.page-title;
                         font-size: Theme.body-size; font-weight: 600; horizontal-stretch: 0;
                     }
-                    if UiData.page == 9 && !UiData.fake-ip-editor && root.settings-header-navigation: SettingsNavigation {
+                    if UiData.page == 9 && !UiData.fake-ip-editor && !root.theme-manager-open && root.settings-header-navigation: SettingsNavigation {
                         active-section: root.settings-active-section;
                         chosen(index) => { root.settings-navigation-request = index; }
                     }
@@ -271,9 +283,24 @@ export component AppWindow inherits Window {
                 if UiData.page == 7: IpCheckPage { }
                 if UiData.page == 8: AiCheckPage { }
                 if UiData.page == 9: SettingsPage {
+                    visible: !root.theme-manager-open;
                     navigation-request <=> root.settings-navigation-request;
                     changed active-section => { root.settings-active-section = self.active-section; }
                     init => { root.settings-active-section = self.active-section; }
+                    open-theme-manager => { root.theme-manager-open = true; }
+                }
+                if UiData.page == 9 && root.theme-manager-open: PageScroll {
+                    VerticalLayout {
+                        padding-right: Theme.content-gap; padding-bottom: Theme.card-padding;
+                        alignment: start;
+                        ThemeManager {
+                            enabled: UiData.ready && !UiData.exiting && !UiData.update-busy;
+                            choose(index) => { UiActions.dispatch(Intent.theme-choice, "" + index, ""); }
+                            import-pack => { UiActions.dispatch(Intent.import-theme, "", ""); }
+                            remove-pack => { UiActions.dispatch(Intent.remove-theme, "", ""); }
+                            export-prompt => { UiActions.dispatch(Intent.export-theme-prompt, "", ""); }
+                        }
+                    }
                 }
             }
         }
@@ -379,7 +406,7 @@ export component AppWindow inherits Window {
     }
     SeasonalGreeting {
         blocked: !UiData.ready || UiData.exiting || UiData.modal != 0 || UiData.notice-modal
-            || root.rule-shortcuts-open || YamlDocument.mode != 0;
+            || root.rule-shortcuts-open || root.theme-manager-open || YamlDocument.mode != 0;
         dismissed(hide-future) => { UiActions.dispatch(Intent.dismiss-seasonal-greeting, hide-future ? "true" : "false", ""); }
         visit-website => { UiActions.dispatch(Intent.open-website, "", ""); }
     }

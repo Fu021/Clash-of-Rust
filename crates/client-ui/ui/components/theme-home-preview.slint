@@ -1,0 +1,132 @@
+import { AccentPalette, StandardColors, Theme, ThemePackPalette } from "../theme/palette.slint";
+import { PowerGlyph } from "brand.slint";
+
+component HomePreview inherits Rectangle {
+    in property <bool> dark;
+    in property <bool> mobile;
+    in property <bool> seasonal;
+    in property <ThemePackPalette> colors;
+    in property <image> landscape;
+    property <color> surface: root.seasonal ? root.colors.surface : StandardColors.surface(root.dark);
+    property <color> ink: root.seasonal ? root.colors.ink : StandardColors.ink(root.dark);
+    property <color> secondary: root.seasonal ? root.colors.secondary : StandardColors.secondary(root.dark);
+    property <color> divider: root.seasonal ? root.colors.line : StandardColors.line(root.dark);
+    property <color> accent: root.seasonal ? root.colors.accent
+        : root.dark ? AccentPalette.dark-colors[Theme.accent-index] : AccentPalette.accent-colors[Theme.accent-index];
+    property <color> sidebar: root.seasonal ? root.colors.sidebar : StandardColors.sidebar(root.dark);
+    property <length> gap: max(3px, root.height * 0.055);
+    property <length> navigation-width: root.mobile ? 0px : root.width * 0.21;
+    background: root.seasonal ? root.colors.canvas : StandardColors.canvas(root.dark);
+    if !root.mobile: Rectangle {
+        x: 0px; y: 0px; width: root.navigation-width; height: parent.height;
+        background: root.sidebar;
+        Rectangle {
+            x: root.gap; y: root.gap * 2; width: parent.width * 0.62; height: 3px;
+            border-radius: 1.5px; background: root.accent;
+        }
+        for index in 4: Rectangle {
+            x: root.gap; y: parent.height * (0.30 + index * 0.13);
+            width: parent.width * (index == 0 ? 0.72 : 0.46);
+            height: index == 0 ? root.gap : 2px; border-radius: 2px;
+            background: index == 0 ? root.accent.with-alpha(0.34) : root.secondary.with-alpha(0.68);
+        }
+        Rectangle {
+            x: parent.width - 1px; width: 1px; height: parent.height;
+            background: root.seasonal ? root.colors.trim : root.divider;
+        }
+    }
+    Rectangle {
+        x: root.navigation-width + root.gap; y: root.gap;
+        width: parent.width - self.x - root.gap; height: parent.height * 0.16 - root.gap;
+        Rectangle {
+            x: 0px; y: (parent.height - self.height) / 2; width: parent.width * 0.18; height: 3px;
+            border-radius: 1.5px; background: root.ink;
+        }
+        Rectangle {
+            x: parent.width - self.width; y: (parent.height - self.height) / 2;
+            width: parent.width * 0.17; height: 4px; border-radius: 2px;
+            background: root.seasonal ? root.colors.success : root.dark ? #7ec598 : #2f7a4c;
+        }
+    }
+    Rectangle {
+        x: root.navigation-width + root.gap; y: parent.height * 0.17;
+        width: parent.width - self.x - root.gap; height: parent.height * 0.40;
+        background: root.surface; border-width: 1px; border-color: root.divider;
+        border-radius: 4px; clip: true;
+        if root.seasonal: Image {
+            x: parent.width * 0.31; width: parent.width - self.x; height: parent.height;
+            source: root.landscape; image-fit: cover;
+        }
+        if root.seasonal: Rectangle {
+            background: @linear-gradient(90deg, root.surface 18%, root.surface.with-alpha(0.15) 72%, transparent 100%);
+        }
+        for index in 3: Rectangle {
+            x: root.gap; y: parent.height * (0.23 + index * 0.21);
+            width: parent.width * (index == 1 ? 0.40 : 0.23);
+            height: index == 1 ? 4px : 2px; border-radius: 2px;
+            background: index == 1 ? root.ink : root.secondary;
+        }
+        Rectangle {
+            width: parent.height * 0.46; height: self.width; border-radius: self.width / 2;
+            x: parent.width - self.width - root.gap; y: parent.height * 0.15;
+            background: root.seasonal ? root.colors.primary : root.accent;
+            border-width: 1px; border-color: root.seasonal ? root.colors.trim : transparent;
+            PowerGlyph {
+                width: parent.width * 0.56; height: self.width;
+                x: (parent.width - self.width) / 2; y: self.x;
+                stroke: root.seasonal ? root.ink : root.dark ? StandardColors.canvas(true) : #ffffff;
+            }
+        }
+    }
+    Rectangle {
+        x: root.navigation-width + root.gap; y: parent.height * 0.62;
+        width: parent.width - self.x - root.gap; height: parent.height * (root.mobile ? 0.20 : 0.29);
+        border-radius: 4px; background: root.surface; border-width: 1px; border-color: root.divider;
+        for index in 4: Rectangle {
+            x: parent.width * (0.08 + index * 0.235); y: parent.height * 0.27;
+            width: parent.width * 0.10; height: 2px; border-radius: 1px; background: root.secondary;
+            Rectangle {
+                x: 0px; y: 5px; width: parent.width * 1.4; height: 3px; border-radius: 1.5px;
+                background: root.ink;
+            }
+        }
+    }
+    if root.mobile: Rectangle {
+        x: 0px; y: parent.height * 0.88; width: parent.width; height: parent.height - self.y;
+        background: root.sidebar;
+        for index in 5: Rectangle {
+            x: parent.width * (0.08 + index * 0.20); y: (parent.height - self.height) / 2;
+            width: 5px; height: self.width; border-radius: 2.5px;
+            background: index == 0 ? root.accent : root.secondary;
+        }
+    }
+}
+
+export component ThemeHomePreview inherits Rectangle {
+    in property <int> choice;
+    in property <bool> mobile;
+    property <bool> imported: root.choice == 4;
+    property <ThemePackPalette> christmas-colors: {
+        canvas: #0b2532, sidebar: #0a2432, surface: #173641, ink: #fff1d4,
+        secondary: #d9d3c3, accent: #f2ca8d, primary: #a0473a, trim: #c79b5c,
+        line: #d6ad7270, success: #a7dbb2,
+    };
+    height: clamp(self.width * 0.55, 66px, 132px);
+    border-radius: 6px;
+    clip: true;
+    HomePreview {
+        width: parent.width; height: parent.height;
+        dark: root.choice >= 2; mobile: root.mobile;
+        seasonal: root.choice == 3 || (root.imported && Theme.pack-name != "");
+        colors: root.imported ? (Theme.pack-active ? Theme.pack-palette : Theme.pack-preview-palette) : root.christmas-colors;
+        landscape: root.imported ? (Theme.pack-active ? Theme.pack-landscape : Theme.pack-preview-landscape)
+            : root.choice == 3 ? @image-url("../../../../resources/appearance/winter-home-compact.png") : @image-url("");
+    }
+    if root.choice == 0: Rectangle {
+        x: floor(parent.width / 2 / 1px) * 1px; width: parent.width - self.x; height: parent.height; clip: true;
+        HomePreview {
+            x: -parent.x; width: root.width; height: root.height;
+            dark: true; mobile: root.mobile;
+        }
+    }
+}

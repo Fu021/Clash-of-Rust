@@ -1,0 +1,107 @@
+import { Theme } from "../theme/palette.slint";
+import { ActionButton, Label, SettingsSection } from "controls.slint";
+import { ThemeHomePreview } from "theme-home-preview.slint";
+
+export global ThemeChoices {
+    out property <[string]> labels: [@tr("默认"), @tr("浅色"), @tr("深色"), @tr("圣诞主题")];
+    out property <string> imported-label: Theme.pack-name != "" ? Theme.pack-name : @tr("自定义主题");
+    out property <int> selected: Theme.pack-active ? 4
+        : Theme.seasonal && Theme.seasonal-choice == 2 ? 3
+        : Theme.seasonal || Theme.appearance == 2 ? 0 : Theme.appearance == 1 ? 1 : 2;
+    out property <string> current: selected == 4 ? imported-label : labels[selected];
+}
+
+component ThemeOption inherits ActionButton {
+    in property <int> index;
+    in property <bool> bottom-nav;
+    geometry-key: "theme-choice:" + root.index;
+    text: root.index == 4 ? ThemeChoices.imported-label : ThemeChoices.labels[root.index];
+    show-label: false;
+    selected: ThemeChoices.selected == root.index;
+    accessible-role: radio-button;
+    accessible-checked: root.selected;
+    preferred-width: 0px;
+    min-width: 0px;
+    height: content.preferred-height;
+    horizontal-stretch: 1;
+    content := VerticalLayout {
+        x: 0px; y: root.press-offset; width: root.width;
+        padding: Theme.content-gap; spacing: 6px;
+        ThemeHomePreview { choice: root.index; mobile: root.bottom-nav; }
+        HorizontalLayout {
+            spacing: 6px; cross-axis-alignment: center; height: max(24px, Theme.body-size * 1.4);
+            Label { text: root.text; color: root.text-color; }
+            Rectangle {
+                width: 14px; height: 14px; border-radius: 7px;
+                border-width: 1px; border-color: root.selected ? Theme.accent : Theme.secondary;
+                if root.selected: Rectangle {
+                    x: 3px; y: 3px; width: 8px; height: 8px; border-radius: 4px; background: Theme.accent;
+                }
+            }
+        }
+    }
+}
+
+export component ThemeManager inherits VerticalLayout {
+    in property <bool> mobile;
+    in property <bool> bottom-nav;
+    in property <bool> enabled: true;
+    callback choose(int);
+    callback import-pack();
+    callback remove-pack();
+    callback export-prompt();
+    property <length> action-height: root.mobile ? 48px : 0px;
+    property <int> builtin-count: Theme.seasonal-unlocked ? 4 : 3;
+    property <int> choice-count: root.builtin-count + (Theme.pack-revision != 0 ? 1 : 0);
+    property <bool> stack-pack-actions: Theme.pack-revision != 0 && root.width < 300px * Theme.text-scale;
+    property <bool> stack-prompt-action: root.width < 480px * Theme.text-scale;
+    alignment: start;
+    spacing: Theme.section-gap;
+
+    choices := GridLayout {
+        property <int> capacity: max(1, floor((self.width + self.spacing) / (140px * Theme.text-scale + self.spacing)));
+        property <int> columns: root.choice-count == 5 && self.capacity == 4 ? 3 : min(root.choice-count, self.capacity);
+        property <length> option-width: (self.width - self.spacing * (self.columns - 1)) / self.columns;
+        spacing: Theme.content-gap;
+        for item in root.choice-count: ThemeOption {
+            index: item < root.builtin-count ? item : 4;
+            row: floor(item / choices.columns); col: mod(item, choices.columns);
+            width: choices.option-width; bottom-nav: root.bottom-nav;
+            enabled: root.enabled; clicked => { root.choose(self.index); }
+        }
+    }
+    SettingsSection {
+        title: @tr("主题包");
+        VerticalLayout {
+            spacing: Theme.content-gap;
+            HorizontalLayout {
+                alignment: start; spacing: Theme.content-gap;
+                ActionButton {
+                    geometry-key: "theme-pack-import"; text: Theme.pack-revision == 0 ? @tr("导入主题包") : @tr("替换主题包"); primary: true;
+                    touch-height: root.action-height; enabled: root.enabled;
+                    clicked => { root.import-pack(); }
+                }
+                if Theme.pack-revision != 0 && !root.stack-pack-actions: ActionButton {
+                    geometry-key: "theme-pack-remove"; text: @tr("删除主题包"); danger: true; quiet: true;
+                    touch-height: root.action-height; enabled: root.enabled;
+                    clicked => { root.remove-pack(); }
+                }
+                if !root.stack-prompt-action: ActionButton {
+                    geometry-key: "theme-prompt-export"; text: @tr("导出 Agent 提示词"); quiet: true;
+                    touch-height: root.action-height; enabled: root.enabled;
+                    clicked => { root.export-prompt(); }
+                }
+            }
+            if root.stack-pack-actions: ActionButton {
+                geometry-key: "theme-pack-remove"; text: @tr("删除主题包"); danger: true; quiet: true;
+                touch-height: root.action-height; enabled: root.enabled;
+                clicked => { root.remove-pack(); }
+            }
+            if root.stack-prompt-action: ActionButton {
+                geometry-key: "theme-prompt-export"; text: @tr("导出 Agent 提示词"); quiet: true;
+                touch-height: root.action-height; enabled: root.enabled;
+                clicked => { root.export-prompt(); }
+            }
+        }
+    }
+}

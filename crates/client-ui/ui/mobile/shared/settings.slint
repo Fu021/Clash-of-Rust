@@ -1,5 +1,6 @@
 import { MobileTypography } from "typography.slint";
 import { Theme, AccentPalette } from "../../theme/palette.slint";
+import { ThemeChoices } from "../../components/theme-manager.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent } from "state.slint";
 import { MText, MSmall, MParagraph, MHeading, MCard, MButton, MRow, MDivider, MSwitch, MField, MSelect } from "controls.slint";
 
@@ -38,20 +39,25 @@ export component AppearanceSettings inherits VerticalLayout {
     alignment: start; spacing: 10px;
     MSmall { text: @tr("外观"); font-weight: 600; }
     MCard {
-        if Theme.seasonal-unlocked && Theme.pack-revision == 0: MSmall { text: @tr("外观风格"); }
-        if Theme.seasonal-unlocked && Theme.pack-revision == 0: GridLayout { spacing: MobileTypography.small-gap;
+        if root.theme-pack-support: MRow {
+            geometry-key: "theme-manager-open"; title: @tr("外观主题"); value: ThemeChoices.current;
+            clicked => { MobileView.detail = 20; }
+        }
+        if root.theme-pack-support && (!Theme.seasonal || root.custom-font-size): MDivider { }
+        if !root.theme-pack-support && Theme.seasonal-unlocked: MSmall { text: @tr("外观风格"); }
+        if !root.theme-pack-support && Theme.seasonal-unlocked: GridLayout { spacing: MobileTypography.small-gap;
             AppearanceStyleButton { index: 0; col: 0; row: 0; }
             AppearanceStyleButton { index: 1; col: root.stack-themes ? 0 : 1; row: root.stack-themes ? 1 : 0; }
             AppearanceStyleButton { index: 2; col: root.stack-themes ? 0 : 2; row: root.stack-themes ? 2 : 0; }
         }
-        if Theme.seasonal-unlocked && Theme.pack-revision == 0 && (!Theme.seasonal || root.custom-font-size): MDivider { }
-        if !Theme.seasonal: MSmall { text: Theme.seasonal-unlocked ? @tr("明暗模式") : @tr("主题"); }
-        if !Theme.seasonal: GridLayout { spacing: MobileTypography.small-gap;
+        if !root.theme-pack-support && Theme.seasonal-unlocked && (!Theme.seasonal || root.custom-font-size): MDivider { }
+        if !root.theme-pack-support && !Theme.seasonal: MSmall { text: Theme.seasonal-unlocked ? @tr("明暗模式") : @tr("主题"); }
+        if !root.theme-pack-support && !Theme.seasonal: GridLayout { spacing: MobileTypography.small-gap;
             AppearanceThemeButton { index: 0; col: 0; row: 0; }
             AppearanceThemeButton { index: 1; col: root.stack-themes ? 0 : 1; row: root.stack-themes ? 1 : 0; }
             AppearanceThemeButton { index: 2; col: root.stack-themes ? 0 : 2; row: root.stack-themes ? 2 : 0; }
         }
-        if !Theme.seasonal: MDivider { }
+        if !root.theme-pack-support && !Theme.seasonal: MDivider { }
         if !Theme.seasonal: HorizontalLayout {
             cross-axis-alignment: center; spacing: MobileTypography.gap;
             MText { text: @tr("强调色"); }
@@ -75,15 +81,6 @@ export component AppearanceSettings inherits VerticalLayout {
                 geometry-key: "appearance-scale";
                 selected(index, value) => { Theme.text-scale = [0.8, 0.9, 1.0, 1.1, 1.25, 1.5][index]; MobileActions.request(MobileIntent.text-scale, value, ""); }
             }
-        }
-        if root.theme-pack-support: VerticalLayout {
-            spacing: MobileTypography.small-gap;
-            if !Theme.seasonal || root.custom-font-size || Theme.pack-revision == 0: MDivider { }
-            if Theme.pack-revision != 0 && Theme.pack-name != "": MSmall { text: Theme.pack-name; wrap: word-wrap; }
-            MRow { geometry-key: "theme-pack-import"; title: @tr("导入主题包"); clicked => { MobileActions.request(MobileIntent.import-theme, "", ""); } }
-            if Theme.pack-revision != 0: MRow { geometry-key: "theme-pack-remove"; title: @tr("移除主题包"); clicked => { MobileActions.request(MobileIntent.remove-theme, "", ""); } }
-            MDivider { }
-            MRow { geometry-key: "theme-prompt-export"; title: @tr("导出 Agent 提示词"); clicked => { MobileActions.request(MobileIntent.export-theme-prompt, "", ""); } }
         }
     }
 }

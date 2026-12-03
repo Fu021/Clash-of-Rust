@@ -492,7 +492,7 @@ fn run(app: slint::android::AndroidApp) -> Result<()> {
     window.global::<UiGeometry>().on_measured(|key, bounds| {
         if !(key.starts_with("preview-")
             || key.starts_with("application-polic")
-            || key.starts_with("appearance-style:")
+            || key.starts_with("theme-choice:")
             || key.starts_with("seasonal-greeting-")
             || matches!(
                 key.as_str(),
@@ -510,6 +510,7 @@ fn run(app: slint::android::AndroidApp) -> Result<()> {
                     | "theme-pack-import"
                     | "theme-pack-remove"
                     | "theme-prompt-export"
+                    | "theme-manager-open"
             ))
         {
             return;
@@ -1654,7 +1655,7 @@ async fn run_loop(
                                 | MobileIntent::RuleDiscard | MobileIntent::NodePage | MobileIntent::NodeSort
                                 | MobileIntent::GroupExpansion | MobileIntent::GroupPage | MobileIntent::GroupPagination
                                 | MobileIntent::ProfilePage | MobileIntent::ProfilePagination
-                                | MobileIntent::Appearance | MobileIntent::AppearanceStyle | MobileIntent::Accent | MobileIntent::TextScale
+                                | MobileIntent::Appearance | MobileIntent::AppearanceStyle | MobileIntent::ThemeChoice | MobileIntent::Accent | MobileIntent::TextScale
                                 | MobileIntent::HideSeasonalGreeting | MobileIntent::OpenWebsite
                                 | MobileIntent::ImportTheme | MobileIntent::RemoveTheme | MobileIntent::ExportThemePrompt
                                 | MobileIntent::Language) {
@@ -2348,7 +2349,9 @@ async fn run_loop(
             Some(config::ThemeMode::Light) => 1,
             _ => 2,
         };
-        let dark_bars = dark || style.christmas || state.theme_revision != 0;
+        let dark_bars = dark
+            || style.christmas
+            || (state.theme_revision != 0 && !state.session.settings.theme_pack_disabled);
         if system_bars_state != Some((appearance, dark_bars))
             && state
                 .session
@@ -3076,6 +3079,11 @@ async fn native_event(state: &mut State, value: &Value) -> Result<()> {
             .await?
             .context(failure)?;
         state.theme_revision = state.theme_revision.wrapping_add(1).max(1);
+        if state.session.settings.theme_pack_disabled {
+            let mut next = state.session.settings.clone();
+            config::appearance::ThemeChoice::Imported.apply(&mut next);
+            state.session.commit_settings(next)?;
+        }
         state.completed = Some(MobileIntent::ImportTheme);
         state.notice = match language {
             config::Language::SimplifiedChinese => format!("已导入主题包“{name}”"),
@@ -3873,7 +3881,10 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
             next.hide_seasonal_greeting = true;
             session.save_preferences(next)?;
         }
-        MobileIntent::Appearance | MobileIntent::AppearanceStyle | MobileIntent::Accent => {
+        MobileIntent::Appearance
+        | MobileIntent::AppearanceStyle
+        | MobileIntent::ThemeChoice
+        | MobileIntent::Accent => {
             let mut next = session.settings.clone();
             match intent {
                 MobileIntent::Appearance => {
@@ -3896,6 +3907,14 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                         .context(
                         language.text("外观风格不可用", "Appearance style unavailable"),
                     )?;
+                }
+                MobileIntent::ThemeChoice => {
+                    use config::appearance::{Appearance, ThemeChoice};
+                    let appearance = Appearance::current(&next, Some(&session.store.root));
+                    let choice = ThemeChoice::from_index(&a)
+                        .filter(|choice| choice.available(&appearance, state.theme_revision != 0))
+                        .context(language.text("外观主题不可用", "Appearance theme unavailable"))?;
+                    choice.apply(&mut next);
                 }
                 _ => unreachable!(),
             }
@@ -5649,6 +5668,7 @@ fn apply(ui: &AndroidWindow, p: Projection) {
         &theme,
         Some(&p.data_root),
         p.theme_pack_revision,
+        !p.settings.theme_pack_disabled,
         p.appearance.christmas,
     );
     theme.set_seasonal_unlocked(p.appearance.unlocked);
@@ -5694,6 +5714,7 @@ fn presentation_snapshot(ui: &AndroidWindow) -> Value {
         "seasonal_unlocked": theme.get_seasonal_unlocked(),
         "seasonal_choice": theme.get_seasonal_choice(),
         "theme_pack_installed": theme.get_pack_revision() != 0,
+        "theme_pack_active": theme.get_pack_active(),
         "seasonal_greeting_open": ui.get_seasonal_greeting_open()
     });
     let targets = json!({

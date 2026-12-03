@@ -146,7 +146,7 @@ impl App {
         )
     }
 
-    pub(super) fn finish_theme_import(&mut self, result: &Result<String, String>) {
+    pub(super) fn finish_theme_import(&mut self, result: &Result<String, String>) -> Task<Message> {
         match result {
             Ok(name) => {
                 self.theme_pack_revision = self.theme_pack_revision.wrapping_add(1).max(1);
@@ -157,9 +157,15 @@ impl App {
                     },
                     false,
                 );
+                if self.settings.theme_pack_disabled {
+                    return self.dispatch(Action::ThemeChoice(
+                        clash_client_core::config::appearance::ThemeChoice::Imported,
+                    ));
+                }
             }
             Err(error) => self.show_notice(error.clone(), true),
         }
+        Task::none()
     }
 
     pub(super) fn remove_theme(&mut self) {
