@@ -16,9 +16,21 @@ test("each retry job materializes the pinned upstream cache action", () => {
     const upstream = job.indexOf(`actions/cache/restore@${CACHE_ACTION}`);
     assert.ok(upstream >= 0 && upstream < retry, `${name} must prepare the pinned action before retrying`);
   }
-  const container = fs.readFileSync(path.join(__dirname, "../.github/actions/linux-build-cache/action.yml"), "utf8");
-  assert.ok(container.includes("uses: ./.github/actions/cache-restore-retry"));
-  assert.ok(container.includes(`actions/cache/save@${CACHE_ACTION}`));
+});
+
+test("desktop Linux always prepares its image and skips cross-run compiler caches", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/ci.yml"), "utf8");
+  const check = workflow.split(/^  (?=[a-z_]+:\s*$)/m).find((part) => part.startsWith("check:\n"));
+  const cacheSteps = check.split("\n      - ").filter((step) =>
+    /(?:rust_identity|rust-cache@|actions\/cache\/|cache-restore-retry|allow_completed_compiler_cache)/.test(step));
+  assert.equal(cacheSteps.length, 5);
+  for (const step of cacheSteps) {
+    assert.match(step, /if: \$\{\{ matrix\.system != 'linux' && /);
+  }
+  const image = check.split("\n      - ").find((step) => step.startsWith("name: Prepare Ubuntu compiler environment"));
+  assert.match(image, /if: runner\.os == 'Linux'/);
+  assert.match(image, /run: python3 scripts\/linux_ci\.py prepare-image/);
+  assert.doesNotMatch(check, /linux-build-cache/);
 });
 
 test("compiler caches are queried before the one retryable restore", () => {

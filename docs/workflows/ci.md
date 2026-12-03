@@ -72,13 +72,13 @@ Linux x64 的固定 Android Emulator 37.2.13 使用 [Google 官方归档](https:
 
 提交 `8a176d3c` 的 [冷缓存 CI](https://github.com/Fu021/Clash-of-Rust/actions/runs/44534000149)确认缺失键时成功在线准备并离线重跑，[暖缓存 CI](https://github.com/Fu021/Clash-of-Rust/actions/runs/44538353609)确认命中精确键后跳过在线准备。两次均为 13/13，三个 ABI 的 Release APK、测试 APK 和 Lint 均离线通过。暖 CI 读取约 214 MiB 压缩缓存。
 
-CI 与 Memory 的编译基线保存在 [GitHub Actions 缓存](cache-coverage.md)，未命中时从公开上游准备输入并编译。Publish Release 使用同提交的 CI 附件。
+各工作流的编译缓存范围见 [GitHub Actions 缓存](cache-coverage.md)。Publish Release 使用同提交的 CI 附件。
 
 Ubuntu 20.04 构建容器使用官方 HTTPS APT 源，首次安装证书包前临时使用 runner 的系统 CA；安装后删除引导证书与专用配置，继续使用容器自己的证书包。下载连接/读取限时 30 秒、最多重试两次，保留 APT 签名及 TLS 校验和既有容器构建总预算。下载超过重试预算时报错。
 
 每轮 loop 执行只读依赖审计，CI 在最后的缓存 job 中输出 `dependency-audit` 附件及 summary，避免候选查询阻塞平台矩阵启动。报告覆盖 Cargo 锁定包、Go 模块、Android Maven 声明、Actions、已确认工具及 Linux/资源元数据，标出撤回、弃用和上游归档信号；查询失败与未检查项单列。按[loop 更新约定](../loop-workflow.md#每轮怎么做)修改声明、锁文件、工具基线及 Actions SHA 并验证。第三方 Actions 固定官方不可变提交，版本标签保存在工具基线中供审计，不随上游标签移动自动更新。
 
-缓存容量、逐平台保留范围、优先级和费用统一见[缓存分工](cache-coverage.md#编译对象只用-github)，不在各工作流重复列数值。main 的 Linux、macOS 和 Windows x64 保存 workspace 并尝试兼容恢复；Windows ARM64 的完整基线保留依赖缓存，避免每次业务源码变化都重压大归档。开发分支只恢复兼容的 main 基线，不保存完整对象或差异包。复用时逐文件核对源码内容，相同内容才恢复旧时间戳，变化的 crate 及使用共享输入的构建脚本会失效重编，SVG 也参与源码身份。Linux 容器挂载同一源码回执；测试报告和安装包不进入编译缓存。
+常规 CI 的 Linux 编译容器与 Rust 对象每轮重新构建。`main` 的 macOS 和 Windows x64 保存 workspace 并尝试兼容恢复；Windows ARM64 保存依赖缓存，避免每次业务源码变化都重压大归档。恢复的源码时间戳由内容校验，变化的 crate 及使用共享输入的构建脚本会失效重编，SVG 也参与源码身份。平台保留规则与容量见[缓存分工](cache-coverage.md#编译对象只用-github)。
 
 Go 审计只查询声明的模块路径，不执行更新。Android 公共任务一次准备已校验的模块下载包和绑定工具，经本轮附件分发给三个 ABI；各 ABI 的 `GOCACHE` 只存 GitHub。
 
@@ -86,7 +86,7 @@ Go 审计只查询声明的模块路径，不执行更新。Android 公共任务
 
 ### Ubuntu 20.04 编译与验证环境
 
-Linux CI 从固定 digest 的 Ubuntu 容器编译。宿主先下载并校验内核与 Geo 文件，挂载后由容器复核。编译容器按架构及镜像 digest 使用 GitHub Actions 缓存，未命中时从官方镜像构建。Focal x64 容器和使用镜像清单的 Ubuntu x64 runner 在官方索引刷新失败时用 OSU Ubuntu 镜像重试，同样校验 Ubuntu 签名，沿用原套件及安装检查。
+Linux CI 每次从固定 digest 的官方 Ubuntu 镜像准备两种架构的编译容器。宿主先下载并校验内核与 Geo 文件，挂载后由容器复核。Focal x64 容器和使用镜像清单的 Ubuntu x64 runner 在官方索引刷新失败时用 OSU Ubuntu 镜像重试，同样校验 Ubuntu 签名，沿用原套件及安装检查。
 
 DEB 安装验收前，编译容器与 Linux 兼容 runner 共用签名 APT 索引刷新。刷新失败后分别等待 5 秒和 15 秒再试，每次刷新单独限时，三次仍失败则终止验收。
 

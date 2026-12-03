@@ -137,7 +137,6 @@ async function clean(scope) {
     const paths = {
       maven: path.join(temporary, "cor-android-gradle", "caches", "modules-2"),
       go: path.join(workspace, ".go-build"),
-      container: path.join(temporary, "cor-linux-build-cache"),
     };
     if (!paths[scope]) throw new Error("Unknown cache cleanup scope");
     fs.rmSync(paths[scope], { recursive: true, force: true, maxRetries: 3 });

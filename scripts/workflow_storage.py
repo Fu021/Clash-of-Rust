@@ -35,8 +35,6 @@ def lineage(key):
     key = re.sub(r'^android-(?:main-v\d+|v\d+)-', 'android-', key)
     key = re.sub(r'^memory-(?:main-v\d+|ubuntu22-v\d+)-(release|dev)(?:-(?:benchmark|prepare)-Linux-x64)?',
                  r'memory-\1', key)
-    if key.startswith('linux-build-linux-image-ubuntu20-'):
-        return re.sub(r'-[0-9a-f]{64}$', '', key)
     if key.startswith('linux-host-apt-'):
         return re.sub(r'^(linux-host-apt-v\d+-ubuntu-\d+\.\d+(?:-arm)?-[a-f0-9]{16})-.+$',
                       r'\1', key)
@@ -75,11 +73,13 @@ def retired(key):
         return False
     if key.startswith('linux-host-apt-'):
         return not key.startswith(VM_TOOL_CACHE_PREFIXES)
+    if re.match(r'^native-(?:(?:main|release)-v\d+-|release-)?(?:linux|ubuntu(?:20)?)-', key):
+        return True
     return key.startswith((
         'action-setup-tailscale/', 'branch-delta-', 'macos-compiler-', 'android-go-',
         'runtime-v1-', 'resources-', 'source-',
         'gradle-', 'tools-nsis-', 'skia-source-', 'linux-python-ubuntu20-',
-        'linux-cloud-ubuntu20-', 'linux-apt-ubuntu20-', 'linux-image-ubuntu20-', 'linux-prepared-',
+        'linux-cloud-ubuntu20-', 'linux-apt-ubuntu20-', 'linux-image-ubuntu20-', 'linux-build-', 'linux-prepared-',
     ))
 
 

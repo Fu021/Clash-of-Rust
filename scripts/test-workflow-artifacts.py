@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import struct
 import subprocess
@@ -19,6 +20,18 @@ import zipfile
 import build_support as build
 import linux_guest_environment as guest
 import workflow_artifacts as artifacts
+
+
+class RollingEvidenceTests(unittest.TestCase):
+    def test_recent_evidence_stays_within_its_retention_window(self):
+        for relative, row, limit in (
+            ('docs/workflows/cache-capacity.md', r'^\| \[CI \d+\]', 5),
+            ('docs/agent-failures/reviews.md', r'^\| \d{4}-\d{2}-\d{2}', 20),
+        ):
+            with self.subTest(document=relative):
+                document = (build.ROOT / relative).read_text(encoding='utf-8')
+                entries = re.findall(row, document, flags=re.MULTILINE)
+                self.assertLessEqual(len(entries), limit, 'Remove the oldest rows when adding new evidence')
 
 
 class LinuxGuestTests(unittest.TestCase):

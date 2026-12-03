@@ -615,6 +615,7 @@ jobs:
           toolchain: ${{ env.COR_RUST }}-${{ matrix.target }}
           components: rustfmt, clippy
       - name: Identify compatible native compiler objects
+        if: ${{ matrix.system != 'linux' && !inputs.cold_cache }}
         id: rust_identity
         env:
           WORKSPACE_RECEIPT_DIRECTORY: ${{ runner.temp }}/workspace-sources
@@ -632,7 +633,7 @@ jobs:
                   '\nlegacy_prefix=' + identity['legacy_prefix'] + '\npaths<<CACHE_PATHS\n' +
                   '\n'.join(identity['paths']) + '\nCACHE_PATHS\n')
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-        if: ${{ !inputs.cold_cache }}
+        if: ${{ matrix.system != 'linux' && !inputs.cold_cache }}
         timeout-minutes: ${{ matrix.system == 'macos' && matrix.arch == 'x64' && 12 || matrix.system == 'windows' && matrix.arch == 'x64' && 8 || 5 }}
         continue-on-error: true
         id: rust_github
@@ -648,7 +649,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           lookup-only: true
       - name: Look up compatible native workspace objects
-        if: ${{ !inputs.cold_cache }}
+        if: ${{ matrix.system != 'linux' && !inputs.cold_cache }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         timeout-minutes: 5
         continue-on-error: true
@@ -660,7 +661,7 @@ jobs:
             ${{ steps.rust_identity.outputs.legacy_prefix }}-
           lookup-only: true
       - name: Restore compatible native workspace with retries
-        if: ${{ !inputs.cold_cache }}
+        if: ${{ matrix.system != 'linux' && !inputs.cold_cache }}
         id: rust_fallback
         uses: ./.github/actions/cache-restore-retry
         timeout-minutes: 25
@@ -683,12 +684,11 @@ jobs:
         uses: ./.github/actions/linux-download-cache
         timeout-minutes: 30
         continue-on-error: true
-      - name: Prepare cached Ubuntu compiler environment
+      - name: Prepare Ubuntu compiler environment
         if: runner.os == 'Linux'
-        uses: ./.github/actions/linux-build-cache
+        shell: bash
         timeout-minutes: 35
-        with:
-          cold-cache: ${{ inputs.cold_cache && 'true' || 'false' }}
+        run: python3 scripts/linux_ci.py prepare-image
       - name: Prepare frozen native resources on the host
         env:
           GH_TOKEN: ${{ github.token }}
@@ -707,7 +707,7 @@ jobs:
               command = [sys.executable, 'scripts/linux_ci.py', 'ci']
           subprocess.run(command, check=True)
       - name: Retain completed native compiler objects after later failures
-        if: ${{ !cancelled() && !inputs.cold_cache }}
+        if: ${{ matrix.system != 'linux' && !cancelled() && !inputs.cold_cache }}
         run: |
           import sys
           sys.path.insert(0, 'scripts')

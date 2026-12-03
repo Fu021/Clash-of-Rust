@@ -3936,17 +3936,13 @@ class BuildTests(unittest.TestCase):
                             and 'https://ubuntu.osuosl.org/ubuntu/' in row for row in requests))
         install.assert_called_once_with(['./dist/example.deb'], **refresh.call_args.kwargs)
 
-    def test_linux_download_cache_identity_tracks_arch_and_upstream_content(self):
+    def test_linux_build_image_identity_tracks_pinned_inputs(self):
         value = {'image': 'ubuntu@sha256:' + 'c'*64, 'architectures': {
-            arch: {'python': {'sha256': 'a'*64}, 'cloud': {'sha256': 'b'*64}}
-            for arch in ('x64', 'arm64')}}
-        keys = linux_ci.cache_keys(value, 'x64')
-        self.assertIn('a'*64, keys['python'])
-        self.assertIn('b'*64, keys['cloud'])
-        self.assertNotEqual(keys, linux_ci.cache_keys(value, 'arm64'))
-        value['architectures']['x64']['python']['sha256'] = 'not-a-checksum\ninjected=key'
-        with self.assertRaises(ValueError):
-            linux_ci.cache_keys(value, 'x64')
+            'x64': {'python': {'sha256': 'a'*64}}, 'arm64': {'python': {'sha256': 'b'*64}}}}
+        identity = linux_ci.image_identity(value, 'x64')
+        self.assertNotEqual(identity, linux_ci.image_identity(value, 'arm64'))
+        value['image'] = 'ubuntu@sha256:' + 'd'*64
+        self.assertNotEqual(identity, linux_ci.image_identity(value, 'x64'))
 
     def test_linux_build_bootstraps_https_with_runner_trust_and_removes_it_from_context(self):
         value = {'image': 'ubuntu@sha256:' + 'c'*64, 'architectures': {
@@ -4004,50 +4000,6 @@ class BuildTests(unittest.TestCase):
             exists.side_effect = None
             with self.assertRaisesRegex(RuntimeError, 'system CA bundle'):
                 linux_ci.system_ca_bundle()
-
-    def test_compiler_container_restore_verifies_bytes_environment_and_loaded_identity(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            image = root/'image.tar'
-            image.write_bytes(b'compiler environment without applications or VM disks')
-            receipt = {
-                'schema': 1, 'identity': 'a'*64, 'id': 'sha256:'+'b'*64,
-                'size': image.stat().st_size, 'sha256': build.sha256(image),
-            }
-            inspect = ['docker', 'image', 'inspect', '--format={{.Id}}', 'fixture']
-            for replacement in (None, [], dict(receipt, identity='c'*64),
-                                dict(receipt, sha256='0'*64), dict(receipt, size=1),
-                                dict(receipt, id=['invalid'])):
-                with self.subTest(replacement=replacement):
-                    (root/'image.json').write_text(json.dumps(replacement))
-                    with patch.object(linux_ci, 'run') as execute:
-                        self.assertFalse(linux_ci.restore_build_image(root, 'a'*64, inspect))
-                    execute.assert_not_called()
-            (root/'image.json').write_text(json.dumps(receipt))
-            with patch.object(linux_ci, 'run') as execute, \
-                    patch.object(linux_ci.subprocess, 'check_output', return_value=receipt['id']+'\n'):
-                self.assertTrue(linux_ci.restore_build_image(root, 'a'*64, inspect))
-            execute.assert_called_once_with(['docker', 'image', 'load', '--input', image], timeout=120)
-            with patch.object(linux_ci, 'run'), \
-                    patch.object(linux_ci.subprocess, 'check_output', return_value='sha256:'+'c'*64):
-                self.assertFalse(linux_ci.restore_build_image(root, 'a'*64, inspect))
-            image.write_bytes(b'corrupt')
-            with patch.object(linux_ci, 'run') as execute:
-                self.assertFalse(linux_ci.restore_build_image(root, 'a'*64, inspect))
-            execute.assert_not_called()
-
-    def test_linux_container_mounts_checked_workspace_receipt_for_both_restore_and_save(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            snapshot = str(Path(temporary)/'sources/source.json')
-            with patch.dict(os.environ, {'WORKSPACE_SOURCE_CACHE': snapshot}), \
-                    patch.object(linux_ci, 'build_image', return_value='fixture'), \
-                    patch.object(linux_ci, 'run') as execute:
-                linux_ci.container(['true'])
-            arguments = execute.call_args.args[0]
-            self.assertIn('WORKSPACE_SOURCE_CACHE', arguments)
-            directory = Path(snapshot).parent
-            self.assertIn(f'{directory}:{directory}', arguments)
-            self.assertTrue(directory.is_dir())
 
     def test_linux_download_revalidates_cached_bytes_and_uses_frozen_digest(self):
         data = b'verified upstream archive'
@@ -8779,8 +8731,8 @@ runpy.run_path(str(script), run_name='__main__')
             return {'id': number, 'key': key, 'size_in_bytes': size, 'ref': ref,
                     'last_accessed_at': f'2026-10-16T10:00:{number:02d}Z',
                     'created_at': f'2026-10-16T09:00:{number:02d}Z'}
-        old = entry(1, 'native-release-linux-check-Linux-x64-aaaaaaaa-bbbbbbbb', 30)
-        new = entry(2, 'native-release-linux-check-Linux-x64-aaaaaaaa-cccccccc', 30)
+        old = entry(1, 'native-release-macos-check-Darwin-x64-aaaaaaaa-bbbbbbbb', 30)
+        new = entry(2, 'native-release-macos-check-Darwin-x64-aaaaaaaa-cccccccc', 30)
         go = entry(3, 'source-go-version-modules', 40)
         gradle = entry(4, 'gradle-content-unique-blob', 40)
         self.assertEqual(storage.eviction_plan([old, new, go, gradle], 1), [gradle, go, old])
@@ -8808,9 +8760,8 @@ runpy.run_path(str(script), run_name='__main__')
 
     def test_cache_main_migration_keeps_one_generation_per_target(self):
         pairs = []
-        for target in ('windows-latest', 'windows-11-arm', 'macos-latest', 'macos-15-intel',
-                       'ubuntu-22.04', 'ubuntu-22.04-arm'):
-            legacy = 'native-release-ubuntu20-v1-' if target.startswith('ubuntu') else 'native-release-v2-'
+        for target in ('windows-latest', 'windows-11-arm', 'macos-latest', 'macos-15-intel'):
+            legacy = 'native-release-v2-'
             for qualifier in ('workspace', 'vendor'):
                 suffix = f'-{qualifier}-'+'a'*64+'-local-deps-v1-check-Host-arch-aaaaaaaa-bbbbbbbb'
                 pairs.append((legacy+target+suffix, 'native-main-v1-'+target+suffix))
@@ -8847,7 +8798,6 @@ runpy.run_path(str(script), run_name='__main__')
             'memory-main-v1-dev-benchmark-Linux-x64-aaaaaaaa-bbbbbbbb',
             ubuntu_vm_prefix+'20261117.1.0',
             mint_vm_prefix+'20261117.1.0',
-            'linux-build-linux-image-ubuntu20-v1-arm64-'+'b'*64,
             'future-tool-one',
             'future-tool-two',
         ]
@@ -8895,9 +8845,9 @@ runpy.run_path(str(script), run_name='__main__')
         workspace = 'native-release-v2-windows-arm64-build-workspace-'
         previous = entry(1, workspace + 'a'*64 + '-aaaaaaaa-bbbbbbbb', 'refs/heads/main')
         latest = entry(2, workspace + 'b'*64 + '-cccccccc-dddddddd', 'refs/pull/34/merge')
-        tools_previous = dict(entry(3, 'linux-build-linux-image-ubuntu20-v1-x64-'+'a'*64, 'refs/heads/main'), version='same')
-        tools_latest = dict(entry(4, 'linux-build-linux-image-ubuntu20-v1-x64-'+'a'*64, 'refs/pull/34/merge'), version='same')
-        tools_other_arch = entry(5, 'linux-build-linux-image-ubuntu20-v1-arm64-'+'b'*64, 'refs/heads/main')
+        tools_previous = dict(entry(3, 'android-go-build-v1-'+'x64-'+'a'*64, 'refs/heads/main'), version='same')
+        tools_latest = dict(entry(4, tools_previous['key'], 'refs/pull/34/merge'), version='same')
+        tools_other_arch = entry(5, 'android-go-build-v1-'+'arm64-'+'b'*64, 'refs/heads/main')
         self.assertEqual(storage.eviction_plan(
             [previous, latest, tools_previous, tools_latest, tools_other_arch], 100),
             [tools_latest, latest])
@@ -8928,12 +8878,12 @@ runpy.run_path(str(script), run_name='__main__')
             return {'id': number, 'key': key, 'ref': 'refs/pull/34/merge', 'size_in_bytes': 10,
                     'created_at': f'2026-11-10T00:00:0{number}Z',
                     'last_accessed_at': f'2026-11-10T00:00:0{number}Z'}
-        for prefix in ('linux-build-linux-image-ubuntu20-v1-', 'android-go-build-v1-'):
-            previous = entry(1, prefix+'arm64-'+'a'*64)
-            latest = entry(2, prefix+'arm64-'+'b'*64)
-            other = entry(3, prefix+'x64-'+'c'*64)
-            self.assertFalse(storage.retired(latest['key']))
-            self.assertEqual(storage.eviction_plan([previous, latest, other], 100), [other, latest, previous])
+        prefix = 'android-go-build-v1-'
+        previous = entry(1, prefix+'arm64-'+'a'*64)
+        latest = entry(2, prefix+'arm64-'+'b'*64)
+        other = entry(3, prefix+'x64-'+'c'*64)
+        self.assertFalse(storage.retired(latest['key']))
+        self.assertEqual(storage.eviction_plan([previous, latest, other], 100), [other, latest, previous])
         previous = entry(1, 'native-release-v2-windows-11-arm-check-Windows_NT-arm64-aaaaaaaa-bbbbbbbb')
         latest = entry(2, 'native-release-v2-windows-11-arm-vendor-'+'a'*64
                        +'-local-deps-v1-check-Windows_NT-arm64-aaaaaaaa-bbbbbbbb')
@@ -11296,6 +11246,17 @@ class ReleaseTests(unittest.TestCase):
 
 
 class CacheRetentionTests(unittest.TestCase):
+    def test_linux_ci_compiler_and_image_caches_are_retired(self):
+        for key in (
+            'native-main-v4-linux-x64--v1-fingerprint',
+            'native-main-v4-linux-arm64--v1-fingerprint',
+            'native-release-ubuntu20-v1-ubuntu-22.04-check-Linux-x64',
+            'linux-build-linux-image-ubuntu20-v1-x64-'+'a'*64,
+            'linux-build-linux-image-ubuntu20-v1-arm64-'+'b'*64,
+        ):
+            with self.subTest(key=key):
+                self.assertTrue(storage.retired(key))
+
     def test_main_rust_platforms_survive_budget_pressure(self):
         def entry(number, key):
             return {'id': number, 'key': key, 'ref': 'refs/heads/main', 'size_in_bytes': 100,
@@ -11306,7 +11267,7 @@ class CacheRetentionTests(unittest.TestCase):
         memory = entry(4, 'memory-ubuntu22-v2-release-aabbccdd-11223344')
         tool = entry(5, 'runtime-v1-java-linux-x64')
         removed = storage.eviction_plan([slow, desktop, linux, memory, tool], 200)
-        self.assertEqual(removed, [tool])
+        self.assertEqual(removed, [tool, linux])
 
     def test_main_targets_survive_even_when_budget_is_too_small(self):
         native_prefix = 'native-release-'+'v2-'
@@ -11317,9 +11278,7 @@ class CacheRetentionTests(unittest.TestCase):
             'android-v2-armv7',
             'android-v2-x64',
             native_prefix+'windows-11-arm',
-            'native-release-ubuntu20-v1-ubuntu-22.04',
             native_prefix+'windows-2025',
-            'native-release-ubuntu20-v1-ubuntu-22.04-arm',
             'memory-ubuntu22-v2-release',
         ]
         entries = [{'id':index,'key':key+'-13131313-11223344','ref':'refs/heads/main',

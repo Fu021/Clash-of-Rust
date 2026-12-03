@@ -107,22 +107,6 @@ def tools_directory():
     return Path(os.environ.get('COR_LINUX_TOOLS_DIR', ROOT/'target/linux-tools'))
 
 
-def cache_keys(value=None, arch=None):
-    value = value or inputs()
-    arch = arch or host_arch()
-    if arch not in ('x64', 'arm64'):
-        raise ValueError('Unsupported Linux cache architecture')
-    records = value['architectures'][arch]
-    result = {'arch': arch, 'apt': f'linux-apt-ubuntu20-v1-{arch}'}
-    for name in ('python', 'cloud'):
-        checksum = records[name]['sha256']
-        if not re.fullmatch('[0-9a-f]{64}', checksum):
-            raise ValueError('Linux cache identity requires an upstream SHA256')
-        result[name] = f'linux-{name}-ubuntu20-v1-{arch}-{checksum}'
-    result['image'] = 'linux-image-ubuntu20-v1-' + arch + '-' + image_identity(value, arch)
-    return result
-
-
 def image_identity(value, arch):
     dockerfile = ROOT / 'resources/linux/ubuntu20.Dockerfile'
     return hashlib.sha256((value['image'] + value['architectures'][arch]['python']['sha256']
@@ -307,9 +291,6 @@ def build_image():
     present = subprocess.run(inspect, capture_output=True, text=True)
     if present.returncode == 0:
         return tag
-    cache = Path(os.environ['COR_LINUX_BUILD_CACHE']) if os.environ.get('COR_LINUX_BUILD_CACHE') else None
-    if cache and restore_build_image(cache, identity, inspect):
-        return tag
     archive = download(value['architectures'][host_arch()]['python'],
                        tools_directory()/'python.tar.gz')
     with tempfile.TemporaryDirectory(prefix='cor-build-image-') as temporary:
@@ -321,48 +302,7 @@ def build_image():
         run(['docker', 'build', '--build-arg', 'BASE_IMAGE='+value['image'],
              '--build-arg', 'USER_ID='+str(os.getuid()), '--build-arg', 'GROUP_ID='+str(os.getgid()),
              '--tag', tag, directory], timeout=900)
-    if cache:
-        try:
-            cache.mkdir(parents=True, exist_ok=True)
-            image = cache/'image.tar'
-            temporary = cache/'image.partial'
-            run(['docker', 'image', 'save', '--output', temporary, tag], timeout=120)
-            temporary.replace(image)
-            identifier = subprocess.check_output(inspect, text=True).strip()
-            write_json(cache/'image.json', {
-                'schema': 1, 'identity': identity, 'id': identifier,
-                'size': image.stat().st_size, 'sha256': sha256(image),
-            })
-            print(f'Ubuntu compiler container: archived {image.stat().st_size/1024**2:.1f} MiB', flush=True)
-        except (OSError, ValueError, subprocess.SubprocessError):
-            (cache/'image.json').unlink(missing_ok=True)
-            print('::warning::Ubuntu compiler container archive failed; the prepared build remains usable',
-                  flush=True)
     return tag
-
-
-def restore_build_image(cache, identity, inspect):
-    try:
-        image, receipt = cache/'image.tar', cache/'image.json'
-        if receipt.stat().st_size > 1024**2:
-            raise ValueError('Build image receipt exceeds limit')
-        value = json.loads(receipt.read_text())
-        if (not isinstance(value, dict) or value.get('schema') != 1 or value.get('identity') != identity
-                or not isinstance(value.get('id'), str)
-                or not re.fullmatch(r'sha256:[0-9a-f]{64}', value['id'])
-                or image.is_symlink() or receipt.is_symlink()
-                or image.stat().st_size != value.get('size')
-                or sha256(image) != value.get('sha256')):
-            raise ValueError('Build image identity mismatch')
-        run(['docker', 'image', 'load', '--input', image], timeout=120)
-        actual = subprocess.check_output(inspect, text=True).strip()
-        if actual != value['id']:
-            raise ValueError('Loaded Docker image identity mismatch')
-        print('Ubuntu build environment: verified GitHub cache; no VM or application data', flush=True)
-        return True
-    except (OSError, ValueError, subprocess.SubprocessError):
-        print('Ubuntu build environment cache unavailable; preparing the frozen environment', flush=True)
-        return False
 
 
 def container(command):
@@ -392,10 +332,6 @@ def container(command):
     if cache := os.environ.get('COR_LINUX_APT_CACHE'):
         Path(cache).mkdir(parents=True, exist_ok=True)
         arguments.extend(['--volume', cache + ':' + cache, '--env', 'COR_LINUX_APT_CACHE=' + cache])
-    if snapshot := os.environ.get('WORKSPACE_SOURCE_CACHE'):
-        directory = Path(snapshot).parent
-        directory.mkdir(parents=True, exist_ok=True)
-        arguments.extend(['--volume', f'{directory}:{directory}', '--env', 'WORKSPACE_SOURCE_CACHE'])
     run([*arguments, tag, *command], timeout=3300)
 
 
@@ -1265,7 +1201,7 @@ def vm_test(package_run_id, target, fixture=None, *, package_staged=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('ci', 'package', 'verify', 'cache-keys', 'cache-downloads', 'cache-image'))
+    parser.add_argument('operation', choices=('ci', 'package', 'verify', 'cache-downloads', 'prepare-image'))
     parser.add_argument('--vm', action='store_true', help='Include cloud image downloads')
     parser.add_argument('--package-run-id', type=int, help='Successful CI run that produced the candidate package')
     parser.add_argument('--suite', choices=tuple(TARGETS))
@@ -1278,25 +1214,17 @@ def main():
             parser.error('verify requires a positive --package-run-id, --suite, --release and --expect-arch')
     elif any(value is not None for value in verify_arguments):
         parser.error('--package-run-id, --suite, --release and --expect-arch require verify')
-    if args.operation in ('cache-keys', 'cache-downloads'):
-        if extra or (args.vm and args.operation != 'cache-downloads'):
-            parser.error('Unexpected cache arguments')
+    if args.operation == 'cache-downloads':
+        if extra:
+            parser.error('Unexpected download arguments')
         require_actions()
-        if args.operation == 'cache-keys':
-            with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
-                for name, key in cache_keys().items():
-                    output.write(f'{name}={key}\n')
-        else:
-            cache_downloads(args.vm)
+        cache_downloads(args.vm)
     elif args.vm:
         parser.error('--vm is only valid with cache-downloads')
-    elif args.operation == 'cache-image':
+    elif args.operation == 'prepare-image':
         if extra:
-            parser.error('cache-image takes no additional arguments')
+            parser.error('prepare-image takes no additional arguments')
         build_image()
-        if (cache := os.environ.get('COR_LINUX_BUILD_CACHE')) and (output := os.environ.get('GITHUB_OUTPUT')):
-            with Path(output).open('a') as stream:
-                stream.write('ready=' + str((Path(cache)/'image.json').is_file()).lower() + '\n')
     elif args.operation == 'verify':
         require_actions()
         if host_arch() != args.expect_arch:
