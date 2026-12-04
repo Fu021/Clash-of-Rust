@@ -431,6 +431,9 @@ impl App {
                 if self.picking_file || self.exiting || self.working {
                     return Some(none());
                 }
+                if matches!(message, Message::PickTheme) && !self.theme_packages_available() {
+                    return Some(none());
+                }
                 self.picking_file = true;
                 self.picking_theme = matches!(message, Message::PickTheme);
                 let edit = matches!(message, Message::PickFile(true));

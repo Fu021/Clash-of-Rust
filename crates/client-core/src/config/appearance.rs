@@ -67,7 +67,7 @@ impl ThemeChoice {
     pub fn available(self, appearance: &Appearance, pack_installed: bool) -> bool {
         match self {
             Self::Christmas => appearance.unlocked,
-            Self::Imported => pack_installed,
+            Self::Imported => appearance.unlocked && pack_installed,
             _ => true,
         }
     }
@@ -101,6 +101,10 @@ pub struct Appearance {
 impl Appearance {
     pub fn current(settings: &Settings, root: Option<&Path>) -> Self {
         Self::on_date(settings, root, Local::now().date_naive())
+    }
+
+    pub fn visible_pack_revision(&self, revision: i32) -> i32 {
+        if self.unlocked { revision } else { 0 }
     }
 
     fn on_date(settings: &Settings, root: Option<&Path>, date: NaiveDate) -> Self {
@@ -159,6 +163,28 @@ mod tests {
         assert!(Appearance::on_date(&settings, None, END).christmas);
         settings.appearance_style = Style::Original;
         assert!(!Appearance::on_date(&settings, None, START).christmas);
+    }
+
+    #[test]
+    fn imported_theme_waits_for_the_appearance_unlock() {
+        let settings = Settings::default();
+        for (date, available) in [
+            (START.pred_opt().unwrap(), false),
+            (START, true),
+            (END, true),
+        ] {
+            let appearance = Appearance::on_date(&settings, None, date);
+            assert_eq!(
+                ThemeChoice::Imported.available(&appearance, true),
+                available
+            );
+            assert!(!ThemeChoice::Imported.available(&appearance, false));
+            assert_eq!(
+                appearance.visible_pack_revision(7),
+                if available { 7 } else { 0 }
+            );
+            assert!(ThemeChoice::Light.available(&appearance, false));
+        }
     }
 
     #[test]

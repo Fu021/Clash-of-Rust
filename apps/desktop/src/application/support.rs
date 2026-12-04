@@ -116,7 +116,18 @@ impl App {
         self.prepare_diagnostics(context, false)
     }
 
+    pub(super) fn theme_packages_available(&self) -> bool {
+        clash_client_core::config::appearance::Appearance::current(
+            &self.settings,
+            self.installation_root.as_deref(),
+        )
+        .unlocked
+    }
+
     pub(super) fn install_theme(&mut self, path: std::path::PathBuf) -> Task<Message> {
+        if !self.theme_packages_available() {
+            return Task::none();
+        }
         let language = self.presentation_language;
         let Some(root) = self.installation_root.clone() else {
             self.show_notice(
@@ -169,6 +180,9 @@ impl App {
     }
 
     pub(super) fn remove_theme(&mut self) {
+        if !self.theme_packages_available() {
+            return;
+        }
         let Some(root) = self
             .installation_root
             .as_deref()
@@ -192,6 +206,9 @@ impl App {
     }
 
     pub(super) fn export_theme_prompt(&mut self) {
+        if !self.theme_packages_available() {
+            return;
+        }
         let Some(root) = self.installation_root.clone() else {
             self.show_notice("无法确定应用数据目录".into(), true);
             return;

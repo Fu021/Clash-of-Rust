@@ -14,11 +14,11 @@
 
 | CI | 实际缓存结果 |
 | --- | --- |
+| [CI 47151202329](https://github.com/Fu021/Clash-of-Rust/actions/runs/47151202329) | `90117e78` 13/13。Linux x64 与 ARM64 均重建容器和 Rust 对象，作业分别耗时 11:30 和 12:29，未恢复或保存跨运行缓存。Windows ARM64、Android ARM64 新缓存入库，macOS 两架构、Android x64 与 ARMv7、三组 Go 和 Maven 复用。Windows x64 恢复成功，新键预留失败，已有条目仍可用。预算淘汰两条旧代，16.93 → 15.20 GiB，剩 11 条均为 `main`，常规 Linux CI 零条。 |
 | [CI 47140330799](https://github.com/Fu021/Clash-of-Rust/actions/runs/47140330799) | `0dbcc299` 全冷。八个平台通过，macOS ARM64 未分配 runner。预算只读，`main` 仍为 15 条、26.16 GiB，条目 ID 一致。 |
 | [CI 47136333372](https://github.com/Fu021/Clash-of-Rust/actions/runs/47136333372) | `0dbcc299` 常规 13/13。各平台恢复兼容 Rust 缓存，Windows x64 在 5,217,021,634 字节归档开始上传时触发 8 分钟保存上限，其余 Rust 复用已有条目。Maven、三组 Go 和两套镜像复用。移除三条旧 Android Rust 缓存，29.16 → 26.16 GiB。 |
 | [CI 47135132215](https://github.com/Fu021/Clash-of-Rust/actions/runs/47135132215) | `1a6102cb` 共同输入与网站验证失败，平台和 Maven 作业跳过。预算作业完成。 |
 | [CI 47121402321](https://github.com/Fu021/Clash-of-Rust/actions/runs/47121402321) | `2584ad6e` 13/13。九组 Rust 入库，macOS Intel 4,772,694,605 字节，Android x64 1,178,063,564 字节。三组 Go 和两套镜像命中，Maven 重建并入库。删除五条，34.21 → 26.01 GiB，剩 15 条均为 `main`。无保存失败或超时。 |
-| [CI 47105569689](https://github.com/Fu021/Clash-of-Rust/actions/runs/47105569689) | `6521e714` 13/13。八组 Rust 新条目入库，Windows ARM64、三组 Go 和两套镜像复用。Maven 命中后未出现在清单，预算日志未记录删除。移除四条，37.11 → 25.77 GiB，剩 14 条均为 `main`。无保存失败或超时。 |
 
 ### 2026-12-03 全平台冷构建
 

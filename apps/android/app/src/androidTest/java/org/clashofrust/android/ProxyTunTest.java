@@ -1898,9 +1898,10 @@ public class ProxyTunTest {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         persistNetworkProfile(context);
         Files.deleteIfExists(seasonalFile("appearance.cor-theme").toPath());
+        Files.write(seasonalFile("merge.yaml").toPath(), "# COR: NORTH-POLE\n{}\n".getBytes(StandardCharsets.UTF_8));
         Files.write(seasonalFile("settings.json").toPath(),
             seasonalSettings().put("appearance_style", "original").put("theme_mode", "light")
-                .put("proxy_mode", "off").put("global_override_enabled", false)
+                .put("proxy_mode", "off").put("global_override_enabled", true)
                 .toString().getBytes(StandardCharsets.UTF_8));
         startThemeSettings();
         assertFalse(MainActivity.diagnostics().optBoolean("dark", true));

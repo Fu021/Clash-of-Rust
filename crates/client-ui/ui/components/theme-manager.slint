@@ -52,7 +52,7 @@ export component ThemeManager inherits VerticalLayout {
     callback export-prompt();
     property <length> action-height: root.mobile ? 48px : 0px;
     property <int> builtin-count: Theme.seasonal-unlocked ? 4 : 3;
-    property <int> choice-count: root.builtin-count + (Theme.pack-revision != 0 ? 1 : 0);
+    property <int> choice-count: root.builtin-count + (Theme.seasonal-unlocked && Theme.pack-revision != 0 ? 1 : 0);
     property <bool> stack-pack-actions: Theme.pack-revision != 0 && root.width < 300px * Theme.text-scale;
     property <bool> stack-prompt-action: root.width < 480px * Theme.text-scale;
     alignment: start;
@@ -70,7 +70,7 @@ export component ThemeManager inherits VerticalLayout {
             enabled: root.enabled; clicked => { root.choose(self.index); }
         }
     }
-    SettingsSection {
+    if Theme.seasonal-unlocked: SettingsSection {
         title: @tr("主题包");
         VerticalLayout {
             spacing: Theme.content-gap;

@@ -14,6 +14,8 @@
 
 运行配置保留节点、规则、provider 和 DNS 上游语义；控制器、代理入口与 TUN 启用由应用管理。订阅提供的 `listeners`、`tunnels`、外部控制器变体、面板、DoH 服务和 `iptables` 均被清除，`ntp.write-to-system` 强制关闭，DNS 覆盖关闭时也不保留订阅的 `dns.listen`。原始订阅不被改写。特权内核复用[共享入口校验](../crates/client-core/src/config/ingress.rs)，仅接受带密钥的本机控制器、本机 DNS 及受限 TCP 下载入口；这不是对所有未知 Mihomo 字段的允许列表。
 
+DNS 覆盖开启时，订阅的 `dns.enable: true` 会保留其主解析器、节点与直连解析器和各自策略。订阅缺少 DNS 块或未启用 DNS 时，客户端补入默认主上游。客户端不注入独立的直连解析器，未单独配置时由内核使用主解析器。Fake-IP、排除项和 IPv6 仍按客户端设置生成。补齐条件参考 [FlClash v0.9.5 的配置合成](https://github.com/concord-net/FlClash/blob/v0.9.5/lib/common/task.dart#L344-L358)。
+
 生成运行 YAML 时，`tun.dns-hijack` 中没有端口的具体 IP 地址会补上 DNS 端口 `53`，例如 `8.8.8.8` 生成 `8.8.8.8:53`，`2001:db8::1` 生成 `[2001:db8::1]:53`。已有端口、带协议前缀的条目、通配地址和空列表照原样保留。订阅原文和 `dns.nameserver` 不受这项补全影响。
 
 ## 订阅操作

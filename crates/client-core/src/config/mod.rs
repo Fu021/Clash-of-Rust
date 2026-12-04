@@ -1676,7 +1676,7 @@ dns:
 
     #[test]
     fn dns_and_ipv6_preferences_are_independent_and_preserve_provider_policies() {
-        let raw = "proxies: []\nipv6: false\ndns:\n  enable: false\n  enhanced-mode: redir-host\n  ipv6: false\n  nameserver: [1.1.1.1]\n  default-nameserver: [223.5.5.5]\n  nameserver-policy: {example.com: 119.29.29.29}\n  proxy-server-nameserver: [223.5.5.5]\n  direct-nameserver: [119.29.29.29]\n  fake-ip-filter: ['*.lan', localhost]\n  fake-ip-range: 198.19.0.1/16\n  cache-algorithm: arc\n  cache-max-size: 2048\n  listen: 127.0.0.1:1053\n";
+        let raw = "proxies: []\nipv6: false\ndns:\n  enable: true\n  enhanced-mode: redir-host\n  ipv6: false\n  nameserver: [1.1.1.1]\n  default-nameserver: [223.5.5.5]\n  nameserver-policy: {example.com: 119.29.29.29}\n  proxy-server-nameserver: [223.5.5.5]\n  direct-nameserver: [119.29.29.29]\n  direct-nameserver-follow-policy: true\n  fake-ip-filter: ['*.lan', localhost]\n  fake-ip-range: 198.19.0.1/16\n  cache-algorithm: arc\n  cache-max-size: 2048\n  listen: 127.0.0.1:1053\n";
         let original = Value::Mapping(parse_profile(raw).unwrap());
         for dns_override in [false, true] {
             for ipv6 in [false, true] {
@@ -1697,19 +1697,7 @@ dns:
                 expected["ipv6"] = Value::from(ipv6);
                 expected["ipv6-timeout"] = Value::from(dns::DEFAULT_IPV6_TIMEOUT_MS);
                 if dns_override {
-                    expected["enable"] = Value::from(true);
                     expected["enhanced-mode"] = Value::from("fake-ip");
-                    expected["nameserver"] = yaml_serde::to_value([
-                        "https://doh.pub/dns-query",
-                        "https://dns.alidns.com/dns-query",
-                    ])
-                    .unwrap();
-                    expected["direct-nameserver"] = yaml_serde::to_value([
-                        "https://doh.pub/dns-query#DIRECT",
-                        "https://dns.alidns.com/dns-query#DIRECT",
-                    ])
-                    .unwrap();
-                    expected["direct-nameserver-follow-policy"] = Value::from(false);
                     let filters = expected["fake-ip-filter"].as_sequence_mut().unwrap();
                     for domain in DEFAULT_FAKE_IP_EXCLUSIONS {
                         if !filters.contains(&Value::from(*domain)) {
@@ -1725,6 +1713,25 @@ dns:
                 .unwrap();
                 assert_eq!(reapplied, result);
             }
+        }
+    }
+
+    #[test]
+    fn managed_dns_defaults_use_the_main_resolver_for_direct_connections() {
+        for dns in ["", "\ndns: null", "\ndns: {}", "\ndns: {enable: false}"] {
+            let raw = format!("proxies: []{dns}");
+            let settings = Settings::default();
+            let result: Value =
+                yaml_serde::from_str(&runtime_config(&raw, &settings).unwrap()).unwrap();
+            assert_eq!(result["dns"]["enable"], true);
+            assert_eq!(result["dns"]["enhanced-mode"], "fake-ip");
+            assert_eq!(
+                result["dns"]["nameserver"],
+                yaml_serde::to_value(dns::DEFAULT_DNS_NAMESERVERS).unwrap()
+            );
+            let dns = result["dns"].as_mapping().unwrap();
+            assert!(!dns.contains_key(Value::from("direct-nameserver")));
+            assert!(!dns.contains_key(Value::from("direct-nameserver-follow-policy")));
         }
     }
 
@@ -1849,7 +1856,7 @@ dns:
         )
         .unwrap();
         assert_eq!(runtime["dns"]["enhanced-mode"], "redir-host");
-        assert_eq!(runtime["dns"]["nameserver"][0], "https://doh.pub/dns-query");
+        assert_eq!(runtime["dns"]["nameserver"][0], "9.9.9.9");
         assert_eq!(
             runtime["dns"]["fake-ip-filter"],
             yaml_serde::to_value(["custom.test"]).unwrap(),
@@ -2267,11 +2274,11 @@ dns:
             );
             assert_eq!(
                 runtime["dns"]["direct-nameserver-follow-policy"].as_bool(),
-                Some(false)
+                Some(true)
             );
             assert_eq!(
                 runtime["dns"]["direct-nameserver"][0].as_str(),
-                Some("https://doh.pub/dns-query#DIRECT")
+                Some("https://dns.example.test/dns-query#BadNode")
             );
         }
         settings.dns_override = false;

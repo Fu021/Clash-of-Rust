@@ -70,8 +70,8 @@ pub const DEFAULT_FAKE_IP_EXCLUSIONS: &[&str] = &[
     "cloudflarecp.com",
 ];
 
-/// Returns whether this application supplied the DNS baseline. Other provider
-/// DNS fields remain intact; IPv6 independently follows the user's preference.
+/// Returns whether the application manages Fake-IP exclusions. IPv6
+/// independently follows the user's preference.
 pub(super) fn apply(map: &mut Mapping, settings: &Settings) -> Result<bool> {
     let mut dns = match map.remove(Value::from("dns")) {
         None | Some(Value::Null) => Mapping::new(),
@@ -82,24 +82,18 @@ pub(super) fn apply(map: &mut Mapping, settings: &Settings) -> Result<bool> {
     let managed = settings.dns_override || dns.is_empty();
     let fake_ip = settings.fake_ip_enabled();
     if managed {
-        dns.insert(Value::from("enable"), Value::from(true));
+        if dns.get(Value::from("enable")).and_then(Value::as_bool) != Some(true) {
+            dns.insert(Value::from("enable"), Value::from(true));
+            dns.insert(
+                Value::from("nameserver"),
+                yaml_serde::to_value(DEFAULT_DNS_NAMESERVERS)?,
+            );
+        }
         // DNS override owns the Fake-IP switch. With the override off, even a
         // missing subscription DNS block must not enable app-managed Fake-IP.
         dns.insert(
             Value::from("enhanced-mode"),
             Value::from(if fake_ip { "fake-ip" } else { "redir-host" }),
-        );
-        dns.insert(
-            Value::from("nameserver"),
-            yaml_serde::to_value(DEFAULT_DNS_NAMESERVERS)?,
-        );
-        dns.insert(
-            Value::from("direct-nameserver"),
-            yaml_serde::to_value(DEFAULT_DNS_NAMESERVERS.map(|server| format!("{server}#DIRECT")))?,
-        );
-        dns.insert(
-            Value::from("direct-nameserver-follow-policy"),
-            Value::from(false),
         );
     }
     if !fake_ip {

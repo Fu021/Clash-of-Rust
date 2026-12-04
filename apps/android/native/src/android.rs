@@ -2351,7 +2351,8 @@ async fn run_loop(
         };
         let dark_bars = dark
             || style.christmas
-            || (state.theme_revision != 0 && !state.session.settings.theme_pack_disabled);
+            || (style.visible_pack_revision(state.theme_revision) != 0
+                && !state.session.settings.theme_pack_disabled);
         if system_bars_state != Some((appearance, dark_bars))
             && state
                 .session
@@ -3059,6 +3060,14 @@ async fn native_event(state: &mut State, value: &Value) -> Result<()> {
     {
         state.theme_picker = None;
         EVENTS.finish_file(request);
+        if !config::appearance::Appearance::current(
+            &state.session.settings,
+            Some(&state.session.store.root),
+        )
+        .unlocked
+        {
+            return Ok(());
+        }
         let failure = language.text("主题包导入失败", "Theme import failed");
         match kind {
             "file-cancelled" => return Ok(()),
@@ -3309,6 +3318,14 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
         )
     );
     let session = &mut state.session;
+    if matches!(
+        intent,
+        MobileIntent::ImportTheme | MobileIntent::RemoveTheme | MobileIntent::ExportThemePrompt
+    ) && !config::appearance::Appearance::current(&session.settings, Some(&session.store.root))
+        .unlocked
+    {
+        return Ok(());
+    }
     match intent {
         MobileIntent::ApplicationPolicy => {
             let notice = state
@@ -5667,7 +5684,7 @@ fn apply(ui: &AndroidWindow, p: Projection) {
     theme_pack::apply(
         &theme,
         Some(&p.data_root),
-        p.theme_pack_revision,
+        p.appearance.visible_pack_revision(p.theme_pack_revision),
         !p.settings.theme_pack_disabled,
         p.appearance.christmas,
     );
