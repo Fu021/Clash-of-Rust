@@ -237,6 +237,7 @@ fn theme_cards_keep_equal_width_and_select_their_own_theme_after_reflow() {
     };
     let wide = measure(1440, 1.0);
     assert!((wide[0][1] - wide[4][1]).abs() <= 1.0, "{wide:?}");
+    assert!(wide[0][2] <= 209.0, "{wide:?}");
     let narrow = measure(800, 1.5);
     assert!(narrow[4][1] > narrow[0][1], "{narrow:?}");
     assert!((narrow[3][0] - narrow[0][0]).abs() <= 1.0, "{narrow:?}");

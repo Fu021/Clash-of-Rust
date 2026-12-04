@@ -111,6 +111,9 @@ export component ThemeHomePreview inherits Rectangle {
         secondary: #d9d3c3, accent: #f2ca8d, primary: #a0473a, trim: #c79b5c,
         line: #d6ad7270, success: #a7dbb2,
     };
+    property <image> christmas-landscape: @image-url("../../../../resources/appearance/winter-home-compact.png");
+    property <length> split-x: floor(self.width / 2 / 1px) * 1px;
+    property <length> dark-top: Theme.seasonal-unlocked ? floor(self.height * 0.60 / 1px) * 1px : 0px;
     height: clamp(self.width * 0.55, 66px, 132px);
     border-radius: 6px;
     clip: true;
@@ -120,13 +123,23 @@ export component ThemeHomePreview inherits Rectangle {
         seasonal: root.choice == 3 || (root.imported && Theme.pack-name != "");
         colors: root.imported ? (Theme.pack-active ? Theme.pack-palette : Theme.pack-preview-palette) : root.christmas-colors;
         landscape: root.imported ? (Theme.pack-active ? Theme.pack-landscape : Theme.pack-preview-landscape)
-            : root.choice == 3 ? @image-url("../../../../resources/appearance/winter-home-compact.png") : @image-url("");
+            : root.choice == 3 ? root.christmas-landscape : @image-url("");
     }
     if root.choice == 0: Rectangle {
-        x: floor(parent.width / 2 / 1px) * 1px; width: parent.width - self.x; height: parent.height; clip: true;
+        x: root.split-x; y: root.dark-top;
+        width: parent.width - self.x; height: parent.height - self.y; clip: true;
         HomePreview {
-            x: -parent.x; width: root.width; height: root.height;
+            x: -parent.x; y: -parent.y; width: root.width; height: root.height;
             dark: true; mobile: root.mobile;
+        }
+    }
+    if root.choice == 0 && Theme.seasonal-unlocked: Rectangle {
+        x: root.split-x; y: 0px; width: parent.width - self.x;
+        height: root.dark-top; clip: true;
+        HomePreview {
+            x: -parent.x; y: 0px; width: root.width; height: root.height;
+            dark: true; mobile: root.mobile; seasonal: true;
+            colors: root.christmas-colors; landscape: root.christmas-landscape;
         }
     }
 }

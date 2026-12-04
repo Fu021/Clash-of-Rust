@@ -3,7 +3,7 @@ import { ActionButton, Label, SettingsSection } from "controls.slint";
 import { ThemeHomePreview } from "theme-home-preview.slint";
 
 export global ThemeChoices {
-    out property <[string]> labels: [@tr("默认"), @tr("浅色"), @tr("深色"), @tr("圣诞主题")];
+    out property <[string]> labels: [Theme.seasonal-unlocked ? @tr("跟随系统与节日") : @tr("theme-choice" => "跟随系统"), @tr("浅色"), @tr("深色"), @tr("圣诞主题")];
     out property <string> imported-label: Theme.pack-name != "" ? Theme.pack-name : @tr("自定义主题");
     out property <int> selected: Theme.pack-active ? 4
         : Theme.seasonal && Theme.seasonal-choice == 2 ? 3
@@ -14,6 +14,7 @@ export global ThemeChoices {
 component ThemeOption inherits ActionButton {
     in property <int> index;
     in property <bool> bottom-nav;
+    in property <length> label-height;
     geometry-key: "theme-choice:" + root.index;
     text: root.index == 4 ? ThemeChoices.imported-label : ThemeChoices.labels[root.index];
     show-label: false;
@@ -29,8 +30,8 @@ component ThemeOption inherits ActionButton {
         padding: Theme.content-gap; spacing: 6px;
         ThemeHomePreview { choice: root.index; mobile: root.bottom-nav; }
         HorizontalLayout {
-            spacing: 6px; cross-axis-alignment: center; height: max(24px, Theme.body-size * 1.4);
-            Label { text: root.text; color: root.text-color; }
+            spacing: 6px; cross-axis-alignment: center; height: root.label-height;
+            Label { text: root.text; color: root.text-color; wrap: root.index == 0 ? word-wrap : no-wrap; }
             Rectangle {
                 width: 14px; height: 14px; border-radius: 7px;
                 border-width: 1px; border-color: root.selected ? Theme.accent : Theme.secondary;
@@ -58,16 +59,31 @@ export component ThemeManager inherits VerticalLayout {
     alignment: start;
     spacing: Theme.section-gap;
 
-    choices := GridLayout {
-        property <int> capacity: max(1, floor((self.width + self.spacing) / (140px * Theme.text-scale + self.spacing)));
-        property <int> columns: root.choice-count == 5 && self.capacity == 4 ? 3 : min(root.choice-count, self.capacity);
-        property <length> option-width: (self.width - self.spacing * (self.columns - 1)) / self.columns;
-        spacing: Theme.content-gap;
-        for item in root.choice-count: ThemeOption {
-            index: item < root.builtin-count ? item : 4;
-            row: floor(item / choices.columns); col: mod(item, choices.columns);
-            width: choices.option-width; bottom-nav: root.bottom-nav;
-            enabled: root.enabled; clicked => { root.choose(self.index); }
+    Rectangle {
+        height: choices.preferred-height;
+        automatic-label := Text {
+            visible: false;
+            width: max(0px, choices.option-width - 2 * Theme.content-gap - 20px);
+            font-size: Theme.body-size;
+            text: ThemeChoices.labels[0]; wrap: word-wrap;
+        }
+        choices := GridLayout {
+            x: 0px;
+            property <length> min-option-width: 140px * Theme.text-scale;
+            property <length> max-option-width: root.bottom-nav && self.columns == 1
+                ? parent.width : max(208px, self.min-option-width);
+            property <int> capacity: max(1, floor((parent.width + self.spacing) / (self.min-option-width + self.spacing)));
+            property <int> columns: root.choice-count == 5 && self.capacity == 4 ? 3 : min(root.choice-count, self.capacity);
+            property <length> option-width: (self.width - self.spacing * (self.columns - 1)) / self.columns;
+            width: min(parent.width, self.columns * self.max-option-width + (self.columns - 1) * self.spacing);
+            spacing: Theme.content-gap;
+            for item in root.choice-count: ThemeOption {
+                index: item < root.builtin-count ? item : 4;
+                row: floor(item / choices.columns); col: mod(item, choices.columns);
+                width: choices.option-width; bottom-nav: root.bottom-nav;
+                label-height: max(24px, Theme.body-size * 1.4, automatic-label.preferred-height);
+                enabled: root.enabled; clicked => { root.choose(self.index); }
+            }
         }
     }
     if Theme.seasonal-unlocked: SettingsSection {

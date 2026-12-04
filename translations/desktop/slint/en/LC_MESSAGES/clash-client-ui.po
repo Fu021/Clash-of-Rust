@@ -350,8 +350,12 @@ msgstr "Themes"
 msgid "删除主题包"
 msgstr "Delete theme pack"
 
-msgid "默认"
-msgstr "Default"
+msgid "跟随系统与节日"
+msgstr "System & holidays"
+
+msgctxt "theme-choice"
+msgid "跟随系统"
+msgstr "Follow system"
 
 msgid "自定义主题"
 msgstr "Custom theme"
