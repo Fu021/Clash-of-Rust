@@ -2,7 +2,7 @@
 
 [工作流索引](../workflows.md) · [CI](ci.md) · [发布门禁](release.md#兼容性发布门禁) · [应用分流](../android-application-routing.md)
 
-`Android Compatibility` 替代原 [`Android UI Previews`](android-previews.md)。默认复用成功 CI 的 `build-android-x64` 与 `dependency-snapshot`，在 Android 8.0～16 的 11 个可丢弃模拟器中各验证基础代理/TUN；不重新编译、不默认运行全页截图、键盘、分流或诊断专项。发布须取得本工作流的回执，普通 CI 的 Android 16 检查只覆盖该系统。其余平台回执见[兼容性发布门禁](release.md#兼容性发布门禁)。
+`Android Compatibility` 默认复用成功 CI 的 `build-android-x64` 与 `dependency-snapshot`，在 Android 8.0～16 的 11 个可丢弃模拟器中各验证基础代理/TUN；不重新编译、不默认运行全页截图、键盘、分流或诊断专项。发布须取得本工作流的回执，普通 CI 的 Android 16 检查只覆盖该系统。其余平台回执见[兼容性发布门禁](release.md#兼容性发布门禁)。
 
 ## 启动与来源
 

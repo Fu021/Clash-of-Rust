@@ -13,7 +13,7 @@
 | [Linux Mint Compatibility](workflows/linuxmint-compatibility.md) | 手动；Linux Mint 21.3 和 22.3 x64 精简用户态容器，安装同提交 DEB 并验证系统代理与 TUN | 小型报告及兼容回执保留 3 天 |
 | [Pop!_OS、Zorin OS、Fedora、openSUSE、Arch Linux Compatibility](workflows/linux-expansion.md) | 每个发行版独立手动入口，用同提交成功 CI 的候选包在矩阵所列架构上验证安装、系统代理及 TUN | 小型报告及兼容回执保留 3 天 |
 
-普通 CI 共 13 个必需 job（共享输入 1、桌面 6、Android Maven 准备 1、Android ABI 3、网站验证 1、缓存预算 1）。网站未变化时，网站任务只验证本轮范围。发布所需矩阵见[兼容性发布门禁](workflows/release.md#兼容性发布门禁)。Publish Release 的 `check_only` 执行解析和最终核验，公开发布另执行三个 Android 签名 job。Memory Benchmark 包含构建与 API 基准、按场景分片采样、汇总及缓存预算。依赖维护模式不作为发布来源。
+普通 CI 的作业见 [CI 定义](../.github/workflows/ci.yml)，发布校验由[必需作业检查](../scripts/publish-release.py)执行。发布所需矩阵见[兼容性发布门禁](workflows/release.md#兼容性发布门禁)。
 
 `Verify a Linux Compatibility Matrix` 是各 Linux 发行版入口的共用实现，不是独立派发入口。它解析同提交 CI 输入，在固定目标上安装测试并生成回执。各入口的测试范围见上表链接。
 
@@ -21,13 +21,13 @@ COSMIC 桌面启动、授权和窗口恢复的复查走 [Pop!_OS 24.04 完整兼
 
 桌面平台为 Windows x64/ARM64、Linux x64/ARM64、macOS Intel/Apple Silicon。Linux 构建基线为 Ubuntu 20.04，安装目标见各发行版工作流。iOS 仅有宿主占位与 UI 原型，不参与构建。
 
-工作流变更按[贡献要求](../.github/CONTRIBUTING.md)和 [Agent 提交规则](../AGENTS.md#actions提交与发布)执行；弃用工作流删除文件后还需在 GitHub 禁用。脚本职责与合并/删除依据见[脚本维护](../scripts/README.md)。
+工作流变更按[贡献要求](../.github/CONTRIBUTING.md#工作流测试与发布)执行。脚本职责与合并、删除依据见[脚本维护](../scripts/README.md)。
 
 ## Actions 跟进节奏
 
 优先沿用 GitHub CLI 当前登录。沙箱限制网络或读取凭据时，先在环境允许联网且可读取现有凭据的执行上下文运行 `gh api user --jq .login`。只有 GitHub 明确返回认证失败，才处理登录。若只有特定操作被拒，先核对该操作需要的权限和仓库规则。
 
-先确认一次运行编号、来源提交和启动状态，再参考同工作流近期耗时低频查询。候选包和安装验证前移、常规测试精简后的实测见[CI 耗时记录](workflows/ci.md#测试精简后的耗时)。迁移前的 CI `41966802804` 用时 24 分 17 秒、Memory `41966849950` 用时 8 分 46 秒、Publish Release `41969428145` 用时 31 分 50 秒；范围不同，不能直接与现在的工作流比较。CI 建议 10 分钟首查、此后约 5 分钟；发布 7 分钟首查、临近完成每 2～3 分钟，纯 `check_only` 可在已启动且完成后立即核对。排队和长步骤延长间隔；失败后才读取必要日志，不反复下载整份日志。
+先确认运行编号、来源提交及启动状态。CI 建议 10 分钟首查、此后约 5 分钟；发布 7 分钟首查、临近完成每 2～3 分钟。排队或长步骤延长间隔，按[近期耗时](workflows/cache-capacity.md#近期-ci-耗时依据)调整。失败后只下载必要日志。
 
 若运行已失败，且 job 注解或日志明确显示长时间未分配到 runner，Agent 自动重试对应失败 job，复用同提交的成功结果并继续低频跟进，无需用户提醒；先等待本轮结束，再用 `gh run rerun --job <job-id>`。job ID 取 `gh run view <run-id> --json jobs` 中的 `databaseId`，不要与 run ID 混淆。仍在排队时不取消或重跑；无法确认原因、代码、测试及安装校验失败均先定位，不能当作 runner 故障重试。相同容量故障再次出现时延长等待，持续记录原因；适用于 CI、打包和其他已获授权的 Actions，不增加工作流或访问权限。
 

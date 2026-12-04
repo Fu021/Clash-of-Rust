@@ -15,6 +15,7 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import unquote, urlsplit
 import zipfile
 
 import build_support as build
@@ -32,6 +33,77 @@ class RollingEvidenceTests(unittest.TestCase):
                 document = (build.ROOT / relative).read_text(encoding='utf-8')
                 entries = re.findall(row, document, flags=re.MULTILINE)
                 self.assertLessEqual(len(entries), limit, 'Remove the oldest rows when adding new evidence')
+
+
+class DocumentationTests(unittest.TestCase):
+    def test_repository_document_links_resolve(self):
+        root = build.ROOT
+        navigation = root / 'docs'
+        paths = subprocess.check_output(
+            ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z',
+             '--', '*.md', ':(exclude)vendor/**'],
+            cwd=root,
+        )
+        documents = sorted({root / os.fsdecode(path) for path in paths.split(b'\0') if path})
+        content = {path: self.visible_markdown(path) for path in documents if path.is_file()}
+        graph = {}
+        errors = []
+        for source, text in content.items():
+            destinations = set()
+            for raw in self.link_destinations(text):
+                target = urlsplit(raw)
+                if target.scheme or target.netloc:
+                    continue
+                path = (source.parent / unquote(target.path)).resolve() if target.path else source
+                if not path.is_relative_to(root) or not path.exists():
+                    errors.append(f'{source.relative_to(root)}: missing {raw}')
+                    continue
+                if target.fragment and path.suffix == '.md':
+                    destination = content[path] if path in content else self.visible_markdown(path)
+                    if unquote(target.fragment) not in self.markdown_anchors(destination):
+                        errors.append(f'{source.relative_to(root)}: missing anchor {raw}')
+                destinations.add(path)
+            graph[source] = destinations
+
+        reached = set()
+        pending = [root / 'README.md', root / 'README.en.md']
+        while pending:
+            path = pending.pop()
+            if path not in reached:
+                reached.add(path)
+                pending.extend(graph.get(path, ()))
+        errors.extend(f'{path.relative_to(root)}: unreachable from the READMEs'
+                      for path in content if path.is_relative_to(navigation) and path not in reached)
+        self.assertFalse(errors, '\n' + '\n'.join(errors))
+
+    @staticmethod
+    def visible_markdown(path):
+        text = path.read_text(encoding='utf-8')
+        text = re.sub(r'(?ms)^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?^ {0,3}\1[ \t]*$', '', text)
+        return re.sub(r'<!--.*?-->', '', text, flags=re.DOTALL)
+
+    @staticmethod
+    def link_destinations(text):
+        for match in re.finditer(
+            r'\]\(\s*(<[^>\n]+>|[^\s)]+)|^\[[^]\n]+\]:[ \t]*(<[^>\n]+>|[^\s]+)'
+            r'''|<(?:a|img|source)\b[^>]*?\b(?:href|src)=["']([^"']+)["']''',
+            text, flags=re.MULTILINE,
+        ):
+            yield next(value for value in match.groups() if value is not None).strip('<>')
+
+    @staticmethod
+    def markdown_anchors(text):
+        anchors = set(re.findall(r'''<a\b[^>]*\bid=["']([^"']+)["']''', text))
+        for heading in re.findall(r'^ {0,3}#{1,6}[ \t]+(.+)$', text, flags=re.MULTILINE):
+            title = re.sub(r'\[([^]]+)\]\([^)]+\)', r'\1', heading.strip().rstrip('#').rstrip())
+            slug = re.sub(r'[^\w -]', '', title.lower()).replace(' ', '-')
+            anchor = slug
+            suffix = 1
+            while anchor in anchors:
+                anchor = f'{slug}-{suffix}'
+                suffix += 1
+            anchors.add(anchor)
+        return anchors
 
 
 class LinuxGuestTests(unittest.TestCase):

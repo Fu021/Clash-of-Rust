@@ -60,7 +60,7 @@
 | `test-build-tools.py` | 离线测试 | 构建输入、缓存、打包及各平台辅助逻辑的单元测试，并汇总 TUI 与 Linux 更新夹具测试。 |
 | `test_cli_tui.py` | 离线测试 | 验证终端交互夹具及 CI 选测，由构建工具测试调用。 |
 | `test_linux_update_compatibility.py` | 离线测试 | 验证跨版本更新夹具的来源、附件、路径和隔离边界，由构建工具测试调用。 |
-| `test-workflow-artifacts.py` | 离线测试 | 不可变产物、安装包和内存工作流的离线回归测试。 |
+| `test-workflow-artifacts.py` | 离线测试 | 不可变产物、安装包、内存工作流和仓库文档链接的回归。 |
 
 ## 仓库内其他脚本
 

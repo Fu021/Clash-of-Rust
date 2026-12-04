@@ -35,7 +35,7 @@
 
 ## 全仓目录职责复查
 
-结合下面的职责树核对全仓受版本控制的顶层目录，再深入本轮触及及依赖相邻模块：文件是否放错层、公共能力是否重复、依赖方向是否倒置、入口是否同义或过期。工具、平台宿主和第三方补丁保留各自边界；不为整齐而移动无关文件。
+用 `git ls-files` 核对实际目录，按下文的架构边界检查受影响模块及调用者。工具、平台宿主和第三方补丁各自保留边界。
 
 局部且属于当前任务的模块拆分可随修复完成。涉及整套目录树、多个 crate/宿主归属、公共接口或大量路径迁移时，先给维护者可审阅方案，批准后再执行。方案至少包含：
 
@@ -48,67 +48,12 @@
 
 ## 目录与职责
 
-职责树只列主要维护入口。`target/`、`bundle/` 和 `dist/` 是构建输出，不提交到仓库。
+实际 workspace 成员以 [Cargo.toml](../Cargo.toml) 为准。新增功能按以下所有权放置：
 
-```text
-Clash-of-Rust/
-├── apps/                          各端入口与原生宿主
-│   ├── desktop/                   常驻桌面宿主、后台协调与状态投影
-│   ├── desktop-ui/                可关闭并重建的独立窗口进程
-│   ├── cli/                       cor 命令行、终端交互/设置投影与后台入口
-│   │   └── src/tui/               页面状态、首页操作与更新、参数表单、按需详情与规则编辑；管理操作复用 CLI 分发
-│   ├── android/
-│   │   ├── native/                Rust / Slint / JNI 宿主及移动界面测试
-│   │   ├── app/                   Java 生命周期、VPN、通知与系统交互
-│   │   └── core/                  Go / mihomo 移动桥接
-│   └── ios/                       宿主占位，尚无可用 VPN 客户端
-├── crates/                        共享模块
-│   ├── client-core/               配置、存储、订阅、规则、更新查询、控制器、DNS、检测与诊断
-│   ├── client-runtime/            桌面 / CLI 内核生命周期、平台网络、安装更新与控制服务
-│   ├── client-ui/                 桌面界面、共享 Slint 组件与界面模型
-│   │   ├── ui/models.slint        两端共享数据类型
-│   │   ├── ui/state.slint         桌面状态和动作
-│   │   └── ui/mobile/             移动端状态、界面与 iOS 原型
-│   ├── desktop-protocol/          桌面宿主与窗口间的消息协议
-│   ├── desktop-shell/             托盘等桌面原生集成
-│   └── mobile-ffi/                共享移动会话与 NativeHost 原生能力接口
-├── translations/                  客户端与安装器翻译资源
-│   ├── languages.rs              支持语言、菜单名称与系统语言匹配规则
-│   ├── compile_catalog.rs        Rust 目录校验和消息函数生成
-│   ├── shared/                   跨平台业务的 Rust 消息
-│   ├── cli/                      CLI 与 TUI 的 Rust 消息及内置 Agent 指南
-│   ├── runtime/                  桌面与 CLI 共用运行库的 Rust 消息
-│   ├── desktop/
-│   │   ├── rust/                 桌面宿主的 Rust 消息
-│   │   ├── native/               原生托盘和文件选择器消息
-│   │   └── slint/                桌面 Slint 翻译
-│   ├── android/
-│   │   ├── rust/                 Android Rust 宿主消息
-│   │   ├── slint/                Android Slint 翻译
-│   │   └── system/               Java 宿主的 Android 字符串资源
-│   └── windows/nsis/             Windows 安装与卸载文案
-├── resources/                     图标、字体、默认配置、检测数据与第三方声明
-├── examples/                      可导入的示例配置
-├── installer/                     Windows 安装脚本与 Arch 原生包配方
-├── native/mihomo-mobile/          原生桥接预留目录，源码见 apps/android/core/
-├── scripts/                       构建、验证、打包、缓存和 UI 预览入口
-├── docs/                          使用、开发、工作流、发布说明与失败复盘
-│   └── agent-todo.md              待办规则、持续跟进、交接与进度汇报
-├── todo/                          本地任务、排期、验证边界与接续条件（Git 忽略）
-├── website/                       静态产品网站、图文功能说明与公开发行下载入口
-├── vendor/                        带来源、许可证及移除条件的 Slint Android 后端与 winit 修复
-├── .cargo/                        Cargo 按目标共享的构建配置
-├── .github/
-│   ├── workflows/                 CI、发布、内存及 Android / Linux 发行版兼容验证
-│   ├── actions/                   工作流共用的下载与缓存操作
-│   └── build-versions.json         工作流工具与资源版本基线
-├── Cargo.toml / Cargo.lock        Rust workspace、包版本与已解析依赖
-├── README.md                      项目概览、安装与使用入口
-└── AGENTS.md                      agent 跨任务开发约束
-```
-
-`client-core` 不依赖 GUI；`mobile-ffi` 不依赖 JNI、Slint 或 Android SDK。桌面 GUI 和 CLI 共用运行时，移动端通过 `NativeHost` 接入原生能力。脚本职责和调用关系见[脚本说明](../scripts/README.md)，界面见 [Slint 说明](../crates/client-ui/README.md)，Android 宿主见[平台说明](../apps/android/README.md)，新增语言和文案见[翻译资源](development.md#翻译资源)。
+- `client-core` 负责各端共用的业务与数据，不依赖 GUI。桌面 GUI 和 `cor` 共用 `client-runtime` 的后台所有者与内核，TUI 复用 CLI 分发。窗口进程可以关闭、重建并重新附加，不拥有常驻后台。
+- 移动端通过 `mobile-ffi` 的 `NativeHost` 接入原生能力。JNI、Slint 和 SDK 留在[平台宿主](../apps/android/README.md)，iOS 仅有占位和原型。通用 Slint 组件及模型可分别编译，所属端的状态、动作和测试保持隔离。
+- 查看[界面入口](../crates/client-ui/README.md)、[翻译资源](development.md#翻译资源)、[脚本调用](../scripts/README.md)和[工作流](workflows.md)定位其他职责。第三方快照和补丁的来源、许可证与退役条件见[文档导航](README.md#复盘与第三方来源)。
 
 ## 收尾验证
 
-核对权威来源、旧入口和路径调用者，检查仓库内文件链接、图片路径和标题锚点。复查从项目首页到各主题及历史入口的导航，执行 `git diff --check` 和 `git status --short`。代码或目录移动按[改动范围](development.md#按改动选择验证)完成相关格式、编译和行为验证，并列出未执行项。纯文档随下次功能提交，结构变更完成后更新本页职责树及相关入口。
+核对权威来源和路径调用者。运行 `python3 -B scripts/test-workflow-artifacts.py DocumentationTests RollingEvidenceTests` 检查本地 Markdown 目标、锚点、导航与记录上限，再复查 `git diff --check` 和 `git status --short`。验证范围按[改动类型](development.md#按改动选择验证)确定。
