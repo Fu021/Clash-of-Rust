@@ -97,6 +97,13 @@ TUMBLEWEED_REPOMD = {
     'x86_64': {'20261204': '4621705e14697466a8ce3c9554680decc3313d708494df1eab30942bf8ac507d'},
     'aarch64': {'20261125': '0b56fd90b0bff050eafcefbf1c82b35f388e4f01468429b150678609a59e8b45'},
 }
+CONTAINER_ROOTFS = {
+    ('opensuse', '20261204', 'x64'): {
+        'url': 'https://registry.opensuse.org/v2/opensuse/tumbleweed/blobs/'
+               'sha256:ea080b0d43223113863b641bd9bc7c590e75d9e7e1be65b6d79f4bb41fa50001',
+        'sha256': 'ea080b0d43223113863b641bd9bc7c590e75d9e7e1be65b6d79f4bb41fa50001',
+    },
+}
 
 
 @dataclass(frozen=True)
@@ -154,6 +161,9 @@ class Target:
         root = f'https://dl.fedoraproject.org/pub/fedora/linux/releases/{self.release}/Container/{architecture}/images'
         filename = f'Fedora-Container-Base-Generic-{self.release}-{build}.{architecture}.oci.tar.xz'
         return {'url': f'{root}/{filename}', 'sha256': checksums[self.arch]}
+
+    def container_rootfs(self):
+        return CONTAINER_ROOTFS.get((self.family, self.release, self.arch))
 
     def matrix_entry(self, published_update=False):
         runner_release = self.release if self.hosted else self.vm_runner_release

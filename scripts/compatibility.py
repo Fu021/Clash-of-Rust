@@ -73,6 +73,8 @@ def container_targets(suite, *, published_update=False):
         entry = {'release': target.release, 'arch': target.arch, 'image': image}
         if archive := target.container_image_archive():
             entry['image_archive'] = archive
+        if rootfs := target.container_rootfs():
+            entry['image_rootfs'] = rootfs
         if inputs := DEB_CONTAINER_INPUTS.get((suite, target.release)):
             entry['distribution_inputs'] = inputs
         evidence.append(entry)

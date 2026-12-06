@@ -832,7 +832,7 @@ def hosted_test(package_run_id, target, fixture=None):
         write_json(REPORT/'linux-runner.json', result)
 
 
-def import_container_archive(record, directory, image, architecture):
+def extract_container_archive(record, directory, architecture):
     archive = download(record, directory/'container.oci.tar.xz')
     rootfs = directory/'container-rootfs.tar'
     with tarfile.open(archive) as layout:
@@ -856,7 +856,7 @@ def import_container_archive(record, directory, image, architecture):
         layer, = manifest['layers']
         with blob(layer) as stream, rootfs.open('wb') as output:
             shutil.copyfileobj(stream, output)
-    run(['docker', 'image', 'import', '--platform', f'linux/{architecture}', rootfs, image], timeout=120)
+    return rootfs
 
 
 def container_test(package_run_id, target, image):
@@ -868,10 +868,14 @@ def container_test(package_run_id, target, image):
               'image': image, 'execution': 'container', 'kernel': os.uname().release,
               'runner': target.matrix_entry()['os'], 'success': False}
     image_archive = target.container_image_archive()
+    image_rootfs = target.container_rootfs()
     if image_archive:
         result['image_archive'] = image_archive
+    if image_rootfs:
+        result['image_rootfs'] = image_rootfs
+    image_download = image_archive or image_rootfs
     print(f'{target.distribution} {target.release} userspace on runner kernel {result["kernel"]}: '
-          + (image_archive['url'] if image_archive else image),
+          + (image_download['url'] if image_download else image),
           flush=True)
     try:
         fetch_compatibility_package(package_run_id, target.arch, rpm=target.package_format == 'rpm')
@@ -898,11 +902,14 @@ def container_test(package_run_id, target, image):
                 run(['sudo', 'modprobe', 'tun'], timeout=30)
             name = 'cor-linux-compat-' + uuid.uuid4().hex
             architecture = {'x64': 'amd64', 'arm64': 'arm64'}[target.arch]
-            if image_archive:
-                import_container_archive(image_archive, directory, image, architecture)
+            if image_download:
+                rootfs = (extract_container_archive(image_archive, directory, architecture) if image_archive
+                          else download(image_rootfs, directory/'container-rootfs.tar.gz'))
+                image = f'cor-{target.family}-compatibility:{target.release}-{target.arch}'
+                run(['docker', 'image', 'import', '--platform', f'linux/{architecture}', rootfs, image], timeout=120)
             command = [
                 'docker', 'run', '--rm', '--name', name, '--init', '--privileged',
-                *(['--pull=never'] if image_archive else []),
+                *(['--pull=never'] if image_download else []),
                 '--platform', f'linux/{architecture}', '--network', 'bridge',
                 '--mount', f'type=bind,src={directory},dst=/work',
                 '--mount', f'type=bind,src={directory / "scripts"},dst=/work/scripts,readonly',

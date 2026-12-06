@@ -10190,6 +10190,18 @@ success="$1"
                     self.assertTrue(all(target['arch'] == 'arm64' for target in receipt['container_targets']))
                 self.assertEqual(compatibility.verified_suite(client, source, suite), receipt)
 
+        entries = compatibility.container_targets(suite)['container_targets']
+        fixed, = (entry for entry in entries if 'image_rootfs' in entry)
+        self.assertEqual(fixed['arch'], 'x64')
+        self.assertRegex(fixed['image'], r'@sha256:[a-f0-9]{64}\Z')
+        rootfs = fixed['image_rootfs']
+        self.assertRegex(rootfs['sha256'], r'\A[a-f0-9]{64}\Z')
+        self.assertTrue(rootfs['url'].endswith('/blobs/sha256:' + rootfs['sha256']))
+        stale = [{key: value for key, value in entry.items() if key != 'image_rootfs'} for entry in entries]
+        client, source, _ = self.client(suite, receipt_changes={'container_targets': stale})
+        with self.assertRaisesRegex(ValueError, 'differs from the selected CI artifacts or checks'):
+            compatibility.verified_suite(client, source, suite)
+
     def test_arch_uses_the_container_for_basics_and_keeps_the_tested_artifact(self):
         for published_update in (False, True):
             with self.subTest(published_update=published_update):
