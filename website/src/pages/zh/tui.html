@@ -1,5 +1,5 @@
 <!-- title: TUI 功能手册 — Clash of Rust -->
-<!-- description: Clash of Rust 终端界面的八个页面、按键、表单、系统授权、网络工具与退出恢复。 -->
+<!-- description: Clash of Rust 终端界面的八个页面、键盘与鼠标操作、表单、系统授权、网络工具与退出恢复。 -->
 <section class="page-head">
   <div class="wrap"><h1>在终端里，也能按步操作。</h1><p class="lead">用列表与表单管理同一后台，无需先记住命令。首次使用见<a href="start.html#tui">TUI 快速上手</a>。</p>{{manuals}}</div>
   <div class="banner scene"><picture><source media="(max-width: 640px)" srcset="{{root}}assets/terminal-small.webp"><img src="{{root}}assets/terminal.webp" width="2172" height="724" alt="夜色中的铁路调度室，蓝猫守着亮起的操作台。"></picture></div>
@@ -27,7 +27,7 @@ cor ui --demo</pre>
         <tr><th><kbd>r</kbd></th><td>立即重试读取。</td></tr>
         <tr><th><kbd>q</kbd> / <kbd>Ctrl+C</kbd></th><td>退出 TUI，恢复终端显示。</td></tr>
       </tbody></table></div>
-      <p>输入字段时，页面快捷键按普通文本处理。可使用 <code>--no-color</code> 或 <code>NO_COLOR</code> 关闭颜色。</p>
+      <p>也可点击页签、列表项和表单，支持滚轮滚动。触控点按需要终端转发鼠标事件。输入字段时，页面快捷键按普通文本处理。可通过 <code>--no-color</code> 或 <code>NO_COLOR</code> 关闭颜色。</p>
     </section>
     <section id="pages">
       <h2>八个页面</h2>
@@ -74,7 +74,7 @@ cor ui --demo</pre>
     </section>
     <section id="manage">
       <h2>操作与授权</h2>
-      <p>按 <kbd>8</kbd> 搜索操作，例如 <code>profile add</code>、<code>rule add</code>、<code>update install</code>、<code>service status</code>。位置参数与选项分别填写，字段内不需要 shell 引号；数组使用 JSON，布尔选项填 <code>true</code> 或留空。</p>
+      <p>按 <kbd>8</kbd> 搜索操作，例如 <code>profile add</code>、<code>rule add</code>、<code>update install</code>、<code>service status</code>。列表先显示命令，再显示说明。位置参数与选项分别填写，字段内不需要 shell 引号。数组使用 JSON，布尔选项填 <code>true</code> 或留空。</p>
       <p>确认后暂时回到普通终端，显示结果、下载进度或系统授权，不跳过确认与系统权限。完成后按 Enter 返回；安装完成或交接后退出 TUI，以释放需要被替换的程序。</p>
       <p>授权或持续命令期间 Ctrl+C 会退出整个 CLI，已提交操作仍以实际状态为准。前台调试 <code>run</code> 和再次打开 <code>ui</code> 不放入表单。</p>
     </section>

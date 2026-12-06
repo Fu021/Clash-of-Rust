@@ -1,5 +1,5 @@
 <!-- title: TUI manual — Clash of Rust -->
-<!-- description: The eight Clash of Rust terminal pages, keyboard controls, forms, system authorization, network tools and recovery. -->
+<!-- description: The eight Clash of Rust terminal pages, keyboard and mouse controls, forms, system authorization, network tools and recovery. -->
 <section class="page-head">
   <div class="wrap"><h1>A guided interface in your terminal.</h1><p class="lead">Manage the same backend through lists and forms. Begin with the <a href="start.html#tui">TUI quick start</a>.</p>{{manuals}}</div>
   <div class="banner scene"><picture><source media="(max-width: 640px)" srcset="{{root}}assets/terminal-small.webp"><img src="{{root}}assets/terminal.webp" width="2172" height="724" alt="A blue cat watches an illuminated control panel in a railway signal box at night."></picture></div>
@@ -27,7 +27,7 @@ cor ui --demo</pre>
         <tr><th><kbd>r</kbd></th><td>Retry reading immediately.</td></tr>
         <tr><th><kbd>q</kbd> / <kbd>Ctrl+C</kbd></th><td>Exit TUI and restore the terminal.</td></tr>
       </tbody></table></div>
-      <p>Page shortcuts become ordinary text inside input fields. Use <code>--no-color</code> or <code>NO_COLOR</code> to disable colors.</p>
+      <p>You can also click tabs, list entries and form controls, or scroll with the mouse wheel. Touch taps work in terminals that forward them as mouse events. Page shortcuts become ordinary text inside input fields. Use <code>--no-color</code> or <code>NO_COLOR</code> to disable colors.</p>
     </section>
     <section id="pages">
       <h2>Eight pages</h2>
@@ -74,7 +74,7 @@ cor ui --demo</pre>
     </section>
     <section id="manage">
       <h2>Commands and authorization</h2>
-      <p>Press <kbd>8</kbd> and search for an action such as <code>profile add</code>, <code>rule add</code>, <code>update install</code> or <code>service status</code>. Fill positional arguments and options separately, without shell quotes. Arrays use JSON; boolean options accept <code>true</code> or an empty field.</p>
+      <p>Press <kbd>8</kbd> and search for an action such as <code>profile add</code>, <code>rule add</code>, <code>update install</code> or <code>service status</code>. Each entry shows the command before its description. Fill positional arguments and options separately, without shell quotes. Arrays use JSON. Boolean options accept <code>true</code> or an empty field.</p>
       <p>Confirmation temporarily restores the normal terminal for output, download progress and authorization. It skips neither confirmation nor system permission. Press Enter to return; software installation exits TUI after completion or handoff to release files that need replacement.</p>
       <p>Ctrl+C during authorization or a continuous command exits the whole CLI; already submitted work may continue. Foreground <code>run</code> and another <code>ui</code> session remain direct CLI entries.</p>
     </section>

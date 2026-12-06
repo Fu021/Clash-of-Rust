@@ -28,6 +28,7 @@
     <section id="modes">
       <h2>Nodes and modes</h2>
       <p>Search and test nodes in Proxies, using a grid or compact list. On desktop, show all proxy groups or page through them. You choose members of manual groups while the core handles automatic groups such as AUTO. Details show node information and available actions.</p>
+      <p>On desktop and Android, changing pages scrolls to the top of the current list so the first item is immediately visible.</p>
       <div class="table-scroll"><table class="plain"><thead><tr><th>Mode</th><th>Exit selection</th></tr></thead><tbody><tr><th>Rule</th><td>Matches each connection against ordered rules; groups may lead to other groups.</td></tr><tr><th>Global</th><td>Uses the GLOBAL policy group.</td></tr><tr><th>Direct</th><td>Bypasses proxy nodes.</td></tr></tbody></table></div>
       {{shot:nodes}}
       <p>Latency tests measure reachability and response time, not bandwidth. A timeout does not mean a node was removed. If every node fails, the mode is preserved and recovery options appear; update downloads have a separate fallback.</p>
@@ -58,13 +59,13 @@
     </section>
     <section id="checks">
       <h2>Checks and tools</h2>
-      <p>IP check shows exit addresses, service reachability and confirmed per-service exits. A÷ check groups Claude region, DNS and configuration clues by topic. Network diagnostics checks websites, DNS, TLS and actual exits. On Android phones, these pages are usually under Tools.</p>
+      <p>IP check shows exit addresses, service reachability and confirmed per-service exits. Cards stack independently in each column, with fewer columns on narrow screens or at larger text sizes. Claude check groups region, DNS and configuration clues by topic. Network diagnostics checks websites, DNS, TLS and actual exits. On Android phones, these pages are usually under Tools.</p>
       {{shot:network}}
       <p>Tools run on demand and keep only the current result; leaving cancels and clears it. An HTTP response does not prove login works. Inputs, options, report states and protection limits are in the <a href="tools.html">network tools manual</a>.</p>
     </section>
     <section id="protection">
       <h2>Claude protection</h2>
-      <p>Enable it in A÷ check to pin a concrete node, apply strict TUN and encrypted DNS, and monitor bypasses. Existing core connections close before activation. A network without IPv6 is not treated as a bypass.</p>
+      <p>Enable protection in Claude check to pin a specific node, apply strict TUN and encrypted DNS, and monitor bypasses. Existing core connections close before activation. A network without IPv6 is not treated as a bypass.</p>
       {{shot:protection}}
       <p>Network changes—including nodes, rules, profiles, updates, Geo, autostart and schedules—are locked. Theme, accent, font size and read-only browsing remain available. Protection suspends Android app exits and temporarily captures UDP; disabling it restores your preferences.</p>
       <p>Protection persists across restarts and can be disabled from the same entry. It constrains connections, not third-party service acceptance. <a href="{{docs}}/claude-protection.md">Scope and allowed actions ↗</a></p>
@@ -75,10 +76,12 @@
       <p>Choose User guide at the top of Settings to open the website manual in the current language.</p>
       <p>Subscription updates and software checks have separate schedules in minutes. Both default to 360, accept up to 10080 and use 0 to turn off automatic checks. A manual software check resets its timer. Protection pauses the relevant schedules.</p>
       <p>Fake-IP exclusions have a dedicated editor and do not require changing the original profile. Phones, tablets and desktops share fields where possible; compact screens move actions into details.</p>
+      <p>With DNS override enabled, the client keeps the upstream resolvers and policies from subscriptions with DNS enabled. It supplies default resolvers when DNS is disabled or missing. The runtime configuration also adds port <code>53</code> to bare IP addresses in <code>tun.dns-hijack</code>. Compare the original and runtime YAML in Subscription source.</p>
     </section>
     <section id="updates">
       <h2>Updates and autostart</h2>
       <p>Settings → Update checks stable releases by default. Include prereleases adds newer previews. Installers are verified with SHA256. Android also requires system confirmation and cannot install a lower version as a normal update.</p>
+      <p>If the prerelease check fails, the client still shows any stable update it found. If an older client cannot check for updates, get the installer from the <a href="download.html">download page</a>.</p>
       <p>The official Arch package can download and install updates from the app. Fedora and openSUSE use their package managers for RPM updates.</p>
       <p>Geo updates validate the full set before replacing it and keep the existing data on failure. On cold startup after an upgrade, the app compares upstream publication times and prefers the newer verified set. While Claude protection is active or Android protection recovery is incomplete, valid local data stays in place. The app can still repair missing or damaged local data from a valid bundled set. Follow recovery prompts for download, permission or installation errors, or <a href="download.html">download manually</a>. Keep your configuration.</p>
       <p>Desktop Background autostart logs in with the window closed. If the tray remains unavailable after waiting, a window opens to explain. CLI user services are an alternative; choose one autostart method. Android's foreground VPN service is separate from desktop login autostart.</p>

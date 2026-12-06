@@ -51,6 +51,25 @@ class SiteTests(unittest.TestCase):
         build.build()
     def test_current_snapshot(self):
         validate(self.data)
+
+    def test_readme_downloads_and_counts_use_the_stable_snapshot(self):
+        stable = self.data["downloads"]["stable"]
+        tag = stable["tag"]
+        repository = urlsplit(build.REPO_URL).path.lstrip("/")
+        version = tag.removeprefix("v")
+        packages = {f"Clash-of-Rust-{version}-{suffix}" for suffix in stable["sizes"]}
+        for readme in ("README.md", "README.en.md"):
+            with self.subTest(readme=readme):
+                source = (REPO_ROOT / readme).read_text(encoding="utf-8")
+                downloads = re.findall(
+                    re.escape(f"{build.REPO_URL}/releases/download/") + r"([^/\s]+)/([^\s)]+)", source)
+                counts = re.findall(
+                    re.escape(f"https://img.shields.io/github/downloads/{repository}/")
+                    + r"([^/\s]+)/([^?\s)]+)", source)
+                self.assertCountEqual(downloads, [(tag, package) for package in packages])
+                self.assertCountEqual(counts, [(tag, package) for package in packages])
+                self.assertNotIn("fu021.shop", source)
+
     def test_home_benchmark_matches_the_release_and_readmes(self):
         memory = json.loads((build.SRC/"content/memory.json").read_text(encoding="utf-8"))
         self.assertEqual("v" + memory["version"], self.data["downloads"]["stable"]["tag"])

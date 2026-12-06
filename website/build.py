@@ -60,7 +60,7 @@ CAPTURES = {
     "subscriptions": ("订阅：添加、导入与切换配置", "Subscriptions: add, import and switch configurations"),
     "rules": ("规则：快捷规则与自定义分流", "Rules: shortcuts and custom routing"),
     "network": ("网络诊断：选择工具、输入目标并查看结果", "Diagnostics: choose a tool, enter a target and read the result"),
-    "protection": ("A÷检测：地区线索与 Claude 保护", "A÷ check: region clues and Claude protection"),
+    "protection": ("A÷检测：地区线索与 Claude 保护", "Claude check: region clues and protection"),
     "applications": ("Android 应用分流：筛选并选择进入 VPN 的应用", "Android routing: find and select the apps that enter the VPN"),
 }
 

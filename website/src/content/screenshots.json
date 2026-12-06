@@ -8,8 +8,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "nodes": {
@@ -20,8 +20,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "subscriptions": {
@@ -32,8 +32,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "rules": {
@@ -44,8 +44,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "network": {
@@ -56,8 +56,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "protection": {
@@ -68,8 +68,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "applications": {
@@ -80,8 +80,8 @@
       "width": 393,
       "height": 932,
       "platform": "android",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     }
   },
@@ -94,8 +94,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "nodes": {
@@ -106,8 +106,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "subscriptions": {
@@ -118,8 +118,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "rules": {
@@ -130,8 +130,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "network": {
@@ -142,8 +142,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "protection": {
@@ -154,8 +154,8 @@
       "width": 1200,
       "height": 800,
       "platform": "desktop",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     },
     "applications": {
@@ -166,8 +166,8 @@
       "width": 393,
       "height": 932,
       "platform": "android",
-      "version": "0.7.4",
-      "commit": "11be8e5b77e0caa4c94877cffab19deef62bc82d",
+      "version": "0.7.5",
+      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2",
       "source": "production-slint-preview"
     }
   }

@@ -1,27 +1,56 @@
 {
-  "checked": "2026-11-30",
+  "checked": "2026-12-06",
   "series": "0.7",
   "downloads": {
     "stable": {
-      "tag": "v0.7.4",
-      "published": "2026-11-30T19:36:17Z",
+      "tag": "v0.7.5",
+      "published": "2026-12-06T16:00:27Z",
       "sizes": {
-        "windows-x64-setup.exe": 52113045,
-        "windows-arm64-setup.exe": 48399888,
-        "linux-amd64.deb": 53641988,
-        "linux-arm64.deb": 49730516,
-        "linux-x86_64.rpm": 80068822,
-        "linux-aarch64.rpm": 75556327,
-        "linux-x86_64.pkg.tar.zst": 77893968,
-        "macos-arm64.dmg": 57863938,
-        "macos-x64.dmg": 62942024,
-        "android-arm64.apk": 69221075,
-        "android-armv7.apk": 67726039,
-        "android-x64.apk": 72047309
+        "windows-x64-setup.exe": 53240989,
+        "windows-arm64-setup.exe": 49345109,
+        "linux-amd64.deb": 54865248,
+        "linux-arm64.deb": 50885332,
+        "linux-x86_64.rpm": 82894637,
+        "linux-aarch64.rpm": 78112705,
+        "linux-x86_64.pkg.tar.zst": 80675913,
+        "macos-arm64.dmg": 59683426,
+        "macos-x64.dmg": 64825309,
+        "android-arm64.apk": 70724307,
+        "android-armv7.apk": 69126871,
+        "android-x64.apk": 73644749
       }
     }
   },
   "releases": [
+    {
+      "version": "0.7.5", "channel": "stable", "date": "2026-12-06",
+      "en": {
+        "title": "More reliable updates, DNS compatibility and TUI mouse controls",
+        "highlights": [
+          "Update checks fetch the latest stable release directly. Pre-release mode also checks recent releases. A failed pre-release check keeps any stable update already found.",
+          "DNS override preserves enabled subscription resolvers and policies. The runtime configuration adds the default DNS port to bare IPv4 and IPv6 addresses in tun.dns-hijack.",
+          "Desktop and Android lists scroll smoothly to the top when changing pages. IP Check cards stack independently in each column, and the Proxies and Subscriptions toolbars share a consistent layout.",
+          "In the TUI, use the mouse to navigate, select an item, fill in a form or scroll. Existing keyboard shortcuts remain available.",
+          "On Linux ARM64, a same-machine test found that the desktop host used about 17–20 MiB less PSS after the fix when starting directly in the tray with a large subscription.",
+          "The app and tray icons now use solid colors. The in-app guide and cor guide open the new website."
+        ],
+        "known": "The original Windows TUN report still needs verification with the same device and subscription. A previous macOS update led to a core startup failure and another authorization prompt. Restarting the core recovered service, and recent testing did not reproduce the issue.",
+        "summary": "More reliable update checks, preserved subscription DNS, smoother lists, and mouse support in the terminal."
+      },
+      "zh": {
+        "title": "更新检查更可靠，改善 DNS 兼容性，TUI 支持鼠标",
+        "highlights": [
+          "更新检查直接读取最新正式版。启用预发布通道时额外检查近期发布，预发布查询失败仍保留已找到的正式版更新。",
+          "DNS 覆盖保留订阅已启用的解析器和策略。生成运行配置时，为 tun.dns-hijack 中缺少端口的 IPv4 和 IPv6 地址补上默认 DNS 端口。",
+          "桌面和 Android 翻页后平滑滚回列表顶部。IP 检测卡片按列独立排列，代理页和订阅页使用统一的工具栏布局。",
+          "TUI 可用鼠标切页、选择项目、操作表单和滚动，原有键盘快捷键继续可用。",
+          "Linux ARM64 同机对照中，使用大型订阅直接启动到托盘时，修复后的桌面宿主少占约 17～20 MiB PSS。",
+          "应用和托盘图标改为纯色填充。应用内使用指南和 cor guide 均打开新官网。"
+        ],
+        "known": "最初报告的 Windows TUN 故障仍需用同一设备和订阅复验。macOS 更新后曾出现内核启动失败和再次请求授权，手动重启内核后恢复，近期实测未复现。",
+        "summary": "更新检查更可靠，保留订阅 DNS，列表翻页更顺畅，终端界面可用鼠标操作。"
+      }
+    },
     {
       "version": "0.7.4", "channel": "stable", "date": "2026-11-30",
       "en": {

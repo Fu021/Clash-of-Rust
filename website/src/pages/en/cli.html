@@ -110,7 +110,7 @@ cor update install
 cor update status
 cor geo status
 cor geo update</pre>
-      <p>Stable releases are the default. <code>cor config set update_prereleases true</code> includes newer previews. The actual target is shown before confirmation; only preview targets carry a preview warning. Installer and Geo updates validate data and keep recovery evidence on failure.</p>
+      <p>Stable releases are the default. <code>cor config set update_prereleases true</code> includes newer previews. If the prerelease query fails, a stable update can still be reported. The CLI shows the target before confirmation and warns when it is a prerelease. Installer and Geo updates validate data and keep recovery evidence on failure.</p>
       <p>When the GUI is closed, Linux DEB and official Arch installations can authorize and wait in the terminal using <code>dpkg</code> and <code>pacman -U</code> respectively. Success starts the backend and core. Failure restores the previous state. Use <code>--no-start</code> to preserve whether the core was running. Update Fedora and openSUSE RPMs with DNF and Zypper respectively.</p>
       <p>For graphical installers, use <code>cor update status</code> to check the final result. On unattended systems, use <code>cor update download --output FILE</code> with the filename and extension for your platform, then ask an administrator to install the downloaded package. <code>--timeout N</code> extends slow-network waits. The default is 300 seconds and the maximum is 3600.</p>
     </section>

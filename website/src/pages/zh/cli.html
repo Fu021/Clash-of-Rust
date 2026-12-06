@@ -110,7 +110,7 @@ cor update install
 cor update status
 cor geo status
 cor geo update</pre>
-      <p>默认只检查正式版；<code>cor config set update_prereleases true</code> 纳入更高版本预发布。确认前显示实际目标，仅预发布目标附风险提示。安装与 Geo 都先校验，失败保留恢复信息。</p>
+      <p>默认只检查正式版。<code>cor config set update_prereleases true</code> 可纳入更高版本的预发布。预发布查询失败时仍可显示已找到的正式版更新。确认前显示实际目标，目标为预发布时会给出提示。安装与 Geo 都先校验，失败保留恢复信息。</p>
       <p>Linux 的 DEB 和官方 Arch 包在 GUI 未运行时可在当前终端授权并等待安装，分别使用 <code>dpkg</code> 和 <code>pacman -U</code>。安装成功后启动后台和内核，失败则恢复原状态。加 <code>--no-start</code> 可保留原内核开关状态。Fedora 和 openSUSE 的 RPM 分别使用 DNF 和 Zypper 更新。</p>
       <p>通过图形安装助手更新时，用 <code>cor update status</code> 查看最终结果。无人值守可用 <code>cor update download --output FILE</code> 下载支持的安装包后交管理员安装，按平台选择文件名和扩展名。慢网可用 <code>--timeout N</code> 延长等待，默认 300 秒、最大 3600。</p>
     </section>

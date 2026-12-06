@@ -25,7 +25,7 @@
 
 Clash of Rust is a native proxy client built with **Rust + Slint + mihomo**. The desktop GUI, TUI, and `cor` command line share a backend. Android has a dedicated client.
 
-The table lists supported installs and tested environments for **stable release 0.7.4**.
+The table lists supported installs and tested environments for **stable release 0.7.5**.
 
 | Platform | Supported installs | Tested environments |
 | --- | --- | --- |
@@ -39,17 +39,17 @@ The table lists supported installs and tested environments for **stable release 
 | Feature | What you can do |
 | --- | --- |
 | 🖥️ Native interface | English and Simplified Chinese, light and dark themes, accent colors, grid and list views, and layouts for phones and tablets. |
-| ⌨️ Command line | Run headless on Windows, Linux, and macOS. Manage the client over SSH. |
+| ⌨️ Terminal and command line | Run headless on Windows, Linux and macOS, including over SSH. The TUI supports keyboard navigation, clicks and scrolling. |
 | 📱 Per-app routing | Include or exclude Android apps. Android 10+ can assign an app to a direct connection, policy group, or node. |
 | 🌐 Network diagnostics | Check exit IPs and connectivity to GitHub, AI services, and streaming platforms. Filter, rerun, and export reports. |
 | 🛡️ Claude protection | Check region, DNS, WebRTC, and project configuration. Protection locks node and network changes, enables TUN and encrypted DNS, and blocks anomalous connections. Disabling it restores settings. |
-| 📦 Bundled resources and updates | Includes mihomo and Geo data. Client and Geo downloads show progress and can be canceled. Installer SHA256 is verified. Desktop can switch back to stable, and Android prompts for installation approval. |
+| 📦 Bundled resources and updates | Includes mihomo and Geo data. Update checks default to stable releases and can include prereleases. Downloads show progress and can be canceled. The client verifies installer SHA256, and Android prompts for installation approval. |
 | ⚙️ Everyday use | Switch nodes and view speeds in the tray. Supports autostart, a single instance, and window position recall. Closing the window ends the UI process. DNS overrides let you manage Fake-IP and exclusions. |
 | 📝 Profile source and overrides | View original or runtime profile YAML. A global override shares rule providers and prepend or append rules across profiles, editable on desktop, Android, TUI, and CLI. |
 
 ## Interface Preview
 
-Desktop component previews and an actual terminal frame from an isolated test of the 0.7.4 stable release.
+Desktop component previews and an actual terminal frame from an isolated test of the 0.7.5 stable release.
 
 | Home screen, light theme | Home screen, dark theme |
 | --- | --- |
@@ -57,31 +57,31 @@ Desktop component previews and an actual terminal frame from an isolated test of
 
 | TUI home screen |
 | :---: |
-| [![TUI home screen](docs/images/tui-en-0.7.4.png)](docs/images/tui-en-0.7.4.png) |
+| [![TUI home screen](docs/images/tui-en-0.7.5.png)](docs/images/tui-en-0.7.5.png) |
 
 ## Installation and Usage
 
-The table links to stable version 0.7.4. Find `.sha256` files and other versions on the [download page](https://cor.fu021.uk/en/download) and in [GitHub Releases](https://github.com/Fu021/Clash-of-Rust/releases).
+The table links to stable version 0.7.5. Find `.sha256` files and other versions on the [download page](https://cor.fu021.uk/en/download) and in [GitHub Releases](https://github.com/Fu021/Clash-of-Rust/releases).
 
 | Platform | Installers and download counts |
 | --- | --- |
-| Windows | [![Windows Setup x64](docs/releases/badges/windows-x64.svg)][windows-x64] [![Windows x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-windows-x64-setup.exe?label=downloads&displayAssetName=false)][windows-x64]<br>[![Windows Setup ARM64](docs/releases/badges/windows-arm64.svg)][windows-arm64] [![Windows ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-windows-arm64-setup.exe?label=downloads&displayAssetName=false)][windows-arm64] |
-| Linux | [![Linux DEB x64](docs/releases/badges/linux-x64.svg)][linux-deb-x64] [![Linux DEB x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-linux-amd64.deb?label=downloads&displayAssetName=false)][linux-deb-x64]<br>[![Linux DEB ARM64](docs/releases/badges/linux-arm64.svg)][linux-deb-arm64] [![Linux DEB ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-linux-arm64.deb?label=downloads&displayAssetName=false)][linux-deb-arm64]<br>[![Linux RPM x64](docs/releases/badges/linux-rpm-x64.svg)][linux-rpm-x64] [![Linux RPM x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-linux-x86_64.rpm?label=downloads&displayAssetName=false)][linux-rpm-x64]<br>[![Linux RPM ARM64](docs/releases/badges/linux-rpm-arm64.svg)][linux-rpm-arm64] [![Linux RPM ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-linux-aarch64.rpm?label=downloads&displayAssetName=false)][linux-rpm-arm64]<br>[![Linux Arch pkg x64](docs/releases/badges/linux-arch-x64.svg)][linux-arch-x64] [![Linux Arch x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-linux-x86_64.pkg.tar.zst?label=downloads&displayAssetName=false)][linux-arch-x64] |
-| macOS | [![macOS DMG Apple Silicon](docs/releases/badges/macos-arm64.svg)][macos-arm64] [![macOS Apple Silicon downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-macos-arm64.dmg?label=downloads&displayAssetName=false)][macos-arm64]<br>[![macOS DMG Intel x64](docs/releases/badges/macos-x64.svg)][macos-x64] [![macOS Intel x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-macos-x64.dmg?label=downloads&displayAssetName=false)][macos-x64] |
-| Android | [![Android APK ARM64](docs/releases/badges/android-arm64.svg)][android-arm64] [![Android ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-android-arm64.apk?label=downloads&displayAssetName=false)][android-arm64] (most phones and tablets)<br>[![Android APK ARMv7](docs/releases/badges/android-armv7.svg)][android-armv7] [![Android ARMv7 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-android-armv7.apk?label=downloads&displayAssetName=false)][android-armv7]<br>[![Android APK x64](docs/releases/badges/android-x64.svg)][android-x64] [![Android x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.4/Clash-of-Rust-0.7.4-android-x64.apk?label=downloads&displayAssetName=false)][android-x64] |
+| Windows | [![Windows Setup x64](docs/releases/badges/windows-x64.svg)][windows-x64] [![Windows x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-windows-x64-setup.exe?label=downloads&displayAssetName=false)][windows-x64]<br>[![Windows Setup ARM64](docs/releases/badges/windows-arm64.svg)][windows-arm64] [![Windows ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-windows-arm64-setup.exe?label=downloads&displayAssetName=false)][windows-arm64] |
+| Linux | [![Linux DEB x64](docs/releases/badges/linux-x64.svg)][linux-deb-x64] [![Linux DEB x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-linux-amd64.deb?label=downloads&displayAssetName=false)][linux-deb-x64]<br>[![Linux DEB ARM64](docs/releases/badges/linux-arm64.svg)][linux-deb-arm64] [![Linux DEB ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-linux-arm64.deb?label=downloads&displayAssetName=false)][linux-deb-arm64]<br>[![Linux RPM x64](docs/releases/badges/linux-rpm-x64.svg)][linux-rpm-x64] [![Linux RPM x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-linux-x86_64.rpm?label=downloads&displayAssetName=false)][linux-rpm-x64]<br>[![Linux RPM ARM64](docs/releases/badges/linux-rpm-arm64.svg)][linux-rpm-arm64] [![Linux RPM ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-linux-aarch64.rpm?label=downloads&displayAssetName=false)][linux-rpm-arm64]<br>[![Linux Arch pkg x64](docs/releases/badges/linux-arch-x64.svg)][linux-arch-x64] [![Linux Arch x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-linux-x86_64.pkg.tar.zst?label=downloads&displayAssetName=false)][linux-arch-x64] |
+| macOS | [![macOS DMG Apple Silicon](docs/releases/badges/macos-arm64.svg)][macos-arm64] [![macOS Apple Silicon downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-macos-arm64.dmg?label=downloads&displayAssetName=false)][macos-arm64]<br>[![macOS DMG Intel x64](docs/releases/badges/macos-x64.svg)][macos-x64] [![macOS Intel x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-macos-x64.dmg?label=downloads&displayAssetName=false)][macos-x64] |
+| Android | [![Android APK ARM64](docs/releases/badges/android-arm64.svg)][android-arm64] [![Android ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-android-arm64.apk?label=downloads&displayAssetName=false)][android-arm64] (most phones and tablets)<br>[![Android APK ARMv7](docs/releases/badges/android-armv7.svg)][android-armv7] [![Android ARMv7 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-android-armv7.apk?label=downloads&displayAssetName=false)][android-armv7]<br>[![Android APK x64](docs/releases/badges/android-x64.svg)][android-x64] [![Android x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.5/Clash-of-Rust-0.7.5-android-x64.apk?label=downloads&displayAssetName=false)][android-x64] |
 
-[windows-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-windows-x64-setup.exe
-[windows-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-windows-arm64-setup.exe
-[linux-deb-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-linux-amd64.deb
-[linux-deb-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-linux-arm64.deb
-[linux-rpm-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-linux-x86_64.rpm
-[linux-rpm-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-linux-aarch64.rpm
-[linux-arch-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-linux-x86_64.pkg.tar.zst
-[macos-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-macos-arm64.dmg
-[macos-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-macos-x64.dmg
-[android-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-android-arm64.apk
-[android-armv7]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-android-armv7.apk
-[android-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.4/Clash-of-Rust-0.7.4-android-x64.apk
+[windows-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-windows-x64-setup.exe
+[windows-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-windows-arm64-setup.exe
+[linux-deb-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-linux-amd64.deb
+[linux-deb-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-linux-arm64.deb
+[linux-rpm-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-linux-x86_64.rpm
+[linux-rpm-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-linux-aarch64.rpm
+[linux-arch-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-linux-x86_64.pkg.tar.zst
+[macos-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-macos-arm64.dmg
+[macos-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-macos-x64.dmg
+[android-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-android-arm64.apk
+[android-armv7]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-android-armv7.apk
+[android-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.5/Clash-of-Rust-0.7.5-android-x64.apk
 
 On Windows, run the installer. On Linux, choose a DEB, RPM or native Arch package for your distribution and follow the [installation steps](https://cor.fu021.uk/en/download#linux). On macOS, drag the app from the DMG to Applications. On Android, install the APK and approve the first VPN connection. You can add a toggle to Quick Settings.
 
@@ -97,17 +97,17 @@ When working with an AI agent, ask it to run `cor agent guide` first. The Window
 
 ## Memory Usage
 
-Measured on **0.7.4** using a release build on Ubuntu 22.04 x64 with Xvfb/X11. The profile had 100 nodes, 5 policy groups and 1,000 rules. Proxying and scheduled latency checks were off, and there was no application traffic. Values in MiB are observed 10-second peaks while the interface is open and resident readings about 60 seconds into each background scenario.
+Measured on **0.7.5** using a release build on Ubuntu 22.04 x64 with Xvfb/X11. The profile had 100 nodes, 5 policy groups and 1,000 rules. Proxying and scheduled latency checks were off, and there was no application traffic. Values in MiB are observed 10-second peaks while the interface is open and resident readings about 60 seconds into each background scenario.
 
 | Scenario | Client RSS | Client PSS | Combined client and core PSS |
 | --- | ---: | ---: | ---: |
-| GUI home screen | 55.50 | 45.68 | 93.01 |
-| GUI closed, tray still running | 23.24 | 18.31 | 66.79 |
-| GUI closed after 20 reopen cycles | 24.47 | 19.54 | 73.46 |
-| First open of the TUI home screen | 30.68 | 15.79 | 59.18 |
-| TUI exited after browsing pages | 17.04 | 13.27 | 60.58 |
-| TUI exited after 20 reopen cycles | 16.90 | 13.14 | 63.09 |
-| Headless CLI backend running | 16.65 | 12.89 | 56.25 |
+| GUI home screen | 58.26 | 48.70 | 97.00 |
+| GUI closed, tray still running | 24.29 | 19.21 | 67.35 |
+| GUI closed after 20 reopen cycles | 25.55 | 20.47 | 72.76 |
+| First open of the TUI home screen | 30.64 | 15.72 | 59.08 |
+| TUI exited after browsing pages | 17.39 | 13.73 | 60.32 |
+| TUI exited after 20 reopen cycles | 17.10 | 13.43 | 63.36 |
+| Headless CLI backend running | 16.69 | 13.02 | 56.35 |
 
 Client columns include the backend and any open GUI or TUI. The combined column adds the core. Closing the GUI or exiting the TUI ends the interface process. The backend and core keep running, and their combined PSS stays above the headless CLI baseline.
 
@@ -115,12 +115,12 @@ Other pages and quick-rule scenarios follow.
 
 | Scenario | Client RSS | Client PSS | Combined client and core PSS |
 | --- | ---: | ---: | ---: |
-| Proxy groups collapsed | 56.00 | 46.18 | 98.16 |
-| Node search | 61.91 | 52.09 | 105.61 |
-| Back to the home screen after searching | 58.13 | 48.31 | 101.84 |
-| Home screen with all five quick rules enabled | 55.93 | 46.12 | 109.69 |
+| Proxy groups collapsed | 58.88 | 49.32 | 101.53 |
+| Node search | 65.53 | 55.96 | 108.89 |
+| Back to the home screen after searching | 61.02 | 51.46 | 104.39 |
+| Home screen with all five quick rules enabled | 58.32 | 48.69 | 115.86 |
 
-RSS counts shared pages in full. PSS counts a proportional share. These are short Linux measurements. Actual usage varies with device, configuration and traffic. [Raw 0.7.4 benchmark results](https://github.com/Fu021/Clash-of-Rust/actions/runs/46468586603).
+RSS counts shared pages in full. PSS counts a proportional share. These are short Linux measurements. Actual usage varies with device, configuration and traffic. [Raw 0.7.5 benchmark results](https://github.com/Fu021/Clash-of-Rust/actions/runs/47666287682).
 
 ## Building and Packaging
 
