@@ -14,11 +14,11 @@
 
 | CI | 实际缓存结果 |
 | --- | --- |
+| [CI 47671063778](https://github.com/Fu021/Clash-of-Rust/actions/runs/47671063778) | `c5082e02` 13/13。Windows、macOS 两架构及 Android 三 ABI 的 Rust 缓存均精确命中并恢复，Android 三组 Go 和 Maven 均复用。常规 Linux CI 按策略跳过。本轮无需新写入，实际缓存步骤无预留失败或保存超时。预算移除零项，12 条、18.03 GiB，全部属于 `main`，条目与发行候选一致。 |
 | [CI 47666175412](https://github.com/Fu021/Clash-of-Rust/actions/runs/47666175412) | `d5c13ea0` 13/13。Windows、macOS 两架构及 Android 三 ABI 的 Rust 缓存均精确命中，Android 三组 Go 和 Maven 均复用；常规 Linux CI 按策略跳过。[同提交内存基准](https://github.com/Fu021/Clash-of-Rust/actions/runs/47666287682)精确命中 Linux x64 release 缓存。两轮预算均移除零项，12 条、18.03 GiB，全部属于 `main`。无缓存保存失败或超时。 |
 | [CI 47662140419](https://github.com/Fu021/Clash-of-Rust/actions/runs/47662140419) | `8005656d` 13/13。Windows 两架构、macOS 两架构、Android 三 ABI 的 Rust、三组 Android Go 及 Maven 全部命中复用，常规 Linux CI 按策略跳过。[同提交内存基准](https://github.com/Fu021/Clash-of-Rust/actions/runs/47662215095)命中 Linux x64 release 缓存。两轮预算均移除零项，12 条、18.03 GiB，全部属于 `main`。无缓存保存失败或超时。 |
 | [CI 47656980658](https://github.com/Fu021/Clash-of-Rust/actions/runs/47656980658) | `51257673` 13/13。Windows 两架构、macOS 两架构及 Android 三 ABI 的 Rust 缓存恢复了兼容基线，随后七个新键全部入库。Maven 新键入库，三组 Android Go 命中，常规 Linux CI 按策略跳过。[同提交内存基准](https://github.com/Fu021/Clash-of-Rust/actions/runs/47656980238)命中 Linux x64 release 缓存。预算作业清理七条旧代，33.54 → 18.03 GiB，剩 12 条均属 `main`。无缓存保存失败或超时。 |
 | [CI 47647687697](https://github.com/Fu021/Clash-of-Rust/actions/runs/47647687697) | `fb47ddec` 13/13。Windows x64、macOS 双架构和 Android 三 ABI 的 Rust 新键均上传完毕并入库，Windows x64 新键为 5.11 GiB。Windows ARM64、三组 Go 和 Maven 复用，常规 Linux CI 按策略跳过。[同提交内存基准](https://github.com/Fu021/Clash-of-Rust/actions/runs/47647732284)精确命中 0.56 GiB 的 Linux x64 release 缓存。两轮预算作业共淘汰六条旧代，最终 12 条、16.93 GiB，均属 `main`。无预留失败或保存超时。 |
-| [CI 47644670539](https://github.com/Fu021/Clash-of-Rust/actions/runs/47644670539) | `1b3ce787` 13/13。macOS 两架构和 Android 三 ABI 的 Rust 新缓存入库。Windows x64 恢复兼容缓存，新键在归档阶段触及 8 分钟上限，未入库，旧条目仍可用。Windows ARM64、三组 Go 和 Maven 复用，常规 Linux CI 按策略跳过。两轮预算作业合计淘汰五条旧代，最终 12 条、16.93 GiB，全部属于 `main`。其中 [Memory Benchmark 47644699260](https://github.com/Fu021/Clash-of-Rust/actions/runs/47644699260) 保存 Linux x64 release 缓存 0.56 GiB，独立于常规 Linux CI。 |
 
 ### 2026-12-03 全平台冷构建
 
