@@ -29,7 +29,7 @@ GUI 夹具收到中断信号后完成清理并保留原始失败。测试账户�
 | Pop!_OS Compatibility | 22.04（x64）、24.04（x64、ARM64）的精简用户态容器 | 同版 Ubuntu 基础镜像加 System76 官方签名软件源和 `pop-default-settings`，用 APT 安装 DEB |
 | Zorin OS Compatibility | Zorin 17.3、18.1（x64）的精简用户态容器 | 同版 Ubuntu 基础镜像加 Zorin 签名补丁软件源及原生 `base-files`，用 APT 安装 DEB |
 | Fedora Compatibility | Fedora 44、45 官方容器（x64、ARM64） | DNF 安装同源 RPM |
-| openSUSE Compatibility | Leap 16.0、16.1（x64、ARM64），Tumbleweed 20261128（x64）、20261125（ARM64） | 基础验收使用官方容器，Zypper 安装同源 RPM |
+| openSUSE Compatibility | Leap 16.0、16.1（x64、ARM64），Tumbleweed 20261204（x64）、20261125（ARM64） | 基础验收使用官方容器，Zypper 安装同源 RPM |
 | Arch Linux Compatibility | 官方 `base-20261108.0.623074` 容器（x64），使用 2026-11-15 签名软件源 | `makepkg` 从同源 DEB 生成原生包，再由 `pacman` 安装 |
 
 Fedora 使用 [44-1.7](https://dl.fedoraproject.org/pub/fedora/linux/releases/44/Container/) 和 [45-1.4](https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Container/) 的官方 Base Generic OCI 发行归档。更新时先用 Fedora 发行公钥验证 `CHECKSUM` 签名，再更新四份归档的固定摘要。验收校验下载的 SHA256，导入对应架构的根文件系统，并从本地镜像运行。兼容回执绑定实际采用的归档地址和摘要。

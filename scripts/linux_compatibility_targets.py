@@ -24,7 +24,7 @@ BASIC_CONTAINER_IMAGES = {
     ('zorin', '18.1'): NOBLE_CONTAINER,
     ('opensuse', '16.0'): 'registry.opensuse.org/opensuse/leap@sha256:9c88da273b41600dfd12790849dfb198ddefed3a109eaf42ada944afb4282a9d',
     ('opensuse', '16.1'): 'registry.opensuse.org/opensuse/leap@sha256:755746c7eec92fbdd3c4b02be194bfded4a8d4fde0abedf1835f945d403f43c8',
-    ('opensuse', '20261128'): 'registry.opensuse.org/opensuse/tumbleweed@sha256:65d7630ee340fffc4d99e086481e22888231747b29b99681861aac962c70ab57',
+    ('opensuse', '20261204'): 'registry.opensuse.org/opensuse/tumbleweed@sha256:10063ab13bab17df3df5d6adb155a9669740f8ef89cd61bf466e6d5d662ca014',
     ('opensuse', '20261125'): 'registry.opensuse.org/opensuse/tumbleweed@sha256:d92149cbc2c1d2f8017b5ee0eeaad73f0ac09166466ee359a2b5dc3c65aca4b6',
 }
 FEDORA_CONTAINER_ARCHIVES = {
@@ -94,7 +94,7 @@ DEB_CONTAINER_INPUTS = {
     },
 }
 TUMBLEWEED_REPOMD = {
-    'x86_64': {'20261128': '2cbb27b0af552d0ae69e222e56ccc6be561f3fc30ebb176fe1354d50bbc8e30b'},
+    'x86_64': {'20261204': '4621705e14697466a8ce3c9554680decc3313d708494df1eab30942bf8ac507d'},
     'aarch64': {'20261125': '0b56fd90b0bff050eafcefbf1c82b35f388e4f01468429b150678609a59e8b45'},
 }
 
@@ -288,7 +288,7 @@ TARGETS = {
     'opensuse': (
         leap_target('16.0', '18.97', 'x64', '6f41376091084719bdf0a7854e8498cddc0ec8fbbe45b0f4d6317da9ac368c70'),
         leap_target('16.1', '3.23', 'x64', '563932158571f5e7cd42834aa54f8027be198653844125b7467756a5ec5aa651'),
-        tumbleweed_target('20261128', 'x64', '7e1a3602bfe0a96bb31dd00d45af49473c30f1959bef82529ce57a6e6847fef3'),
+        tumbleweed_target('20261204', 'x64', '3dd935536c9c273f076949487aa677e760e0aa38707291a688865e29db51e296'),
         leap_target('16.0', '18.97', 'arm64', 'b2da386b7af09f5ece0681c6659cf1f7a6f034799f0c04029c7890c75816c18f'),
         leap_target('16.1', '3.23', 'arm64', 'ffb95d3c9bb38c5fccb73324f857c2921c24081c1bfdb910981c655e54ecb3cb'),
         tumbleweed_target('20261125', 'arm64', 'e08e244c51b9e5eb554b125c158cb406fe0fbf7e5b5d94094e71a5bc18d85dce'),
