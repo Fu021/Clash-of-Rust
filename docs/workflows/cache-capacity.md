@@ -14,11 +14,11 @@
 
 | CI | 实际缓存结果 |
 | --- | --- |
+| [CI 47647687697](https://github.com/Fu021/Clash-of-Rust/actions/runs/47647687697) | `fb47ddec` 13/13。Windows x64、macOS 双架构和 Android 三 ABI 的 Rust 新键均上传完毕并入库，Windows x64 新键为 5.11 GiB。Windows ARM64、三组 Go 和 Maven 复用，常规 Linux CI 按策略跳过。[同提交内存基准](https://github.com/Fu021/Clash-of-Rust/actions/runs/47647732284)精确命中 0.56 GiB 的 Linux x64 release 缓存。两轮预算作业共淘汰六条旧代，最终 12 条、16.93 GiB，均属 `main`。无预留失败或保存超时。 |
 | [CI 47644670539](https://github.com/Fu021/Clash-of-Rust/actions/runs/47644670539) | `1b3ce787` 13/13。macOS 两架构和 Android 三 ABI 的 Rust 新缓存入库。Windows x64 恢复兼容缓存，新键在归档阶段触及 8 分钟上限，未入库，旧条目仍可用。Windows ARM64、三组 Go 和 Maven 复用，常规 Linux CI 按策略跳过。两轮预算作业合计淘汰五条旧代，最终 12 条、16.93 GiB，全部属于 `main`。其中 [Memory Benchmark 47644699260](https://github.com/Fu021/Clash-of-Rust/actions/runs/47644699260) 保存 Linux x64 release 缓存 0.56 GiB，独立于常规 Linux CI。 |
 | [CI 47360347144](https://github.com/Fu021/Clash-of-Rust/actions/runs/47360347144) | `fa64ba91` 13/13。Windows 两架构、macOS 两架构及 Android 三 ABI 的 Rust 新缓存均入库。Android 三组 Go 和 Maven 命中，常规 Linux CI 按策略跳过。无保存失败或超时。预算移除七条旧代，31.80 → 16.33 GiB，11 条均属 `main`。 |
 | [CI 47332488699](https://github.com/Fu021/Clash-of-Rust/actions/runs/47332488699) | `b0103c6a` 13/13。Windows x64 恢复兼容缓存并成功写入 5.11 GiB 新缓存。其余六组 Rust、三组 Android Go 及 Maven 复用，常规 Linux CI 按策略跳过。无保存失败或超时。预算移除一条旧 Windows x64 缓存，21.44 → 16.33 GiB，剩 11 条均属 `main`。 |
 | [CI 47295178624](https://github.com/Fu021/Clash-of-Rust/actions/runs/47295178624) | `dbf305ee` 13/13。Windows 两架构、macOS 两架构和 Android 三 ABI 的 Rust 缓存均新建入库，Android 三组 Go 缓存均命中，Maven 新建入库。常规 Linux CI 按策略跳过。无保存失败或超时。预算移除 8 条旧代，30.88 → 16.33 GiB，11 条均属 `main`。 |
-| [CI 47151202329](https://github.com/Fu021/Clash-of-Rust/actions/runs/47151202329) | `90117e78` 13/13。Linux x64 与 ARM64 均重建容器和 Rust 对象，作业分别耗时 11:30 和 12:29，未恢复或保存跨运行缓存。Windows ARM64、Android ARM64 新缓存入库，macOS 两架构、Android x64 与 ARMv7、三组 Go 和 Maven 复用。Windows x64 恢复成功，新键预留失败，已有条目仍可用。预算淘汰两条旧代，16.93 → 15.20 GiB，剩 11 条均为 `main`，常规 Linux CI 零条。 |
 
 ### 2026-12-03 全平台冷构建
 
