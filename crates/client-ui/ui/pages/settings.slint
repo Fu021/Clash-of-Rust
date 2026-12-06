@@ -139,7 +139,7 @@ export component SettingsPage inherits PageSurface {
                         if !Theme.seasonal: FormRow { title: @tr("强调色");
                             AccentSwatches { selected: UiData.accent; enabled: !UiData.exiting; chosen(index) => { UiActions.dispatch(Intent.accent-color, "" + index, ""); } }
                         }
-                        if !Theme.seasonal: Divider { }
+                        Divider { }
                         FormRow { title: @tr("字号");
                             Select { geometry-key: "text-scale"; width: 100px; horizontal-stretch: 0; value: "" + UiData.text-scale + "%"; options: ["80%", "90%", "100%", "110%", "125%", "150%"]; enabled: !UiData.exiting; selected(index, value) => { UiActions.dispatch(Intent.text-scale, value, ""); } }
                         }
