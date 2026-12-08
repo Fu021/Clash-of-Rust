@@ -396,6 +396,99 @@ fn yaml_editor_status_does_not_move_the_viewport_or_actions() {
 }
 
 #[test]
+fn yaml_drag_selection_scrolls_at_a_capped_speed_and_accepts_the_wheel() {
+    const LINE: usize = "k000: value\n".len();
+    let (adapter, clock) = headless(800, 450);
+    let window = DesktopYamlProbe::new().unwrap();
+    let document = window.global::<YamlDocument>();
+    document.set_mode(1);
+    document.set_loaded(true);
+    document.set_text(
+        (0..400)
+            .map(|i| format!("k{i:03}: value\n"))
+            .collect::<String>()
+            .into(),
+    );
+    let cursor = Rc::new(Cell::new(0usize));
+    let located = cursor.clone();
+    document.on_locate(move |offset| located.set(offset as usize));
+    // Mirrors the desktop host: replay the last pointer after a scroll.
+    let weak = window.as_weak();
+    document.on_pointer_nudge(move || {
+        let window = weak.upgrade().unwrap();
+        let document = window.global::<YamlDocument>();
+        window.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(document.get_pointer_x(), document.get_pointer_y()),
+        });
+    });
+    let targets = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    let measured = targets.clone();
+    let geometry = window.global::<UiGeometry>();
+    geometry.set_enabled(true);
+    geometry.on_measured(move |key, bounds| {
+        measured
+            .borrow_mut()
+            .insert(key.to_string(), bounds.iter().collect::<Vec<_>>());
+    });
+    window.show().unwrap();
+    frame(&adapter, 800, 450);
+    advance(&clock, Duration::from_millis(300));
+    let viewport = targets.borrow()["yaml-editor-viewport"].clone();
+    let line = || cursor.get() / LINE;
+    let pointer = |x: f32, y: f32| {
+        document.set_pointer_x(x);
+        document.set_pointer_y(y);
+        window.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, y),
+        });
+    };
+    let x = viewport[0] + 120.0;
+    let start = LogicalPosition::new(x, viewport[1] + 30.0);
+    document.set_pointer_held(true);
+    document.set_pointer_x(start.x);
+    document.set_pointer_y(start.y);
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position: start,
+        button: PointerEventButton::Left,
+    });
+    // Hold past the flick gesture window so the move is a text selection.
+    advance(&clock, Duration::from_millis(600));
+    pointer(x, viewport[1] + 60.0);
+    assert!(document.get_selecting());
+
+    // A held pointer past the edge must not feed back into instant jumps.
+    let below = viewport[1] + viewport[3] + 30.0;
+    pointer(x, below);
+    let edge = line();
+    pointer(x, below);
+    pointer(x, below);
+    assert_eq!(line(), edge);
+
+    advance(&clock, Duration::from_millis(160));
+    let timed = line();
+    assert!(timed > edge && timed - edge <= 10, "{edge} -> {timed}");
+
+    document.set_wheel_x(0.0);
+    document.set_wheel_y(-600.0);
+    document.set_wheel_serial(document.get_wheel_serial() + 1);
+    advance(&clock, Duration::from_millis(20));
+    let wheeled = line();
+    assert!(wheeled >= timed + 20, "{timed} -> {wheeled}");
+
+    document.set_pointer_held(false);
+    document.set_selecting(false);
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(x, below),
+            button: PointerEventButton::Left,
+        });
+    advance(&clock, Duration::from_millis(200));
+    assert_eq!(line(), wheeled);
+    window.hide().unwrap();
+}
+
+#[test]
 fn node_pagination_returns_to_the_first_row_before_showing_a_one_node_page() {
     use clash_client_ui as desktop;
 

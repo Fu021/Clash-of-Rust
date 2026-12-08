@@ -157,7 +157,7 @@ export component Preview inherits AppWindow {
         UiData.connection-selected-id = "9f1a0f02-d63e-4cfe-832e-4ed947af10de";
         UiData.groups = [{id: "Proxy", title: root.preview-long-names ? root.long-name : "🚀 Proxy 策略 ❤️", detail: "Selector · 10 个节点", current: root.preview-long-names ? root.long-name : "🇩🇪 德国 01 · IPv6", expanded: true, testing: false, page: "10 个节点 · 1–10", previous: false, next: false,
             nodes: [
-                {left: {group: "Proxy", name: root.preview-long-names ? root.long-name : "🇩🇪 德国 01 · IPv6", kind: "AnyTLS", delay: "45 ms", tone: 1, selected: true, valid: true, details: "所属策略组：Proxy\n当前选择链：🇩🇪 德国 01 · IPv6\n延迟为最近测量，测量时间未提供。实际出口以网站检查为准。"}, right: {group: "Proxy", name: "香港 02", kind: "VLESS", delay: "28 ms", tone: 1, selected: false, valid: true}},
+                {left: {group: "Proxy", name: root.preview-long-names ? root.long-name : "🇩🇪 德国 01 · IPv6", kind: "AnyTLS", delay: "45 ms", tone: 1, selected: true, valid: true, details: ""}, right: {group: "Proxy", name: "香港 02", kind: "VLESS", delay: "28 ms", tone: 1, selected: false, valid: true}},
                 {left: {group: "Proxy", name: "🚀 🇯🇵 日本 01", kind: "Shadowsocks", delay: "64 ms", tone: 1, selected: false, valid: true}, right: {group: "Proxy", name: "新加坡 01", kind: "Trojan", delay: "376 ms", tone: 2, selected: false, valid: true}},
                 {left: {group: "Proxy", name: "🇺🇸 美国 01 ❤️", kind: "VLESS", delay: "868 ms", tone: 3, selected: false, valid: true}, right: {group: "Proxy", name: "DIRECT", kind: "Direct", delay: "未测速", tone: 4, selected: false, valid: true}},
                 {left: {group: "Proxy", name: "日本 02 · 备用入口 · 用于确认完整名称不会丢失", kind: "Trojan", delay: "超时", tone: 3, valid: true}, right: {group: "Proxy", name: "US-美国 02", kind: "VLESS", delay: "128 ms", tone: 1, valid: true}},
@@ -196,7 +196,7 @@ export component Preview inherits AppWindow {
             {time: "", level: "ERROR", message: "connection timeout: api.example.org:443", original: "", tone: 3}];
         UiData.test-url = PreviewNetwork.target(root.preview-network-tool);
         UiData.network-results = PreviewNetwork.results(root.preview-network-tool);
-        UiData.node-sort = 2;
+        UiData.node-sort = 3;
         UiData.sites-started = true; UiData.site-progress = "完成 182 / 182"; UiData.site-fraction = 1;
         UiData.site-counts = [{id: "确认可用", label: "确认可用 73"}, {id: "部分可用", label: "部分可用 1"}, {id: "仅网页可达", label: "仅网页可达 20"}, {id: "信息已识别", label: "信息已识别 5"}, {id: "不可用或受限", label: "不可用或受限 36"}, {id: "结果未确认", label: "结果未确认 47"}];
         UiData.site-summary = "Cloudflare 探针出口：203.0.113.42 · 各平台识别到 6 个地区";

@@ -35,7 +35,7 @@ stdin 导入保存在数据目录 `imports/`，作为可再次导入的本机来
 
 | 命令 | 作用 |
 | --- | --- |
-| `node list [GROUP] [--filter TEXT --sort name\|latency --reverse]` | 列出节点/策略组；默认自然名称排序 |
+| `node list [GROUP] [--filter TEXT --sort name\|latency\|original --reverse]` | 列出节点/策略组；默认自然名称排序，`original` 保留配置中的成员顺序 |
 | `node select [GROUP [NODE]]` | 终端可省略参数，搜索并编号选择；脚本提供两个参数，保护期间禁止切换 |
 | `node test NODE` | 测试单个节点/策略组 |
 | `node test --group GROUP` | 单策略组测速 |

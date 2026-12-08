@@ -253,6 +253,7 @@ pub(super) fn display(poll: &Poll, key: &str, language: Language) -> String {
 
 fn node_sort_label(sort: NodeSort, language: Language) -> &'static str {
     match sort {
+        NodeSort::Original => messages::tui_node_sort_original(language),
         NodeSort::Name => messages::tui_node_sort_name(language),
         NodeSort::LatencyAscending => messages::tui_node_sort_latency_ascending(language),
         NodeSort::LatencyDescending => messages::tui_node_sort_latency_descending(language),
@@ -416,6 +417,7 @@ pub(super) fn open(poll: &Poll, key: &str, language: Language) -> Result<Form> {
             &mut form,
             1,
             &[
+                ("original", node_sort_label(NodeSort::Original, language)),
                 ("name", messages::tui_settings_sort_node_name(language)),
                 (
                     "latency_ascending",

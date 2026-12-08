@@ -210,7 +210,7 @@ def verify(console, resources, report):
             terminal.send(b'\x1b[B\r')
             terminal.wait('PROXY   ·')
             terminal.wait('延迟从低到高')
-            for mode in ['延迟从高到低', '名称排序', '延迟从低到高']:
+            for mode in ['延迟从高到低', '名称排序', '默认排序', '延迟从低到高']:
                 terminal.send(b's')
                 terminal.wait(mode)
             terminal.capture(report, 'nodes')
@@ -378,6 +378,7 @@ def verify(console, resources, report):
                    'native-setting-save-failure-persistence-and-cross-client-refresh',
                    'fake-ip-list-add-disable-restore-and-stale-confirmation',
                    'profile-list-selection-and-included-shortcut-state',
+                   'subscription-page-mouse-add-edit-update-cancel-and-delete',
                    'long-profile-name-and-source-survive-phone-resize',
                    'rule-list-sources-add-move-disable-delete-and-stale-confirmation',
                    'q-restores-terminal', 'ctrl-c-restores-terminal',
@@ -723,6 +724,54 @@ def verify_network_export(command, data, report):
     gallery.render()
 
 
+def verify_subscription_actions(call, command, source, report):
+    name = '临时订阅'
+    renamed = '验收订阅 🌟'
+    with Session([*command, 'ui'], columns=40, rows=16) as terminal:
+        terminal.wait('内核未运行')
+        terminal.send(b'3')
+        terminal.wait('a 新增订阅')
+        row = next(index for index, text in terminal.screen.items() if 'a 新增订阅' in text)
+        terminal.click(2, row + 1)
+        terminal.wait('名称（必填）')
+        terminal.send(f'\r{name}\r\x1b[B\r'.encode()
+                      + str(source.with_name('missing.yaml')).encode() + b'\r\x1b[B\r')
+        terminal.wait(f'新增订阅 · {name}?')
+        terminal.send(b'\r')
+        terminal.wait('找不到订阅文件')
+        if name not in terminal.text() or any(profile['name'] == name for profile in call('profile', 'list')):
+            raise RuntimeError('Rejected subscription import lost the draft or wrote a profile')
+        terminal.send(b'\x1b[A\r\x15' + str(source).encode() + b'\r\x1b[B\r')
+        terminal.wait(f'新增订阅 · {name}?')
+        terminal.send(b'\r')
+        terminal.wait('已新增订阅')
+        terminal.send(f'/{name}\r'.encode())
+        terminal.wait(f'{name} · 本地')
+        profile = next(profile for profile in call('profile', 'list') if profile['name'] == name)
+        terminal.send(f'e\r{renamed}\r\x1b[B\x1b[B\r'.encode())
+        terminal.wait(f'编辑订阅 · {name}?')
+        terminal.send(b'\r')
+        terminal.wait('已编辑订阅')
+        terminal.send(f'/\x15{renamed}\r'.encode())
+        terminal.wait(f'{renamed} · 本地')
+        terminal.send(b'u')
+        terminal.wait(f'更新订阅 · {renamed}?')
+        terminal.send(b'\r')
+        terminal.wait('已更新订阅')
+        terminal.send(b'x')
+        terminal.wait(f'删除订阅 · {renamed}?')
+        terminal.capture(report, 'subscription-delete-confirmation')
+        terminal.send(b'\x1b')
+        terminal.wait('a 新增订阅')
+        if not any(row['id'] == profile['id'] and row['name'] == renamed
+                   for row in call('profile', 'list')):
+            raise RuntimeError('Cancelling deletion removed or changed the selected subscription')
+        terminal.send(b'x\r')
+        terminal.wait('已删除订阅')
+        if any(row['id'] == profile['id'] for row in call('profile', 'list')):
+            raise RuntimeError('Confirmed deletion did not remove the selected profile')
+
+
 def verify_profile_catalog(call, command, data, report):
     from cli_tui_preview import selected, verify_desktop_catalog
     included = data/'included.yaml'
@@ -737,6 +786,7 @@ def verify_profile_catalog(call, command, data, report):
     first = next(profile['id'] for profile in profiles if profile['name'] == '含规则线路')
     second = next(profile['id'] for profile in profiles if profile['name'] == '备用线路')
     call('profile', 'use', first)
+    verify_subscription_actions(call, command, plain, report)
     verify_desktop_catalog(call, command, report, first, second)
     with Session([*command, 'ui']) as terminal:
         terminal.wait('内核未运行')
@@ -751,7 +801,7 @@ def verify_profile_catalog(call, command, data, report):
         terminal.wait('[当前] 含规则线路', rows=10)
         terminal.capture(report, 'profile-small')
         terminal.resize(100, 30)
-        terminal.wait('订阅 · Enter')
+        terminal.wait('a 新增订阅')
         terminal.send('/备用线路\r\r'.encode())
         terminal.wait('设置 · 当前订阅')
         terminal.wait('值：备用线路')

@@ -289,9 +289,6 @@ msgstr "Text size"
 msgid "DNS 覆盖"
 msgstr "DNS override"
 
-msgid "关闭 DNS 覆盖会同时关闭 Fake-IP，重开后可在此启用。"
-msgstr "Turning off DNS override also disables Fake-IP. Re-enable it here after turning DNS override back on."
-
 msgid "Fake-IP 排除项"
 msgstr "Fake-IP exclusions"
 
@@ -313,20 +310,11 @@ msgstr "Scheduled tasks"
 msgid "自动检查更新"
 msgstr "Check for updates automatically"
 
-msgid "分钟 · 0 关闭 · 默认 360"
-msgstr "Minutes · 0 to disable · default 360"
-
 msgid "保存"
 msgstr "Save"
 
-msgid "内核运行时自动检查；Claude 保护期间暂停。"
-msgstr "Checks while the core is running; paused during Claude protection."
-
 msgid "订阅自动更新"
 msgstr "Update subscriptions automatically"
-
-msgid "仅远程订阅；Claude 保护期间暂停。"
-msgstr "Remote subscriptions only; paused during Claude protection."
 
 msgid "定时测速"
 msgstr "Scheduled speed tests"
@@ -496,8 +484,8 @@ msgstr "Claude protection · unavailable"
 msgid "固定节点 · VPN · 代理 DNS · 实时拦截"
 msgstr "Fixed node · VPN · proxy DNS · live blocking"
 
-msgid "可能影响其他应用与国内网站；关闭后恢复原状态。"
-msgstr "May affect other apps and local websites. Settings are restored when disabled."
+msgid "可能影响其他应用与国内网站"
+msgstr "May affect other apps and local websites."
 
 msgid "正在检测…"
 msgstr "Checking…"
@@ -688,41 +676,41 @@ msgstr "Download URL"
 msgid "主机与端口"
 msgstr "Host and port"
 
-msgid "快速定位解析、响应与实际规则；详细分析使用专项工具"
-msgstr "Check resolution, response, and matching rules. Use the individual tools for details."
+msgid "解析、响应与实际规则"
+msgstr "Resolution, response, and matching rules."
 
-msgid "查询记录、TTL 和返回码，对照系统与内核解析"
-msgstr "Compare system and core DNS records, TTLs, and response codes."
+msgid "对照系统与内核的解析结果"
+msgstr "Compare system and core DNS results."
 
-msgid "分段测量代理建连、TLS 与首字节，明确代理侧处理开销"
+msgid "分段测量代理建连、TLS 与首字节"
 msgstr "Measure proxy connection, TLS, and first-byte timing separately."
 
-msgid "经代理分别连接目标地址族，不代表本机 IPv6 能力"
-msgstr "Connect to each target address family through the proxy."
+msgid "经代理连接，不代表本机 IPv6 能力"
+msgstr "Connects through the proxy; does not reflect local IPv6 support."
 
-msgid "仅验证 TLS 握手和证书，不发送 HTTP 请求"
-msgstr "Check the TLS handshake and certificate without an HTTP request."
+msgid "仅验证 TLS 握手和证书"
+msgstr "Checks only the TLS handshake and certificate."
 
-msgid "分别统计传输失败、HTTP 状态与耗时分布"
-msgstr "Measure transfer failures, HTTP status, and response times."
+msgid "统计失败、HTTP 状态与耗时分布"
+msgstr "Failures, HTTP status, and response times."
 
-msgid "经内核 UDP 中继向目标 DNS 服务器发送探针"
-msgstr "Send a probe to the DNS server through the core's UDP relay."
+msgid "经内核 UDP 中继探测 DNS 服务器"
+msgstr "Probes the DNS server through the core's UDP relay."
 
-msgid "系统 ICMP 探针，不代表代理节点延迟"
-msgstr "Measure ICMP latency through the system network."
+msgid "不代表代理节点延迟"
+msgstr "Does not reflect proxy node latency."
 
-msgid "系统逐跳探针，部分跳不响应属于常见情况"
-msgstr "Trace hops through the system network; some may not respond."
+msgid "部分跳不响应属正常现象"
+msgstr "Some hops not responding is normal."
 
-msgid "限时限量测量吞吐，样本不代表线路最大带宽"
-msgstr "Measure throughput with time and size limits."
+msgid "限时限量，不代表最大带宽"
+msgstr "Time and size limited; not maximum bandwidth."
 
-msgid "经当前代理连接端口，不发送应用数据"
-msgstr "Connect through the current proxy without sending application data."
+msgid "经当前代理连接，不发送数据"
+msgstr "Connects through the current proxy without sending data."
 
-msgid "分析方法、状态和安全响应头；Cookie 和认证头不展示"
-msgstr "Inspect method, status, and security headers; credentials are hidden."
+msgid "不展示 Cookie 和认证头"
+msgstr "Cookies and auth headers are hidden."
 
 msgid "次数 · 1～20"
 msgstr "Count · 1–20"
@@ -768,9 +756,6 @@ msgstr "Enable {}"
 
 msgid "完成"
 msgstr "Done"
-
-msgid "来源分别标明自定义与 DNS 覆盖；订阅原有过滤规则仍会生效。"
-msgstr "Sources identify custom and DNS override entries. Subscription filters still apply."
 
 msgid "关闭 Claude 保护后可编辑。"
 msgstr "Turn off Claude protection to edit."
@@ -1030,17 +1015,8 @@ msgstr "All identified regions"
 msgid "未识别地区"
 msgstr "Unknown region"
 
-msgid " · 使用中"
-msgstr " · Active"
-
-msgid " · 已锁定"
-msgstr " · Locked"
-
 msgid "+ 新建"
 msgstr "+ New"
-
-msgid "DNS、网站响应与实际线路"
-msgstr "DNS, website responses and routes"
 
 msgid "VPN  ·  全局网络接管"
 msgstr "VPN · Device traffic"
@@ -1144,6 +1120,9 @@ msgstr "Name A–Z"
 msgid "名称 Z–A"
 msgstr "Name Z–A"
 
+msgid "默认排序"
+msgstr "Config order"
+
 msgid "名称排序"
 msgstr "Sort by name"
 
@@ -1152,9 +1131,6 @@ msgstr "Delay ↑"
 
 msgid "延迟 ↓"
 msgstr "Delay ↓"
-
-msgid "地区线索与配置"
-msgstr "Region clues and configuration"
 
 msgid "完整名称：{}"
 msgstr "Full name: {}"
@@ -1174,9 +1150,6 @@ msgstr "Expand"
 msgid "已载入"
 msgstr "Loaded"
 
-msgid "平台可用情况与地区报告"
-msgstr "Service availability and region reports"
-
 msgid "应用"
 msgstr "Apply"
 
@@ -1185,9 +1158,6 @@ msgstr "Latency: low to high"
 
 msgid "延迟从高到低"
 msgstr "Latency: high to low"
-
-msgid "快捷规则与匹配顺序"
-msgstr "Rule shortcuts and matching order"
 
 msgid "搜索域名、IP、规则或线路"
 msgstr "Search domains, IPs, rules or routes"
@@ -1216,17 +1186,14 @@ msgstr "Discard"
 msgid "更新订阅"
 msgstr "Update"
 
-msgid "最近延迟：{}；测量时间未提供，不保证当前健康。实际出口以网站检查为准。"
-msgstr "Last latency: {}. The measurement time is unavailable; check the current exit online."
+msgid "当前链路：{}"
+msgstr "Current chain: {}"
 
 msgid "本地"
 msgstr "Local"
 
 msgid "本次累计"
 msgstr "Session total"
-
-msgid "查看与导出运行记录"
-msgstr "View and export logs"
 
 msgid "查看实时连接"
 msgstr "View live connections"
@@ -1363,9 +1330,6 @@ msgstr "South Korea"
 msgid "香港"
 msgstr "Hong Kong"
 
-msgid "Android 没有通用的应用列表授权弹窗。"
-msgstr "Android has no universal app-list permission prompt."
-
 msgid "Claude 保护已锁定应用分流"
 msgstr "Application routing is locked by Claude protection"
 
@@ -1480,11 +1444,8 @@ msgstr "Loading…"
 msgid "正在读取应用…"
 msgstr "Loading apps…"
 
-msgid "没有匹配的已选应用，可切回全部查看。"
-msgstr "No selected apps match. Switch to all apps."
-
-msgid "没有匹配的应用，可调整搜索或筛选。"
-msgstr "No apps match. Adjust the search or filter."
+msgid "没有匹配的应用"
+msgstr "No matching apps"
 
 msgid "没有匹配的应用，可调整筛选。"
 msgstr "No apps match. Adjust the filter."
@@ -1497,12 +1458,6 @@ msgstr "Clear"
 
 msgid "目标失效时阻止连接"
 msgstr "Block if outbound is unavailable"
-
-msgid "目标消失时拦截并提醒；超时不会自动换线。"
-msgstr "Block and notify if the outbound disappears; timeouts do not switch routes."
-
-msgid "目标消失时跟随订阅规则。"
-msgstr "Follow subscription rules if the outbound disappears."
 
 msgid "确认移除"
 msgstr "Confirm removal"
@@ -1559,9 +1514,6 @@ msgstr "Settings saved"
 msgid "请选择出口"
 msgstr "Choose an outbound"
 
-msgid "选中的应用优先使用此出口。"
-msgstr "Selected apps use this outbound first."
-
 msgid "选中的应用直连，其余应用进入 VPN。"
 msgstr "Selected apps connect directly; other apps use the VPN."
 
@@ -1573,9 +1525,6 @@ msgstr "Choose apps"
 
 msgid "选择应用 · {} 个"
 msgstr "Choose apps · {} selected"
-
-msgid "部分图标未读取，已使用通用图标。"
-msgstr "Some icons could not be loaded; generic icons are shown."
 
 msgid "重试"
 msgstr "Retry"

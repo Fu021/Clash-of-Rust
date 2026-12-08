@@ -45,8 +45,7 @@ export component FakeIpPage inherits Rectangle {
         }
         VerticalLayout {
             spacing: 4px;
-            Caption { text: @tr("格式：example.com、+.example.com 或 *.example.com；多个用逗号分隔。"); wrap: word-wrap; }
-            Caption { text: @tr("DNS 覆盖项删除后可一键还原，保留自定义项；订阅原有过滤规则仍会生效。"); wrap: word-wrap; }
+            Caption { text: @tr("也支持 *.example.com，多个用逗号分隔"); wrap: word-wrap; }
             if UiData.fake-ip-error != "": Caption { text: UiData.fake-ip-error; color: Theme.warning; wrap: word-wrap; }
             if UiData.fake-ip-error != "": DiagnosticActions { context: UiData.fake-ip-error; }
         }

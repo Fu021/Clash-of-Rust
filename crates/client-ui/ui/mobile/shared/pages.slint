@@ -170,9 +170,8 @@ component NodeCard inherits MCard {
     }
     if root.detailed: VerticalLayout { spacing: MobileTypography.small-gap;
         MSmall { text: @tr("完整名称：{}", root.item.name); wrap: word-wrap; }
-        MSmall { text: @tr("协议：{}", root.item.kind) + (root.selected ? (MobileData.protected ? @tr(" · 已锁定") : @tr(" · 使用中")) : ""); wrap: word-wrap; }
-        if root.item.details != "": MSmall { text: root.item.details; wrap: word-wrap; }
-        MSmall { text: @tr("最近延迟：{}；测量时间未提供，不保证当前健康。实际出口以网站检查为准。", root.item.delay); wrap: word-wrap; }
+        MSmall { text: @tr("协议：{}", root.item.kind); wrap: word-wrap; }
+        if root.item.details != "": MSmall { text: @tr("当前链路：{}", root.item.details); wrap: word-wrap; }
     }
 }
 component MobileToolbarField inherits MField {
@@ -218,7 +217,7 @@ export component MobileProxies inherits PageSurface {
             }
         }
         HorizontalLayout { spacing: MobileTypography.small-gap;
-            MSelect { options: [@tr("延迟从低到高"), @tr("延迟从高到低"), @tr("名称排序")]; value: self.options[MobileView.node-sort];
+            MSelect { options: [@tr("默认排序"), @tr("延迟从低到高"), @tr("延迟从高到低"), @tr("名称排序")]; value: self.options[MobileView.node-sort];
                 value-label: self.width >= full-sort-label.preferred-width + 36px ? self.value
                     : [@tr("延迟 ↑"), @tr("延迟 ↓"), @tr("名称 A–Z")][MobileView.node-sort];
                 full-sort-label := MText { text: parent.value; font-size: MobileTypography.font-size(15); visible: false; }
@@ -1030,7 +1029,7 @@ component MobileProtection inherits MCard {
                 geometry-key: "retry-protection"; text: @tr("重试"); enabled: !MobileData.working;
                 clicked => { MobileActions.request(MobileIntent.restart-core, "", ""); }
             }
-            MSmall { text: @tr("可能影响其他应用与国内网站；关闭后恢复原状态。"); color: Theme.warning; wrap: word-wrap; }
+            MSmall { text: @tr("可能影响其他应用与国内网站"); color: Theme.warning; wrap: word-wrap; }
 }
 export component MobileAiCheck inherits PageSurface {
     in property <bool> protection-retry;
@@ -1081,7 +1080,7 @@ export component MobileTools inherits PageSurface {
                     Rectangle { width: 34px; height: 34px; border-radius: 10px; background: Theme.inset;
                         Image { x: 8px; y: 8px; width: 18px; height: 18px; colorize: Theme.secondary; source: [@image-url("../../icons/connections.svg"), @image-url("../../icons/rules.svg"), @image-url("../../icons/logs.svg")][index]; }
                     }
-                    MRow { geometry-key: "preview-tool:" + route; title: [@tr("连接"), @tr("规则"), @tr("日志")][index]; subtitle: index == 0 ? @tr("{} 条活跃连接", MobileData.connection-count) : index == 1 ? @tr("快捷规则与匹配顺序") : @tr("查看与导出运行记录");
+                    MRow { geometry-key: "preview-tool:" + route; title: [@tr("连接"), @tr("规则"), @tr("日志")][index]; subtitle: index == 0 ? @tr("{} 条活跃连接", MobileData.connection-count) : "";
                         value: index == 1 && MobileData.rule-dirty ? @tr("尚未应用") : ""; value-color: Theme.warning;
                         clicked => { MobileView.navigate(route); }
                     }
@@ -1096,7 +1095,7 @@ export component MobileTools inherits PageSurface {
                     Rectangle { width: 34px; height: 34px; border-radius: 10px; background: Theme.inset;
                         Image { x: 8px; y: 8px; width: 18px; height: 18px; colorize: Theme.secondary; source: [@image-url("../../icons/network.svg"), @image-url("../../icons/ip.svg"), @image-url("../../icons/ai.svg")][index]; }
                     }
-                MRow { geometry-key: "preview-tool:" + route; title: [@tr("网络诊断"), @tr("IP 检测"), @tr("A÷检测")][index]; subtitle: index == 0 ? @tr("DNS、网站响应与实际线路") : index == 1 ? @tr("平台可用情况与地区报告") : @tr("地区线索与配置");
+                MRow { geometry-key: "preview-tool:" + route; title: [@tr("网络诊断"), @tr("IP 检测"), @tr("A÷检测")][index];
                         value: index == 2 && MobileData.claude-risk != "0" ? @tr("{} 项需关注", MobileData.claude-risk) : ""; value-color: Theme.danger;
                         clicked => { MobileView.navigate(route); }
                     }

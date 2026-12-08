@@ -27,7 +27,7 @@ export component AiCheckPage inherits PageSurface {
                 }
                 Caption { text: UiData.protection-pending ? UiData.protection-status : UiData.protected ? @tr("保护节点：{}", UiData.protection-node) : @tr("一键启用 TUN、广泛规则、代理 DNS 与实时拦截"); }
                 if UiData.protection-pending: ProgressTrack { indeterminate: true; track: Theme.subtle-line; fill: Theme.accent; }
-                Caption { text: @tr("可能影响其他应用与国内网站；关闭后恢复原状态。"); color: Theme.warning; }
+                Caption { text: @tr("可能影响其他应用与国内网站"); color: Theme.warning; }
             }
             HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                 Heading { text: UiData.claude-busy ? @tr("正在检测…") : @tr("地区线索检测"); }

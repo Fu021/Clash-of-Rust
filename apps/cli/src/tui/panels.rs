@@ -8,7 +8,8 @@ use super::{
 
 pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let language = state.language;
-    let mut lines = vec![
+    let mut lines = super::page_actions::toolbar(state, width);
+    lines.extend([
         BodyLine::from((
             language
                 .text(
@@ -23,7 +24,7 @@ pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<BodyLi
             Tone::Muted,
         ))
         .clickable(Click::Key(Key::Char('/'))),
-    ];
+    ]);
     let items = state.items();
     lines = lines
         .into_iter()
@@ -159,6 +160,17 @@ pub(super) fn editor(state: &State, width: usize, height: usize) -> Vec<BodyLine
                 Tone::Muted,
             ),
         ]
+    } else if let Some((action, target, group)) = &form.page_action {
+        let title = action.title(language, *group);
+        let heading = match target {
+            Some(target) => format!("{title} · {target}"),
+            None => title.into(),
+        };
+        if form.fields.iter().all(|field| field.locked) {
+            Vec::new()
+        } else {
+            vec![(heading, Tone::Accent)]
+        }
     } else if let Some(key) = &form.setting {
         vec![
             (
@@ -226,15 +238,20 @@ pub(super) fn editor(state: &State, width: usize, height: usize) -> Vec<BodyLine
         let selected = index == form.selected;
         let text = if index == form.fields.len() {
             if form.network == Some(super::network::Editor::Export) {
-                language.text("导出 JSON →", "Export JSON →")
+                language.text("导出 JSON →", "Export JSON →").into()
             } else if form.network.is_some() {
-                language.text("应用参数 →", "Apply parameters →")
+                language.text("应用参数 →", "Apply parameters →").into()
             } else if form.setting.is_some() {
-                language.text("保存设置 →", "Save setting →")
+                language.text("保存设置 →", "Save setting →").into()
+            } else if let Some((action, target, group)) = &form.page_action {
+                let title = action.title(language, *group);
+                match target {
+                    Some(target) => format!("{title} · {target} →"),
+                    None => format!("{title} →"),
+                }
             } else {
-                language.text("检查并执行 →", "Review and run →")
+                language.text("检查并执行 →", "Review and run →").into()
             }
-            .into()
         } else {
             let mut value = form.visible_value(index);
             if selected && form.editing && value.chars().count() > 1024 {

@@ -128,12 +128,14 @@ impl App {
                         || proxy.all.iter().any(|node| contains_query(node, &query)))
             })
             .collect();
-        if let Some(index) = groups
-            .iter()
-            .position(|(name, _)| self.snapshot.active_group.as_deref() == Some(name.as_str()))
-        {
-            groups[..=index].rotate_right(1);
-        }
+        clash_client_core::active_route::arrange_groups(
+            &mut groups,
+            |(name, _)| name.as_str(),
+            &self.snapshot.mode,
+            self.snapshot.active_group.as_deref(),
+            self.snapshot.route_group.as_deref(),
+            &self.snapshot.proxies,
+        );
         let total = groups.len();
         let offset = if self.settings.proxy_groups_paginated {
             self.list_offset
@@ -204,8 +206,7 @@ impl App {
                         kind,
                         delay: delay_label,
                         tone: proxy_order::delay_tone(delay),
-                        details: proxy_order::node_details(name, group, &self.snapshot.proxies)
-                            .into(),
+                        details: proxy_order::node_chain(name, &self.snapshot.proxies).into(),
                     }
                 };
                 for pair in indices[start..(start + PAGE_SIZE).min(count)].chunks(2) {
@@ -577,15 +578,7 @@ impl App {
             set_geo_status,
             clash_client_core::geodata::localize_status(&self.geo_status, language)
         );
-        set!(
-            get_node_sort,
-            set_node_sort,
-            match self.node_sort {
-                NodeSort::LatencyAscending => 0,
-                NodeSort::LatencyDescending => 1,
-                NodeSort::Name => 2,
-            }
-        );
+        set!(get_node_sort, set_node_sort, self.node_sort.index() as i32);
         text!(
             get_connection_sort,
             set_connection_sort,

@@ -4287,12 +4287,14 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
                 )
         })
         .collect::<Vec<_>>();
-    if let Some(index) = matching_groups
-        .iter()
-        .position(|(name, _)| s.active_group() == Some(name.as_str()))
-    {
-        matching_groups[..=index].rotate_right(1);
-    }
+    core::active_route::arrange_groups(
+        &mut matching_groups,
+        |(name, _)| name.as_str(),
+        &s.settings.run_mode,
+        s.active_group(),
+        s.rule_group(),
+        &s.proxies,
+    );
     let matching_groups = list_presentation::page(
         matching_groups,
         state.group_page,
@@ -4300,18 +4302,19 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
         s.settings.proxy_groups_paginated,
     );
     let group_page = (matching_groups.index, matching_groups.total);
+    let measured = |node: &str| {
+        state
+            .node_delays
+            .get(node)
+            .copied()
+            .or_else(|| s.proxies.proxies.get(node).and_then(|n| n.delay))
+    };
     let mut groups = vec![];
     for (index, (name, group)) in matching_groups.items.into_iter().enumerate() {
         let indices = proxy_order::sorted_indices(
             &group.all,
             s.settings.node_sort,
-            |node| {
-                state
-                    .node_delays
-                    .get(node)
-                    .copied()
-                    .or_else(|| s.proxies.proxies.get(node).and_then(|n| n.delay))
-            },
+            |node| proxy_order::entry_delay(node, &s.proxies, measured),
             |node| contains_query(node, &query) || contains_query(name.as_str(), &query),
         );
         let count = indices.len();
@@ -4321,7 +4324,6 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
             .copied()
             .unwrap_or(0)
             .min(count.saturating_sub(1) / 48);
-        let parent_group = name.as_str();
         let nodes = indices
             .into_iter()
             .skip(page * 48)
@@ -4334,11 +4336,9 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
                     .get(name.as_str())
                     .cloned()
                     .unwrap_or_default();
-                if let Some(&delay) = state.node_delays.get(&name) {
-                    proxy.delay = Some(delay);
-                }
-                let details = proxy_order::node_details(&name, parent_group, &s.proxies);
-                (name, proxy, details)
+                proxy.delay = proxy_order::entry_delay(&name, &s.proxies, measured);
+                let chain = proxy_order::node_chain(&name, &s.proxies);
+                (name, proxy, chain)
             })
             .collect();
         groups.push(GroupView {
@@ -5498,7 +5498,7 @@ fn apply(ui: &AndroidWindow, p: Projection) {
                     let group_id = name.clone();
                     let node_items = nodes
                         .into_iter()
-                        .map(|(name, node, details)| NodeItem {
+                        .map(|(name, node, chain)| NodeItem {
                             group: group_id.clone().into(),
                             selected: name == group.now.as_str(),
                             name: name.into(),
@@ -5506,7 +5506,7 @@ fn apply(ui: &AndroidWindow, p: Projection) {
                             delay: proxy_order::delay_label_in(node.delay, language).into(),
                             tone: proxy_order::delay_tone(node.delay),
                             valid: true,
-                            details: details.into(),
+                            details: chain.into(),
                         })
                         .collect::<Vec<_>>();
                     GroupItem {
@@ -5651,11 +5651,7 @@ fn apply(ui: &AndroidWindow, p: Projection) {
     let theme = ui.global::<Theme>();
     theme.set_system_dark(p.platform["dark"].as_bool().unwrap_or(false));
     ui.global::<MobileView>()
-        .set_node_sort(match p.settings.node_sort {
-            proxy_order::NodeSort::LatencyAscending => 0,
-            proxy_order::NodeSort::LatencyDescending => 1,
-            _ => 2,
-        });
+        .set_node_sort(p.settings.node_sort.index() as i32);
     theme.set_appearance(match p.settings.theme_mode {
         Some(config::ThemeMode::Dark) => 0,
         Some(config::ThemeMode::Light) => 1,

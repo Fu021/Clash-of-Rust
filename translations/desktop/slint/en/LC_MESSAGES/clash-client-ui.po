@@ -145,8 +145,8 @@ msgstr "Protected node: {}"
 msgid "一键启用 TUN、广泛规则、代理 DNS 与实时拦截"
 msgstr "Enable TUN, broad rules, proxy DNS, and live blocking"
 
-msgid "可能影响其他应用与国内网站；关闭后恢复原状态。"
-msgstr "May affect other apps and local websites. Settings are restored when disabled."
+msgid "可能影响其他应用与国内网站"
+msgstr "May affect other apps and local websites."
 
 msgid "正在检测…"
 msgstr "Checking…"
@@ -573,9 +573,6 @@ msgstr "Update Geo data"
 msgid "自动检查更新"
 msgstr "Update check interval"
 
-msgid "0 关闭，默认 360 分钟；Claude 保护期间暂停。"
-msgstr "Default 360 min. Use 0 to disable. Pauses during Claude protection."
-
 msgid "分钟"
 msgstr "min"
 
@@ -701,6 +698,9 @@ msgstr "Full name: {}"
 msgid "协议：{}"
 msgstr "Protocol: {}"
 
+msgid "当前链路：{}"
+msgstr "Current chain: {}"
+
 msgid "搜索节点或代理组"
 msgstr "Search nodes or proxy groups"
 
@@ -709,6 +709,9 @@ msgstr "Lowest latency first"
 
 msgid "延迟从高到低"
 msgstr "Highest latency first"
+
+msgid "默认排序"
+msgstr "Config order"
 
 msgid "名称排序"
 msgstr "Sort by name"
@@ -733,9 +736,6 @@ msgstr "Start the core to view proxy groups"
 
 msgid "分页显示"
 msgstr "Paginate"
-
-msgid "全部代理组"
-msgstr "All proxy groups"
 
 msgid "显示全部"
 msgstr "Show all"
@@ -848,11 +848,8 @@ msgstr "example.com or +.example.com"
 msgid "添加"
 msgstr "Add"
 
-msgid "格式：example.com、+.example.com 或 *.example.com；多个用逗号分隔。"
-msgstr "Use example.com, +.example.com, or *.example.com. Separate entries with commas."
-
-msgid "DNS 覆盖项删除后可一键还原，保留自定义项；订阅原有过滤规则仍会生效。"
-msgstr "Restore removed DNS override entries without changing custom entries. Subscription filters remain active."
+msgid "也支持 *.example.com，多个用逗号分隔"
+msgstr "*.example.com is also supported. Separate entries with commas."
 
 msgid "删除"
 msgstr "Delete"
@@ -1001,41 +998,41 @@ msgstr "Download URL"
 msgid "主机与端口"
 msgstr "Host and port"
 
-msgid "快速定位解析、响应与实际规则；详细分析使用专项工具"
-msgstr "Check resolution, response, and matching rules. Use the individual tools for details."
+msgid "解析、响应与实际规则"
+msgstr "Resolution, response, and matching rules."
 
-msgid "查询记录、TTL 和返回码，对照系统与内核解析"
-msgstr "Compare system and core DNS records, TTLs, and response codes."
+msgid "对照系统与内核的解析结果"
+msgstr "Compare system and core DNS results."
 
-msgid "分段测量代理建连、TLS 与首字节，明确代理侧处理开销"
+msgid "分段测量代理建连、TLS 与首字节"
 msgstr "Measure proxy connection, TLS, and first-byte timing separately."
 
-msgid "经代理分别连接目标地址族，不代表本机 IPv6 能力"
-msgstr "Connect to each target address family through the proxy."
+msgid "经代理连接，不代表本机 IPv6 能力"
+msgstr "Connects through the proxy; does not reflect local IPv6 support."
 
-msgid "仅验证 TLS 握手和证书，不发送 HTTP 请求"
-msgstr "Check the TLS handshake and certificate without an HTTP request."
+msgid "仅验证 TLS 握手和证书"
+msgstr "Checks only the TLS handshake and certificate."
 
-msgid "分别统计传输失败、HTTP 状态与耗时分布"
-msgstr "Measure transfer failures, HTTP status, and response times."
+msgid "统计失败、HTTP 状态与耗时分布"
+msgstr "Failures, HTTP status, and response times."
 
-msgid "经内核 UDP 中继向目标 DNS 服务器发送探针"
-msgstr "Send a probe to the DNS server through the core's UDP relay."
+msgid "经内核 UDP 中继探测 DNS 服务器"
+msgstr "Probes the DNS server through the core's UDP relay."
 
-msgid "系统 ICMP 探针，不代表代理节点延迟"
-msgstr "Measure ICMP latency through the system network."
+msgid "不代表代理节点延迟"
+msgstr "Does not reflect proxy node latency."
 
-msgid "系统逐跳探针，部分跳不响应属于常见情况"
-msgstr "Trace hops through the system network; some may not respond."
+msgid "部分跳不响应属正常现象"
+msgstr "Some hops not responding is normal."
 
-msgid "限时限量测量吞吐，样本不代表线路最大带宽"
-msgstr "Measure throughput with time and size limits."
+msgid "限时限量，不代表最大带宽"
+msgstr "Time and size limited; not maximum bandwidth."
 
-msgid "经当前代理连接端口，不发送应用数据"
-msgstr "Connect through the current proxy without sending application data."
+msgid "经当前代理连接，不发送数据"
+msgstr "Connects through the current proxy without sending data."
 
-msgid "分析方法、状态和安全响应头；Cookie 和认证头不展示"
-msgstr "Inspect method, status, and security headers; credentials are hidden."
+msgid "不展示 Cookie 和认证头"
+msgstr "Cookies and auth headers are hidden."
 
 msgid "次数 · 1～20"
 msgstr "Count · 1–20"

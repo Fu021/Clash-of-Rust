@@ -109,7 +109,6 @@ export component AndroidApplicationPolicies inherits PageSurface {
                     display-value(value) => { value == "请选择出口" ? @tr("请选择出口") : value == "直连" ? @tr("直连") : value == "拦截" ? @tr("拦截") : value }
                     selected(index, value) => { AndroidData.policies-target = value; MobileView.draft-dirty = true; }
                 }
-                MSmall { text: @tr("选中的应用优先使用此出口。"); wrap: word-wrap; }
                 MButton { text: @tr("选择应用 · {} 个", AndroidData.policies-selected); compact: true; enabled: root.observable;
                     geometry-key: "application-policy-application";
                     clicked => { AndroidData.policies-choosing = true; AndroidData.policies-scroll-y = 0px; }
@@ -118,7 +117,6 @@ export component AndroidApplicationPolicies inherits PageSurface {
                     MSwitch { title: @tr("目标失效时阻止连接"); checked: AndroidData.policies-reject-missing; enabled: root.editable;
                         toggled(value) => { AndroidData.policies-reject-missing = value; MobileView.draft-dirty = true; }
                     }
-                    MSmall { text: AndroidData.policies-reject-missing ? @tr("目标消失时拦截并提醒；超时不会自动换线。") : @tr("目标消失时跟随订阅规则。"); wrap: word-wrap; }
                 }
                 HorizontalLayout { spacing: 6px;
                     MButton { text: @tr("撤销修改"); compact: true; enabled: root.observable;

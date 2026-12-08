@@ -239,6 +239,7 @@ async fn nodes(args: &Args) -> Result<()> {
     let filter = args.get("filter").unwrap_or("").to_lowercase();
     let sort = match args.get("sort").unwrap_or("name") {
         "name" => proxy_order::NodeSort::Name,
+        "original" => proxy_order::NodeSort::Original,
         "latency" => {
             if args.flag("reverse") {
                 proxy_order::NodeSort::LatencyDescending
@@ -249,8 +250,8 @@ async fn nodes(args: &Args) -> Result<()> {
         _ => bail!(
             "{}",
             args.language().text(
-                "节点排序支持 name、latency",
-                "Node sort supports name or latency"
+                "节点排序支持 name、latency、original",
+                "Node sort supports name, latency or original"
             )
         ),
     };
@@ -278,7 +279,11 @@ async fn nodes(args: &Args) -> Result<()> {
         |name| proxies.proxies.get(name).and_then(|p| p.delay),
         |name| name.to_lowercase().contains(&filter),
     );
-    if sort == proxy_order::NodeSort::Name && args.flag("reverse") {
+    if matches!(
+        sort,
+        proxy_order::NodeSort::Name | proxy_order::NodeSort::Original
+    ) && args.flag("reverse")
+    {
         indices.reverse();
     }
     let rows=indices.into_iter().map(|i|{

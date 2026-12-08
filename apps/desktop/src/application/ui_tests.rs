@@ -2558,15 +2558,17 @@ fn node_sort_popup_dispatches_each_clicked_option_and_reorders_real_models() {
     app.present_slint(&data, &mut models);
     assert_eq!(
         data.get_node_sort(),
-        2,
+        3,
         "new preferences default to name order"
     );
     let events = pointer_events(&window);
     window.show().unwrap();
     for (index, names) in [
-        (0, ["node2", "node10", "node1"]),
-        (1, ["node1", "node10", "node2"]),
-        (2, ["node1", "node2", "node10"]),
+        // Configuration order shows how a fallback group walks its members.
+        (0, ["node10", "node2", "node1"]),
+        (1, ["node2", "node10", "node1"]),
+        (2, ["node1", "node10", "node2"]),
+        (3, ["node1", "node2", "node10"]),
     ] {
         let _ = window.window().take_snapshot().unwrap();
         click_target(&window, "node-sort");

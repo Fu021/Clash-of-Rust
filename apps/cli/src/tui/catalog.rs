@@ -149,23 +149,14 @@ pub(super) fn open_shortcut(state: &State, key: &str) -> Result<Form> {
 
 pub(super) fn profiles(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let language = state.language;
-    let header = vec![
-        (
-            language
-                .text(
-                    "订阅 · Enter 选择并确认切换 · / 搜索",
-                    "Subscriptions · Enter select and confirm · / search",
-                )
-                .into(),
-            Tone::Accent,
-        )
-            .into(),
+    let mut header = super::page_actions::toolbar(state, width);
+    header.push(
         BodyLine::from((
-            language.text("[o] 全局覆写", "[o] Global override").into(),
-            Tone::Accent,
+            format!("{}{}", language.text("/ 搜索：", "/ Search: "), state.query),
+            Tone::Muted,
         ))
-        .clickable(Click::Key(Key::Char('o'))),
-    ];
+        .clickable(Click::Key(Key::Char('/'))),
+    );
     let Some(poll) = &state.poll else {
         return super::render::list(
             header,
@@ -194,8 +185,8 @@ pub(super) fn profiles(state: &State, width: usize, height: usize) -> Vec<BodyLi
                 (
                     language
                         .text(
-                            "没有匹配的订阅；清除搜索或在操作页添加。",
-                            "No matching subscriptions; clear the search or add one under Actions.",
+                            "没有匹配的订阅；清除搜索或按 a 新增。",
+                            "No matching subscriptions; clear the search or press a to add one.",
                         )
                         .into(),
                     Tone::Muted,
@@ -231,7 +222,14 @@ pub(super) fn profiles(state: &State, width: usize, height: usize) -> Vec<BodyLi
             .into_iter()
             .map(move |text| BodyLine::from((text, tone)).clickable(Click::Item(index)))
     });
-    render::list_rows(header, rows, state.selected, width, height, reserved_rows)
+    render::list_rows(
+        header,
+        rows,
+        state.selected,
+        width,
+        height,
+        reserved_rows.max(height.div_ceil(2)),
+    )
 }
 
 fn profile_lines(

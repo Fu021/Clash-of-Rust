@@ -92,7 +92,7 @@ export component NetworkToggles inherits VerticalLayout {
         toggled(value) => { MobileActions.request(MobileIntent.dns-override, value ? "true" : "false", ""); }
     }
     MDivider { }
-    MSwitch { title: "Fake-IP"; subtitle: @tr("关闭 DNS 覆盖会同时关闭 Fake-IP，重开后可在此启用。"); checked: MobileData.fake-ip || MobileData.protected; enabled: MobileData.dns-override && !MobileData.protected && !MobileData.protection-pending;
+    MSwitch { title: "Fake-IP"; checked: MobileData.fake-ip || MobileData.protected; enabled: MobileData.dns-override && !MobileData.protected && !MobileData.protection-pending;
         toggled(value) => { MobileActions.request(MobileIntent.fake-ip, value ? "true" : "false", ""); }
     }
     if root.show-fake-ip-exclusions: MDivider { }
@@ -113,20 +113,18 @@ export component ScheduleSettings inherits VerticalLayout {
     MHeading { text: @tr("计划任务"); }
     MCard {
         MText { text: @tr("自动检查更新"); }
-        MSmall { text: @tr("分钟 · 0 关闭 · 默认 360"); wrap: word-wrap; }
+        MSmall { text: @tr("分钟 · 0 关闭"); wrap: word-wrap; }
         HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.gap;
             MField { text <=> MobileData.update-interval; enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending; edited(value) => { MobileView.update-interval-dirty = true; } }
             MButton { text: @tr("保存"); enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.update-interval, MobileData.update-interval, ""); } }
         }
-        MSmall { text: @tr("内核运行时自动检查；Claude 保护期间暂停。"); wrap: word-wrap; }
         MDivider { }
         MText { text: @tr("订阅自动更新"); }
-        MSmall { text: @tr("分钟 · 0 关闭 · 默认 360"); wrap: word-wrap; }
+        MSmall { text: @tr("分钟 · 0 关闭"); wrap: word-wrap; }
         HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.gap;
             MField { text <=> MobileData.subscription-interval; enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending; edited(value) => { MobileView.subscription-interval-dirty = true; } }
             MButton { text: @tr("保存"); enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.subscription-interval, MobileData.subscription-interval, ""); } }
         }
-        MSmall { text: @tr("仅远程订阅；Claude 保护期间暂停。"); wrap: word-wrap; }
         MDivider { }
         MText { text: @tr("定时测速"); }
         MSmall { text: @tr("分钟 · 0 关闭"); wrap: word-wrap; }

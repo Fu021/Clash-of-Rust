@@ -202,6 +202,22 @@ fn bind_yaml(window: &AppWindow, output: &mpsc::Sender<UiEvent>) {
         }
     });
     let weak = window.as_weak();
+    document.on_pointer_nudge(move || {
+        // Replays the last pointer position after the editor scrolls under a
+        // held drag, so TextInput extends the selection to the new content.
+        if let Some(window) = weak.upgrade() {
+            let document = window.global::<YamlDocument>();
+            window
+                .window()
+                .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                    position: slint::LogicalPosition::new(
+                        document.get_pointer_x(),
+                        document.get_pointer_y(),
+                    ),
+                });
+        }
+    });
+    let weak = window.as_weak();
     document.on_locate(move |offset| {
         if let Some(window) = weak.upgrade() {
             yaml_document::locate(&window.global::<YamlDocument>(), offset);
@@ -533,6 +549,51 @@ pub fn run() -> anyhow::Result<()> {
                     send(&native, UiEvent::Focused);
                 }
                 WindowEvent::Occluded(false) => repaint::invalidate(native_window),
+                WindowEvent::Focused(false) => {
+                    let document = window.global::<YamlDocument>();
+                    document.set_pointer_held(false);
+                    document.set_selecting(false);
+                }
+                WindowEvent::MouseInput {
+                    state,
+                    button: winit::event::MouseButton::Left,
+                    ..
+                } => {
+                    let document = window.global::<YamlDocument>();
+                    let held = *state == ElementState::Pressed;
+                    document.set_pointer_held(held);
+                    if !held {
+                        document.set_selecting(false);
+                    }
+                }
+                WindowEvent::CursorMoved { position, .. }
+                    if window.global::<YamlDocument>().get_mode() != 0 =>
+                {
+                    let document = window.global::<YamlDocument>();
+                    let position =
+                        position.to_logical::<f32>(f64::from(native_window.scale_factor()));
+                    document.set_pointer_x(position.x);
+                    document.set_pointer_y(position.y);
+                }
+                // TextInput owns the mouse grab during drag selection and
+                // drops wheel input, so the editor scrolls here instead.
+                WindowEvent::MouseWheel { delta, .. }
+                    if window.global::<YamlDocument>().get_selecting() =>
+                {
+                    let document = window.global::<YamlDocument>();
+                    let (x, y) = match delta {
+                        winit::event::MouseScrollDelta::LineDelta(x, y) => (x * 60.0, y * 60.0),
+                        winit::event::MouseScrollDelta::PixelDelta(delta) => {
+                            let delta =
+                                delta.to_logical::<f32>(f64::from(native_window.scale_factor()));
+                            (delta.x, delta.y)
+                        }
+                    };
+                    document.set_wheel_x(x);
+                    document.set_wheel_y(y);
+                    document.set_wheel_serial(document.get_wheel_serial().wrapping_add(1));
+                    return EventResult::PreventDefault;
+                }
                 WindowEvent::ModifiersChanged(value) => modifiers = value.state(),
                 WindowEvent::DroppedFile(path) => {
                     for (intent, a) in [

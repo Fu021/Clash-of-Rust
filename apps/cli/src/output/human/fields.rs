@@ -149,6 +149,9 @@ fn string_value(key: &str, value: &str, language: Language) -> String {
         ("accent_color", "amber") => messages::output_value_accent_color_amber(language),
         ("accent_color", "slate") => messages::output_value_accent_color_slate(language),
         ("node_sort" | "tui_node_sort", "name") => messages::output_value_node_sort_name(language),
+        ("node_sort" | "tui_node_sort", "original") => {
+            messages::output_value_node_sort_original(language)
+        }
         ("node_sort" | "tui_node_sort", "latency_ascending") => {
             messages::output_value_node_sort_latency_ascending(language)
         }

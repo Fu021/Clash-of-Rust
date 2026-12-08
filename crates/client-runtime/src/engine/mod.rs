@@ -2985,9 +2985,13 @@ impl Engine {
         }
         if scope == Scope::Proxies {
             snapshot.proxies = self.api.get("proxies").await?;
-            snapshot.active_group = self.default_route().ok().and_then(|route| {
-                crate::active_route::group(&snapshot.mode, &route, &snapshot.proxies)
+            let route = self.default_route().ok();
+            snapshot.active_group = route.as_deref().and_then(|route| {
+                crate::active_route::group(&snapshot.mode, route, &snapshot.proxies)
                     .map(str::to_owned)
+            });
+            snapshot.route_group = route.as_deref().and_then(|route| {
+                crate::active_route::group("rule", route, &snapshot.proxies).map(str::to_owned)
             });
         }
         if scope == Scope::Rules {

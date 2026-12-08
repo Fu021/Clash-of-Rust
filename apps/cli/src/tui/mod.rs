@@ -6,6 +6,7 @@ mod input;
 mod model;
 mod network;
 mod override_editor;
+mod page_actions;
 mod panels;
 mod pointer;
 mod render;
@@ -33,6 +34,7 @@ enum Reply {
     Snapshot(Option<Box<Poll>>, Option<catalog::Shortcuts>),
     Saved(Box<Poll>, Option<catalog::Shortcuts>),
     LanguageSaved(LanguagePreference),
+    ProfileSaved(page_actions::PageAction, Option<Box<Poll>>),
     Network(Box<Result<clash_client_core::network_tools::Report>>),
     Exported(Result<String>),
 }
@@ -239,6 +241,91 @@ async fn save_command(
     ))?
 }
 
+async fn save_profile(args: &Args, action: page_actions::PageAction) -> Result<Reply> {
+    use page_actions::PageAction::*;
+    let language = args.language();
+    let source_path = |source: &str| {
+        ensure!(
+            source != "-",
+            "{}",
+            language.text(
+                "请输入订阅网址或本地文件路径",
+                "Enter a subscription URL or local file path"
+            )
+        );
+        crate::commands::source_path(args, source)
+    };
+    let (remote, command) = if action == AddProfile {
+        let source = source_path(&args.positional[1])?;
+        let command = Command::Import {
+            name: args.positional[0].clone(),
+            source,
+            id: None,
+            expect_current: false,
+        };
+        (backend::remote(args).await?, command)
+    } else {
+        let remote = backend::connect(args, false).await?.context(language.text(
+            "后台已退出，未修改订阅",
+            "Backend exited; subscription unchanged",
+        ))?;
+        let id = &args.positional[0];
+        let command = match action {
+            RemoveProfile => Command::DeleteProfile { id: id.clone() },
+            EditProfile | UpdateProfile => {
+                let meta: clash_client_runtime::control::Meta =
+                    remote.request(Command::Meta).await?;
+                let profile = meta
+                    .profiles
+                    .into_iter()
+                    .find(|profile| profile.id == *id && !profile.is_default())
+                    .context(language.text(
+                        "订阅已不存在，请重新选择",
+                        "Subscription no longer exists; select again",
+                    ))?;
+                if action == EditProfile {
+                    ensure!(
+                        args.get("name").is_some() || args.get("source").is_some(),
+                        "{}",
+                        language.text("请填写新名称或新来源", "Enter a new name or source")
+                    );
+                    Command::EditProfile {
+                        id: profile.id,
+                        name: args.get("name").map_or(profile.name, str::to_owned),
+                        source: args
+                            .get("source")
+                            .map(source_path)
+                            .transpose()?
+                            .unwrap_or(profile.source),
+                    }
+                } else {
+                    Command::Import {
+                        name: profile.name,
+                        source: profile.source,
+                        id: Some(profile.id),
+                        expect_current: true,
+                    }
+                }
+            }
+            _ => unreachable!("only page-local subscription writes are submitted here"),
+        };
+        (remote, command)
+    };
+    let _: serde_json::Value = remote.request(command).await?;
+    let poll = tokio::time::timeout(
+        Duration::from_secs(4),
+        remote.request(Command::Snapshot {
+            scope: Scope::Other,
+            header: true,
+        }),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .map(Box::new);
+    Ok(Reply::ProfileSaved(action, poll))
+}
+
 fn operation_failure(error: &anyhow::Error, language: Language) -> String {
     format!(
         "{}{}",
@@ -346,7 +433,7 @@ pub async fn run(args: &Args) -> Result<()> {
                             | Key::Escape
                             | Key::Left
                             | Key::Right
-                            | Key::Char('1'..='8' | '[' | ']' | 'o')
+                            | Key::Char('1'..='8' | '[' | ']' | 'o' | 'd' | 'l')
                     ))
             {
                 continue;
@@ -419,6 +506,10 @@ pub async fn run(args: &Args) -> Result<()> {
                     }
                 }
                 Action::Execute(operation) => {
+                    let page_action = state
+                        .form
+                        .as_ref()
+                        .is_some_and(|form| form.page_action.is_some());
                     request = None;
                     update_request = None;
                     state.updates.checking = false;
@@ -466,10 +557,19 @@ pub async fn run(args: &Args) -> Result<()> {
                     input = input::Decoder::default();
                     state.form = None;
                     state.execution = None;
-                    state.release_page();
+                    if !page_action {
+                        state.release_page();
+                    }
                     last_refresh -= Duration::from_secs(5);
                     dirty = true;
                     break;
+                }
+                Action::SaveProfile(operation, action) => {
+                    state.saving = true;
+                    state.message = None;
+                    request = Some(Request(tokio::spawn(async move {
+                        save_profile(&operation, action).await
+                    })));
                 }
                 Action::ApplySetting(operation) => {
                     let args = current_args.clone();
@@ -588,6 +688,7 @@ pub async fn run(args: &Args) -> Result<()> {
         }
         if request.as_ref().is_some_and(|job| job.0.is_finished()) {
             let mut completed = request.take().unwrap();
+            last_refresh = tokio::time::Instant::now();
             match (&mut completed.0).await {
                 Ok(Ok(Reply::Snapshot(poll, shortcuts))) => {
                     if poll.is_none()
@@ -681,6 +782,32 @@ pub async fn run(args: &Args) -> Result<()> {
                         state.message = message;
                     }
                 }
+                Ok(Ok(Reply::ProfileSaved(action, poll))) => {
+                    use page_actions::PageAction::*;
+                    state.form = None;
+                    state.execution = None;
+                    if let Some(poll) = poll {
+                        state.accept(Some(*poll));
+                    } else {
+                        last_refresh -= Duration::from_secs(5);
+                    }
+                    state.message = Some(
+                        match action {
+                            AddProfile => state.language.text("已新增订阅", "Subscription added"),
+                            EditProfile => state.language.text("已编辑订阅", "Subscription edited"),
+                            UpdateProfile => {
+                                state.language.text("已更新订阅", "Subscription updated")
+                            }
+                            RemoveProfile => {
+                                state.language.text("已删除订阅", "Subscription deleted")
+                            }
+                            _ => unreachable!(
+                                "only page-local subscription writes are submitted here"
+                            ),
+                        }
+                        .into(),
+                    );
+                }
                 Ok(Ok(Reply::LanguageSaved(preference))) => {
                     settings::apply_language(&mut state, preference, &mut current_args);
                     follow_preference = true;
@@ -710,6 +837,16 @@ pub async fn run(args: &Args) -> Result<()> {
                         state.message = Some(network::export_failure(&error, state.language));
                     }
                 },
+                Ok(Err(error))
+                    if state.saving
+                        && state
+                            .form
+                            .as_ref()
+                            .and_then(|form| form.page_action.as_ref())
+                            .is_some_and(|(action, _, _)| action.saves_profile()) =>
+                {
+                    state.message = Some(operation_failure(&error, state.language));
+                }
                 Ok(Err(error)) => {
                     let detail = crate::output::localized_error(&error, state.language);
                     if state.saving
@@ -736,7 +873,6 @@ pub async fn run(args: &Args) -> Result<()> {
                 )),
             }
             state.saving = false;
-            last_refresh = tokio::time::Instant::now();
             dirty = true;
         }
         if settings::sync_language(

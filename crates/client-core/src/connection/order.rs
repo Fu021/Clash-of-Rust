@@ -5,6 +5,8 @@ use std::{cmp::Ordering, fmt};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NodeSort {
+    /// The policy group's own member order, which is also the fallback order.
+    Original,
     LatencyAscending,
     LatencyDescending,
     #[default]
@@ -12,12 +14,22 @@ pub enum NodeSort {
 }
 
 impl NodeSort {
-    pub const ALL: [Self; 3] = [Self::LatencyAscending, Self::LatencyDescending, Self::Name];
+    pub const ALL: [Self; 4] = [
+        Self::Original,
+        Self::LatencyAscending,
+        Self::LatencyDescending,
+        Self::Name,
+    ];
+    /// Position in [`Self::ALL`], which is also the option order in every UI.
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|mode| *mode == self).unwrap_or(0)
+    }
 }
 
 impl fmt::Display for NodeSort {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Original => "默认排序",
             Self::LatencyAscending => "延迟从低到高",
             Self::LatencyDescending => "延迟从高到低",
             Self::Name => "名称排序",
@@ -113,6 +125,10 @@ pub fn sorted_indices<T: AsRef<str>>(
     let mut indices: Vec<_> = (0..nodes.len())
         .filter(|&i| matches(nodes[i].as_ref()))
         .collect();
+    if mode == NodeSort::Original {
+        indices.shrink_to_fit();
+        return indices;
+    }
     indices.sort_unstable_by(|&a, &b| {
         let left = nodes[a].as_ref();
         let right = nodes[b].as_ref();
@@ -137,27 +153,31 @@ pub fn sorted_indices<T: AsRef<str>>(
     indices
 }
 
-pub fn node_details(name: &str, group: &str, proxies: &crate::api::Proxies) -> String {
-    let path = crate::active_route::path_from_snapshot(name, proxies)
-        .map(|path| path.join(" → "))
-        .unwrap_or_else(|| "策略链循环、过深或成员缺失，无法确认".into());
-    let group: String = group
-        .chars()
-        .filter(|character| !character.is_control())
-        .take(128)
-        .collect();
-    format!(
-        "所属策略组：{}\n当前选择链：{}\n延迟为最近测量，不保证当前健康；测量时间未提供。自动组可能变化，单次出口以网站检查的真实连接为准。",
-        if group.is_empty() {
-            "未提供"
-        } else {
-            &group
-        },
-        path.chars()
+/// Delay shown for a group member. A nested group without its own measurement
+/// shows the delay of the node it currently selects; no request is made.
+pub fn entry_delay(
+    name: &str,
+    proxies: &crate::api::Proxies,
+    measured: impl Fn(&str) -> Option<u32>,
+) -> Option<u32> {
+    measured(name).or_else(|| {
+        let leaf = crate::active_route::from_snapshot(name, proxies)?;
+        (leaf != name).then(|| measured(&leaf)).flatten()
+    })
+}
+
+/// Returns the selected chain for a group member, or an empty string for
+/// plain nodes and chains that cannot be resolved from the snapshot.
+pub fn node_chain(name: &str, proxies: &crate::api::Proxies) -> String {
+    match crate::active_route::path_from_snapshot(name, proxies) {
+        Some(path) if path.len() > 1 => path
+            .join(" → ")
+            .chars()
             .filter(|character| !character.is_control())
             .take(512)
-            .collect::<String>()
-    )
+            .collect(),
+        _ => String::new(),
+    }
 }
 
 #[cfg(test)]
@@ -215,6 +235,14 @@ mod tests {
         assert_eq!(order(NodeSort::LatencyAscending), [4, 5, 1, 6, 0, 2, 3]);
         assert_eq!(order(NodeSort::LatencyDescending), [4, 5, 0, 1, 6, 2, 3]);
         assert_eq!(order(NodeSort::Name), [4, 5, 3, 1, 6, 0, 2]);
+        assert_eq!(order(NodeSort::Original), [0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(
+            serde_json::to_value(NodeSort::Original).unwrap(),
+            serde_json::json!("original")
+        );
+        for (index, mode) in NodeSort::ALL.into_iter().enumerate() {
+            assert_eq!(mode.index(), index);
+        }
         assert_eq!(
             sorted_indices(&names, NodeSort::Name, delay, |name| name
                 .starts_with("node")),
@@ -232,16 +260,32 @@ mod tests {
     }
 
     #[test]
-    fn node_details_follow_groups_and_keep_uncertain_paths_explicit() {
+    fn nested_groups_show_the_delay_of_their_selected_node() {
+        let proxies = serde_json::from_str(
+            r#"{"proxies":{"HK":{"type":"Selector","now":"Auto","all":["Auto","hk"]},"Auto":{"type":"URLTest","now":"hk","all":["hk"]},"Idle":{"type":"Selector","now":"DIRECT","all":["DIRECT"]},"hk":{"type":"Shadowsocks"}}}"#,
+        )
+        .unwrap();
+        let measured = |name: &str| match name {
+            "hk" => Some(42),
+            "Auto" => Some(40),
+            _ => None,
+        };
+        assert_eq!(entry_delay("HK", &proxies, measured), Some(42));
+        assert_eq!(entry_delay("Auto", &proxies, measured), Some(40));
+        assert_eq!(entry_delay("hk", &proxies, measured), Some(42));
+        assert_eq!(entry_delay("Idle", &proxies, measured), None);
+        assert_eq!(entry_delay("missing", &proxies, measured), None);
+    }
+
+    #[test]
+    fn node_chain_lists_group_selection_and_skips_plain_or_uncertain_paths() {
         let proxies = serde_json::from_str(
             r#"{"proxies":{"Auto":{"type":"URLTest","now":"node","all":["node"]},"node":{"type":"Shadowsocks"},"Cycle":{"type":"Selector","now":"Cycle","all":["Cycle"]}}}"#,
         )
         .unwrap();
-        let details = node_details("Auto", "Parent\nGroup", &proxies);
-        assert!(details.contains("所属策略组：ParentGroup"));
-        assert!(details.contains("当前选择链：Auto → node"));
-        assert!(details.contains("测量时间未提供"));
-        assert!(node_details("Cycle", "Parent", &proxies).contains("无法确认"));
-        assert!(node_details("Missing", "Parent", &proxies).contains("无法确认"));
+        assert_eq!(node_chain("Auto", &proxies), "Auto → node");
+        assert_eq!(node_chain("node", &proxies), "");
+        assert_eq!(node_chain("Cycle", &proxies), "");
+        assert_eq!(node_chain("Missing", &proxies), "");
     }
 }

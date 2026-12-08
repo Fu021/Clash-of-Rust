@@ -20,6 +20,7 @@ pub(super) struct Form {
     pub editing: bool,
     pub draft: String,
     pub setting: Option<String>,
+    pub page_action: Option<(super::page_actions::PageAction, Option<String>, bool)>,
     pub network: Option<super::network::Editor>,
 }
 
@@ -131,6 +132,7 @@ impl Form {
             editing: false,
             draft: String::new(),
             setting: None,
+            page_action: None,
             network: None,
         }
     }

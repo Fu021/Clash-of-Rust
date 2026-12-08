@@ -164,7 +164,7 @@ pub(super) async fn execute(args: &Args) -> Result<()> {
     }
 }
 
-fn source_path(args: &Args, source: &str) -> Result<String> {
+pub(crate) fn source_path(args: &Args, source: &str) -> Result<String> {
     if source == "-" {
         let mut raw = String::new();
         std::io::stdin()

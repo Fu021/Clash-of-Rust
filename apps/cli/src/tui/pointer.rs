@@ -38,7 +38,10 @@ impl Hits {
     }
 
     pub fn help(&mut self, row: usize, text: &str) {
-        let mut column = 0;
+        self.help_at(row, 0, text);
+    }
+
+    pub fn help_at(&mut self, row: usize, mut column: usize, text: &str) {
         for label in text.split(" · ") {
             let key = match label.split_once(' ').map(|(shortcut, _)| shortcut) {
                 Some("Enter") => Some(Key::Enter),
@@ -65,8 +68,10 @@ impl Hits {
                     );
                     None
                 }
-                Some("/" | "q" | "o" | "e" | "s" | "d" | "x" | "r" | "g") => {
-                    label.chars().next().map(Key::Char)
+                Some(shortcut)
+                    if matches!(shortcut.as_bytes(), [b'a'..=b'z' | b'A'..=b'Z' | b'/']) =>
+                {
+                    shortcut.chars().next().map(Key::Char)
                 }
                 _ => None,
             };

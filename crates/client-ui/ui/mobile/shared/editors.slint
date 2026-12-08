@@ -7,7 +7,6 @@ import { MText, MSmall, MHeading, MParagraph, MCard, MButton, MRow, MDivider, MF
 export component MobileFakeIp inherits VerticalLayout {
     property <bool> editable: MobileData.dns-override && !MobileData.protected && !MobileData.protection-pending && !MobileData.working;
     spacing: MobileTypography.gap;
-    MSmall { text: @tr("来源分别标明自定义与 DNS 覆盖；订阅原有过滤规则仍会生效。"); wrap: word-wrap; }
     if !MobileData.dns-override || MobileData.protected: MSmall {
         text: MobileData.protected ? @tr("关闭 Claude 保护后可编辑。") : @tr("开启 DNS 覆盖后可编辑。"); color: Theme.warning;
     }

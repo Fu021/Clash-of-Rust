@@ -15,16 +15,15 @@ PAGES = ('首页', '节点', '订阅', '连接', '规则', '工具', '设置', '
 PAGE_ACTIONS = {
     '首页': '↑↓ 选择，Enter 启停内核、修改语言/代理/模式/订阅/保护或检查更新；修改前确认。'
             '有安装包时显示安装入口，交接后退出 TUI；r 刷新，1–8 / Tab 切页，q / Ctrl+C 退出。',
-    '节点': '↑↓ 选择，/ 搜索，Enter 打开策略组或确认切换；s 循环三种排序，Esc 返回。自动组只读。',
-    '连接': '↑↓ 选择，/ 搜索，Enter 打开详情；详情内 ↑↓ 滚动，d 补充解析，x 关闭连接，Esc 返回。',
+    '节点': '↑↓ 选择，/ 搜索，Enter 打开策略组或确认切换；s 循环四种排序，t / n / T 按范围测速。',
+    '连接': '↑↓ 选择，/ 搜索，Enter 打开详情；详情内 d 补充解析，x 关闭所选连接，列表内 X 关闭全部。',
     '工具': '←→ 切换工具，/ 输入目标，o 编辑适用参数，Enter 检查，↑↓ 滚动结果，'
             'e 导出既有报告，Esc 取消；包含导出失败与修正路径后的恢复。',
     '设置': '按分类查找或用 / 搜索；Enter 打开项目，←→ / 空格调整候选值，Enter 确认当前值；'
             '文字按 Enter 编辑，Ctrl+U 清空，Esc 返回；Fake-IP 直接管理已有项，保存前再次确认。',
     '操作': '/ 搜索命令，Enter 打开表单；逐项输入参数，检查必填项，再确认执行。'
             '此处捕获校验及确认入口，系统授权和命令结果使用普通终端。',
-    '订阅': '↑↓ 选择名称，/ 搜索，Enter 打开候选值；←→ 选择，向下选择保存并确认，'
-            'Esc 取消；展示当前项与来源类型。',
+    '订阅': '↑↓ 选择名称，/ 搜索，Enter 切换订阅；a 新增，e 编辑，u 更新，x 删除，s 查看 YAML。',
     '规则': '查看原文、来源和启停状态，/ 搜索，Enter 打开上下移动、编辑、启停或删除；'
             '订阅原规则只调序；快捷规则入口保留五项开关和订阅去重。',
 }
@@ -276,7 +275,7 @@ def verify_desktop(console, command, report):
     gallery = Gallery(report)
     with Session([*command, '--demo'], columns=120, rows=40) as terminal:
         for number, (page, expected) in enumerate(zip(PAGES, (
-                '参考线路', '策略组', '订阅 · Enter', '活跃连接',
+                '参考线路', '策略组', 'a 新增订阅', '活跃连接',
                 '规则 · Enter', '网站检查', '混合端口', '管理操作')), 1):
             visit(terminal, number, expected)
             gallery.capture(terminal, page, page+' · 主页面')
@@ -322,7 +321,7 @@ def verify_desktop(console, command, report):
         terminal.send(b'\r')
         terminal.wait('PROXY   ·')
         gallery.capture(terminal, '节点', '手动策略组 · 成员与当前节点')
-        for mode in ('延迟从高到低', '名称排序', '延迟从低到高'):
+        for mode in ('延迟从高到低', '名称排序', '默认排序', '延迟从低到高'):
             terminal.send(b's')
             terminal.wait(mode)
             gallery.capture(terminal, '节点', '排序 · '+mode)
@@ -344,17 +343,21 @@ def verify_desktop(console, command, report):
         terminal.send(b'\r')
         terminal.wait('连接详情')
         gallery.capture(terminal, '连接', '连接详情 · 域名、嗅探、规则与策略链')
-        for key, title in ((b'd', '补充解析'), (b'x', '关闭连接')):
-            terminal.send(key)
-            terminal.wait('cor connection')
-            gallery.editor(terminal, '连接', title+' · 命令表单')
-            terminal.send(b'\r')
-            terminal.wait('执行 cor connection')
-            gallery.capture(terminal, '连接', title+' · 确认与取消')
-            terminal.send(ESCAPE)
-            settle(terminal)
-            terminal.send(ESCAPE)
-            terminal.wait('连接详情')
+        terminal.send(b'd')
+        terminal.wait('cor connection')
+        gallery.editor(terminal, '连接', '补充解析 · 命令表单')
+        terminal.send(b'\r')
+        terminal.wait('执行 cor connection')
+        gallery.capture(terminal, '连接', '补充解析 · 确认与取消')
+        terminal.send(ESCAPE)
+        settle(terminal)
+        terminal.send(ESCAPE)
+        terminal.wait('连接详情')
+        terminal.send(b'x')
+        terminal.wait('关闭连接 · api.github.com?')
+        gallery.capture(terminal, '连接', '关闭连接 · 确认与取消')
+        terminal.send(ESCAPE)
+        terminal.wait('连接详情')
 
         visit(terminal, 6, '网站检查')
         tools = [path.split()[1] for path, _ in command_catalog(console)
@@ -445,7 +448,7 @@ def verify_desktop_catalog(call, command, report, first, second):
     gallery = Gallery(report)
     with Session([*command, 'ui'], columns=120, rows=40) as terminal:
         terminal.wait('内核未运行')
-        visit(terminal, 3, '订阅 · Enter')
+        visit(terminal, 3, 'a 新增订阅')
         gallery.capture(terminal, '订阅', '订阅目录 · 当前项和来源类型', demo=False)
         terminal.send(b'\r')
         terminal.wait('设置 · 当前订阅')
@@ -467,7 +470,7 @@ def verify_desktop_catalog(call, command, report, first, second):
         terminal.send(ESCAPE)
         settle(terminal)
         terminal.send(ESCAPE)
-        terminal.wait('订阅 · Enter')
+        terminal.wait('a 新增订阅')
         terminal.open_shortcuts()
         terminal.wait('广告拦截：订阅已包含')
         gallery.capture(terminal, '规则', '快捷规则 · 订阅包含与去重', demo=False)

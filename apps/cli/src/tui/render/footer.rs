@@ -144,7 +144,10 @@ fn help(state: &State) -> &'static str {
             "↑↓ select · Enter action · r refresh · q quit",
         )
     } else if state.page == Page::Profiles {
-        messages::tui_profile_documents_help(language)
+        language.text(
+            "↑↓ 选择 · Enter 切换 · / 搜索 · q 退出",
+            "↑↓ select · Enter activate · / search · q quit",
+        )
     } else if state.page == Page::Settings {
         messages::tui_settings_guide_help(language)
     } else if state.page == Page::Rules {
@@ -157,10 +160,10 @@ fn help(state: &State) -> &'static str {
     }
 }
 
-fn wrap_help(text: &str, width: usize) -> Vec<String> {
+pub(super) fn wrap_help(text: &str, width: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current = String::new();
-    for action in text.split(" · ") {
+    for action in text.split(" · ").filter(|action| !action.is_empty()) {
         if !current.is_empty() && current.width() + 3 + action.width() > width {
             lines.push(std::mem::take(&mut current));
         }

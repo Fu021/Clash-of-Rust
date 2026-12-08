@@ -176,13 +176,13 @@ export component SettingsPage inherits PageSurface {
                 schedule-section := SettingsSection {
                     title: @tr("计划任务");
                     ListPanel {
-                        FormRow { title: @tr("自动检查更新"); hint: @tr("0 关闭，默认 360 分钟；Claude 保护期间暂停。");
+                        FormRow { title: @tr("自动检查更新"); hint: @tr("0 表示关闭");
                             Field { text <=> UiData.update-interval; width: 76px; horizontal-stretch: 0; enabled: !UiData.protected && !UiData.protection-pending; edited(value) => { UiActions.dispatch(Intent.update-interval-input, value, ""); } }
                             Caption { text: @tr("分钟"); horizontal-stretch: 0; }
                             ActionButton { text: @tr("保存"); compact: true; enabled: !UiData.working && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.save-update-interval, "", ""); } }
                         }
                         Divider { }
-                        FormRow { title: @tr("订阅自动更新"); hint: @tr("0 关闭，默认 360 分钟；Claude 保护期间暂停。");
+                        FormRow { title: @tr("订阅自动更新"); hint: @tr("0 表示关闭");
                             Field { text <=> UiData.subscription-interval; width: 76px; horizontal-stretch: 0; enabled: !UiData.protected && !UiData.protection-pending; edited(value) => { UiActions.dispatch(Intent.subscription-interval-input, value, ""); } }
                             Caption { text: @tr("分钟"); horizontal-stretch: 0; }
                             ActionButton { text: @tr("保存"); compact: true; enabled: !UiData.working && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.save-subscription-interval, "", ""); } }

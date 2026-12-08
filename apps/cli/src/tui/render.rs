@@ -29,6 +29,7 @@ pub(super) struct BodyLine {
     text: String,
     tone: Tone,
     click: Option<Click>,
+    shortcuts: bool,
 }
 
 impl From<(String, Tone)> for BodyLine {
@@ -37,6 +38,7 @@ impl From<(String, Tone)> for BodyLine {
             text,
             tone,
             click: None,
+            shortcuts: false,
         }
     }
 }
@@ -52,6 +54,7 @@ impl BodyLine {
             text,
             tone: self.tone,
             click: self.click.clone(),
+            shortcuts: self.shortcuts,
         })
     }
 
@@ -132,6 +135,18 @@ pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
         lines.push("…".into());
     }
     lines
+}
+
+pub(super) fn shortcut_lines(text: &str, width: usize) -> Vec<BodyLine> {
+    footer::wrap_help(text, width)
+        .into_iter()
+        .map(|text| BodyLine {
+            text,
+            tone: Tone::Accent,
+            click: None,
+            shortcuts: true,
+        })
+        .collect()
 }
 
 pub(super) fn list(
@@ -231,7 +246,9 @@ pub(super) fn interactive_frame(state: &State, columns: usize, rows: usize) -> (
         page => page.title(state.language),
     };
     if height <= 2 {
-        let BodyLine { text, tone, click } = focus_line(state, width);
+        let BodyLine {
+            text, tone, click, ..
+        } = focus_line(state, width);
         if let Some(click) = click {
             hits.add(0, 0, text.width(), click);
         }
@@ -375,7 +392,12 @@ pub(super) fn interactive_frame(state: &State, columns: usize, rows: usize) -> (
         }
     };
     hits.body(lines.len()..height - footer_height);
-    for BodyLine { text, tone, click } in body
+    for BodyLine {
+        text,
+        tone,
+        click,
+        shortcuts,
+    } in body
         .into_iter()
         .filter(|line| spacious || !line.text.is_empty())
         .take(body_height)
@@ -383,6 +405,8 @@ pub(super) fn interactive_frame(state: &State, columns: usize, rows: usize) -> (
         let column = if spacious { 2 } else { 0 };
         if let Some(click) = click {
             hits.add(lines.len(), column, text.trim_end().width(), click);
+        } else if shortcuts {
+            hits.help_at(lines.len(), column, &text);
         }
         lines.push(Line {
             text: fit(
@@ -495,6 +519,23 @@ fn notice(state: &State) -> (String, Tone) {
                 }
             };
             return (text, Tone::Warning);
+        }
+        if let Some((action, target, group)) = state
+            .form
+            .as_ref()
+            .and_then(|form| form.page_action.as_ref())
+        {
+            let title = action.title(state.language, *group);
+            let target = target.as_deref().or_else(|| {
+                (*action == super::page_actions::PageAction::AddProfile)
+                    .then(|| operation.positional[0].as_str())
+            });
+            let action =
+                target.map_or_else(|| title.to_owned(), |name| format!("{title} · {name}"));
+            return (
+                format!("{action}? {}", footer::compact_help(state)),
+                Tone::Warning,
+            );
         }
         let text = match state.language {
             Language::SimplifiedChinese => format!(
@@ -661,6 +702,7 @@ fn network(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
             .into(),
         (String::new(), Tone::Plain).into(),
     ]);
+    lines.extend(super::page_actions::toolbar(state, width));
     let mut lines = lines
         .into_iter()
         .flat_map(|line| line.wrap(width))
@@ -710,8 +752,12 @@ fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<Body
             language.text("延迟从高到低", "Highest latency first")
         }
         clash_client_core::proxy_order::NodeSort::Name => language.text("名称排序", "Name"),
+        clash_client_core::proxy_order::NodeSort::Original => {
+            language.text("默认排序", "Config order")
+        }
     };
-    let mut rows = vec![
+    let mut rows = super::page_actions::toolbar(state, width);
+    let mut details = vec![
         BodyLine::from((
             messages::tui_node_count(language, items.len(), group),
             Tone::Plain,
@@ -741,7 +787,7 @@ fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<Body
         .and_then(|group| proxies.get(group))
         .is_some_and(|group| group.kind.as_str() != "Selector")
     {
-        rows[3] = (
+        details[3] = (
             language.text(
                 "自动组 · 内核自行选择最优节点；在上一级手动组选择 AUTO 或具体节点",
                 "Automatic group · The core selects a node; choose AUTO or a node in the parent manual group",
@@ -750,8 +796,9 @@ fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<Body
         ).into();
     }
     if !spacious {
-        rows.retain(|line| !line.text.is_empty());
+        details.retain(|line| !line.text.is_empty());
     }
+    rows.extend(details);
     if items.is_empty() {
         return list(
             rows,
@@ -837,12 +884,12 @@ fn connections(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     };
     let items = state.items();
     let language = state.language;
-    let header = vec![
-        (
+    let mut header = super::page_actions::toolbar(state, width);
+    header.extend([
+        BodyLine::from((
             messages::tui_connection_count(language, poll.snapshot.connection_count, items.len()),
             Tone::Plain,
-        )
-            .into(),
+        )),
         BodyLine::from((
             format!(
                 "{}{}{}{}",
@@ -858,7 +905,7 @@ fn connections(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
             Tone::Muted,
         ))
         .clickable(Click::Key(Key::Char('/'))),
-    ];
+    ]);
     let entries = items.iter().enumerate().map(|(index, id)| {
         let connection = poll
             .snapshot

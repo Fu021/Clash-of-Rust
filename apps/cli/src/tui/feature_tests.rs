@@ -96,6 +96,17 @@ fn node_sort_cycles_preserve_selection_and_show_only_the_saved_mode() {
             .any(|line| line.text.contains("排序：名称排序"))
     );
     state.key(Key::Char('s'));
+    assert_eq!(
+        state.poll.as_ref().unwrap().meta.settings.tui_node_sort,
+        NodeSort::Original
+    );
+    // The configuration order keeps special entries where the group lists them.
+    assert_eq!(
+        state.items(),
+        ["AUTO", "🇺🇸 美国 02", "🇯🇵 日本 01", "DIRECT"]
+    );
+    assert_eq!(state.items()[state.selected], "🇺🇸 美国 02");
+    state.key(Key::Char('s'));
     assert_eq!(state.items()[state.selected], "🇺🇸 美国 02");
     state.key(Key::Char('/'));
     state.key(Key::Paste("美国".into()));
@@ -133,7 +144,7 @@ fn node_sort_cycles_preserve_selection_and_show_only_the_saved_mode() {
     assert_eq!(connected.items()[connected.selected], "🇺🇸 美国 02");
     assert!(matches!(
         connected.key(Key::Char('s')),
-        Action::SetNodeSort(NodeSort::LatencyAscending)
+        Action::SetNodeSort(NodeSort::Original)
     ));
     let frame = render::frame(&connected, 60, 18);
     assert!(frame.iter().any(|line| line.text.contains("[s 切换排序]")));
@@ -180,7 +191,7 @@ fn subscription_documents_and_guide_have_direct_terminal_entries() {
     assert!(
         render::frame(&state, 100, 28)
             .iter()
-            .any(|line| line.text.contains("[o] Global override"))
+            .any(|line| line.text.contains("o Global override"))
     );
     for page in [Page::Profiles, Page::Rules] {
         state.page = page;
@@ -1115,7 +1126,7 @@ fn long_profile_node_and_connection_names_wrap_and_keep_the_original_target() {
 #[test]
 fn empty_profile_and_shortcut_guidance_wraps_in_phone_frames() {
     for (page, expected) in [
-        (Page::Profiles, "没有匹配的订阅；清除搜索或在操作页添加。"),
+        (Page::Profiles, "没有匹配的订阅；清除搜索或按 a 新增。"),
         (Page::Rules, "尚未选择订阅；按 3 打开订阅页"),
     ] {
         let mut state = State::new(true);
@@ -1137,7 +1148,7 @@ fn english_profile_and_shortcut_guidance_remains_readable_at_narrow_widths() {
     for (page, expected) in [
         (
             Page::Profiles,
-            "No matching subscriptions; clear the search or add one under Actions.",
+            "No matching subscriptions; clear the search or press a to add one.",
         ),
         (
             Page::Rules,
@@ -1173,4 +1184,119 @@ fn english_profile_and_shortcut_guidance_remains_readable_at_narrow_widths() {
             .to_string(),
         "Backend disconnected"
     );
+}
+
+#[test]
+fn subscription_toolbar_works_when_empty_and_locks_the_filtered_target() {
+    use crate::tui::{input::Pointer, page_actions::PageAction, pointer::Click};
+    use clash_client_core::config::{Language, Profile};
+    use unicode_width::UnicodeWidthStr;
+
+    let mut state = State::new(false);
+    state.language = Language::SimplifiedChinese;
+    state.page = Page::Profiles;
+    assert!(matches!(state.key(Key::Char('a')), Action::None));
+    let form = state.form.take().unwrap();
+    assert_eq!(form.spec.path, "profile add");
+    assert!(form.fields[1].secret);
+
+    let profile = |id: &str, source: &str, builtin| Profile {
+        id: id.into(),
+        name: id.into(),
+        source: source.into(),
+        updated: 0,
+        usage: None,
+        builtin,
+    };
+    let mut poll = crate::tui::model::demo_poll();
+    poll.meta.profiles = vec![
+        profile("Default", "", true),
+        profile("Other", "/tmp/other.yaml", false),
+        profile("Selected", "/tmp/selected.yaml", false),
+    ];
+    state.accept(Some(poll));
+    state.key(Key::Char('x'));
+    assert!(state.form.is_none());
+
+    state.query = "selected".into();
+    for (columns, rows) in [(36, 16), (100, 30)] {
+        let (frame, hits) = render::interactive_frame(&state, columns, rows);
+        let (row, line) = frame
+            .iter()
+            .enumerate()
+            .find(|(_, line)| line.text.contains("x 删除订阅"))
+            .unwrap();
+        let (prefix, _) = line.text.split_once("x 删除订阅").unwrap();
+        assert!(matches!(
+            hits.target(Pointer::Click, prefix.width() + 2, row),
+            Some(Click::Key(Key::Char('x')))
+        ));
+    }
+    assert!(matches!(state.key(Key::Char('x')), Action::ReviewForm));
+    let form = state.form.as_ref().unwrap();
+    assert!(form.fields[0].locked);
+    assert_eq!(form.selected, form.fields.len());
+    state.execution = Some(state.form.as_ref().unwrap().args(&context()).unwrap());
+    assert!(
+        render::frame(&state, 60, 18)
+            .iter()
+            .any(|line| { line.text.contains("删除订阅 · Selected?") })
+    );
+    assert!(matches!(state.key(Key::Escape), Action::None));
+    assert!(state.execution.is_none());
+    assert!(state.form.is_none());
+    assert_eq!(state.query, "selected");
+    assert!(matches!(state.key(Key::Char('x')), Action::ReviewForm));
+
+    // The selection can change after a snapshot. The reviewed form retains the original ID.
+    state.selected = 1;
+    state.execution = Some(state.form.as_ref().unwrap().args(&context()).unwrap());
+    assert!(matches!(
+        state.key(Key::Enter),
+        Action::SaveProfile(args, PageAction::RemoveProfile) if args.positional == ["Selected"]
+    ));
+}
+
+#[test]
+fn page_shortcuts_prefill_scope_without_editable_target_fields() {
+    let mut state = State::new(true);
+    for (page, key, expected, option) in [
+        (Page::Nodes, 'T', "node test", Some(("all", "true"))),
+        (
+            Page::Connections,
+            'X',
+            "connection close",
+            Some(("all", "true")),
+        ),
+        (Page::Network, 'l', "logs", None),
+        (Page::Settings, 'i', "geo status", None),
+    ] {
+        state.page = page;
+        state.key(Key::Char(key));
+        let form = state.form.take().unwrap();
+        let args = form.args(&context()).unwrap();
+        assert_eq!(args.path, expected);
+        assert!(args.positional.is_empty());
+        if let Some((key, value)) = option {
+            assert_eq!(args.get(key), Some(value));
+            assert!(form.fields.iter().all(|field| field.locked));
+        }
+    }
+
+    state.page = Page::Nodes;
+    state.group = Some("PROXY".into());
+    state.key(Key::Char('t'));
+    let args = state.form.take().unwrap().args(&context()).unwrap();
+    assert_eq!(args.get("group"), Some("PROXY"));
+    state.query = "日本".into();
+    state.key(Key::Char('n'));
+    let args = state.form.take().unwrap().args(&context()).unwrap();
+    assert_eq!(args.positional, ["🇯🇵 日本 01"]);
+
+    state.page = Page::Connections;
+    state.query.clear();
+    state.key(Key::Char('x'));
+    let args = state.form.take().unwrap().args(&context()).unwrap();
+    assert_eq!(args.positional, ["demo-1"]);
+    assert!(!args.flag("all"));
 }

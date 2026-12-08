@@ -820,6 +820,10 @@ impl Session {
     pub fn active_group(&self) -> Option<&str> {
         core::active_route::group(&self.settings.run_mode, &self.route, &self.proxies)
     }
+    /// The group rule mode starts from, ranked last when another mode ignores it.
+    pub fn rule_group(&self) -> Option<&str> {
+        core::active_route::group("rule", &self.route, &self.proxies)
+    }
     pub fn apply_snapshot(&mut self, snapshot: Snapshot) {
         if let Some(proxies) = snapshot.proxies {
             self.proxies = proxies;

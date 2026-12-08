@@ -127,7 +127,6 @@ export component AndroidApplications inherits PageSurface {
                         : @tr("系统未返回其他可选应用；可打开应用信息检查设备限制，再返回刷新。");
                         color: Theme.warning; font-size: MobileTypography.font-size(13);
                     }
-                    MSmall { text: @tr("Android 没有通用的应用列表授权弹窗。"); wrap: word-wrap; }
                     MButton { text: @tr("应用信息"); compact: true; enabled: !root.protection-locked;
                         clicked => { AndroidActions.request(AndroidIntent.application-permissions, ""); }
                     }
@@ -164,9 +163,8 @@ export component AndroidApplications inherits PageSurface {
                 MSmall { text: AndroidData.applications-loading ? @tr("正在读取应用…") : @tr("显示 {} / {} · 已选 {}", AndroidData.applications.length, AndroidData.applications-total, AndroidData.applications-selected);
                     wrap: word-wrap;
                 }
-                if AndroidData.applications-icon-failures > 0: MSmall { text: @tr("部分图标未读取，已使用通用图标。"); wrap: word-wrap; }
                 if !AndroidData.applications-loading && AndroidData.applications-loaded && AndroidData.applications.length == 0: MParagraph {
-                    text: AndroidData.applications-total == 0 ? @tr("未读取到应用，请刷新重试") : AndroidData.applications-filter == 1 ? @tr("没有匹配的已选应用，可切回全部查看。") : @tr("没有匹配的应用，可调整搜索或筛选。");
+                    text: AndroidData.applications-total == 0 ? @tr("未读取到应用，请刷新重试") : @tr("没有匹配的应用");
                     color: Theme.secondary;
                 }
                 for application in AndroidData.applications: ApplicationRow { item: application; editable: root.selectable;

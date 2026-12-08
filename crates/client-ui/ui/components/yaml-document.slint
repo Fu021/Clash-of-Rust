@@ -44,6 +44,16 @@ export global YamlDocument {
     in-out property <int> cursor: -1;
     in-out property <int> selection-revision;
     in-out property <bool> selection-from-find;
+    // Desktop hosts report the held primary button, the pointer and wheel
+    // input while TextInput owns a drag selection; other hosts leave these unset.
+    in-out property <bool> pointer-held;
+    in-out property <bool> selecting;
+    in-out property <length> pointer-x;
+    in-out property <length> pointer-y;
+    in-out property <length> wheel-x;
+    in-out property <length> wheel-y;
+    in-out property <int> wheel-serial;
+    callback pointer-nudge();
     in-out property <bool> find-open;
     in-out property <int> find-from;
     in-out property <int> find-current;
@@ -324,6 +334,40 @@ export component YamlDocumentPanel inherits PageSurface {
             root.navigate(previous ? "find-previous" : "find", root.search);
         }
     }
+    // Drag selection scrolls at a capped speed while the pointer is past the
+    // text viewport, then replays the pointer so the selection follows.
+    property <length> drag-x: YamlDocument.pointer-x - scroller.absolute-position.x;
+    property <length> drag-y: YamlDocument.pointer-y - scroller.absolute-position.y;
+    property <length> edge-x: root.drag-x < 0px ? root.drag-x : max(0px, root.drag-x - scroller.visible-width);
+    property <length> edge-y: root.drag-y < 0px ? root.drag-y : max(0px, root.drag-y - scroller.visible-height);
+    pure function edge-step(overshoot: length) -> length {
+        return overshoot < 0px ? -min(max(-overshoot / 6, 1px), root.row-height)
+            : overshoot > 0px ? min(max(overshoot / 6, 1px), root.row-height) : 0px;
+    }
+    // TextInput scrolls its Flickable straight to the cursor after every
+    // pointer move. While dragging, only these offsets are accepted.
+    property <length> selection-x;
+    property <length> selection-y;
+    property <length> view-x: scroller.content-x;
+    property <length> view-y: scroller.content-y;
+    changed view-x => { if YamlDocument.selecting && root.view-x != root.selection-x { scroller.content-x = root.selection-x; } }
+    changed view-y => { if YamlDocument.selecting && root.view-y != root.selection-y { scroller.content-y = root.selection-y; } }
+    function scroll-selection(dx: length, dy: length) {
+        root.selection-x = max(min(0px, scroller.visible-width - scroller.content-width), min(0px, scroller.content-x + dx));
+        root.selection-y = max(min(0px, scroller.visible-height - scroller.content-height), min(0px, scroller.content-y + dy));
+        scroller.content-x = root.selection-x;
+        scroller.content-y = root.selection-y;
+        YamlDocument.pointer-nudge();
+    }
+    Timer {
+        interval: 16ms;
+        running: YamlDocument.selecting && (root.edge-x != 0px || root.edge-y != 0px);
+        triggered => { root.scroll-selection(-root.edge-step(root.edge-x), -root.edge-step(root.edge-y)); }
+    }
+    property <int> wheel-serial: YamlDocument.wheel-serial;
+    changed wheel-serial => {
+        if YamlDocument.selecting { root.scroll-selection(YamlDocument.wheel-x, YamlDocument.wheel-y); }
+    }
     Timer {
         interval: 1500ms;
         running: YamlDocument.external-open && YamlDocument.editable && !YamlDocument.writing && !root.discard && !root.switching;
@@ -453,10 +497,18 @@ export component YamlDocumentPanel inherits PageSurface {
                 edited => { YamlDocument.edited(); if root.search-open { root.stop-find(); } }
                 cursor-position-changed(position) => {
                     YamlDocument.locate(self.cursor-position-byte-offset);
-                    if position.x + self.x + scroller.content-x < 8px { scroller.content-x = min(0px, 8px - position.x - self.x); }
-                    if position.x + self.x + scroller.content-x > scroller.visible-width - 8px { scroller.content-x = max(scroller.visible-width - scroller.content-width, scroller.visible-width - 8px - position.x - self.x); }
-                    if position.y + self.y + scroller.content-y < 6px { scroller.content-y = min(0px, 6px - position.y - self.y); }
-                    if position.y + self.y + scroller.content-y > scroller.visible-height - 18px { scroller.content-y = max(scroller.visible-height - scroller.content-height, scroller.visible-height - 18px - position.y - self.y); }
+                    if YamlDocument.pointer-held { YamlDocument.selecting = true; }
+                    // The edge timer owns scrolling during a pointer drag;
+                    // following each move would jump by the whole overshoot.
+                    if YamlDocument.selecting {
+                        root.selection-x = scroller.content-x;
+                        root.selection-y = scroller.content-y;
+                    } else {
+                        if position.x + self.x + scroller.content-x < 8px { scroller.content-x = min(0px, 8px - position.x - self.x); }
+                        if position.x + self.x + scroller.content-x > scroller.visible-width - 8px { scroller.content-x = max(scroller.visible-width - scroller.content-width, scroller.visible-width - 8px - position.x - self.x); }
+                        if position.y + self.y + scroller.content-y < 6px { scroller.content-y = min(0px, 6px - position.y - self.y); }
+                        if position.y + self.y + scroller.content-y > scroller.visible-height - 18px { scroller.content-y = max(scroller.visible-height - scroller.content-height, scroller.visible-height - 18px - position.y - self.y); }
+                    }
                 }
                 key-pressed(event) => {
                     if YamlDocument.external-open && !root.discard && !root.switching && !YamlDocument.writing

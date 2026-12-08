@@ -89,7 +89,7 @@
   "claude_protection_changing": "Claude protection is changing; try again shortly",
   "claude_protection_confirm": "Enable and check again",
   "claude_protection_countdown": "Please read ({wait}s)",
-  "claude_protection_detail": "Locks the current node and routing mode (rule or global), enables TUN, strict routing, IPv6 handling, UDP, broad rules, encrypted DNS and live blocking of unexpected connections, then closes current core connections so apps can reconnect. Protection cannot start with DIRECT as the global exit; direct mode switches to rule mode.\n\nThese settings may affect other apps, local websites and private network services. DNS lookups may fail if the node fails. Node domains use the original node DNS locally; public domains use encrypted DNS through the protected node, while local network names remain locally resolved.\n\nThe previous proxy mode, DNS, UDP, rules and node selection are saved across restarts and restored when protection is disabled.\n\nProtection cannot eliminate every regional signal or guarantee account eligibility.",
+  "claude_protection_detail": "Locks the current node and routing mode, enables TUN, strict routing, UDP, broad rules, encrypted DNS and blocking of unexpected connections, then closes current core connections. Protection cannot start with DIRECT as the global exit; direct mode switches to rule mode.\n\nThis may affect other apps, local websites and private network services. Previous settings are saved and restored when protection is disabled.",
   "claude_protection_disabling": "Disabling protection and restoring network settings…",
   "claude_protection_enabling": "Enabling protection and switching TUN, rules, and DNS…",
   "claude_protection_title": "Enable Claude protection?",

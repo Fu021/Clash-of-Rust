@@ -10,6 +10,7 @@ use clash_client_runtime::{
     engine::{ProxyMode, Scope},
 };
 pub(crate) use maintenance::install_selected_update;
+pub(crate) use profiles::source_path;
 use serde_json::{Value, json};
 
 pub async fn execute(args: &Args) -> Result<()> {

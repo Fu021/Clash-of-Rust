@@ -2689,6 +2689,7 @@ impl App {
                     {
                         snapshot.proxies = std::mem::take(&mut self.snapshot.proxies);
                         snapshot.active_group = self.snapshot.active_group.clone();
+                        snapshot.route_group = self.snapshot.route_group.clone();
                     }
                     if snapshot.running
                         && self.visible
@@ -3122,12 +3123,14 @@ impl App {
     }
 
     fn node_delay(&self, name: &str) -> Option<u32> {
-        self.node_delays.get(name).copied().or_else(|| {
-            self.snapshot
-                .proxies
-                .proxies
-                .get(name)
-                .and_then(|proxy| proxy.delay)
+        proxy_order::entry_delay(name, &self.snapshot.proxies, |name| {
+            self.node_delays.get(name).copied().or_else(|| {
+                self.snapshot
+                    .proxies
+                    .proxies
+                    .get(name)
+                    .and_then(|proxy| proxy.delay)
+            })
         })
     }
 

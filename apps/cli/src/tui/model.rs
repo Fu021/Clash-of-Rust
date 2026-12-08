@@ -134,6 +134,7 @@ pub(super) enum Action {
     CancelNetwork,
     Execute(crate::args::Args),
     ApplySetting(crate::args::Args),
+    SaveProfile(crate::args::Args, super::page_actions::PageAction),
     SaveFakeIp(Box<clash_client_runtime::control::Command>),
     SaveRules(Box<clash_client_runtime::control::Command>),
     EditOverride,
@@ -227,7 +228,9 @@ impl State {
             self.shortcuts = None;
             self.rules = None;
             let preserve_form = self.form.as_ref().is_some_and(|form| {
-                form.network.is_some()
+                form.page_action.as_ref().is_some_and(|(action, _, _)| {
+                    *action == super::page_actions::PageAction::AddProfile
+                }) || form.network.is_some()
                     || form
                         .setting
                         .as_deref()
@@ -516,6 +519,10 @@ impl State {
                                     .into(),
                             );
                             Action::None
+                        } else if let Some((action, _, _)) = &form.page_action
+                            && action.saves_profile()
+                        {
+                            Action::SaveProfile(args, *action)
                         } else if form.setting.is_some() && super::settings::inline(&args) {
                             Action::ApplySetting(args)
                         } else {
@@ -524,6 +531,11 @@ impl State {
                     }
                     Key::Escape | Key::Back => {
                         self.execution = None;
+                        if form.page_action.is_some()
+                            && form.fields.iter().all(|field| field.locked)
+                        {
+                            self.form = None;
+                        }
                         Action::None
                     }
                     _ => Action::None,
@@ -648,6 +660,22 @@ impl State {
                 _ => Action::None,
             };
         }
+        if let Some(action) = super::page_actions::shortcut(self, &key) {
+            self.message = None;
+            if action == super::page_actions::PageAction::GlobalOverride {
+                return Action::EditOverride;
+            }
+            let form = action.open(self);
+            let review = form.fields.iter().all(|field| field.locked);
+            self.form = Some(form);
+            return if review {
+                Action::ReviewForm
+            } else if self.page == Page::Network {
+                Action::CancelNetwork
+            } else {
+                Action::None
+            };
+        }
         if let Some(connection) = &self.connection {
             match key {
                 Key::Up => {
@@ -656,17 +684,14 @@ impl State {
                 Key::Down => {
                     return Action::ScrollDetail(true);
                 }
-                Key::Char('x' | 'd') => {
-                    let path = if key == Key::Char('x') {
-                        "connection close"
-                    } else {
-                        "connection show"
-                    };
+                Key::Char('d') => {
+                    let path = "connection show";
                     let mut form = Form::new_in(
                         form::commands().find(|spec| spec.path == path).unwrap(),
                         self.language,
                     );
                     form.fields[0].value.clone_from(connection);
+                    form.fields[0].locked = true;
                     form.selected = form.fields.len();
                     self.form = Some(form);
                     return Action::None;
@@ -719,9 +744,10 @@ impl State {
                     return Action::None;
                 };
                 let mode = match poll.meta.settings.tui_node_sort {
-                    NodeSort::Name => NodeSort::LatencyAscending,
+                    NodeSort::Original => NodeSort::LatencyAscending,
                     NodeSort::LatencyAscending => NodeSort::LatencyDescending,
                     NodeSort::LatencyDescending => NodeSort::Name,
+                    NodeSort::Name => NodeSort::Original,
                 };
                 if self.error.is_some() {
                     self.message = Some(
@@ -778,17 +804,7 @@ impl State {
                 self.searching = true;
             }
             Key::Char('r') => return Action::Refresh,
-            Key::Char('s') if self.page == Page::Profiles => {
-                if let Some(id) = self.selected_node() {
-                    let mut form = self.command_form("profile source");
-                    form.fields[0].value = id;
-                    form.fields[0].locked = true;
-                    form.fields[1].value = "original".into();
-                    form.selected = 1;
-                    self.form = Some(form);
-                }
-            }
-            Key::Char('o') if matches!(self.page, Page::Profiles | Page::Rules) => {
+            Key::Char('o') if self.page == Page::Rules => {
                 return Action::EditOverride;
             }
             Key::Char('g') if self.page == Page::Settings => {

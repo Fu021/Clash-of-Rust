@@ -45,6 +45,36 @@ pub fn group<'a>(mode: &str, default: &'a str, proxies: &Proxies) -> Option<&'a 
         .filter(|group| !group.all.is_empty())
         .map(|_| name)
 }
+/// Orders proxy groups for display. The active group and the groups on its
+/// current chain come first in chain order. The entry group that the current
+/// mode ignores goes last: GLOBAL outside global mode, and the rule-mode group
+/// in global mode unless GLOBAL currently routes through it. Other groups keep
+/// their existing order.
+pub fn arrange_groups<T>(
+    groups: &mut [T],
+    name: impl Fn(&T) -> &str,
+    mode: &str,
+    active: Option<&str>,
+    rule_group: Option<&str>,
+    proxies: &Proxies,
+) {
+    let chain = active.map_or_else(Vec::new, |active| {
+        snapshot_path(active, proxies).unwrap_or_else(|| vec![active])
+    });
+    let idle = if mode == "global" {
+        rule_group
+    } else {
+        Some("GLOBAL")
+    };
+    groups.sort_by_key(|item| {
+        let name = name(item);
+        match chain.iter().position(|step| *step == name) {
+            Some(index) => (0, index),
+            None if Some(name) == idle => (2, 0),
+            None => (1, 0),
+        }
+    });
+}
 /// Use the already loaded proxy page without fetching it a second time.
 pub fn from_snapshot(root: &str, proxies: &Proxies) -> Option<String> {
     snapshot_path(root, proxies).and_then(|path| path.last().map(|name| (*name).to_owned()))
@@ -80,6 +110,53 @@ fn snapshot_path<'a>(root: &'a str, proxies: &'a Proxies) -> Option<Vec<&'a str>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn groups_follow_the_active_chain_and_sink_the_idle_entry_group() {
+        let proxies: Proxies = serde_json::from_value(serde_json::json!({"proxies": {
+            "Auto": {"type":"URLTest", "now":"jp", "all":["jp"]},
+            "GLOBAL": {"type":"Selector", "now":"Proxy", "all":["Proxy", "Streaming"]},
+            "Proxy": {"type":"Selector", "now":"Auto", "all":["Auto", "jp"]},
+            "Streaming": {"type":"Selector", "now":"jp", "all":["jp"]},
+            "jp": {"type":"Trojan"}
+        }}))
+        .unwrap();
+        let order = |mode, active, global_now: &str| {
+            let mut proxies = proxies.clone();
+            proxies.proxies.get_mut("GLOBAL").unwrap().now = global_now.into();
+            let mut groups = ["Auto", "GLOBAL", "Proxy", "Streaming"];
+            arrange_groups(
+                &mut groups,
+                |name| name,
+                mode,
+                active,
+                Some("Proxy"),
+                &proxies,
+            );
+            groups
+        };
+        assert_eq!(
+            order("rule", Some("Proxy"), "Proxy"),
+            ["Proxy", "Auto", "Streaming", "GLOBAL"]
+        );
+        assert_eq!(
+            order("direct", None, "Proxy"),
+            ["Auto", "Proxy", "Streaming", "GLOBAL"]
+        );
+        // GLOBAL routes through the rule group, so it stays near the top.
+        assert_eq!(
+            order("global", Some("GLOBAL"), "Proxy"),
+            ["GLOBAL", "Proxy", "Auto", "Streaming"]
+        );
+        assert_eq!(
+            order("global", Some("GLOBAL"), "Streaming"),
+            ["GLOBAL", "Streaming", "Auto", "Proxy"]
+        );
+        // An unresolved chain still keeps the active group first.
+        assert_eq!(
+            order("rule", Some("Missing"), "Proxy"),
+            ["Auto", "Proxy", "Streaming", "GLOBAL"]
+        );
+    }
     #[test]
     fn mode_and_first_fallback_determine_the_default_route() {
         let raw = "proxies: []\nproxy-groups: [{name: Secondary}]\nrules: [\"DOMAIN,a.test,DIRECT\", \"MATCH,Primary\", \"MATCH,DIRECT\"]";
