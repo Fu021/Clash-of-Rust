@@ -4,9 +4,9 @@
 
 ## 当前上限与保留预算
 
-维护者授权在 **5 美元/月**的 Actions 预算内为缓存换代留出空间。2026-11-28 通过 GitHub API 将仓库 `max_cache_size_gb` 从 34 提高到 **38 GB**，已读回确认。GitHub 每仓库含 10 GB 缓存，超额每 GB 月 0.07 美元；账户预算还需计入适用的其他 Actions 用量。见 [GitHub 仓库缓存设置](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)及[缓存计费](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。
+仓库不再启用付费 Actions 缓存，使用 GitHub 每仓库自带的 **10 GB 免费上限**。2026-12-09 通过 GitHub API 将仓库 `max_cache_size_gb` 从 38 调回 **10 GB** 并读回确认，`scripts/workflow_storage.py` 保留预算同步设为 **10 GiB**。见 [GitHub 仓库缓存设置](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)及[缓存计费](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。
 
-缓存按每小时占用峰值累计。以 30 天、720 小时计算，费用为 `Σ max(每小时峰值 GB − 10, 0) × 0.07 ÷ 720`。38 GB 整月占满约 **1.96 美元**；短于一小时也按该小时峰值计，跨两个计费小时可能同时计入。GitHub 计费中的 GB 为 2³⁰ 字节，与日志中的 GiB 相同。账户总费用以账单为准。
+为保证稳态与换代期间均落在 10 GiB 免费额度内，常规 CI 停用全部六种桌面平台的跨运行 Rust 缓存（仅 `windows-x64` 5.36 GiB 与 `macos-x64` 4.91 GiB 两项已超过 10 GiB，且 `windows-arm64` / `macos-arm64` 冷构建仍快于并行运行的 x64 平台，不决定整轮关键路径）；保留单位体积提速最高的 Android 三 ABI Rust（约 4.25 GiB）、Android 三组 Go（约 0.65 GiB）、Android 共享 Maven（约 0.21 GiB，并防 429 限流）与 Memory Benchmark Linux x64 release（约 0.56 GiB）。稳态合计约 **5.7 GiB**，即使三个 Android ABI 同时换代，瞬时峰值也低于 **10 GiB**，不产生超额计费。GitHub 计费中的 GB 为 2³⁰ 字节，与日志中的 GiB 相同。
 
 ## 近期 CI 耗时依据
 

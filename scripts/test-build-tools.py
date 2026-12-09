@@ -8731,8 +8731,8 @@ runpy.run_path(str(script), run_name='__main__')
             return {'id': number, 'key': key, 'size_in_bytes': size, 'ref': ref,
                     'last_accessed_at': f'2026-10-16T10:00:{number:02d}Z',
                     'created_at': f'2026-10-16T09:00:{number:02d}Z'}
-        old = entry(1, 'native-release-macos-check-Darwin-x64-aaaaaaaa-bbbbbbbb', 30)
-        new = entry(2, 'native-release-macos-check-Darwin-x64-aaaaaaaa-cccccccc', 30)
+        old = entry(1, 'android-v2-arm64-workspace-'+'a'*64+'-android-Linux-x64-aaaaaaaa-bbbbbbbb', 30)
+        new = entry(2, 'android-v2-arm64-workspace-'+'b'*64+'-android-Linux-x64-aaaaaaaa-cccccccc', 30)
         go = entry(3, 'source-go-version-modules', 40)
         gradle = entry(4, 'gradle-content-unique-blob', 40)
         self.assertEqual(storage.eviction_plan([old, new, go, gradle], 1), [gradle, go, old])
@@ -8760,11 +8760,6 @@ runpy.run_path(str(script), run_name='__main__')
 
     def test_cache_main_migration_keeps_one_generation_per_target(self):
         pairs = []
-        for target in ('windows-latest', 'windows-11-arm', 'macos-latest', 'macos-15-intel'):
-            legacy = 'native-release-v2-'
-            for qualifier in ('workspace', 'vendor'):
-                suffix = f'-{qualifier}-'+'a'*64+'-local-deps-v1-check-Host-arch-aaaaaaaa-bbbbbbbb'
-                pairs.append((legacy+target+suffix, 'native-main-v1-'+target+suffix))
         for arch in ('arm64', 'armv7', 'x64'):
             suffix = '-workspace-'+'a'*64+'-android-Linux-x64-aaaaaaaa-bbbbbbbb'
             pairs.append(('android-v2-'+arch+suffix, 'android-main-v1-'+arch+suffix))
@@ -8792,8 +8787,8 @@ runpy.run_path(str(script), run_name='__main__')
         mint_vm_prefix = linux_ci.target_for('linuxmint', '21.3', 'x64').matrix_entry(
             published_update=True)['vm_cache_prefix']
         keys = [
-            'native-main-v1-windows-latest-check-Windows_NT-x64-aaaaaaaa-bbbbbbbb',
-            'native-main-v1-windows-11-arm-check-Windows_NT-arm64-aaaaaaaa-bbbbbbbb',
+            'android-main-v4-arm64-workspace-'+'a'*64+'-android-Linux-x64-aaaaaaaa-bbbbbbbb',
+            'android-main-v4-x64-workspace-'+'a'*64+'-android-Linux-x64-aaaaaaaa-bbbbbbbb',
             'memory-main-v1-release-benchmark-Linux-x64-aaaaaaaa-bbbbbbbb',
             'memory-main-v1-dev-benchmark-Linux-x64-aaaaaaaa-bbbbbbbb',
             ubuntu_vm_prefix+'20261117.1.0',
@@ -8842,9 +8837,9 @@ runpy.run_path(str(script), run_name='__main__')
                     'created_at': f'2026-11-10T00:00:0{number}Z',
                     'last_accessed_at': f'2026-11-10T00:00:0{number}Z'}
 
-        workspace = 'native-release-v2-windows-arm64-build-workspace-'
-        previous = entry(1, workspace + 'a'*64 + '-aaaaaaaa-bbbbbbbb', 'refs/heads/main')
-        latest = entry(2, workspace + 'b'*64 + '-cccccccc-dddddddd', 'refs/pull/34/merge')
+        workspace = 'android-main-v4-arm64-workspace-'
+        previous = entry(1, workspace + 'a'*64 + '-android-Linux-x64-aaaaaaaa-bbbbbbbb', 'refs/heads/main')
+        latest = entry(2, workspace + 'b'*64 + '-android-Linux-x64-cccccccc-dddddddd', 'refs/pull/34/merge')
         tools_previous = dict(entry(3, 'android-go-build-v1-'+'x64-'+'a'*64, 'refs/heads/main'), version='same')
         tools_latest = dict(entry(4, tools_previous['key'], 'refs/pull/34/merge'), version='same')
         tools_other_arch = entry(5, 'android-go-build-v1-'+'arm64-'+'b'*64, 'refs/heads/main')
@@ -11258,8 +11253,13 @@ class ReleaseTests(unittest.TestCase):
 
 
 class CacheRetentionTests(unittest.TestCase):
-    def test_linux_ci_compiler_and_image_caches_are_retired(self):
+    def test_desktop_ci_compiler_and_image_caches_are_retired(self):
+        self.assertEqual(storage.BUDGET, 10 * 1024**3)
         for key in (
+            'native-main-v4-windows-x64--v1-fingerprint',
+            'native-main-v4-windows-arm64--v1-fingerprint',
+            'native-main-v4-macos-x64--v1-fingerprint',
+            'native-main-v4-macos-arm64--v1-fingerprint',
             'native-main-v4-linux-x64--v1-fingerprint',
             'native-main-v4-linux-arm64--v1-fingerprint',
             'native-release-ubuntu20-v1-ubuntu-22.04-check-Linux-x64',
@@ -11273,24 +11273,21 @@ class CacheRetentionTests(unittest.TestCase):
         def entry(number, key):
             return {'id': number, 'key': key, 'ref': 'refs/heads/main', 'size_in_bytes': 100,
                     'last_accessed_at': str(number), 'created_at': str(number)}
-        slow = entry(1, 'native-release-v7-windows-11-arm-check-aabbccdd-11223344')
-        desktop = entry(2, 'native-release-v7-macos-15-intel-check-aabbccdd-11223344')
+        android = entry(1, 'android-main-v4-arm64-android-Linux-x64-aabbccdd-11223344')
+        desktop = entry(2, 'native-main-v4-macos-x64-check-aabbccdd-11223344')
         linux = entry(3, 'native-release-ubuntu20-v1-ubuntu-24.04-check-aabbccdd-11223344')
         memory = entry(4, 'memory-ubuntu22-v2-release-aabbccdd-11223344')
         tool = entry(5, 'runtime-v1-java-linux-x64')
-        removed = storage.eviction_plan([slow, desktop, linux, memory, tool], 200)
-        self.assertEqual(removed, [tool, linux])
+        removed = storage.eviction_plan([android, desktop, linux, memory, tool], 200)
+        self.assertEqual(removed, [tool, linux, desktop])
 
     def test_main_targets_survive_even_when_budget_is_too_small(self):
-        native_prefix = 'native-release-'+'v2-'
         keys = [
-            native_prefix+'macos-latest',
-            native_prefix+'macos-15-intel',
             'android-v2-arm64',
             'android-v2-armv7',
             'android-v2-x64',
-            native_prefix+'windows-11-arm',
-            native_prefix+'windows-2025',
+            'android-go-build-v1-arm64-'+'a'*64,
+            'android-maven-v1-ubuntu-24.04-x64-'+'a'*64,
             'memory-ubuntu22-v2-release',
         ]
         entries = [{'id':index,'key':key+'-13131313-11223344','ref':'refs/heads/main',

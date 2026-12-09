@@ -64,7 +64,7 @@ Ubuntu 20.04 构建容器使用官方 HTTPS APT 源，首次安装证书包前�
 
 每轮 loop 执行只读依赖审计，CI 在最后的缓存 job 中输出 `dependency-audit` 附件及 summary，避免候选查询阻塞平台矩阵启动。报告覆盖 Cargo 锁定包、Go 模块、Android Maven 声明、Actions、已确认工具及 Linux/资源元数据，标出撤回、弃用和上游归档信号；查询失败与未检查项单列。按[loop 更新约定](../loop-workflow.md#每轮怎么做)修改声明、锁文件、工具基线及 Actions SHA 并验证。第三方 Actions 固定官方不可变提交，版本标签保存在工具基线中供审计，不随上游标签移动自动更新。
 
-常规 CI 的 Linux 编译容器与 Rust 对象每轮重新构建。`main` 的 macOS 和 Windows x64 保存 workspace 并尝试兼容恢复；Windows ARM64 保存依赖缓存，避免每次业务源码变化都重压大归档。恢复的源码时间戳由内容校验，变化的 crate 及使用共享输入的构建脚本会失效重编，SVG 也参与源码身份。平台保留规则与容量见[缓存分工](cache-coverage.md#编译对象只用-github)。
+常规 CI 的六种桌面平台（含 Linux 编译容器）均每轮重新构建，停用桌面跨运行 Rust 缓存；保留 Android 三 ABI 的 Rust、Go 与共享 Maven 缓存。恢复的 Android 源码时间戳由内容校验，变化的 crate 及使用共享输入的构建脚本会失效重编，SVG 也参与源码身份。平台保留规则与 10 GiB 免费容量依据见[缓存分工](cache-coverage.md#编译对象只用-github)。
 
 Go 审计只查询声明的模块路径，不执行更新。Android 公共任务一次准备已校验的模块下载包和绑定工具，经本轮附件分发给三个 ABI；各 ABI 的 `GOCACHE` 只存 GitHub。
 

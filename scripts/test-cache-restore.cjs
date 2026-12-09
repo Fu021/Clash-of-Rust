@@ -9,7 +9,7 @@ const { CACHE_ACTION, outcome, outputs, restore, runChild } = require("../.githu
 test("each retry job materializes the pinned upstream cache action", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/ci.yml"), "utf8");
   const jobs = workflow.split(/^  (?=[a-z_]+:\s*$)/m);
-  for (const name of ["android_maven", "android", "check"]) {
+  for (const name of ["android_maven", "android"]) {
     const job = jobs.find((part) => part.startsWith(`${name}:\n`));
     assert.ok(job, `${name} job is missing`);
     const retry = job.indexOf("uses: ./.github/actions/cache-restore-retry");
@@ -18,15 +18,12 @@ test("each retry job materializes the pinned upstream cache action", () => {
   }
 });
 
-test("desktop Linux always prepares its image and skips cross-run compiler caches", () => {
+test("desktop CI jobs skip cross-run compiler caches and Linux prepares its image", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/ci.yml"), "utf8");
   const check = workflow.split(/^  (?=[a-z_]+:\s*$)/m).find((part) => part.startsWith("check:\n"));
   const cacheSteps = check.split("\n      - ").filter((step) =>
     /(?:rust_identity|rust-cache@|actions\/cache\/|cache-restore-retry|allow_completed_compiler_cache)/.test(step));
-  assert.equal(cacheSteps.length, 5);
-  for (const step of cacheSteps) {
-    assert.match(step, /if: \$\{\{ matrix\.system != 'linux' && /);
-  }
+  assert.equal(cacheSteps.length, 0);
   const image = check.split("\n      - ").find((step) => step.startsWith("name: Prepare Ubuntu compiler environment"));
   assert.match(image, /if: runner\.os == 'Linux'/);
   assert.match(image, /run: python3 scripts\/linux_ci\.py prepare-image/);
@@ -36,19 +33,17 @@ test("desktop Linux always prepares its image and skips cross-run compiler cache
 test("compiler caches are queried before the one retryable restore", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/ci.yml"), "utf8");
   const jobs = workflow.split(/^  (?=[a-z_]+:\s*$)/m);
-  for (const name of ["android", "check"]) {
-    const job = jobs.find((part) => part.startsWith(`${name}:\n`));
-    const rustCache = job.split("uses: Swatinem/rust-cache@")[1].split("\n      - ")[0];
-    assert.match(rustCache, /lookup-only: true/);
-    assert.match(job, /name: Restore (?:Android|compatible native) workspace with retries/);
-  }
+  const job = jobs.find((part) => part.startsWith("android:\n"));
+  const rustCache = job.split("uses: Swatinem/rust-cache@")[1].split("\n      - ")[0];
+  assert.match(rustCache, /lookup-only: true/);
+  assert.match(job, /name: Restore Android workspace with retries/);
 });
 
-test("native cache save and retry restore use the same key", () => {
+test("android cache save and retry restore use the same key", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/ci.yml"), "utf8");
-  const check = workflow.split(/^  (?=[a-z_]+:\s*$)/m).find((part) => part.startsWith("check:\n"));
-  const save = check.split("uses: Swatinem/rust-cache@")[1].split("\n      - ")[0];
-  const restore = check.split("name: Restore compatible native workspace with retries")[1].split("\n      - ")[0];
+  const android = workflow.split(/^  (?=[a-z_]+:\s*$)/m).find((part) => part.startsWith("android:\n"));
+  const save = android.split("uses: Swatinem/rust-cache@")[1].split("\n      - ")[0];
+  const restore = android.split("name: Restore Android workspace with retries")[1].split("\n      - ")[0];
   const cacheKey = save.match(/^\s+key: (.+)$/m)[1];
   const restoreKey = restore.match(/^\s+key: (.+)$/m)[1];
   assert.equal(restoreKey, `\${{ steps.rust_identity.outputs.prefix }}-${cacheKey}`);

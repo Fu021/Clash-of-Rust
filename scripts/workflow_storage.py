@@ -9,7 +9,7 @@ import urllib.error
 from linux_compatibility_targets import TARGETS
 from workflow_artifacts import release_module
 
-BUDGET = 30 * 1024**3
+BUDGET = 10 * 1024**3
 VM_TOOL_CACHE_PREFIXES = tuple(sorted({
     entry['vm_cache_prefix'] for targets in TARGETS.values()
     for target in targets if (entry := target.matrix_entry(published_update=True))['qemu']
@@ -73,10 +73,8 @@ def retired(key):
         return False
     if key.startswith('linux-host-apt-'):
         return not key.startswith(VM_TOOL_CACHE_PREFIXES)
-    if re.match(r'^native-(?:(?:main|release)-v\d+-|release-)?(?:linux|ubuntu(?:20)?)-', key):
-        return True
     return key.startswith((
-        'action-setup-tailscale/', 'branch-delta-', 'macos-compiler-', 'android-go-',
+        'native-', 'action-setup-tailscale/', 'branch-delta-', 'macos-compiler-', 'android-go-',
         'runtime-v1-', 'resources-', 'source-',
         'gradle-', 'tools-nsis-', 'skia-source-', 'linux-python-ubuntu20-',
         'linux-cloud-ubuntu20-', 'linux-apt-ubuntu20-', 'linux-image-ubuntu20-', 'linux-build-', 'linux-prepared-',
