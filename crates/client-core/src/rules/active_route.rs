@@ -2,6 +2,7 @@
 //! connections through different groups. Resolve groups to their selected leaf.
 use crate::{api::Proxies, rule_manager::parts};
 use anyhow::Result;
+use std::collections::BTreeMap;
 use yaml_serde::Value;
 
 pub const MAX_DEPTH: usize = 16;
@@ -64,6 +65,37 @@ pub fn active_chain_groups<'a>(active: Option<&str>, proxies: &'a Proxies) -> Ve
                 .is_some_and(|proxy| !proxy.all.is_empty())
         })
         .collect()
+}
+/// Determines whether a proxy group should be displayed expanded.
+/// Explicit user overrides win over defaults; otherwise groups on the active
+/// routing chain and leading search matches expand automatically.
+pub fn group_expanded(
+    name: &str,
+    active_chain: &[&str],
+    query: &str,
+    index: usize,
+    search_expansion_limit: usize,
+    overrides: &BTreeMap<String, bool>,
+) -> bool {
+    overrides.get(name).copied().unwrap_or_else(|| {
+        active_chain.contains(&name) || (!query.is_empty() && index < search_expansion_limit)
+    })
+}
+/// Clears manual collapse overrides along a newly selected group's chain so the
+/// chosen branch expands automatically while preserving manual expand choices.
+pub fn clear_collapsed_for_selected_group(
+    overrides: &mut BTreeMap<String, bool>,
+    selected_node: &str,
+    proxies: &Proxies,
+) -> Vec<String> {
+    let mut cleared = Vec::new();
+    for group in active_chain_groups(Some(selected_node), proxies) {
+        if matches!(overrides.get(group), Some(false)) {
+            overrides.remove(group);
+        }
+        cleared.push(group.to_owned());
+    }
+    cleared
 }
 /// Orders proxy groups for display. The active group and the groups on its
 /// current chain come first in chain order. The entry group that the current
@@ -211,6 +243,114 @@ mod tests {
         assert!(active_chain_groups(Some("ca-leaf"), &proxies).is_empty());
         assert!(active_chain_groups(Some("Missing"), &proxies).is_empty());
         assert!(active_chain_groups(None, &proxies).is_empty());
+    }
+    #[test]
+    fn group_expansion_distinguishes_manual_overrides_from_active_chain_defaults() {
+        let proxies: Proxies = serde_json::from_value(serde_json::json!({"proxies": {
+            "Proxy": {"type":"Selector", "now":"Germany", "all":["Germany", "Canada"]},
+            "Germany": {"type":"Selector", "now":"Germany01", "all":["Germany01", "de-leaf"]},
+            "Germany01": {"type":"URLTest", "now":"de-leaf", "all":["de-leaf"]},
+            "Canada": {"type":"Selector", "now":"Canada01", "all":["Canada01", "ca-leaf"]},
+            "Canada01": {"type":"URLTest", "now":"ca-leaf", "all":["ca-leaf"]},
+            "Streaming": {"type":"Selector", "now":"de-leaf", "all":["de-leaf"]},
+            "de-leaf": {"type":"Trojan"},
+            "ca-leaf": {"type":"Trojan"}
+        }}))
+        .unwrap();
+        let mut overrides = BTreeMap::new();
+        let germany_chain = active_chain_groups(Some("Proxy"), &proxies);
+        assert!(group_expanded(
+            "Germany",
+            &germany_chain,
+            "",
+            1,
+            4,
+            &overrides
+        ));
+        assert!(group_expanded(
+            "Germany01",
+            &germany_chain,
+            "",
+            2,
+            4,
+            &overrides
+        ));
+        assert!(!group_expanded(
+            "Canada",
+            &germany_chain,
+            "",
+            3,
+            4,
+            &overrides
+        ));
+        // Manual expand survives chain changes; manual collapse blocks automatic expansion.
+        overrides.insert("Streaming".into(), true);
+        overrides.insert("Canada".into(), false);
+        overrides.insert("Canada01".into(), true);
+        let mut canada_proxies = proxies.clone();
+        canada_proxies.proxies.get_mut("Proxy").unwrap().now = "Canada".into();
+        let canada_chain = active_chain_groups(Some("Proxy"), &canada_proxies);
+        assert!(!group_expanded(
+            "Germany",
+            &canada_chain,
+            "",
+            3,
+            4,
+            &overrides
+        ));
+        assert!(!group_expanded(
+            "Germany01",
+            &canada_chain,
+            "",
+            4,
+            4,
+            &overrides
+        ));
+        assert!(group_expanded(
+            "Streaming",
+            &canada_chain,
+            "",
+            5,
+            4,
+            &overrides
+        ));
+        assert!(!group_expanded(
+            "Canada",
+            &canada_chain,
+            "",
+            1,
+            4,
+            &overrides
+        ));
+        // Explicitly selecting Canada clears its manual collapse while preserving manual expand.
+        assert_eq!(
+            clear_collapsed_for_selected_group(&mut overrides, "Canada", &canada_proxies),
+            ["Canada", "Canada01"]
+        );
+        assert!(!overrides.contains_key("Canada"));
+        assert_eq!(overrides.get("Canada01"), Some(&true));
+        assert!(group_expanded(
+            "Canada",
+            &canada_chain,
+            "",
+            1,
+            4,
+            &overrides
+        ));
+        assert!(group_expanded(
+            "Canada01",
+            &canada_chain,
+            "",
+            2,
+            4,
+            &overrides
+        ));
+        // Selecting a leaf node leaves manual overrides untouched.
+        assert!(
+            clear_collapsed_for_selected_group(&mut overrides, "ca-leaf", &canada_proxies)
+                .is_empty()
+        );
+        assert_eq!(overrides.get("Streaming"), Some(&true));
     }
     #[test]
     fn mode_and_first_fallback_determine_the_default_route() {

@@ -1415,6 +1415,7 @@ async fn run_loop(
                     state.page = page;
                     state.query.clear();
                     state.group_expansion.clear();
+                    state.node_pages.clear();
                     state.group_page = 0;
                     state.profile_page = 0;
                     state.connection_page.reset();
@@ -3392,6 +3393,13 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 )
             );
             session.api.select(&a, &b).await?;
+            for group in core::active_route::clear_collapsed_for_selected_group(
+                &mut state.group_expansion,
+                &b,
+                &session.proxies,
+            ) {
+                state.node_pages.remove(group.as_str());
+            }
         }
         MobileIntent::SavePorts => {
             ensure!(

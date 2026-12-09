@@ -124,10 +124,14 @@ pub(crate) fn group_expanded(
     index: usize,
     overrides: &BTreeMap<String, bool>,
 ) -> bool {
-    overrides
-        .get(name)
-        .copied()
-        .unwrap_or_else(|| active_chain.contains(&name) || (!query.is_empty() && index < 4))
+    clash_mobile_runtime::core::active_route::group_expanded(
+        name,
+        active_chain,
+        query,
+        index,
+        4,
+        overrides,
+    )
 }
 
 pub(crate) fn connection_sort(value: &str) -> Sort {

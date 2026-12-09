@@ -94,6 +94,7 @@ pub(super) struct Reply {
     pub(super) profile_edit: bool,
     pub(super) profile_import: bool,
     pub(super) profile_updated: bool,
+    pub(super) selected_node: Option<String>,
     pub(super) scope: Scope,
     pub(super) start_requested: bool,
     pub(super) settings: Settings,
@@ -153,6 +154,10 @@ pub(super) async fn execute(
     let profile_edit = matches!(&action, Action::EditProfile(..));
     let profile_import = matches!(&action, Action::Import(..));
     let updating_profile = matches!(&action, Action::UpdateProfile(_));
+    let selected_node = match &action {
+        Action::Select(_, node) => Some(node.clone()),
+        _ => None,
+    };
     let refresh_tray = matches!(
         action,
         Action::RefreshTray
@@ -563,6 +568,7 @@ pub(super) async fn execute(
         profile_edit,
         profile_import,
         profile_updated,
+        selected_node: notice.is_ok().then_some(selected_node).flatten(),
         tray_nodes,
         scope,
         start_requested,

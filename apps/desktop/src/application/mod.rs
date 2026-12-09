@@ -509,8 +509,7 @@ struct App {
     copy_request: Option<desktop_view::CopyRequest>,
     copy_result: Option<(i32, bool)>,
     hidden_ticks: u8,
-    expanded: BTreeSet<String>,
-    focus_active_group: bool,
+    group_expansion: BTreeMap<String, bool>,
     group_offsets: BTreeMap<String, usize>,
     testing_groups: BTreeSet<String>,
     node_delays: BTreeMap<String, u32>,
@@ -806,8 +805,7 @@ impl App {
             copy_request: None,
             copy_result: None,
             hidden_ticks: 0,
-            expanded: BTreeSet::new(),
-            focus_active_group: false,
+            group_expansion: BTreeMap::new(),
             group_offsets: BTreeMap::new(),
             testing_groups: BTreeSet::new(),
             node_delays: BTreeMap::new(),
@@ -1585,7 +1583,8 @@ impl App {
                 self.fake_ip_input.clear();
                 self.fake_ip_error.clear();
                 self.page = page;
-                self.focus_active_group = page == Page::Proxies;
+                self.group_expansion.clear();
+                self.group_offsets.clear();
                 self.log_detail = None;
                 self.clear_connection_detail();
                 self.query.clear();
@@ -1606,7 +1605,6 @@ impl App {
                 return self.dispatch(Action::Refresh);
             }
             Message::Query(value) => {
-                self.focus_active_group = false;
                 if self.page == Page::Rules {
                     self.rule_state.clear_selection();
                 }
@@ -1629,7 +1627,6 @@ impl App {
                 return self.dispatch(Action::NodeSort(mode));
             }
             Message::GroupPagination(paginated) => {
-                self.focus_active_group = false;
                 self.list_offset = 0;
                 self.proxy_order.get_mut().clear();
                 return self.dispatch(Action::GroupPagination(paginated));
@@ -1683,7 +1680,6 @@ impl App {
                 self.site_show_results = false;
             }
             Message::ListPage(offset) => {
-                self.focus_active_group = false;
                 self.list_offset = offset;
             }
             Message::ProfileName(value) => self.profile_name = value,
@@ -1965,10 +1961,8 @@ impl App {
                 return self.dispatch(action);
             }
             Message::ToggleGroup(group) => {
-                self.focus_active_group = false;
-                if !self.expanded.remove(&group) {
-                    self.expanded.insert(group);
-                }
+                let expanded = !self.proxy_group_expanded(&group);
+                self.group_expansion.insert(group, expanded);
             }
             Message::GroupDelay(group) => {
                 if !self.snapshot.running
@@ -2044,7 +2038,6 @@ impl App {
             }
 
             Message::GroupPage(group, next) => {
-                self.focus_active_group = false;
                 let offset = self.group_offsets.entry(group).or_default();
                 *offset = if next {
                     offset.saturating_add(PAGE_SIZE)
@@ -2595,7 +2588,7 @@ impl App {
                     self.cancel_delay_checks();
                     self.node_delays.clear();
                     self.proxy_order.get_mut().clear();
-                    self.expanded.clear();
+                    self.group_expansion.clear();
                     self.group_offsets.clear();
                     self.cancel_site_checks();
                     self.claude.close();
@@ -2651,25 +2644,21 @@ impl App {
                         );
                     }
                     if reply.scope == Scope::Proxies && snapshot.running {
-                        if self.page == Page::Proxies && self.focus_active_group {
-                            let active_chain = clash_client_core::active_route::active_chain_groups(
-                                snapshot.active_group.as_deref(),
-                                &snapshot.proxies,
-                            );
-                            if !active_chain.is_empty() {
-                                for group in active_chain {
-                                    self.expanded.insert(group.to_owned());
-                                    self.group_offsets.remove(group);
-                                }
-                                self.focus_active_group = false;
-                            } else if snapshot.mode == "direct" {
-                                self.focus_active_group = false;
+                        if let Some(selected) = reply.selected_node.as_deref() {
+                            for group in
+                                clash_client_core::active_route::clear_collapsed_for_selected_group(
+                                    &mut self.group_expansion,
+                                    selected,
+                                    &snapshot.proxies,
+                                )
+                            {
+                                self.group_offsets.remove(group.as_str());
                             }
                         }
                         self.proxy_order.get_mut().clear();
                         let proxies = &snapshot.proxies.proxies;
-                        self.expanded
-                            .retain(|name| proxies.contains_key(name.as_str()));
+                        self.group_expansion
+                            .retain(|name, _| proxies.contains_key(name.as_str()));
                         self.group_offsets
                             .retain(|name, _| proxies.contains_key(name.as_str()));
                         let members = proxies
@@ -3600,7 +3589,7 @@ mod memory_tests {
             }
         }))
         .unwrap();
-        app.expanded.insert(group_name.into());
+        app.group_expansion.insert(group_name.into(), true);
 
         let (total, groups) = app.proxy_rows();
         assert_eq!(total, 1);
@@ -3833,6 +3822,7 @@ mod async_state_tests {
             profile_edit: false,
             profile_import: false,
             profile_updated: false,
+            selected_node: None,
             scope: Scope::Home,
             start_requested: true,
             settings: app.settings.clone(),
@@ -3865,6 +3855,7 @@ mod async_state_tests {
             profile_edit: false,
             profile_import: false,
             profile_updated: false,
+            selected_node: None,
             scope: Scope::Other,
             start_requested: false,
             settings: app.settings.clone(),
@@ -3889,6 +3880,7 @@ mod async_state_tests {
             profile_edit: false,
             profile_import: false,
             profile_updated: false,
+            selected_node: None,
             scope: Scope::Home,
             start_requested: true,
             settings: app.settings.clone(),

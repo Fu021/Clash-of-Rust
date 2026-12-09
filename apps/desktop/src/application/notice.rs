@@ -382,6 +382,7 @@ mod tests {
             profile_edit: false,
             profile_import: false,
             profile_updated: false,
+            selected_node: None,
             scope: Scope::Other,
             start_requested: false,
             settings: Settings {

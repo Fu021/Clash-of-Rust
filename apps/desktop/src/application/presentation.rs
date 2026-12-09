@@ -114,9 +114,10 @@ fn connection_details(
 }
 
 impl App {
-    pub(super) fn proxy_rows(&self) -> (usize, Vec<(GroupItem, Vec<NodePair>)>) {
-        let language = self.presentation_language;
-        let query = self.query.to_lowercase();
+    fn filtered_proxy_groups(
+        &self,
+        query: &str,
+    ) -> Vec<(&clash_of_rust::api::Text, &clash_of_rust::api::Proxy)> {
         let mut groups: Vec<_> = self
             .snapshot
             .proxies
@@ -124,8 +125,8 @@ impl App {
             .iter()
             .filter(|(group, proxy)| {
                 !proxy.all.is_empty()
-                    && (contains_query(group, &query)
-                        || proxy.all.iter().any(|node| contains_query(node, &query)))
+                    && (contains_query(group, query)
+                        || proxy.all.iter().any(|node| contains_query(node, query)))
             })
             .collect();
         clash_client_core::active_route::arrange_groups(
@@ -134,6 +135,54 @@ impl App {
             &self.snapshot.mode,
             self.snapshot.active_group.as_deref(),
             self.snapshot.route_group.as_deref(),
+            &self.snapshot.proxies,
+        );
+        groups
+    }
+
+    pub(super) fn proxy_group_expanded(&self, group_name: &str) -> bool {
+        let query = self.query.to_lowercase();
+        let active_chain = clash_client_core::active_route::active_chain_groups(
+            self.snapshot.active_group.as_deref(),
+            &self.snapshot.proxies,
+        );
+        let index = if query.is_empty() {
+            usize::MAX
+        } else {
+            let groups = self.filtered_proxy_groups(&query);
+            let total = groups.len();
+            let offset = if self.settings.proxy_groups_paginated {
+                self.list_offset
+                    .min(total.saturating_sub(1) / GROUP_PAGE_SIZE * GROUP_PAGE_SIZE)
+            } else {
+                0
+            };
+            let end = if self.settings.proxy_groups_paginated {
+                (offset + GROUP_PAGE_SIZE).min(total)
+            } else {
+                total
+            };
+            groups[offset..end]
+                .iter()
+                .position(|(name, _)| name.as_str() == group_name)
+                .unwrap_or(usize::MAX)
+        };
+        clash_client_core::active_route::group_expanded(
+            group_name,
+            &active_chain,
+            &query,
+            index,
+            GROUP_SEARCH_EXPANSION_LIMIT,
+            &self.group_expansion,
+        )
+    }
+
+    pub(super) fn proxy_rows(&self) -> (usize, Vec<(GroupItem, Vec<NodePair>)>) {
+        let language = self.presentation_language;
+        let query = self.query.to_lowercase();
+        let groups = self.filtered_proxy_groups(&query);
+        let active_chain = clash_client_core::active_route::active_chain_groups(
+            self.snapshot.active_group.as_deref(),
             &self.snapshot.proxies,
         );
         let total = groups.len();
@@ -153,8 +202,14 @@ impl App {
         orders.retain(|name, _| {
             visible.iter().enumerate().any(|(index, (group, _))| {
                 *group == name
-                    && (self.expanded.contains(name.as_str())
-                        || (!query.is_empty() && index < GROUP_SEARCH_EXPANSION_LIMIT))
+                    && clash_client_core::active_route::group_expanded(
+                        name.as_str(),
+                        &active_chain,
+                        &query,
+                        index,
+                        GROUP_SEARCH_EXPANSION_LIMIT,
+                        &self.group_expansion,
+                    )
             })
         });
         let mut rows = Vec::with_capacity(visible.len());
@@ -162,8 +217,14 @@ impl App {
         let unknown_kind = SharedString::from("");
         for (index, &(group, proxy)) in visible.iter().enumerate() {
             let group_name = SharedString::from(group.shared());
-            let expanded = self.expanded.contains(group.as_str())
-                || (!query.is_empty() && index < GROUP_SEARCH_EXPANSION_LIMIT);
+            let expanded = clash_client_core::active_route::group_expanded(
+                group.as_str(),
+                &active_chain,
+                &query,
+                index,
+                GROUP_SEARCH_EXPANSION_LIMIT,
+                &self.group_expansion,
+            );
             let mut pairs = Vec::new();
             let mut count = 0;
             let mut start = 0;

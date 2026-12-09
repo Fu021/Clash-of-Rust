@@ -1494,6 +1494,7 @@ fn connection_sort_clicks_redraw_the_header_immediately_and_third_click_restores
                 profile_edit: false,
                 profile_import: false,
                 profile_updated: false,
+                selected_node: None,
                 scope: Scope::Connections,
                 start_requested: false,
                 settings: app.settings.clone(),
@@ -1566,6 +1567,7 @@ fn connection_detail_exposes_all_fields_and_copies_the_same_values() {
         profile_edit: false,
         profile_import: false,
         profile_updated: false,
+        selected_node: None,
         scope: Scope::Connections,
         start_requested: false,
         settings: app.settings.clone(),
@@ -2543,7 +2545,7 @@ fn node_sort_popup_dispatches_each_clicked_option_and_reorders_real_models() {
     ui_testing::initialize(950, 700);
     let mut app = fixture(Page::Proxies);
     app.busy = true; // retain effects for inspection without starting a real core
-    app.expanded.insert("Proxy".into());
+    app.group_expansion.insert("Proxy".into(), true);
     app.snapshot.proxies = serde_json::from_value(serde_json::json!({"proxies": {
         "Proxy": {"type":"Selector", "now":"node2", "all":["node10","node2","node1"]},
         "node10": {"type":"AnyTLS", "history":[{"delay":20}]},
@@ -2673,6 +2675,7 @@ fn appearance_remains_interactive_while_geo_owns_the_engine_and_late_reply_canno
         profile_edit: false,
         profile_import: false,
         profile_updated: false,
+        selected_node: None,
         scope: Scope::Other,
         start_requested: false,
         settings: old_settings,
@@ -3611,7 +3614,7 @@ fn node_names_reach_all_views_without_rewriting_prefixes_or_emoji() {
     ui_testing::initialize(950, 700);
     let mut app = fixture(Page::Proxies);
     let group_name = "🚀 策略组 ❤️";
-    app.expanded.insert(group_name.into());
+    app.group_expansion.insert(group_name.into(), true);
     let nodes = [
         "🇺🇸 美国 01",
         "日本 01",
@@ -4967,7 +4970,7 @@ fn copy_feedback_waits_for_matching_native_ack_and_resets_without_resizing() {
 fn motion_group_collapse_is_persisted_before_exit_and_navigation_drops_nodes() {
     ui_testing::initialize(950, 700);
     let mut app = fixture(Page::Proxies);
-    app.expanded.insert("Proxy".into());
+    app.group_expansion.insert("Proxy".into(), true);
     app.snapshot.proxies = serde_json::from_value(serde_json::json!({"proxies": {
         "Proxy": {"type":"Selector", "now":"one", "all":["one"]},
         "one": {"type":"AnyTLS", "history":[{"delay":20}]}
@@ -4992,7 +4995,7 @@ fn motion_group_collapse_is_persisted_before_exit_and_navigation_drops_nodes() {
         assert!(events.borrow().is_empty());
         let _ = app.ui_intent(intent, &a, &b);
         app.present_slint(&data, &mut models);
-        assert_eq!(app.expanded.contains("Proxy"), expanded);
+        assert_eq!(app.proxy_group_expanded("Proxy"), expanded);
         assert_eq!(
             data.get_groups().row_data(0).unwrap().nodes.row_count(),
             usize::from(expanded)
@@ -5004,7 +5007,7 @@ fn motion_group_collapse_is_persisted_before_exit_and_navigation_drops_nodes() {
     app.present_slint(&data, &mut models);
     motion_frame(&window, 250);
     assert_eq!(models.groups.row_count(), 0);
-    assert!(!app.expanded.contains("Proxy"));
+    assert!(!app.proxy_group_expanded("Proxy"));
     assert!(
         events.borrow().is_empty(),
         "no delayed group command after leaving"
@@ -5173,6 +5176,7 @@ fn synchronized_reply(app: &App) -> Reply {
         profile_edit: false,
         profile_import: false,
         profile_updated: false,
+        selected_node: None,
         scope: app.page.scope(),
         start_requested: false,
         settings: app.settings.clone(),
@@ -5995,7 +5999,6 @@ fn entering_proxies_pins_and_expands_the_actual_group_without_reopening_a_manual
     let mut app = fixture(Page::Home);
     let _ = app.ui_intent(Intent::Navigate, "1", "");
     assert_eq!(app.page, Page::Proxies);
-    assert!(app.focus_active_group);
     let mut reply = synchronized_reply(&app);
     reply.scope = Scope::Proxies;
     reply.snapshot = Some(Snapshot {
@@ -6011,7 +6014,6 @@ fn entering_proxies_pins_and_expands_the_actual_group_without_reopening_a_manual
         ..Default::default()
     });
     let _ = app.update(Message::Finished(Box::new(reply)));
-    assert!(app.focus_active_group);
     assert!(!app.proxy_rows().1.iter().any(|(group, _)| group.expanded));
     let mut reply = synchronized_reply(&app);
     reply.scope = Scope::Proxies;
@@ -6019,7 +6021,6 @@ fn entering_proxies_pins_and_expands_the_actual_group_without_reopening_a_manual
     snapshot.active_group = Some("ZZ Active".into());
     reply.snapshot = Some(snapshot);
     let _ = app.update(Message::Finished(Box::new(reply)));
-    assert!(!app.focus_active_group);
     let (_, groups) = app.proxy_rows();
     assert_eq!(groups[0].0.id.as_str(), "ZZ Active");
     assert!(groups[0].0.expanded);
@@ -6032,9 +6033,11 @@ fn entering_proxies_pins_and_expands_the_actual_group_without_reopening_a_manual
     assert!(!app.proxy_rows().1[0].0.expanded);
     app.query = "Unused".into();
     assert_eq!(app.proxy_rows().1[0].0.id.as_str(), "AA Unused");
+    assert!(app.proxy_rows().1[0].0.expanded);
     app.snapshot.active_group = None;
     app.query.clear();
     assert_eq!(app.proxy_rows().1[0].0.id.as_str(), "AA Unused");
+    assert!(!app.proxy_rows().1[0].0.expanded);
 }
 
 #[test]
@@ -6042,7 +6045,7 @@ fn entering_proxies_pins_and_expands_the_entire_active_chain_without_reopening_c
     let mut app = fixture(Page::Home);
     app.group_offsets.insert("Canada".into(), PAGE_SIZE);
     let _ = app.ui_intent(Intent::Navigate, "1", "");
-    assert!(app.focus_active_group);
+    assert!(!app.group_offsets.contains_key("Canada"));
     let mut reply = synchronized_reply(&app);
     reply.scope = Scope::Proxies;
     reply.snapshot = Some(Snapshot {
@@ -6062,8 +6065,6 @@ fn entering_proxies_pins_and_expands_the_entire_active_chain_without_reopening_c
         ..Default::default()
     });
     let _ = app.update(Message::Finished(Box::new(reply)));
-    assert!(!app.focus_active_group);
-    assert!(!app.group_offsets.contains_key("Canada"));
     let (_, groups) = app.proxy_rows();
     let order: Vec<(&str, bool)> = groups
         .iter()
@@ -6126,22 +6127,128 @@ fn entering_proxies_pins_and_expands_the_entire_active_chain_without_reopening_c
 }
 
 #[test]
+fn switching_active_chain_collapses_only_auto_expanded_groups_and_reentering_proxies_resets() {
+    let mut app = fixture(Page::Home);
+    let _ = app.ui_intent(Intent::Navigate, "1", "");
+    let mut reply = synchronized_reply(&app);
+    reply.scope = Scope::Proxies;
+    reply.snapshot = Some(Snapshot {
+        running: true,
+        mode: "rule".into(),
+        active_group: Some("Proxy".into()),
+        route_group: Some("Proxy".into()),
+        proxies: serde_json::from_value(serde_json::json!({"proxies": {
+            "Canada": {"type":"Selector", "now":"Canada01", "all":["Canada01", "ca-leaf"]},
+            "Canada01": {"type":"URLTest", "now":"ca-leaf", "all":["ca-leaf"]},
+            "Germany": {"type":"Selector", "now":"Germany01", "all":["Germany01", "de-leaf"]},
+            "Germany01": {"type":"URLTest", "now":"de-leaf", "all":["de-leaf"]},
+            "Proxy": {"type":"Selector", "now":"Germany", "all":["Germany", "Canada"]},
+            "Streaming": {"type":"Selector", "now":"de-leaf", "all":["de-leaf"]},
+            "ca-leaf": {"type":"Trojan"},
+            "de-leaf": {"type":"Trojan"}
+        }}))
+        .unwrap(),
+        ..Default::default()
+    });
+    let _ = app.update(Message::Finished(Box::new(reply)));
+    let state = |app: &App| -> Vec<(String, bool)> {
+        app.proxy_rows()
+            .1
+            .into_iter()
+            .map(|(group, _)| (group.id.to_string(), group.expanded))
+            .collect()
+    };
+    assert_eq!(
+        state(&app),
+        [
+            ("Proxy".into(), true),
+            ("Germany".into(), true),
+            ("Germany01".into(), true),
+            ("Canada".into(), false),
+            ("Canada01".into(), false),
+            ("Streaming".into(), false),
+        ]
+    );
+    // Manually expand Streaming and manually collapse Canada (after expanding it once).
+    let _ = app.ui_intent(Intent::ToggleGroup, "Streaming", "");
+    let _ = app.ui_intent(Intent::ToggleGroup, "Canada", "");
+    let _ = app.ui_intent(Intent::ToggleGroup, "Canada", "");
+    assert_eq!(app.group_expansion.get("Streaming"), Some(&true));
+    assert_eq!(app.group_expansion.get("Canada"), Some(&false));
+
+    // A background refresh switching the route to Canada respects Canada's manual collapse,
+    // closes auto-expanded Germany/Germany01, and keeps manually expanded Streaming open.
+    let mut canada_snapshot = app.snapshot.clone();
+    canada_snapshot
+        .proxies
+        .proxies
+        .get_mut("Proxy")
+        .unwrap()
+        .now = "Canada".into();
+    let mut poll = synchronized_reply(&app);
+    poll.scope = Scope::Proxies;
+    poll.snapshot = Some(canada_snapshot.clone());
+    let _ = app.update(Message::Finished(Box::new(poll)));
+    assert_eq!(
+        state(&app),
+        [
+            ("Proxy".into(), true),
+            ("Canada".into(), false),
+            ("Canada01".into(), true),
+            ("Germany".into(), false),
+            ("Germany01".into(), false),
+            ("Streaming".into(), true),
+        ]
+    );
+
+    // Explicitly selecting Canada clears its manual collapse and resets its node page offset.
+    app.group_offsets.insert("Canada".into(), PAGE_SIZE);
+    app.group_offsets.insert("Proxy".into(), PAGE_SIZE);
+    let mut selected = synchronized_reply(&app);
+    selected.scope = Scope::Proxies;
+    selected.selected_node = Some("Canada".into());
+    selected.snapshot = Some(canada_snapshot.clone());
+    let _ = app.update(Message::Finished(Box::new(selected)));
+    assert!(!app.group_offsets.contains_key("Canada"));
+    assert_eq!(app.group_offsets.get("Proxy"), Some(&PAGE_SIZE));
+    assert_eq!(
+        state(&app),
+        [
+            ("Proxy".into(), true),
+            ("Canada".into(), true),
+            ("Canada01".into(), true),
+            ("Germany".into(), false),
+            ("Germany01".into(), false),
+            ("Streaming".into(), true),
+        ]
+    );
+
+    // Manually collapse Canada again, then navigate to Subscriptions and back to Proxies:
+    // manual overrides and node offsets reset so only the active chain is expanded.
+    let _ = app.ui_intent(Intent::ToggleGroup, "Canada", "");
+    let _ = app.ui_intent(Intent::Navigate, "2", "");
+    assert!(app.group_expansion.is_empty());
+    assert!(app.group_offsets.is_empty());
+    let _ = app.ui_intent(Intent::Navigate, "1", "");
+    let mut returned = synchronized_reply(&app);
+    returned.scope = Scope::Proxies;
+    returned.snapshot = Some(canada_snapshot);
+    let _ = app.update(Message::Finished(Box::new(returned)));
+    assert_eq!(
+        state(&app),
+        [
+            ("Proxy".into(), true),
+            ("Canada".into(), true),
+            ("Canada01".into(), true),
+            ("Germany".into(), false),
+            ("Germany01".into(), false),
+            ("Streaming".into(), false),
+        ]
+    );
+}
+
+#[test]
 fn delayed_active_group_respects_manual_navigation_and_direct_mode() {
-    for (intent, value, extra) in [
-        (Intent::ToggleGroup, "Manual", ""),
-        (Intent::Query, "Manual", ""),
-        (Intent::ListPage, "4", ""),
-        (Intent::GroupPage, "Manual", "true"),
-        (Intent::GroupPagination, "true", ""),
-        (Intent::Navigate, "0", ""),
-    ] {
-        let mut app = fixture(Page::Home);
-        app.busy = true;
-        let _ = app.ui_intent(Intent::Navigate, "1", "");
-        assert!(app.focus_active_group);
-        let _ = app.ui_intent(intent, value, extra);
-        assert!(!app.focus_active_group);
-    }
     let mut app = fixture(Page::Home);
     let _ = app.ui_intent(Intent::Navigate, "1", "");
     let mut reply = synchronized_reply(&app);
@@ -6149,10 +6256,25 @@ fn delayed_active_group_respects_manual_navigation_and_direct_mode() {
     reply.snapshot = Some(Snapshot {
         running: true,
         mode: "direct".into(),
+        proxies: serde_json::from_value(serde_json::json!({"proxies": {
+            "Proxy": {"type":"Selector", "now":"Leaf", "all":["Leaf"]},
+            "Leaf": {"type":"Trojan"}
+        }}))
+        .unwrap(),
         ..Default::default()
     });
     let _ = app.update(Message::Finished(Box::new(reply)));
-    assert!(!app.focus_active_group);
+    assert!(!app.proxy_rows().1.iter().any(|(group, _)| group.expanded));
+    // Manually collapsing Proxy before rule mode arrives keeps Proxy collapsed.
+    app.group_expansion.insert("Proxy".into(), false);
+    let mut rule_reply = synchronized_reply(&app);
+    rule_reply.scope = Scope::Proxies;
+    let mut snapshot = app.snapshot.clone();
+    snapshot.mode = "rule".into();
+    snapshot.active_group = Some("Proxy".into());
+    rule_reply.snapshot = Some(snapshot);
+    let _ = app.update(Message::Finished(Box::new(rule_reply)));
+    assert!(!app.proxy_rows().1[0].0.expanded);
 }
 
 #[test]
@@ -6168,7 +6290,6 @@ fn proxy_groups_default_to_all_and_keep_independent_node_pagination() {
     }
     app.snapshot.proxies = serde_json::from_value(serde_json::json!({"proxies":proxies})).unwrap();
     app.snapshot.active_group = Some("Group 8".into());
-    app.expanded.insert("Group 8".into());
     let (total, groups) = app.proxy_rows();
     assert_eq!(total, 9);
     assert_eq!(groups.len(), 9);
