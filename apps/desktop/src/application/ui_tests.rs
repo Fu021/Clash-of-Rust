@@ -6038,6 +6038,94 @@ fn entering_proxies_pins_and_expands_the_actual_group_without_reopening_a_manual
 }
 
 #[test]
+fn entering_proxies_pins_and_expands_the_entire_active_chain_without_reopening_collapsed_steps() {
+    let mut app = fixture(Page::Home);
+    app.group_offsets.insert("Canada".into(), PAGE_SIZE);
+    let _ = app.ui_intent(Intent::Navigate, "1", "");
+    assert!(app.focus_active_group);
+    let mut reply = synchronized_reply(&app);
+    reply.scope = Scope::Proxies;
+    reply.snapshot = Some(Snapshot {
+        running: true,
+        mode: "rule".into(),
+        active_group: Some("Proxy".into()),
+        route_group: Some("Proxy".into()),
+        proxies: serde_json::from_value(serde_json::json!({"proxies": {
+            "AA Unused": {"type":"Selector", "now":"Leaf", "all":["Leaf"]},
+            "Canada": {"type":"Selector", "now":"Canada01", "all":["Canada01", "Leaf"]},
+            "Canada01": {"type":"URLTest", "now":"Leaf", "all":["Leaf"]},
+            "GLOBAL": {"type":"Selector", "now":"Proxy", "all":["Proxy", "AA Unused"]},
+            "Proxy": {"type":"Selector", "now":"Canada", "all":["Canada", "AA Unused"]},
+            "Leaf": {"type":"Trojan"}
+        }}))
+        .unwrap(),
+        ..Default::default()
+    });
+    let _ = app.update(Message::Finished(Box::new(reply)));
+    assert!(!app.focus_active_group);
+    assert!(!app.group_offsets.contains_key("Canada"));
+    let (_, groups) = app.proxy_rows();
+    let order: Vec<(&str, bool)> = groups
+        .iter()
+        .map(|(group, _)| (group.id.as_str(), group.expanded))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            ("Proxy", true),
+            ("Canada", true),
+            ("Canada01", true),
+            ("AA Unused", false),
+            ("GLOBAL", false),
+        ]
+    );
+    let _ = app.ui_intent(Intent::ToggleGroup, "Canada", "");
+    let mut reply = synchronized_reply(&app);
+    reply.scope = Scope::Proxies;
+    reply.snapshot = Some(app.snapshot.clone());
+    let _ = app.update(Message::Finished(Box::new(reply)));
+    let (_, groups) = app.proxy_rows();
+    let order: Vec<(&str, bool)> = groups
+        .iter()
+        .map(|(group, _)| (group.id.as_str(), group.expanded))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            ("Proxy", true),
+            ("Canada", false),
+            ("Canada01", true),
+            ("AA Unused", false),
+            ("GLOBAL", false),
+        ]
+    );
+    let mut global_snapshot = app.snapshot.clone();
+    global_snapshot.mode = "global".into();
+    global_snapshot.active_group = Some("GLOBAL".into());
+    let _ = app.ui_intent(Intent::Navigate, "0", "");
+    let _ = app.ui_intent(Intent::Navigate, "1", "");
+    let mut reply = synchronized_reply(&app);
+    reply.scope = Scope::Proxies;
+    reply.snapshot = Some(global_snapshot);
+    let _ = app.update(Message::Finished(Box::new(reply)));
+    let (_, groups) = app.proxy_rows();
+    let order: Vec<(&str, bool)> = groups
+        .iter()
+        .map(|(group, _)| (group.id.as_str(), group.expanded))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            ("GLOBAL", true),
+            ("Proxy", true),
+            ("Canada", true),
+            ("Canada01", true),
+            ("AA Unused", false),
+        ]
+    );
+}
+
+#[test]
 fn delayed_active_group_respects_manual_navigation_and_direct_mode() {
     for (intent, value, extra) in [
         (Intent::ToggleGroup, "Manual", ""),

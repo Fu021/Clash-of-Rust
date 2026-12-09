@@ -119,7 +119,7 @@ pub(crate) fn group_matches<'a>(
 
 pub(crate) fn group_expanded(
     name: &str,
-    active: Option<&str>,
+    active_chain: &[&str],
     query: &str,
     index: usize,
     overrides: &BTreeMap<String, bool>,
@@ -127,7 +127,7 @@ pub(crate) fn group_expanded(
     overrides
         .get(name)
         .copied()
-        .unwrap_or_else(|| active == Some(name) || (!query.is_empty() && index < 4))
+        .unwrap_or_else(|| active_chain.contains(&name) || (!query.is_empty() && index < 4))
 }
 
 pub(crate) fn connection_sort(value: &str) -> Sort {
@@ -273,20 +273,19 @@ mod tests {
     #[test]
     fn group_expansion_follows_group_identity_after_filtering_and_pagination() {
         let mut overrides = BTreeMap::new();
-        assert!(group_expanded("active", Some("active"), "", 0, &overrides));
-        assert!(group_expanded("match", None, "query", 0, &overrides));
-        assert!(!group_expanded("later", None, "query", 4, &overrides));
-        overrides.insert("active".into(), false);
+        let chain = ["Proxy", "Canada", "Canada01"];
+        assert!(group_expanded("Proxy", &chain, "", 0, &overrides));
+        assert!(group_expanded("Canada", &chain, "", 1, &overrides));
+        assert!(group_expanded("Canada01", &chain, "", 2, &overrides));
+        assert!(group_expanded("match", &[], "query", 0, &overrides));
+        assert!(!group_expanded("later", &[], "query", 4, &overrides));
+        overrides.insert("Canada".into(), false);
         overrides.insert("later".into(), true);
-        assert!(!group_expanded(
-            "active",
-            Some("active"),
-            "query",
-            0,
-            &overrides
-        ));
-        assert!(group_expanded("later", None, "", 7, &overrides));
-        assert!(!group_expanded("other", None, "", 0, &overrides));
+        assert!(!group_expanded("Canada", &chain, "query", 1, &overrides));
+        assert!(group_expanded("Proxy", &chain, "", 0, &overrides));
+        assert!(group_expanded("Canada01", &chain, "", 2, &overrides));
+        assert!(group_expanded("later", &[], "", 7, &overrides));
+        assert!(!group_expanded("other", &chain, "", 3, &overrides));
     }
 
     #[test]

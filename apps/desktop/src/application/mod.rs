@@ -2652,15 +2652,15 @@ impl App {
                     }
                     if reply.scope == Scope::Proxies && snapshot.running {
                         if self.page == Page::Proxies && self.focus_active_group {
-                            if let Some(group) = &snapshot.active_group
-                                && snapshot
-                                    .proxies
-                                    .proxies
-                                    .get(group.as_str())
-                                    .is_some_and(|proxy| !proxy.all.is_empty())
-                            {
-                                self.expanded.insert(group.clone());
-                                self.group_offsets.remove(group);
+                            let active_chain = clash_client_core::active_route::active_chain_groups(
+                                snapshot.active_group.as_deref(),
+                                &snapshot.proxies,
+                            );
+                            if !active_chain.is_empty() {
+                                for group in active_chain {
+                                    self.expanded.insert(group.to_owned());
+                                    self.group_offsets.remove(group);
+                                }
                                 self.focus_active_group = false;
                             } else if snapshot.mode == "direct" {
                                 self.focus_active_group = false;

@@ -45,6 +45,26 @@ pub fn group<'a>(mode: &str, default: &'a str, proxies: &Proxies) -> Option<&'a 
         .filter(|group| !group.all.is_empty())
         .map(|_| name)
 }
+/// Returns the active group and the nested proxy groups along its current chain
+/// in chain order.
+pub fn active_chain_groups<'a>(active: Option<&str>, proxies: &'a Proxies) -> Vec<&'a str> {
+    let Some(active) = active else {
+        return Vec::new();
+    };
+    let Some((root, _)) = proxies.proxies.get_key_value(active) else {
+        return Vec::new();
+    };
+    snapshot_path(root.as_str(), proxies)
+        .unwrap_or_else(|| vec![root.as_str()])
+        .into_iter()
+        .filter(|name| {
+            proxies
+                .proxies
+                .get(*name)
+                .is_some_and(|proxy| !proxy.all.is_empty())
+        })
+        .collect()
+}
 /// Orders proxy groups for display. The active group and the groups on its
 /// current chain come first in chain order. The entry group that the current
 /// mode ignores goes last: GLOBAL outside global mode, and the rule-mode group
@@ -156,6 +176,41 @@ mod tests {
             order("rule", Some("Missing"), "Proxy"),
             ["Auto", "Proxy", "Streaming", "GLOBAL"]
         );
+    }
+    #[test]
+    fn active_chain_groups_returns_nested_groups_in_chain_order_without_leaves() {
+        let proxies: Proxies = serde_json::from_value(serde_json::json!({"proxies": {
+            "GLOBAL": {"type":"Selector", "now":"Proxy", "all":["Proxy", "Streaming"]},
+            "Proxy": {"type":"Selector", "now":"Canada", "all":["Canada", "Streaming"]},
+            "Canada": {"type":"Selector", "now":"Canada01", "all":["Canada01", "ca-leaf"]},
+            "Canada01": {"type":"URLTest", "now":"ca-leaf", "all":["ca-leaf"]},
+            "Streaming": {"type":"Selector", "now":"DIRECT", "all":["DIRECT"]},
+            "CycleA": {"type":"Selector", "now":"CycleB", "all":["CycleB"]},
+            "CycleB": {"type":"Selector", "now":"CycleA", "all":["CycleA"]},
+            "Provider": {"type":"Selector", "now":"missing-leaf", "all":["missing-leaf"]},
+            "ca-leaf": {"type":"Trojan"}
+        }}))
+        .unwrap();
+        assert_eq!(
+            active_chain_groups(Some("Proxy"), &proxies),
+            ["Proxy", "Canada", "Canada01"]
+        );
+        assert_eq!(
+            active_chain_groups(Some("GLOBAL"), &proxies),
+            ["GLOBAL", "Proxy", "Canada", "Canada01"]
+        );
+        assert_eq!(
+            active_chain_groups(Some("Streaming"), &proxies),
+            ["Streaming"]
+        );
+        assert_eq!(active_chain_groups(Some("CycleA"), &proxies), ["CycleA"]);
+        assert_eq!(
+            active_chain_groups(Some("Provider"), &proxies),
+            ["Provider"]
+        );
+        assert!(active_chain_groups(Some("ca-leaf"), &proxies).is_empty());
+        assert!(active_chain_groups(Some("Missing"), &proxies).is_empty());
+        assert!(active_chain_groups(None, &proxies).is_empty());
     }
     #[test]
     fn mode_and_first_fallback_determine_the_default_route() {
