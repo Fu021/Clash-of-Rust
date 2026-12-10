@@ -2109,10 +2109,9 @@ async fn run_loop(
                 if state.session.running && minutes>0
                     && can_run_active_probe(&state)
                     && last_delay.elapsed()>=Duration::from_secs(minutes as u64*60) && !state.delay_tracker.any_active()
-                    && recovery_job.is_none() {
-                    if start_delay(&mut state, &mut delay_jobs, DelayScope::PeriodicAll, updates.clone()) {
-                        last_delay=std::time::Instant::now();
-                    }
+                    && recovery_job.is_none()
+                    && start_delay(&mut state, &mut delay_jobs, DelayScope::PeriodicAll, updates.clone()) {
+                    last_delay=std::time::Instant::now();
                 }
                 refresh_requested = true;
             }
