@@ -1904,7 +1904,7 @@ public class ProxyTunTest {
                 .put("proxy_mode", "off").put("global_override_enabled", true)
                 .toString().getBytes(StandardCharsets.UTF_8));
         startThemeSettings();
-        assertFalse(MainActivity.diagnostics().optBoolean("dark", true));
+        assertFalse(liveDiagnostics().getBoolean("dark"));
         byte[] expected = exampleTheme();
         File source = File.createTempFile("appearance-", ".cor-theme", context.getCacheDir());
         File installed = seasonalFile("appearance.cor-theme");
@@ -1925,13 +1925,13 @@ public class ProxyTunTest {
                     && seasonalSettings().optBoolean("theme_pack_disabled");
             });
             assertArrayEquals(expected, Files.readAllBytes(installed.toPath()));
-            int notice = MainActivity.diagnostics().optInt("notice_revision");
+            int notice = liveNoticeRevision();
             Files.write(source.toPath(), "not a theme archive".getBytes(StandardCharsets.UTF_8));
             submitThemeFile(source);
             await("Invalid theme did not produce a recoverable error", () -> {
                 JSONObject ui = MainActivity.diagnostics();
-                return ui.optBoolean("notice_error")
-                    && ui.optInt("notice_revision") > notice && ui.optBoolean("theme_pack_installed");
+                return ui.optBoolean("live") && ui.optBoolean("notice_error")
+                    && ui.getInt("notice_revision") > notice && ui.optBoolean("theme_pack_installed");
             });
             assertArrayEquals(expected, Files.readAllBytes(installed.toPath()));
         } finally {
@@ -2032,7 +2032,7 @@ public class ProxyTunTest {
             JSONArray divider = previewBounds(ui, "preview-seasonal-divider");
             return divider != null && Math.abs(divider.getDouble(3) - ui.getDouble("height")) <= 1;
         });
-        JSONObject ui = MainActivity.diagnostics();
+        JSONObject ui = liveDiagnostics();
         JSONArray divider = previewBounds(ui, "preview-seasonal-divider");
         assertEquals("The seasonal divider must start at the window top", 0, divider.getDouble(1), 1);
         assertEquals("The seasonal divider must reach the window bottom", ui.getDouble("height"),
@@ -3069,15 +3069,19 @@ public class ProxyTunTest {
         }
     }
 
-    private static int liveNoticeRevision() throws Exception {
-        int[] revision = new int[1];
-        await("Could not read the live notice revision", () -> {
+    private static JSONObject liveDiagnostics() throws Exception {
+        JSONObject[] snapshot = new JSONObject[1];
+        await("Could not read a live diagnostics snapshot", () -> {
             JSONObject ui = MainActivity.diagnostics();
             if (!ui.optBoolean("live")) return false;
-            revision[0] = ui.getInt("notice_revision");
+            snapshot[0] = ui;
             return true;
         });
-        return revision[0];
+        return snapshot[0];
+    }
+
+    private static int liveNoticeRevision() throws Exception {
+        return liveDiagnostics().getInt("notice_revision");
     }
 
     private static void awaitProtectionDenial(long request, int previousNotice) throws Exception {
