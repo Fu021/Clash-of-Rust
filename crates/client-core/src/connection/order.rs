@@ -166,6 +166,24 @@ pub fn entry_delay(
     })
 }
 
+/// Whether a group member is currently being measured. A nested group without
+/// its own cached measurement mirrors the in-flight state of its selected leaf.
+pub fn entry_testing(
+    name: &str,
+    proxies: &crate::api::Proxies,
+    testing: impl Fn(&str) -> bool,
+    has_own_delay: impl Fn(&str) -> bool,
+) -> bool {
+    if testing(name) {
+        return true;
+    }
+    if has_own_delay(name) {
+        return false;
+    }
+    crate::active_route::from_snapshot(name, proxies)
+        .is_some_and(|leaf| leaf != name && testing(&leaf))
+}
+
 /// Returns the selected chain for a group member, or an empty string for
 /// plain nodes and chains that cannot be resolved from the snapshot.
 pub fn node_chain(name: &str, proxies: &crate::api::Proxies) -> String {
@@ -275,6 +293,30 @@ mod tests {
         assert_eq!(entry_delay("hk", &proxies, measured), Some(42));
         assert_eq!(entry_delay("Idle", &proxies, measured), None);
         assert_eq!(entry_delay("missing", &proxies, measured), None);
+        assert!(entry_testing(
+            "HK",
+            &proxies,
+            |name| name == "hk",
+            |name| name == "Auto",
+        ));
+        assert!(!entry_testing(
+            "HK",
+            &proxies,
+            |name| name == "hk",
+            |name| name == "HK",
+        ));
+        assert!(entry_testing(
+            "Auto",
+            &proxies,
+            |name| name == "Auto",
+            |name| name == "Auto",
+        ));
+        assert!(!entry_testing(
+            "Idle",
+            &proxies,
+            |name| name == "hk",
+            |_| false,
+        ));
     }
 
     #[test]

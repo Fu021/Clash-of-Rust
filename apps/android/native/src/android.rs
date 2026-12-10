@@ -3,6 +3,7 @@ use crate::{
     connection_detail::{
         self, CONNECTIONS_PAGE, Detail, Selection as ConnectionSelection, Status as DetailStatus,
     },
+    delay_state::{DelayScope, DelayTracker},
     list_presentation::{
         self, CONNECTION_PAGE_SIZE, ConnectionPageCursor, ConnectionPager, LogMessage,
     },
@@ -401,9 +402,7 @@ struct State {
     geo: Option<String>,
     geo_updating: bool,
     node_pages: BTreeMap<String, usize>,
-    node_delays: BTreeMap<String, u32>,
-    delay_generation: u64,
-    delay_scope: Option<DelayScope>,
+    delay_tracker: DelayTracker,
     group_expansion: BTreeMap<String, bool>,
     group_page: usize,
     profile_page: usize,
@@ -756,19 +755,18 @@ fn run(app: slint::android::AndroidApp) -> Result<()> {
     Ok(())
 }
 
-#[derive(Clone)]
-enum DelayScope {
-    All,
-    Group(String),
-    Node(String),
-}
 enum Update {
     Subscription(
         u64,
         core::subscription::schedule::PendingUpdate,
         Result<(String, Option<String>)>,
     ),
-    Delays(u64, std::result::Result<BTreeMap<String, u32>, String>),
+    DelayProgress(u64, DelayScope, String, u32),
+    Delays(
+        u64,
+        DelayScope,
+        std::result::Result<BTreeMap<String, u32>, String>,
+    ),
     Unreachable(
         u64,
         u64,
@@ -1212,9 +1210,7 @@ async fn run_loop(
         geo: None,
         geo_updating: false,
         node_pages: BTreeMap::new(),
-        node_delays: BTreeMap::new(),
-        delay_generation: 0,
-        delay_scope: None,
+        delay_tracker: DelayTracker::default(),
         group_expansion: BTreeMap::new(),
         group_page: 0,
         profile_page: 0,
@@ -1275,7 +1271,7 @@ async fn run_loop(
     let mut subscription_job: Option<tokio::task::JoinHandle<()>> = None;
     let mut subscription_generation = 0u64;
     let mut last_subscription_check = std::time::Instant::now() - Duration::from_secs(30);
-    let mut delay_job: Option<tokio::task::JoinHandle<()>> = None;
+    let mut delay_jobs: BTreeMap<DelayScope, tokio::task::JoinHandle<()>> = BTreeMap::new();
     let mut network_job: Option<tokio::task::JoinHandle<()>> = None;
     let mut network_generation = 0u64;
     let mut recovery_job: Option<tokio::task::JoinHandle<()>> = None;
@@ -1333,7 +1329,7 @@ async fn run_loop(
                     | MobileIntent::RestartCore | MobileIntent::Mode | MobileIntent::SelectNode
                     | MobileIntent::ActivateProfile | MobileIntent::ClaudeProtection) {
                     if let Some(job) = recovery_job.take() { job.abort(); }
-                    cancel_delay(&mut state, &mut delay_job);
+                    cancel_delay(&mut state, &mut delay_jobs);
                 }
                 if matches!(intent, MobileIntent::Connect | MobileIntent::Disconnect
                     | MobileIntent::RestartCore | MobileIntent::Mode | MobileIntent::SelectNode
@@ -1564,18 +1560,19 @@ async fn run_loop(
                     if let Some(job) = checks.take() { job.abort(); }
                     state.generation += 1; state.detecting = false;
                 } else if matches!(intent,MobileIntent::NodeDelay|MobileIntent::GroupDelay|MobileIntent::DelayAll) {
-                    if state.delay_scope.is_none() && state.protection_change.is_none() {
-                        if let Some(job) = recovery_job.take() { job.abort(); }
-                        last_delay=std::time::Instant::now();
+                    if state.protection_change.is_none() {
                         let scope=match intent { MobileIntent::GroupDelay=>DelayScope::Group(request.a),
                             MobileIntent::DelayAll=>DelayScope::All,_=>DelayScope::Node(request.a) };
-                        delay_job=Some(start_delay(&mut state,scope,updates.clone()));
+                        if start_delay(&mut state, &mut delay_jobs, scope, updates.clone()) {
+                            if let Some(job) = recovery_job.take() { job.abort(); }
+                            last_delay=std::time::Instant::now();
+                        }
                     }
                 } else if intent == MobileIntent::ClaudeProtection && request.a == "true" {
                     if state.protection_change.is_none() && state.session.settings.claude_protection.is_none()
                         && !state.saved_protection_recovery.is_active() {
                         geo_gate.cancel();
-                        cancel_delay(&mut state,&mut delay_job);
+                        cancel_delay(&mut state,&mut delay_jobs);
                         state.update_generation = state.update_generation.wrapping_add(1);
                         if let Some(job) = update_job.take() { job.abort(); let _ = job.await; }
                         state.update_busy = false; state.update_downloading = false;
@@ -1647,7 +1644,7 @@ async fn run_loop(
                             if matches!(intent,MobileIntent::SelectNode|MobileIntent::ActivateProfile|MobileIntent::UpdateProfile
                                 |MobileIntent::SaveProfile|MobileIntent::DeleteProfile|MobileIntent::RestartCore|MobileIntent::Mode
                                 |MobileIntent::DnsOverride|MobileIntent::FakeIp|MobileIntent::FakeIpAdd|MobileIntent::FakeIpRemove|MobileIntent::FakeIpRestoreDefaults|MobileIntent::Ipv6|MobileIntent::Udp|MobileIntent::SavePorts
-                                |MobileIntent::ClaudeProtection) {cancel_delay(&mut state,&mut delay_job);}
+                                |MobileIntent::ClaudeProtection) {cancel_delay(&mut state,&mut delay_jobs);}
                             if !matches!(intent, MobileIntent::Query | MobileIntent::Copy | MobileIntent::ConnectionSort
                                 | MobileIntent::ConnectionPage | MobileIntent::RulePage
                                 | MobileIntent::LogLevel | MobileIntent::ClearLogs | MobileIntent::ExportLogs | MobileIntent::ExportDiagnostics | MobileIntent::CopyDiagnostics | MobileIntent::ReportIssue | MobileIntent::RuleTextMode
@@ -1730,7 +1727,7 @@ async fn run_loop(
                             state.rule_rows = None;
                             state.overview_epoch = state.overview_epoch.wrapping_add(1);
                             reset_subscription_results(&mut state, &mut checks, &mut claude_jobs);
-                            cancel_delay(&mut state, &mut delay_job);
+                            cancel_delay(&mut state, &mut delay_jobs);
                             if let Some(job) = refresh_job.take() { job.abort(); }
                             refresh_generation += 1;
                             refresh_requested = true;
@@ -1778,53 +1775,100 @@ async fn run_loop(
                         };
                         immediate = true;
                     }
-                    Some(Update::Delays(generation,result)) if generation==state.delay_generation => {
-                        let all=matches!(state.delay_scope,Some(DelayScope::All));
-                        delay_job=None;state.delay_scope=None;
-                        match result {
-                            Ok(values)=> {
-                                let failed=values.values().filter(|&&delay|delay==0).count();
-                                let unavailable = !values.is_empty() && failed == values.len();
-                                state.notice=if unavailable {
-                                    let detail = if state.session.settings.claude_protection.is_some() {
-                                        state.presentation_language.text("请检查 Claude 保护线路。", "Check the Claude protection route.")
-                                    } else {
-                                        state.presentation_language.text("请更换节点；更新失败后会自动尝试直连。", "Choose another node; failed updates will retry directly.")
-                                    };
-                                    match state.presentation_language {
-                                        config::Language::SimplifiedChinese => format!("本次测速：{} 个节点不可达。{detail}", values.len()),
-                                        _ => format!("{} nodes unreachable. {detail}", values.len()),
-                                    }
-                                } else {
-                                    match state.presentation_language {
-                                        config::Language::SimplifiedChinese => format!("测速完成 · {} 项，{} 项超时", values.len(), failed),
-                                        _ => format!("Speed test complete · {} checked, {} timed out", values.len(), failed),
-                                    }
-                                };
-                                state.notice_network_recovery = unavailable;
-                                state.notice_error=failed > 0;
-                                if unavailable && state.session.vpn && recovery_job.is_none()
-                                    && can_run_active_probe(&state)
-                                    && state.session.settings.claude_protection.is_none() {
-                                    let api = state.session.api.clone();
-                                    let settings = serde_json::to_value(&state.session.settings)?;
-                                    let vpn_generation = state.session.platform["vpn_generation"].as_u64().unwrap_or(0);
-                                    let sender = updates.clone();
-                                    recovery_job = Some(tokio::spawn(async move {
-                                        let result = tokio::time::timeout(Duration::from_secs(120),
-                                            api.confirm_all_nodes_unreachable()).await
-                                            .context("全部节点复测超时")
-                                            .and_then(|result| result).map_err(|error| format!("{error:#}"));
-                                        let _ = sender.send(Update::Unreachable(generation, vpn_generation, settings, result)).await;
-                                    }));
-                                }
-                                if all {state.node_delays=values;} else {state.node_delays.extend(values);}
-                            }
-                            Err(error)=>{state.notice=format!("测速失败：{error}");state.notice_error=true;},
+                    Some(Update::DelayProgress(generation, scope, node, delay)) => {
+                        if state.delay_tracker.progress(generation, &scope, node, delay) {
+                            immediate = true;
                         }
-                        immediate=true;refresh_requested=true;
                     }
-                    Some(Update::Unreachable(generation, vpn_generation, settings, result)) if generation == state.delay_generation => {
+                    Some(Update::Delays(generation, scope, result)) => {
+                        if state.delay_tracker.finish(
+                            generation,
+                            &scope,
+                            result.as_ref().ok().cloned(),
+                        ) {
+                            delay_jobs.remove(&scope);
+                            let silent = matches!(scope, DelayScope::PeriodicAll);
+                            match result {
+                                Ok(values) => {
+                                    let failed = values.values().filter(|&&delay| delay == 0).count();
+                                    let unavailable = !values.is_empty() && failed == values.len();
+                                    if unavailable {
+                                        let detail = if state.session.settings.claude_protection.is_some() {
+                                            state.presentation_language.text(
+                                                "请检查 Claude 保护线路。",
+                                                "Check the Claude protection route.",
+                                            )
+                                        } else {
+                                            state.presentation_language.text(
+                                                "请更换节点；更新失败后会自动尝试直连。",
+                                                "Choose another node; failed updates will retry directly.",
+                                            )
+                                        };
+                                        state.notice = match state.presentation_language {
+                                            config::Language::SimplifiedChinese => {
+                                                format!("本次测速：{} 个节点不可达。{detail}", values.len())
+                                            }
+                                            _ => format!("{} nodes unreachable. {detail}", values.len()),
+                                        };
+                                        state.notice_network_recovery = true;
+                                        state.notice_error = true;
+                                    } else if !silent {
+                                        state.notice = match state.presentation_language {
+                                            config::Language::SimplifiedChinese => {
+                                                format!("测速完成 · {} 项，{} 项超时", values.len(), failed)
+                                            }
+                                            _ => format!(
+                                                "Speed test complete · {} checked, {} timed out",
+                                                values.len(),
+                                                failed
+                                            ),
+                                        };
+                                        state.notice_network_recovery = false;
+                                        state.notice_error = failed > 0;
+                                    }
+                                    if unavailable
+                                        && state.session.vpn
+                                        && recovery_job.is_none()
+                                        && can_run_active_probe(&state)
+                                        && state.session.settings.claude_protection.is_none()
+                                    {
+                                        let api = state.session.api.clone();
+                                        let settings = serde_json::to_value(&state.session.settings)?;
+                                        let vpn_generation =
+                                            state.session.platform["vpn_generation"].as_u64().unwrap_or(0);
+                                        let sender = updates.clone();
+                                        recovery_job = Some(tokio::spawn(async move {
+                                            let result = tokio::time::timeout(
+                                                Duration::from_secs(120),
+                                                api.confirm_all_nodes_unreachable(),
+                                            )
+                                            .await
+                                            .context("全部节点复测超时")
+                                            .and_then(|result| result)
+                                            .map_err(|error| format!("{error:#}"));
+                                            let _ = sender
+                                                .send(Update::Unreachable(
+                                                    generation,
+                                                    vpn_generation,
+                                                    settings,
+                                                    result,
+                                                ))
+                                                .await;
+                                        }));
+                                    }
+                                }
+                                Err(error) => {
+                                    if !silent {
+                                        state.notice = format!("测速失败：{error}");
+                                        state.notice_error = true;
+                                    }
+                                }
+                            }
+                            immediate = true;
+                            refresh_requested = true;
+                        }
+                    }
+                    Some(Update::Unreachable(generation, vpn_generation, settings, result)) if generation == state.delay_tracker.generation => {
                         recovery_job = None;
                         if state.session.vpn && can_run_active_probe(&state)
                             && state.session.settings.claude_protection.is_none()
@@ -1872,9 +1916,7 @@ async fn run_loop(
                                         }));
                                     }
                                 }
-                                let members=state.session.proxies.proxies.values().flat_map(|p|p.all.iter().map(|n|n.as_str()))
-                                    .collect::<std::collections::BTreeSet<_>>();
-                                state.node_delays.retain(|name,_|state.session.proxies.proxies.contains_key(name.as_str())||members.contains(name.as_str()));
+                                state.delay_tracker.retain_proxies(&state.session.proxies);
                             }
                             Err(error) => {
                                 if let Some(selection) = selection.as_ref()
@@ -1953,7 +1995,7 @@ async fn run_loop(
                                     Ok(true) => {
                                         network_generation = network_generation.wrapping_add(1);
                                         if let Some(job) = network_job.take() { job.abort(); }
-                                        cancel_delay(&mut state, &mut delay_job);
+                                        cancel_delay(&mut state, &mut delay_jobs);
                                         reset_subscription_results(&mut state, &mut checks, &mut claude_jobs);
                                         state.rule_rows = None;
                                         if let Some(job) = refresh_job.take() { job.abort(); }
@@ -2066,10 +2108,11 @@ async fn run_loop(
                 let minutes=state.session.settings.delay_interval_minutes;
                 if state.session.running && minutes>0
                     && can_run_active_probe(&state)
-                    && last_delay.elapsed()>=Duration::from_secs(minutes as u64*60) && state.delay_scope.is_none()
+                    && last_delay.elapsed()>=Duration::from_secs(minutes as u64*60) && !state.delay_tracker.any_active()
                     && recovery_job.is_none() {
-                    last_delay=std::time::Instant::now();
-                    delay_job=Some(start_delay(&mut state,DelayScope::All,updates.clone()));
+                    if start_delay(&mut state, &mut delay_jobs, DelayScope::PeriodicAll, updates.clone()) {
+                        last_delay=std::time::Instant::now();
+                    }
                 }
                 refresh_requested = true;
             }
@@ -2283,7 +2326,7 @@ async fn run_loop(
                     && !state.update_busy
                     && !state.geo_updating
                     && state.protection_change.is_none()
-                    && state.delay_scope.is_none(),
+                    && !state.delay_tracker.any_active(),
             },
             state.session.native.clone(),
             overview_send.clone(),
@@ -2492,7 +2535,7 @@ async fn run_loop(
     if let Some(job) = log_job {
         job.abort();
     }
-    if let Some(job) = delay_job {
+    for job in delay_jobs.into_values() {
         job.abort();
     }
     if let Some(job) = network_job {
@@ -4122,13 +4165,11 @@ fn bytes(value: u64) -> String {
         format!("{size:.1} {}", units[index])
     }
 }
-fn cancel_delay(state: &mut State, job: &mut Option<tokio::task::JoinHandle<()>>) {
-    if let Some(job) = job.take() {
+fn cancel_delay(state: &mut State, jobs: &mut BTreeMap<DelayScope, tokio::task::JoinHandle<()>>) {
+    for job in std::mem::take(jobs).into_values() {
         job.abort();
     }
-    state.delay_generation = state.delay_generation.wrapping_add(1);
-    state.delay_scope = None;
-    state.node_delays.clear();
+    state.delay_tracker.cancel();
 }
 fn reset_subscription_results(
     state: &mut State,
@@ -4150,28 +4191,67 @@ fn reset_subscription_results(
 }
 fn start_delay(
     state: &mut State,
+    jobs: &mut BTreeMap<DelayScope, tokio::task::JoinHandle<()>>,
     scope: DelayScope,
     send: mpsc::Sender<Update>,
-) -> tokio::task::JoinHandle<()> {
-    state.delay_generation = state.delay_generation.wrapping_add(1);
-    let generation = state.delay_generation;
-    state.delay_scope = Some(scope.clone());
+) -> bool {
+    let Some((generation, scope)) = state.delay_tracker.start(scope, &state.session.proxies) else {
+        return false;
+    };
     let api = state.session.api.clone();
-    tokio::spawn(async move {
-        let result = match scope {
-            DelayScope::All => api.delay_all_nodes().await,
-            DelayScope::Group(name) => api.delay_group(&name).await,
-            DelayScope::Node(name) => api.delay_node(&name).await,
+    let key = scope.clone();
+    let handle = tokio::spawn(async move {
+        if matches!(scope, DelayScope::PeriodicAll) {
+            let result = api.delay_all_nodes().await.map_err(|e| format!("{e:#}"));
+            let _ = send.send(Update::Delays(generation, scope, result)).await;
+            return;
         }
-        .map_err(|e| format!("{e:#}"));
-        let _ = send.send(Update::Delays(generation, result)).await;
-    })
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let task_scope = scope.clone();
+        let task = async move {
+            let mut report = |name: &str, delay: u32| {
+                let _ = tx.send((name.to_owned(), delay));
+            };
+            match task_scope {
+                DelayScope::All => api.delay_all_nodes_with(&mut report).await,
+                DelayScope::Group(name) => api.delay_group_with(&name, &mut report).await,
+                DelayScope::Node(name) => api.delay_node_with(&name, &mut report).await,
+                DelayScope::PeriodicAll => unreachable!(),
+            }
+            .map_err(|e| format!("{e:#}"))
+        };
+        tokio::pin!(task);
+        let result = loop {
+            tokio::select! {
+                biased;
+                Some((node, delay)) = rx.recv() => {
+                    let _ = send
+                        .send(Update::DelayProgress(generation, scope.clone(), node, delay))
+                        .await;
+                }
+                result = &mut task => break result,
+            }
+        };
+        while let Ok((node, delay)) = rx.try_recv() {
+            let _ = send
+                .send(Update::DelayProgress(
+                    generation,
+                    scope.clone(),
+                    node,
+                    delay,
+                ))
+                .await;
+        }
+        let _ = send.send(Update::Delays(generation, scope, result)).await;
+    });
+    jobs.insert(key, handle);
+    true
 }
 struct GroupView {
     name: String,
     group: api::Proxy,
     expanded: bool,
-    nodes: Vec<(String, api::Proxy, String)>,
+    nodes: Vec<(String, api::Proxy, String, bool)>,
     count: usize,
     page: usize,
     testing: bool,
@@ -4311,19 +4391,18 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
         s.settings.proxy_groups_paginated,
     );
     let group_page = (matching_groups.index, matching_groups.total);
-    let measured = |node: &str| {
-        state
-            .node_delays
-            .get(node)
-            .copied()
-            .or_else(|| s.proxies.proxies.get(node).and_then(|n| n.delay))
-    };
     let mut groups = vec![];
     for (index, (name, group)) in matching_groups.items.into_iter().enumerate() {
         let indices = proxy_order::sorted_indices(
             &group.all,
             s.settings.node_sort,
-            |node| proxy_order::entry_delay(node, &s.proxies, measured),
+            |node| {
+                if state.delay_tracker.node_testing(node, &s.proxies) {
+                    None
+                } else {
+                    state.delay_tracker.node_delay(node, &s.proxies)
+                }
+            },
             |node| contains_query(node, &query) || contains_query(name.as_str(), &query),
         );
         let count = indices.len();
@@ -4345,9 +4424,14 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
                     .get(name.as_str())
                     .cloned()
                     .unwrap_or_default();
-                proxy.delay = proxy_order::entry_delay(&name, &s.proxies, measured);
+                let testing = state.delay_tracker.node_testing(&name, &s.proxies);
+                proxy.delay = if testing {
+                    None
+                } else {
+                    state.delay_tracker.node_delay(&name, &s.proxies)
+                };
                 let chain = proxy_order::node_chain(&name, &s.proxies);
-                (name, proxy, chain)
+                (name, proxy, chain, testing)
             })
             .collect();
         groups.push(GroupView {
@@ -4363,8 +4447,7 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
             nodes,
             count,
             page,
-            testing: matches!(&state.delay_scope,Some(DelayScope::All))
-                || matches!(&state.delay_scope,Some(DelayScope::Group(group)) if group==name.as_str()),
+            testing: state.delay_tracker.group_testing(name.as_str()),
         });
     }
     let matching_profiles = list_presentation::profiles(
@@ -4852,7 +4935,7 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
             .as_ref()
             .map_or(3, |consent| consent.remaining() as i32),
         geo_updating: state.geo_updating,
-        delay_busy: state.delay_scope.is_some(),
+        delay_busy: state.delay_tracker.delay_busy(),
         site_summary: report.totals.summary_in(language),
         claude_status: state.claude_status.render(language),
         protection_pending,
@@ -5507,13 +5590,18 @@ fn apply(ui: &AndroidWindow, p: Projection) {
                     let group_id = name.clone();
                     let node_items = nodes
                         .into_iter()
-                        .map(|(name, node, chain)| NodeItem {
+                        .map(|(name, node, chain, testing)| NodeItem {
                             group: group_id.clone().into(),
                             selected: name == group.now.as_str(),
                             name: name.into(),
                             kind: node.kind.to_string().into(),
-                            delay: proxy_order::delay_label_in(node.delay, language).into(),
-                            tone: proxy_order::delay_tone(node.delay),
+                            delay: if testing {
+                                "".into()
+                            } else {
+                                proxy_order::delay_label_in(node.delay, language).into()
+                            },
+                            tone: proxy_order::delay_tone(if testing { None } else { node.delay }),
+                            testing,
                             valid: true,
                             details: chain.into(),
                         })

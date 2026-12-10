@@ -407,7 +407,10 @@ enum Message {
     ToggleGroup(String),
     GroupPage(String, bool),
     GroupDelay(String),
+    GroupDelayProgress(u64, String, String, u32),
     GroupDelayDone(u64, String, Result<BTreeMap<String, u32>, String>),
+    NodeDelay(String),
+    NodeDelayDone(u64, String, Result<u32, String>),
     Tray(tray::Command),
     ShowWindow(Option<desktop_runtime::window::Id>),
     SiteAll,
@@ -511,7 +514,8 @@ struct App {
     hidden_ticks: u8,
     group_expansion: BTreeMap<String, bool>,
     group_offsets: BTreeMap<String, usize>,
-    testing_groups: BTreeSet<String>,
+    testing_groups: BTreeMap<String, BTreeSet<String>>,
+    testing_nodes: BTreeSet<String>,
     node_delays: BTreeMap<String, u32>,
     node_sort: NodeSort,
     proxy_order: RefCell<BTreeMap<clash_of_rust::api::Text, Vec<usize>>>,
@@ -519,6 +523,7 @@ struct App {
     connection_order: RefCell<Option<Vec<usize>>>,
     delay_generation: u64,
     delay_aborters: BTreeMap<String, AbortHandle>,
+    node_delay_aborters: BTreeMap<String, AbortHandle>,
     periodic_aborter: Option<AbortHandle>,
     recovery_aborter: Option<AbortHandle>,
     tray: Option<tray::Guard>,
@@ -807,13 +812,15 @@ impl App {
             hidden_ticks: 0,
             group_expansion: BTreeMap::new(),
             group_offsets: BTreeMap::new(),
-            testing_groups: BTreeSet::new(),
+            testing_groups: BTreeMap::new(),
+            testing_nodes: BTreeSet::new(),
             node_delays: BTreeMap::new(),
             proxy_order: RefCell::new(BTreeMap::new()),
             connection_sort: ConnectionSort::default(),
             connection_order: RefCell::new(None),
             delay_generation: 0,
             delay_aborters: BTreeMap::new(),
+            node_delay_aborters: BTreeMap::new(),
             periodic_aborter: None,
             recovery_aborter: None,
             tray,
@@ -1939,21 +1946,8 @@ impl App {
                 return self.dispatch(Action::Refresh);
             }
             Message::Action(action) => {
-                if let Action::Delay(node) = &action
-                    && self
-                        .snapshot
-                        .proxies
-                        .proxies
-                        .get(node.as_str())
-                        .is_some_and(|proxy| matches!(proxy.kind.as_str(), "URLTest" | "Fallback"))
-                {
-                    return self.update(Message::GroupDelay(node.clone()));
-                }
                 if !matches!(action, Action::UpdateProfile(_)) {
                     self.proxy_order.get_mut().clear();
-                }
-                if let Action::Delay(node) = &action {
-                    self.node_delays.remove(node);
                 }
                 if matches!(action, Action::Activate(_)) {
                     self.node_delays.clear();
@@ -1964,26 +1958,42 @@ impl App {
                 let expanded = !self.proxy_group_expanded(&group);
                 self.group_expansion.insert(group, expanded);
             }
-            Message::GroupDelay(group) => {
+            Message::NodeDelay(node) => {
+                if self
+                    .snapshot
+                    .proxies
+                    .proxies
+                    .get(node.as_str())
+                    .is_some_and(|proxy| matches!(proxy.kind.as_str(), "URLTest" | "Fallback"))
+                {
+                    return self.update(Message::GroupDelay(node));
+                }
                 if !self.snapshot.running
                     || self.working
                     || self.periodic_testing
-                    || self.testing_groups.len() >= 2
-                    || !self.testing_groups.insert(group.clone())
+                    || self.claude.protection_pending.is_some()
+                    || node.is_empty()
+                    || self.is_node_testing_direct(&node)
+                    || self.testing_nodes.len() >= 6
                 {
                     return Task::none();
                 }
-                let engine = self.engine.clone().unwrap();
-                let label = group.clone();
+                let Some(engine) = self.engine.clone() else {
+                    return Task::none();
+                };
+                self.testing_nodes.insert(node.clone());
+                self.node_delays.remove(&node);
+                self.proxy_order.get_mut().clear();
+                let label = node.clone();
                 let generation = self.delay_generation;
                 let (handle, registration) = AbortHandle::new_pair();
-                self.delay_aborters.insert(group.clone(), handle);
+                self.node_delay_aborters.insert(node.clone(), handle);
                 return Task::perform(
                     async move {
                         Abortable::new(
                             async move {
                                 let api = engine.lock().await.api.clone();
-                                api.delay_group(&group).await.map_err(|e| e.to_string())
+                                api.delay(&node).await.map_err(|e| format!("{e:#}"))
                             },
                             registration,
                         )
@@ -1991,8 +2001,121 @@ impl App {
                         .map_err(|_| "测速已取消".into())
                         .and_then(|result| result)
                     },
-                    move |result| Message::GroupDelayDone(generation, label.clone(), result),
+                    move |result| Message::NodeDelayDone(generation, label.clone(), result),
                 );
+            }
+            Message::NodeDelayDone(generation, node, result) => {
+                if generation != self.delay_generation
+                    || self.node_delay_aborters.remove(&node).is_none()
+                {
+                    return Task::none();
+                }
+                self.testing_nodes.remove(&node);
+                self.proxy_order.get_mut().clear();
+                match result {
+                    Ok(delay) => {
+                        self.node_delays.insert(node.clone(), delay);
+                        let message = if delay == 0 {
+                            messages::action_node_delay_failed(self.presentation_language, node)
+                        } else {
+                            messages::action_node_delay(self.presentation_language, delay, node)
+                        };
+                        self.show_notice(message, false);
+                    }
+                    Err(error) => {
+                        let message = match self.presentation_language {
+                            Language::SimplifiedChinese => format!("{node} 测速失败：{error}"),
+                            _ => format!("{node} speed test failed: {error}"),
+                        };
+                        self.show_notice(message, true);
+                    }
+                }
+            }
+            Message::GroupDelay(group) => {
+                if !self.snapshot.running
+                    || self.working
+                    || self.periodic_testing
+                    || self.claude.protection_pending.is_some()
+                    || self.testing_groups.len() >= 2
+                    || self.testing_groups.contains_key(&group)
+                {
+                    return Task::none();
+                }
+                let Some(engine) = self.engine.clone() else {
+                    return Task::none();
+                };
+                let targets =
+                    clash_of_rust::api::delay_group_targets(&self.snapshot.proxies, &group);
+                for node in &targets {
+                    self.node_delays.remove(node);
+                }
+                self.testing_groups.insert(group.clone(), targets);
+                self.proxy_order.get_mut().clear();
+                let label = group.clone();
+                let generation = self.delay_generation;
+                let (handle, registration) = AbortHandle::new_pair();
+                self.delay_aborters.insert(group.clone(), handle);
+                return Task::run(
+                    desktop_runtime::stream::channel(32, async move |output| {
+                        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+                        let task = Abortable::new(
+                            async move {
+                                let api = engine.lock().await.api.clone();
+                                api.delay_group_with(&group, |name, delay| {
+                                    let _ = tx.send((name.to_owned(), delay));
+                                })
+                                .await
+                                .map_err(|e| e.to_string())
+                            },
+                            registration,
+                        );
+                        tokio::pin!(task);
+                        let outcome = loop {
+                            tokio::select! {
+                                biased;
+                                Some((node, delay)) = rx.recv() => {
+                                    let _ = output
+                                        .send(Message::GroupDelayProgress(
+                                            generation,
+                                            label.clone(),
+                                            node,
+                                            delay,
+                                        ))
+                                        .await;
+                                }
+                                result = &mut task => break result,
+                            }
+                        };
+                        while let Ok((node, delay)) = rx.try_recv() {
+                            let _ = output
+                                .send(Message::GroupDelayProgress(
+                                    generation,
+                                    label.clone(),
+                                    node,
+                                    delay,
+                                ))
+                                .await;
+                        }
+                        let final_result = outcome
+                            .map_err(|_| "测速已取消".into())
+                            .and_then(|result| result);
+                        let _ = output
+                            .send(Message::GroupDelayDone(generation, label, final_result))
+                            .await;
+                    }),
+                    |message| message,
+                );
+            }
+            Message::GroupDelayProgress(generation, group, node, delay) => {
+                if generation != self.delay_generation {
+                    return Task::none();
+                }
+                let Some(pending) = self.testing_groups.get_mut(&group) else {
+                    return Task::none();
+                };
+                pending.remove(&node);
+                self.node_delays.insert(node, delay);
+                self.proxy_order.get_mut().clear();
             }
             Message::GroupDelayDone(generation, group, result) => {
                 if generation != self.delay_generation
@@ -2001,6 +2124,7 @@ impl App {
                     return Task::none();
                 }
                 self.testing_groups.remove(&group);
+                self.proxy_order.get_mut().clear();
                 match result {
                     Ok(delays) => {
                         let good = delays.values().filter(|d| **d > 0).count();
@@ -2131,6 +2255,7 @@ impl App {
                     || self.backend_remote
                     || self.settings.claude_protection.is_some()
                     || !self.testing_groups.is_empty()
+                    || !self.testing_nodes.is_empty()
                     || self.exiting
                 {
                     return Task::none();
@@ -3009,6 +3134,9 @@ impl App {
         for (_, handle) in std::mem::take(&mut self.delay_aborters) {
             handle.abort();
         }
+        for (_, handle) in std::mem::take(&mut self.node_delay_aborters) {
+            handle.abort();
+        }
         if let Some(handle) = self.periodic_aborter.take() {
             handle.abort();
         }
@@ -3016,6 +3144,7 @@ impl App {
             handle.abort();
         }
         self.testing_groups.clear();
+        self.testing_nodes.clear();
         self.periodic_testing = false;
     }
 
@@ -3111,16 +3240,40 @@ impl App {
         )
     }
 
+    fn is_node_testing_direct(&self, name: &str) -> bool {
+        self.testing_nodes.contains(name)
+            || self
+                .testing_groups
+                .values()
+                .any(|nodes| nodes.contains(name))
+    }
+
+    fn own_node_delay(&self, name: &str) -> Option<u32> {
+        if self.is_node_testing_direct(name) {
+            return None;
+        }
+        self.node_delays.get(name).copied().or_else(|| {
+            self.snapshot
+                .proxies
+                .proxies
+                .get(name)
+                .and_then(|proxy| proxy.delay)
+        })
+    }
+
     fn node_delay(&self, name: &str) -> Option<u32> {
         proxy_order::entry_delay(name, &self.snapshot.proxies, |name| {
-            self.node_delays.get(name).copied().or_else(|| {
-                self.snapshot
-                    .proxies
-                    .proxies
-                    .get(name)
-                    .and_then(|proxy| proxy.delay)
-            })
+            self.own_node_delay(name)
         })
+    }
+
+    fn node_testing(&self, name: &str) -> bool {
+        proxy_order::entry_testing(
+            name,
+            &self.snapshot.proxies,
+            |name| self.is_node_testing_direct(name),
+            |name| self.own_node_delay(name).is_some(),
+        )
     }
 
     fn reset_site_filters(&mut self) {
@@ -3912,14 +4065,31 @@ mod async_state_tests {
         assert!(old_watch.is_aborted());
         let (new, _) = AbortHandle::new_pair();
         app.delay_aborters.insert("group".into(), new);
-        app.testing_groups.insert("group".into());
+        app.testing_groups
+            .insert("group".into(), BTreeSet::from(["node".into()]));
+        let _ = app.update(Message::GroupDelayProgress(
+            obsolete,
+            "group".into(),
+            "node".into(),
+            999,
+        ));
+        assert!(app.node_testing("node"));
+        assert!(app.node_delays.is_empty());
         let _ = app.update(Message::GroupDelayDone(
             obsolete,
             "group".into(),
             Ok(BTreeMap::from([("node".into(), 999)])),
         ));
-        assert!(app.testing_groups.contains("group"));
+        assert!(app.testing_groups.contains_key("group"));
         assert!(app.node_delays.is_empty());
+        let _ = app.update(Message::GroupDelayProgress(
+            app.delay_generation,
+            "group".into(),
+            "node".into(),
+            42,
+        ));
+        assert!(!app.node_testing("node"));
+        assert_eq!(app.node_delays["node"], 42);
         let _ = app.update(Message::GroupDelayDone(
             app.delay_generation,
             "group".into(),
@@ -3927,6 +4097,104 @@ mod async_state_tests {
         ));
         assert!(app.testing_groups.is_empty());
         assert_eq!(app.node_delays["node"], 42);
+    }
+    #[test]
+    fn progressive_group_and_node_delay_updates_hide_stale_values_and_reveal_each_node() {
+        let mut app = app();
+        app.page = Page::Proxies;
+        app.visible = true;
+        app.snapshot.running = true;
+        app.snapshot.active_group = Some("Proxy".into());
+        app.snapshot.proxies = serde_json::from_str(
+            r#"{"proxies":{"Proxy":{"type":"Selector","now":"Sub","all":["Sub","fast","slow"]},"Sub":{"type":"Selector","now":"fast","all":["fast"]},"fast":{"type":"Socks5","history":[{"delay":120}]},"slow":{"type":"Socks5","history":[{"delay":240}]}}}"#,
+        )
+        .unwrap();
+        app.node_delays.insert("fast".into(), 120);
+        app.node_delays.insert("slow".into(), 240);
+
+        let generation = app.delay_generation;
+        let (handle, _) = AbortHandle::new_pair();
+        app.delay_aborters.insert("Proxy".into(), handle);
+        app.testing_groups.insert(
+            "Proxy".into(),
+            BTreeSet::from(["fast".into(), "slow".into()]),
+        );
+        app.node_delays.remove("fast");
+        app.node_delays.remove("slow");
+
+        // While testing, stale history and cached delays stay hidden; Sub inherits fast's testing state.
+        assert!(app.node_testing("fast"));
+        assert!(app.node_testing("slow"));
+        assert!(app.node_testing("Sub"));
+        assert_eq!(app.node_delay("fast"), None);
+        assert_eq!(app.node_delay("slow"), None);
+        let (_, rows) = app.proxy_rows();
+        let nodes = &rows[0].1;
+        assert!(nodes[0].left.testing && nodes[0].left.delay.is_empty());
+        assert!(nodes[0].right.testing && nodes[0].right.delay.is_empty());
+        assert!(nodes[1].left.testing && nodes[1].left.delay.is_empty());
+
+        // Fast finishes first and is displayed immediately while slow keeps spinning.
+        let _ = app.update(Message::GroupDelayProgress(
+            generation,
+            "Proxy".into(),
+            "fast".into(),
+            18,
+        ));
+        assert!(!app.node_testing("fast"));
+        assert!(!app.node_testing("Sub"));
+        assert!(app.node_testing("slow"));
+        assert_eq!(app.node_delay("fast"), Some(18));
+        assert_eq!(app.node_delay("Sub"), Some(18));
+        assert_eq!(app.node_delay("slow"), None);
+        let (_, rows) = app.proxy_rows();
+        let by_name = |name: &str| {
+            rows[0]
+                .1
+                .iter()
+                .flat_map(|pair| [&pair.left, &pair.right])
+                .find(|item| item.valid && item.name.as_str() == name)
+                .unwrap()
+                .clone()
+        };
+        assert!(!by_name("fast").testing && by_name("fast").delay == "18 ms");
+        assert!(!by_name("Sub").testing && by_name("Sub").delay == "18 ms");
+        assert!(by_name("slow").testing && by_name("slow").delay.is_empty());
+
+        // Failure cleans up any still-pending nodes without writing fake 0 timeouts.
+        let _ = app.update(Message::GroupDelayDone(
+            generation,
+            "Proxy".into(),
+            Err("controller error".into()),
+        ));
+        assert!(!app.node_testing("slow"));
+        assert!(app.testing_groups.is_empty());
+        assert_eq!(app.node_delays.get("slow"), None);
+        assert_eq!(app.node_delays.get("fast"), Some(&18));
+
+        // Single-node delay does not block working state and cancels cleanly.
+        let (old, _) = AbortHandle::new_pair();
+        let watched = old.clone();
+        app.node_delay_aborters.insert("slow".into(), old);
+        app.testing_nodes.insert("slow".into());
+        assert!(app.node_testing("slow"));
+        let obsolete = app.delay_generation;
+        app.cancel_delay_checks();
+        assert!(watched.is_aborted());
+        assert!(!app.node_testing("slow"));
+        let _ = app.update(Message::NodeDelayDone(obsolete, "slow".into(), Ok(33)));
+        assert_eq!(app.node_delays.get("slow"), None);
+
+        let (active, _) = AbortHandle::new_pair();
+        app.node_delay_aborters.insert("slow".into(), active);
+        app.testing_nodes.insert("slow".into());
+        let _ = app.update(Message::NodeDelayDone(
+            app.delay_generation,
+            "slow".into(),
+            Ok(55),
+        ));
+        assert!(!app.node_testing("slow"));
+        assert_eq!(app.node_delays.get("slow"), Some(&55));
     }
     #[test]
     fn late_periodic_result_cannot_replace_current_run() {

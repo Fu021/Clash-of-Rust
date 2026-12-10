@@ -686,6 +686,9 @@ msgstr "Switch to list view"
 msgid "测速 {}，{}"
 msgstr "Test latency for {}, {}"
 
+msgid "正在测速 {}"
+msgstr "Testing latency for {}"
+
 msgid "收起"
 msgstr "Hide"
 

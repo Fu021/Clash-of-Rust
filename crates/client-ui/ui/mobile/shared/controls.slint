@@ -1,4 +1,4 @@
-import { Motion, Entrance, ProgressTrack, CopyFeedback, NoticeCountdown } from "../../components/motion.slint";
+import { Motion, Entrance, ProgressTrack, BusySpinner, CopyFeedback, NoticeCountdown } from "../../components/motion.slint";
 import { Chevron } from "../../components/controls.slint";
 import { BrandIcon } from "../../components/brand.slint";
 import { GeometryTarget } from "../../components/geometry.slint";
@@ -171,6 +171,7 @@ export component MButton inherits Rectangle {
     in property <color> swatch;
     in property <bool> enabled: true;
     in property <bool> busy;
+    in property <bool> spinner;
     in property <bool> success;
     out property <length> press-offset: area.pressed && root.interactive ? 1px : 0px;
     animate press-offset { duration: Motion.fast; easing: ease-out; enabled: Motion.active; }
@@ -180,7 +181,7 @@ export component MButton inherits Rectangle {
     property <length> label-insets: 12px + (root.dropdown ? 24px : 0px) + (root.show-swatch ? 26px : 0px);
     out property <length> natural-width: label.preferred-width + root.label-insets;
     in property <color> text-color: root.primary ? Theme.primary-ink : root.danger ? Theme.danger : root.success ? Theme.success : root.selected ? Theme.accent : Theme.ink;
-    property <bool> interactive: root.enabled && !root.busy && (!MobileView.modal || root.modal-control) && (!MobileView.notice-modal || root.notice-control);
+    property <bool> interactive: root.enabled && !root.busy && !root.spinner && (!MobileView.modal || root.modal-control) && (!MobileView.notice-modal || root.notice-control);
     property <bool> keyboard-focus;
     callback clicked();
     accessible-role: button;
@@ -189,7 +190,7 @@ export component MButton inherits Rectangle {
     forward-focus: keys;
     min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
     height: max(48px, label.preferred-height + (root.compact ? 16px : 24px)); vertical-stretch: 0;
-    opacity: root.enabled || root.busy ? 1 : 0.5;
+    opacity: root.enabled || root.busy || root.spinner ? 1 : 0.5;
     animate opacity { duration: Motion.fast; enabled: Motion.active; }
     surface := Rectangle {
         x: 0px; y: root.compact ? 4px : 0px;
@@ -202,12 +203,18 @@ export component MButton inherits Rectangle {
             : root.primary ? Theme.primary-edge : root.selected || (area.pressed && root.enabled) ? Theme.accent : root.quiet ? transparent : Theme.line;
         animate background, border-color { duration: Motion.fast; enabled: Motion.active; }
         if root.busy: ProgressTrack { y: parent.height - 3px; width: parent.width; indeterminate: true; track: transparent; fill: root.primary ? #ffffff : Theme.accent; }
+        if root.spinner: BusySpinner {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            size: (root.compact ? 16px : 18px) * Theme.text-scale;
+            fill: root.primary ? Theme.primary-ink : Theme.accent;
+        }
     }
     if root.show-swatch: Rectangle {
         x: 12px; y: (parent.height - 16px) / 2 + root.press-offset; width: 16px; height: 16px;
         border-radius: 8px; background: root.swatch;
     }
-    label := MText { y: root.press-offset; width: parent.width - root.label-insets; x: root.show-swatch ? 32px : 6px; height: parent.height;
+    label := MText { visible: !root.spinner; y: root.press-offset; width: parent.width - root.label-insets; x: root.show-swatch ? 32px : 6px; height: parent.height;
         text: root.text; horizontal-alignment: center;
         color: root.text-color;
         font-size: MobileTypography.font-size(root.compact ? 13 : 15);
@@ -224,8 +231,12 @@ export component MButton inherits Rectangle {
             return reject;
         }
     }
-    area := TouchArea { enabled: root.interactive; mouse-cursor: pointer;
-        clicked => { root.keyboard-focus = false; keys.focus(); root.clicked(); }
+    area := TouchArea { enabled: root.interactive || root.busy || root.spinner; mouse-cursor: root.interactive ? pointer : default;
+        clicked => {
+            if root.interactive {
+                root.keyboard-focus = false; keys.focus(); root.clicked();
+            }
+        }
     }
 }
 // Permanent while protection is active: the status is readable everywhere,

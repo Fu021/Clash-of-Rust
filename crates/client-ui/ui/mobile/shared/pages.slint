@@ -147,7 +147,8 @@ component NodeCard inherits MCard {
     clicked => { MobileActions.request(MobileIntent.select-node, root.group, root.item.name); }
     if root.list-view: HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
         MText { text: root.item.name; font-size: MobileTypography.font-size(14); font-weight: 500; }
-        MButton { text: root.item.delay; compact: true; quiet: true; text-color: Theme.tone-color(root.item.tone); width: max(62px, self.natural-width); horizontal-stretch: 0; enabled: !MobileData.delay-busy && !MobileData.protection-pending;
+        MButton { text: root.item.delay; compact: true; quiet: true; spinner: root.item.testing; text-color: Theme.tone-color(root.item.tone); width: max(62px, self.natural-width); horizontal-stretch: 0; enabled: MobileData.core-running && !root.item.testing && !MobileData.protection-pending;
+            accessible-label: root.item.testing ? @tr("正在测速 {}", root.item.name) : @tr("测速 {}，{}", root.item.name, root.item.delay);
             clicked => { MobileActions.request(MobileIntent.node-delay, root.item.name, ""); }
         }
         MButton { text: "⋯"; compact: true; quiet: true; width: 48px; horizontal-stretch: 0;
@@ -163,7 +164,8 @@ component NodeCard inherits MCard {
         }
         HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
             MSmall { text: root.item.kind; font-size: MobileTypography.font-size(12); }
-            MButton { text: root.item.delay; compact: true; quiet: true; text-color: Theme.tone-color(root.item.tone); width: max(62px, self.natural-width); horizontal-stretch: 0; enabled: !MobileData.delay-busy && !MobileData.protection-pending;
+            MButton { text: root.item.delay; compact: true; quiet: true; spinner: root.item.testing; text-color: Theme.tone-color(root.item.tone); width: max(62px, self.natural-width); horizontal-stretch: 0; enabled: MobileData.core-running && !root.item.testing && !MobileData.protection-pending;
+                accessible-label: root.item.testing ? @tr("正在测速 {}", root.item.name) : @tr("测速 {}，{}", root.item.name, root.item.delay);
                 clicked => { MobileActions.request(MobileIntent.node-delay, root.item.name, ""); }
             }
         }
@@ -249,7 +251,7 @@ export component MobileProxies inherits PageSurface {
                 }
                 if root.width > 580px && !group-header.narrow: MTag { col: 1; row: 0; text: group.current; width-limit: 180px; }
                 MButton { col: root.width > 580px && !group-header.narrow ? 2 : 1; row: group-header.narrow ? 1 : 0;
-                    text: group.testing ? @tr("测速中…") : @tr("组测速"); compact: true; busy: group.testing; width: max(72px, MobileTypography.font-size(13) * 6 + 16px); horizontal-stretch: 0; enabled: MobileData.core-running && !MobileData.delay-busy && !MobileData.protection-pending;
+                    text: group.testing ? @tr("测速中…") : @tr("组测速"); compact: true; busy: group.testing; width: max(72px, MobileTypography.font-size(13) * 6 + 16px); horizontal-stretch: 0; enabled: MobileData.core-running && !group.testing && !MobileData.protection-pending;
                     GeometryTarget { key: "preview-measure-group:" + group.id; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
                     clicked => { MobileActions.request(MobileIntent.group-delay, group.id, ""); }
                 }

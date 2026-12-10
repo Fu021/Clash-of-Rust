@@ -1754,6 +1754,33 @@ fn clicking_a_node_selects_it_but_its_latency_button_only_tests_it() {
         &[(Intent::NodeDelay, "node-a".into(), "".into())],
         "the latency button must consume the click without selecting the node"
     );
+    // While testing, the latency spinner absorbs repeated clicks without re-testing or selecting the node.
+    models.set_groups(vec![(
+        GroupItem {
+            id: "Proxy".into(),
+            title: "Proxy".into(),
+            expanded: true,
+            ..Default::default()
+        },
+        vec![NodePair {
+            left: NodeItem {
+                group: "Proxy".into(),
+                name: "node-a".into(),
+                kind: "AnyTLS".into(),
+                testing: true,
+                valid: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        }],
+    )]);
+    let _ = window.window().take_snapshot().unwrap();
+    events.borrow_mut().clear();
+    click_target(&window, "node-delay:node-a");
+    assert!(
+        events.borrow().is_empty(),
+        "a testing latency button must not re-dispatch delay or select the node"
+    );
     window.hide().unwrap();
 }
 
@@ -2943,12 +2970,6 @@ fn setting_and_toolbar_intents_preserve_their_values_in_the_command_queue() {
             "fixture",
             "",
             Action::UpdateProfile("fixture".into()),
-        ),
-        (
-            Intent::NodeDelay,
-            "node2",
-            "",
-            Action::Delay("node2".into()),
         ),
     ];
     for (intent, a, b, expected) in cases {

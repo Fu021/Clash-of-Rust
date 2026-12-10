@@ -98,6 +98,45 @@ export component ProgressTrack inherits Rectangle {
     }
 }
 
+// Inline activity ring mounted only while an operation is in progress.
+export component BusySpinner inherits Rectangle {
+    in property <length> size: 14px;
+    in property <color> fill: #c6613f;
+    in property <color> track: self.fill.with-alpha(0.22);
+    property <angle> start: Motion.active ? mod(animation-tick(), 850ms) / 850ms * 360deg : -90deg;
+    property <angle> end: self.start + 115deg;
+    width: root.size;
+    height: root.size;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    Rectangle {
+        x: root.size / 16;
+        y: root.size / 16;
+        width: root.size * 14 / 16;
+        height: root.size * 14 / 16;
+        border-radius: self.width / 2;
+        border-width: root.size * 2 / 16;
+        border-color: root.track;
+    }
+    Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.fill;
+        stroke-width: root.size * 2 / 16;
+        stroke-line-cap: round;
+        MoveTo { x: 8 + 6 * cos(root.start); y: 8 + 6 * sin(root.start); }
+        ArcTo {
+            radius-x: 6;
+            radius-y: 6;
+            x-rotation: 0;
+            large-arc: false;
+            sweep: true;
+            x: 8 + 6 * cos(root.end);
+            y: 8 + 6 * sin(root.end);
+        }
+    }
+}
+
 export component NoticeCountdown inherits ProgressTrack {
     in property <int> revision;
     in property <float> elapsed;

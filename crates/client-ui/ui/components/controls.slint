@@ -1,4 +1,4 @@
-import { Motion, Entrance, ProgressTrack } from "motion.slint";
+import { Motion, Entrance, ProgressTrack, BusySpinner } from "motion.slint";
 import { Theme } from "../theme/palette.slint";
 import { PostalAirmail, PostalPerforation, PostalPostmark } from "../theme/postal.slint";
 import { ControlAccess } from "control-access.slint";
@@ -202,6 +202,7 @@ export component ActionButton inherits Rectangle {
     in property <bool> danger: false;
     in property <bool> enabled: true;
     in property <bool> busy;
+    in property <bool> spinner;
     in property <bool> success;
     in property <bool> dropdown: false;
     in property <bool> expanded: false;
@@ -213,7 +214,7 @@ export component ActionButton inherits Rectangle {
     in property <length> touch-height;
     in property <color> text-color: root.chrome && Theme.seasonal ? Theme.chrome-detail
         : root.primary ? Theme.primary-ink : root.danger ? Theme.danger : root.success ? Theme.success : root.selected ? Theme.accent : Theme.ink;
-    property <bool> interactive: root.enabled && !root.busy && (!ControlAccess.modal-blocked() || root.modal-control) && (!ControlAccess.notice-blocked() || root.notice-control);
+    property <bool> interactive: root.enabled && !root.busy && !root.spinner && (!ControlAccess.modal-blocked() || root.modal-control) && (!ControlAccess.notice-blocked() || root.notice-control);
     // Mouse activation must not leave a focus highlight that resembles selection.
     property <bool> keyboard-focus: false;
     property <bool> pressed: root.interactive && area.pressed;
@@ -225,7 +226,7 @@ export component ActionButton inherits Rectangle {
     forward-focus: key-scope;
     height: max(root.touch-height, root.compact ? max(28px, Theme.detail-size * 1.5 + 8px) : Theme.control-height);
     width: root.icon-only ? max(root.height, 32px)
-        : max(root.compact ? 42px : 68px, button-label.preferred-width + (root.compact ? 16px : 28px) + (root.dropdown ? 20px : 0px));
+        : max(root.compact ? (root.spinner ? 56px * Theme.text-scale : 42px) : 68px, button-label.preferred-width + (root.compact ? 16px : 28px) + (root.dropdown ? 20px : 0px));
     vertical-stretch: 0;
     horizontal-stretch: 0;
     border-radius: 8px;
@@ -236,10 +237,10 @@ export component ActionButton inherits Rectangle {
     border-width: 1px;
     border-color: root.interactive && root.keyboard-focus && key-scope.has-focus ? (root.chrome ? Theme.chrome-ink : Theme.ink)
         : root.primary ? Theme.primary-edge : root.selected || root.pressed ? Theme.accent : root.quiet ? transparent : Theme.line;
-    opacity: root.enabled || root.busy ? 1 : 0.5;
+    opacity: root.enabled || root.busy || root.spinner ? 1 : 0.5;
     animate background, border-color, opacity { duration: Motion.fast; enabled: Motion.active; }
     button-label := Label {
-        visible: root.show-label && !root.icon-only;
+        visible: root.show-label && !root.icon-only && !root.spinner;
         y: root.press-offset;
         width: parent.width - (root.dropdown ? 24px : 0px);
         height: parent.height;
@@ -247,6 +248,12 @@ export component ActionButton inherits Rectangle {
         horizontal-alignment: center;
         color: root.text-color;
         font-size: root.compact ? Theme.detail-size : Theme.body-size;
+    }
+    if root.spinner: BusySpinner {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        size: (root.compact ? 14px : 16px) * Theme.text-scale;
+        fill: root.primary ? Theme.primary-ink : Theme.accent;
     }
     if root.icon-only: Image {
         x: (parent.width - self.width) / 2;
@@ -273,12 +280,14 @@ export component ActionButton inherits Rectangle {
         }
     }
     area := TouchArea {
-        enabled: root.interactive;
-        mouse-cursor: pointer;
+        enabled: root.interactive || root.busy || root.spinner;
+        mouse-cursor: root.interactive ? pointer : default;
         clicked => {
-            root.keyboard-focus = false;
-            if root.focus-on-click { key-scope.focus(); }
-            root.clicked();
+            if root.interactive {
+                root.keyboard-focus = false;
+                if root.focus-on-click { key-scope.focus(); }
+                root.clicked();
+            }
         }
     }
 }

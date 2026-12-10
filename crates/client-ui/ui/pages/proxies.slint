@@ -27,8 +27,8 @@ component NodeCard inherits ContentPanel {
     background: node.selected ? Theme.accent-wash : Theme.seasonal ? Theme.raised : Theme.canvas;
     if root.list-view: HorizontalLayout { spacing: Theme.content-gap; cross-axis-alignment: center;
         Label { text: root.node.name; preferred-width: 0px; font-size: 14px * Theme.text-scale; font-weight: root.node.selected ? 600 : 500; }
-        ActionButton { geometry-key: "node-delay:" + root.node.name; text: root.node.delay; width: 78px; compact: true; quiet: true; text-color: Theme.tone-color(root.node.tone); enabled: UiData.running && !UiData.working;
-            accessible-label: @tr("测速 {}，{}", root.node.name, root.node.delay);
+        ActionButton { geometry-key: "node-delay:" + root.node.name; text: root.node.delay; width: 78px; compact: true; quiet: true; spinner: root.node.testing; text-color: Theme.tone-color(root.node.tone); enabled: UiData.running && !UiData.working && !root.node.testing;
+            accessible-label: root.node.testing ? @tr("正在测速 {}", root.node.name) : @tr("测速 {}，{}", root.node.name, root.node.delay);
             clicked => { UiActions.dispatch(Intent.node-delay, root.node.name, ""); }
         }
         ActionButton { geometry-key: "node-detail:" + root.node.name; text: root.detailed ? @tr("收起") : @tr("详情"); compact: true; quiet: true; clicked => { root.detail-requested(); } }
@@ -45,8 +45,8 @@ component NodeCard inherits ContentPanel {
             }
         }
         ActionButton { col: 1; row: 1; geometry-key: "node-detail:" + root.node.name; text: root.detailed ? @tr("收起") : @tr("详情"); compact: true; quiet: true; clicked => { root.detail-requested(); } }
-        ActionButton { col: 2; row: 1; geometry-key: "node-delay:" + root.node.name; text: root.node.delay; compact: true; quiet: true; text-color: Theme.tone-color(root.node.tone); enabled: UiData.running && !UiData.working;
-            accessible-label: @tr("测速 {}，{}", root.node.name, root.node.delay);
+        ActionButton { col: 2; row: 1; geometry-key: "node-delay:" + root.node.name; text: root.node.delay; compact: true; quiet: true; spinner: root.node.testing; text-color: Theme.tone-color(root.node.tone); enabled: UiData.running && !UiData.working && !root.node.testing;
+            accessible-label: root.node.testing ? @tr("正在测速 {}", root.node.name) : @tr("测速 {}，{}", root.node.name, root.node.delay);
             clicked => { UiActions.dispatch(Intent.node-delay, root.node.name, ""); }
         }
     }

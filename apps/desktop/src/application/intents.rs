@@ -199,7 +199,7 @@ impl App {
             Intent::GroupDelay => Message::GroupDelay(a.into()),
             Intent::GroupPage => Message::GroupPage(a.into(), boolean(b)),
             Intent::SelectNode => Message::Action(Action::Select(a.into(), b.into())),
-            Intent::NodeDelay => Message::Action(Action::Delay(a.into())),
+            Intent::NodeDelay => Message::NodeDelay(a.into()),
             Intent::ListPage => Message::ListPage(a.parse().unwrap_or(0)),
             Intent::ConnectionDetail => Message::ConnectionDetail(a.into()),
             Intent::CloseConnection => Message::Action(Action::Close(a.into())),

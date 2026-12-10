@@ -248,17 +248,22 @@ impl App {
                 let mut node = |index: usize| {
                     let source_name = &proxy.all[index];
                     let name = source_name.as_str();
-                    let delay = self.node_delay(name);
+                    let testing = self.node_testing(name);
+                    let delay = if testing { None } else { self.node_delay(name) };
                     let kind = self
                         .snapshot
                         .proxies
                         .proxies
                         .get(name)
                         .map_or_else(|| unknown_kind.clone(), |node| node.kind.shared().into());
-                    let delay_label = delay_labels
-                        .entry(delay)
-                        .or_insert_with(|| proxy_order::delay_label_in(delay, language).into())
-                        .clone();
+                    let delay_label = if testing {
+                        SharedString::from("")
+                    } else {
+                        delay_labels
+                            .entry(delay)
+                            .or_insert_with(|| proxy_order::delay_label_in(delay, language).into())
+                            .clone()
+                    };
                     NodeItem {
                         group: group_name.clone(),
                         name: source_name.shared().into(),
@@ -267,6 +272,7 @@ impl App {
                         kind,
                         delay: delay_label,
                         tone: proxy_order::delay_tone(delay),
+                        testing,
                         details: proxy_order::node_chain(name, &self.snapshot.proxies).into(),
                     }
                 };
@@ -287,7 +293,7 @@ impl App {
                     detail: messages::proxy_group_detail(language, proxy.all.len(), &proxy.kind)
                         .into(),
                     expanded,
-                    testing: self.testing_groups.contains(group.as_str()),
+                    testing: self.testing_groups.contains_key(group.as_str()),
                     page: if expanded {
                         messages::proxy_group_page(
                             language,

@@ -41,7 +41,6 @@ pub(super) enum Action {
     Mode(String),
     ProxyMode(ProxyMode),
     Select(String, String),
-    Delay(String),
     Close(String),
     CloseAll,
     ClearLogs,
@@ -67,7 +66,6 @@ impl Action {
                 | Self::LoadRules(_)
                 | Self::RefreshTray
                 | Self::OpenProfiles
-                | Self::Delay(_)
                 | Self::ClearLogs
                 | Self::ExportLogs
                 | Self::ClaudeProtection(false)
@@ -487,14 +485,6 @@ pub(super) async fn execute(
                 engine.select_node(&group, &node).await?;
                 Ok(messages::action_node_selected(language, node))
             }
-            Action::Delay(node) => {
-                let delay = engine.api.delay(&node).await?;
-                Ok(if delay == 0 {
-                    messages::action_node_delay_failed(language, node)
-                } else {
-                    messages::action_node_delay(language, delay, node)
-                })
-            }
             Action::Close(id) => {
                 engine.api.close_connection(&id).await?;
                 Ok(messages::action_connection_closed(language).into())
@@ -596,7 +586,6 @@ mod synchronization_tests {
             Action::Start,
             Action::LoadRules("fixture".into()),
             Action::OpenProfiles,
-            Action::Delay("node".into()),
             Action::ExportLogs,
             Action::ClearLogs,
             Action::ClaudeProtection(false),

@@ -333,6 +333,158 @@ fn automatic(proxy: &Proxy) -> bool {
     matches!(proxy.kind.as_str(), "URLTest" | "Fallback") && !proxy.all.is_empty()
 }
 
+fn delay_eligible(proxies: &Proxies, name: &Text, direct: bool) -> bool {
+    proxies.proxies.get(name.as_str()).is_none_or(|p| {
+        !matches!(p.kind.as_str(), "Reject" | "Pass" | "Compatible")
+            && (direct || p.kind != "Direct")
+    })
+}
+
+fn delay_group_roots(proxies: &Proxies, group: &str) -> Option<Vec<Text>> {
+    let current = proxies.proxies.get(group).filter(|p| !p.all.is_empty())?;
+    Some(if automatic(current) {
+        vec![Text::from(group)]
+    } else {
+        current.all.clone()
+    })
+}
+
+fn delay_all_roots(proxies: &Proxies) -> Vec<Text> {
+    proxies
+        .proxies
+        .values()
+        .flat_map(|proxy| proxy.all.iter())
+        .chain(
+            proxies
+                .proxies
+                .iter()
+                .filter(|(_, proxy)| automatic(proxy))
+                .map(|(name, _)| name),
+        )
+        .filter(|name| {
+            proxies.proxies.get(name.as_str()).is_none_or(|proxy| {
+                (proxy.all.is_empty() || automatic(proxy))
+                    && !matches!(
+                        proxy.kind.as_str(),
+                        "Direct" | "Reject" | "Compatible" | "Pass"
+                    )
+            })
+        })
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+struct DelayPlan {
+    automatic_groups: Vec<(Text, Vec<Text>)>,
+    targets: Vec<Text>,
+    missing: std::collections::BTreeSet<Text>,
+}
+
+impl DelayPlan {
+    fn build(proxies: &Proxies, roots: Vec<Text>, direct: bool) -> Self {
+        // Visit child groups first, without recursion or an unbounded fan-out.
+        // Native /group/{name}/delay probes every member concurrently; keeping
+        // individual requests preserves this client's six-request memory bound.
+        let mut seen = std::collections::BTreeSet::new();
+        let mut stack: Vec<_> = roots.iter().cloned().map(|name| (name, false)).collect();
+        let mut automatic_names = Vec::new();
+        while let Some((name, expanded)) = stack.pop() {
+            if expanded {
+                if proxies.proxies.get(name.as_str()).is_some_and(automatic) {
+                    automatic_names.push(name);
+                }
+                continue;
+            }
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            stack.push((name.clone(), true));
+            if let Some(proxy) = proxies.proxies.get(name.as_str()) {
+                for member in proxy.all.iter().rev() {
+                    if !seen.contains(member) {
+                        stack.push((member.clone(), false));
+                    }
+                }
+            }
+        }
+        let missing = seen
+            .into_iter()
+            .filter(|name| !proxies.proxies.contains_key(name.as_str()))
+            .collect::<std::collections::BTreeSet<_>>();
+        let covered: std::collections::BTreeSet<_> = automatic_names
+            .iter()
+            .filter_map(|name| proxies.proxies.get(name.as_str()))
+            .flat_map(|proxy| proxy.all.iter().cloned())
+            .collect();
+        let automatic_groups = automatic_names
+            .into_iter()
+            .map(|name| {
+                let members = proxies.proxies[name.as_str()]
+                    .all
+                    .iter()
+                    .filter(|member| delay_eligible(proxies, member, direct))
+                    .cloned()
+                    .collect();
+                (name, members)
+            })
+            .collect();
+        let targets = roots
+            .into_iter()
+            .filter(|name| {
+                delay_eligible(proxies, name, direct)
+                    && !covered.contains(name)
+                    && !proxies.proxies.get(name.as_str()).is_some_and(automatic)
+            })
+            .collect();
+        Self {
+            automatic_groups,
+            targets,
+            missing,
+        }
+    }
+
+    fn planned_nodes(&self) -> std::collections::BTreeSet<String> {
+        let mut nodes = std::collections::BTreeSet::new();
+        for (group, members) in &self.automatic_groups {
+            nodes.insert(group.to_string());
+            for member in members {
+                nodes.insert(member.to_string());
+            }
+        }
+        for target in &self.targets {
+            nodes.insert(target.to_string());
+        }
+        nodes
+    }
+}
+
+/// Nodes and automatic groups that [`Api::delay_group_with`] will measure.
+pub fn delay_group_targets(proxies: &Proxies, group: &str) -> std::collections::BTreeSet<String> {
+    let Some(roots) = delay_group_roots(proxies, group) else {
+        return std::collections::BTreeSet::new();
+    };
+    DelayPlan::build(proxies, roots, true).planned_nodes()
+}
+
+/// Nodes and automatic groups that [`Api::delay_all_nodes_with`] will measure.
+pub fn delay_all_targets(proxies: &Proxies) -> std::collections::BTreeSet<String> {
+    let roots = delay_all_roots(proxies);
+    DelayPlan::build(proxies, roots, false).planned_nodes()
+}
+
+/// Nodes and automatic groups that [`Api::delay_node_with`] will measure.
+pub fn delay_node_targets(proxies: &Proxies, name: &str) -> std::collections::BTreeSet<String> {
+    if proxies.proxies.get(name).is_some_and(automatic) {
+        delay_group_targets(proxies, name)
+    } else if name.is_empty() {
+        std::collections::BTreeSet::new()
+    } else {
+        std::collections::BTreeSet::from([name.to_owned()])
+    }
+}
+
 fn recovery_targets(proxies: &Proxies) -> std::collections::BTreeSet<Text> {
     proxies
         .proxies
@@ -924,8 +1076,18 @@ impl Api {
     }
 
     pub async fn delay_group(&self, group: &str) -> Result<BTreeMap<String, u32>> {
+        self.delay_group_with(group, |_, _| {}).await
+    }
+
+    pub async fn delay_group_with(
+        &self,
+        group: &str,
+        mut on_result: impl FnMut(&str, u32),
+    ) -> Result<BTreeMap<String, u32>> {
         let mut measurement = Measurement::new("group");
-        let result = self.delay_group_measured(group, &mut measurement).await;
+        let result = self
+            .delay_group_measured(group, &mut measurement, &mut on_result)
+            .await;
         self.finish_measurement(measurement, &result);
         result
     }
@@ -934,24 +1096,27 @@ impl Api {
         &self,
         group: &str,
         measurement: &mut Measurement,
+        on_result: &mut impl FnMut(&str, u32),
     ) -> Result<BTreeMap<String, u32>> {
         let proxies: Proxies = self.get("proxies").await?;
-        let current = proxies
-            .proxies
-            .get(group)
-            .filter(|p| !p.all.is_empty())
+        let roots = delay_group_roots(&proxies, group)
             .ok_or_else(|| anyhow::anyhow!("策略组不存在或没有节点"))?;
-        let roots = if automatic(current) {
-            vec![Text::from(group)]
-        } else {
-            current.all.clone()
-        };
-        self.delay_batch(proxies, roots, true, measurement).await
+        self.delay_batch(proxies, roots, true, measurement, on_result)
+            .await
     }
 
     pub async fn delay_all_nodes(&self) -> Result<BTreeMap<String, u32>> {
+        self.delay_all_nodes_with(|_, _| {}).await
+    }
+
+    pub async fn delay_all_nodes_with(
+        &self,
+        mut on_result: impl FnMut(&str, u32),
+    ) -> Result<BTreeMap<String, u32>> {
         let mut measurement = Measurement::new("all");
-        let result = self.delay_all_measured(&mut measurement).await;
+        let result = self
+            .delay_all_measured(&mut measurement, &mut on_result)
+            .await;
         self.finish_measurement(measurement, &result);
         result
     }
@@ -959,31 +1124,11 @@ impl Api {
     async fn delay_all_measured(
         &self,
         measurement: &mut Measurement,
+        on_result: &mut impl FnMut(&str, u32),
     ) -> Result<BTreeMap<String, u32>> {
         let proxies: Proxies = self.get("proxies").await?;
-        let names: std::collections::BTreeSet<_> = proxies
-            .proxies
-            .values()
-            .flat_map(|proxy| proxy.all.iter())
-            .chain(
-                proxies
-                    .proxies
-                    .iter()
-                    .filter(|(_, proxy)| automatic(proxy))
-                    .map(|(name, _)| name),
-            )
-            .filter(|name| {
-                proxies.proxies.get(name.as_str()).is_none_or(|proxy| {
-                    (proxy.all.is_empty() || automatic(proxy))
-                        && !matches!(
-                            proxy.kind.as_str(),
-                            "Direct" | "Reject" | "Compatible" | "Pass"
-                        )
-                })
-            })
-            .cloned()
-            .collect();
-        self.delay_batch(proxies, names.into_iter().collect(), false, measurement)
+        let roots = delay_all_roots(&proxies);
+        self.delay_batch(proxies, roots, false, measurement, on_result)
             .await
     }
 
@@ -1007,6 +1152,7 @@ impl Api {
             .collect();
         measurement.phase("query_providers");
         let providers = self.provider_routes(&missing).await?;
+        let mut noop = |_: &str, _: u32| {};
         let measured = self
             .measure_delays(
                 targets.iter().cloned().collect(),
@@ -1014,6 +1160,7 @@ impl Api {
                 "204",
                 &providers,
                 measurement,
+                &mut noop,
             )
             .await?;
         if measured.values().any(|delay| *delay > 0) {
@@ -1026,6 +1173,7 @@ impl Api {
                 "200",
                 &providers,
                 measurement,
+                &mut noop,
             )
             .await?;
         measurement.phase("verify_controller");
@@ -1037,15 +1185,25 @@ impl Api {
     }
 
     pub async fn delay_node(&self, name: &str) -> Result<BTreeMap<String, u32>> {
+        self.delay_node_with(name, |_, _| {}).await
+    }
+
+    pub async fn delay_node_with(
+        &self,
+        name: &str,
+        mut on_result: impl FnMut(&str, u32),
+    ) -> Result<BTreeMap<String, u32>> {
         let mut measurement = Measurement::new("node");
         let result = async {
             let proxy = self.proxy_selection(name).await?;
             if proxy.is_some_and(|p| matches!(p.kind.as_str(), "URLTest" | "Fallback")) {
-                self.delay_group_measured(name, &mut measurement).await
+                self.delay_group_measured(name, &mut measurement, &mut on_result)
+                    .await
             } else {
                 measurement.phase("measure");
                 let target = "https://www.gstatic.com/generate_204";
                 let delay = measurement.observe(self.delay_at(name, target, "").await, target)?;
+                on_result(name, delay);
                 Ok(BTreeMap::from([(name.to_owned(), delay)]))
             }
         }
@@ -1097,6 +1255,7 @@ impl Api {
         expected: &str,
         providers: &BTreeMap<Text, Text>,
         measurement: &mut Measurement,
+        on_result: &mut impl FnMut(&str, u32),
     ) -> Result<BTreeMap<String, u32>> {
         use futures_util::{StreamExt, stream};
         measurement.phase("measure");
@@ -1116,6 +1275,7 @@ impl Api {
         while let Some((name, result)) = pending.next().await {
             match measurement.observe(result, url) {
                 Ok(delay) => {
+                    on_result(&name, delay);
                     values.insert(name, delay);
                 }
                 Err(error) => {
@@ -1140,63 +1300,17 @@ impl Api {
         roots: Vec<Text>,
         direct: bool,
         measurement: &mut Measurement,
+        on_result: &mut impl FnMut(&str, u32),
     ) -> Result<BTreeMap<String, u32>> {
-        // Visit child groups first, without recursion or an unbounded fan-out.
-        // Native /group/{name}/delay probes every member concurrently; keeping
-        // individual requests preserves this client's six-request memory bound.
-        let mut seen = std::collections::BTreeSet::new();
-        let mut stack: Vec<_> = roots.iter().cloned().map(|name| (name, false)).collect();
-        let mut automatic_groups = Vec::new();
-        while let Some((name, expanded)) = stack.pop() {
-            if expanded {
-                if proxies.proxies.get(name.as_str()).is_some_and(automatic) {
-                    automatic_groups.push(name);
-                }
-                continue;
-            }
-            if !seen.insert(name.clone()) {
-                continue;
-            }
-            stack.push((name.clone(), true));
-            if let Some(proxy) = proxies.proxies.get(name.as_str()) {
-                for member in proxy.all.iter().rev() {
-                    if !seen.contains(member) {
-                        stack.push((member.clone(), false));
-                    }
-                }
-            }
-        }
-        let missing = seen
-            .into_iter()
-            .filter(|name| !proxies.proxies.contains_key(name.as_str()))
-            .collect::<std::collections::BTreeSet<_>>();
-        let providers = if missing.is_empty() {
+        let plan = DelayPlan::build(&proxies, roots, direct);
+        let providers = if plan.missing.is_empty() {
             BTreeMap::new()
         } else {
             measurement.phase("query_providers");
-            self.provider_routes(&missing).await?
+            self.provider_routes(&plan.missing).await?
         };
-        let covered: std::collections::BTreeSet<_> = automatic_groups
-            .iter()
-            .filter_map(|name| proxies.proxies.get(name.as_str()))
-            .flat_map(|proxy| proxy.all.iter().cloned())
-            .collect();
-        let eligible = |name: &Text| {
-            proxies.proxies.get(name.as_str()).is_none_or(|p| {
-                !matches!(p.kind.as_str(), "Reject" | "Pass" | "Compatible")
-                    && (direct || p.kind != "Direct")
-            })
-        };
-        let targets = roots
-            .into_iter()
-            .filter(|name| {
-                eligible(name)
-                    && !covered.contains(name)
-                    && !proxies.proxies.get(name.as_str()).is_some_and(automatic)
-            })
-            .collect();
         let mut delays = BTreeMap::new();
-        for name in automatic_groups {
+        for (name, members) in plan.automatic_groups {
             let group = &proxies.proxies[name.as_str()];
             let url = if group.test_url.is_empty() {
                 "https://www.gstatic.com/generate_204"
@@ -1205,16 +1319,12 @@ impl Api {
             };
             let values = self
                 .measure_delays(
-                    group
-                        .all
-                        .iter()
-                        .filter(|name| eligible(name))
-                        .cloned()
-                        .collect(),
+                    members,
                     url,
                     &group.expected_status,
                     &providers,
                     measurement,
+                    on_result,
                 )
                 .await?;
             // Clears both a previous manual override and URLTest's cached winner
@@ -1225,17 +1335,19 @@ impl Api {
             measurement.phase("read_automatic_selection");
             let current = self.proxy_nodes(&name).await?;
             let delay = values.get(current.now.as_str()).copied().unwrap_or(0);
+            on_result(name.as_str(), delay);
             delays.extend(values);
             delays.insert(name.to_string(), delay);
         }
         // Test selectors only after their automatic children have fresh winners.
         delays.extend(
             self.measure_delays(
-                targets,
+                plan.targets,
                 "https://www.gstatic.com/generate_204",
                 "",
                 &providers,
                 measurement,
+                on_result,
             )
             .await?,
         );
@@ -2191,5 +2303,116 @@ rules: ['MATCH,group']\n";
             .await
             .unwrap();
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn delay_group_with_emits_faster_nodes_before_slower_nodes_finish() {
+        use std::sync::Arc;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let release_slow = Arc::new(tokio::sync::Notify::new());
+        let release_for_server = release_slow.clone();
+        let server = tokio::spawn(async move {
+            let mut tasks = Vec::new();
+            for _ in 0..3 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let release_slow = release_for_server.clone();
+                tasks.push(tokio::spawn(async move {
+                    let mut request = Vec::new();
+                    let mut buffer = [0; 4096];
+                    while !request.windows(4).any(|s| s == b"\r\n\r\n") {
+                        let n = socket.read(&mut buffer).await.unwrap();
+                        assert!(n > 0);
+                        request.extend_from_slice(&buffer[..n]);
+                    }
+                    let request = String::from_utf8(request).unwrap();
+                    let (status, body) = if request.starts_with("GET /proxies HTTP") {
+                        (
+                            "200 OK",
+                            r#"{"proxies":{"Proxy":{"type":"Selector","now":"slow","all":["slow","fast"]},"slow":{"type":"Socks5"},"fast":{"type":"Socks5"}}}"#,
+                        )
+                    } else if request.starts_with("GET /proxies/slow/") {
+                        release_slow.notified().await;
+                        ("200 OK", r#"{"delay":320}"#)
+                    } else {
+                        assert!(request.starts_with("GET /proxies/fast/"));
+                        ("200 OK", r#"{"delay":18}"#)
+                    };
+                    socket
+                        .write_all(
+                            format!(
+                                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            )
+                            .as_bytes(),
+                        )
+                        .await
+                        .unwrap();
+                }));
+            }
+            for task in tasks {
+                task.await.unwrap();
+            }
+        });
+        let api = Api::new(&Settings {
+            controller_port: port,
+            ..Default::default()
+        })
+        .unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let handle = tokio::spawn(async move {
+            api.delay_group_with("Proxy", |name, delay| {
+                let _ = tx.send((name.to_owned(), delay));
+            })
+            .await
+        });
+        let first = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(first, ("fast".to_owned(), 18));
+        release_slow.notify_one();
+        let second = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(second, ("slow".to_owned(), 320));
+        let delays = handle.await.unwrap().unwrap();
+        assert_eq!(
+            delays,
+            BTreeMap::from([("fast".into(), 18), ("slow".into(), 320)])
+        );
+        server.await.unwrap();
+    }
+
+    #[test]
+    fn delay_targets_match_group_auto_node_and_all_rules() {
+        let proxies: Proxies = serde_json::from_str(
+            r#"{"proxies":{"Proxy":{"type":"Selector","now":"Auto","all":["Auto","Sub","a","DIRECT","REJECT","PASS","COMPATIBLE"]},"Auto":{"type":"URLTest","now":"b","all":["b","DIRECT","REJECT"]},"Sub":{"type":"Selector","now":"c","all":["c"]},"a":{"type":"Shadowsocks"},"b":{"type":"Trojan"},"c":{"type":"VMess"},"DIRECT":{"type":"Direct"},"REJECT":{"type":"Reject"},"PASS":{"type":"Pass"},"COMPATIBLE":{"type":"Compatible"}}}"#,
+        )
+        .unwrap();
+        let set = |items: &[&str]| {
+            items
+                .iter()
+                .map(|item| (*item).to_owned())
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        assert_eq!(
+            delay_group_targets(&proxies, "Proxy"),
+            set(&["Auto", "Sub", "a", "b", "DIRECT"])
+        );
+        assert_eq!(
+            delay_group_targets(&proxies, "Auto"),
+            set(&["Auto", "b", "DIRECT"])
+        );
+        assert_eq!(
+            delay_node_targets(&proxies, "Auto"),
+            set(&["Auto", "b", "DIRECT"])
+        );
+        assert_eq!(delay_node_targets(&proxies, "a"), set(&["a"]));
+        assert_eq!(delay_node_targets(&proxies, ""), set(&[]));
+        assert_eq!(delay_group_targets(&proxies, "Missing"), set(&[]));
+        assert_eq!(delay_all_targets(&proxies), set(&["Auto", "a", "b", "c"]));
     }
 }
