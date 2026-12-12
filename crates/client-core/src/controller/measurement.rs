@@ -36,7 +36,7 @@ impl MeasurementCode {
         }
     }
 
-    fn node_failure(self) -> bool {
+    pub(super) fn node_failure(self) -> bool {
         matches!(self, Self::NodeTimeout | Self::NodeFailed)
     }
 
@@ -335,15 +335,23 @@ mod tests {
     #[tokio::test]
     async fn batch_controller_failures_do_not_publish_zero_delays_as_unreachable_nodes() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        // A transient controller error is retried once before the batch fails.
-        for (status, success, code, attempts) in [
+        // A transient controller error ends the probe and is retried once
+        // before the batch fails; a node timeout takes two of three samples.
+        for (status, success, code, attempts, probes) in [
             (
                 "500 Internal Server Error",
                 false,
                 MeasurementCode::ControllerHttp,
                 2,
+                2,
             ),
-            ("504 Gateway Timeout", true, MeasurementCode::NodeTimeout, 1),
+            (
+                "504 Gateway Timeout",
+                true,
+                MeasurementCode::NodeTimeout,
+                1,
+                2,
+            ),
         ] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let api = Api::new(&Settings {
@@ -352,7 +360,7 @@ mod tests {
             })
             .unwrap();
             let server = tokio::spawn(async move {
-                for _ in 0..=attempts {
+                for _ in 0..1 + probes {
                     let (mut socket, _) = listener.accept().await.unwrap();
                     let mut request = Vec::new();
                     while !request.windows(4).any(|bytes| bytes == b"\r\n\r\n") {

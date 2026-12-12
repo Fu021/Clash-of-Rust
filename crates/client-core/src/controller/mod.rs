@@ -157,6 +157,10 @@ pub struct Api {
 }
 
 const DEFAULT_PROBE_URL: &str = "https://www.gstatic.com/generate_204";
+/// One kernel sample is a single round trip, so packet loss or the kernel's
+/// silent fallback to the handshake timing makes it jump. The median of three
+/// sequential samples, with failures ranked last, is shown instead.
+const DELAY_SAMPLES: u8 = 3;
 /// The kernel gives up after 5 s; the margin absorbs controller scheduling
 /// while overlapping checks queue on the shared probe permits.
 const PROBE_REQUEST_TIMEOUT: Duration = if cfg!(test) {
@@ -1089,6 +1093,7 @@ impl Api {
             url: url.to_owned(),
             expected: expected.to_owned(),
             provider: provider.map(ToString::to_string),
+            samples: DELAY_SAMPLES,
         }
     }
     /// One bounded, de-duplicated controller probe; see [`probe`].
@@ -1097,21 +1102,52 @@ impl Api {
         let api = self.clone();
         let request = key.clone();
         let shared = self.probes.join(key, move || {
-            async move {
-                match &request.provider {
-                    Some(provider) => {
-                        api.provider_delay(&request.name, &request.url, &request.expected, provider)
-                            .await
-                    }
-                    None => {
-                        api.delay_at(&request.name, &request.url, &request.expected)
-                            .await
-                    }
-                }
-            }
-            .boxed()
+            async move { api.sampled_delay(&request).await }.boxed()
         });
         async move { shared.await.map_err(anyhow::Error::from) }
+    }
+    async fn sample_delay(&self, request: &ProbeKey) -> Result<u32> {
+        match &request.provider {
+            Some(provider) => {
+                self.provider_delay(&request.name, &request.url, &request.expected, provider)
+                    .await
+            }
+            None => {
+                self.delay_at(&request.name, &request.url, &request.expected)
+                    .await
+            }
+        }
+    }
+    /// Median of up to `samples` sequential kernel samples, failures ranked
+    /// last, so a node fails only when most samples fail. Sampling stops once
+    /// the outcome is decided; a controller error ends the probe unchanged.
+    async fn sampled_delay(&self, request: &ProbeKey) -> Result<u32> {
+        let samples = usize::from(request.samples.max(1));
+        let majority = samples / 2 + 1;
+        let mut delays = Vec::with_capacity(samples);
+        let mut failure = None;
+        let mut failures = 0;
+        for _ in 0..samples {
+            match self.sample_delay(request).await {
+                Ok(delay) if delay > 0 => delays.push(delay),
+                Ok(_) => failures += 1,
+                Err(error)
+                    if error
+                        .downcast_ref::<MeasurementFailure>()
+                        .is_some_and(|failure| failure.code.node_failure()) =>
+                {
+                    failures += 1;
+                    failure.get_or_insert(error);
+                }
+                Err(error) => return Err(error),
+            }
+            if failures >= majority {
+                return failure.map_or(Ok(0), Err);
+            }
+        }
+        delays.sort_unstable();
+        // Failures sort after every delay, so the median is the middle sample.
+        Ok(delays.get((samples - 1) / 2).copied().unwrap_or(0))
     }
     async fn delay_at(&self, name: &str, test_url: &str, expected: &str) -> Result<u32> {
         let mut url = self.url(&["proxies", name, "delay"])?;
@@ -1375,9 +1411,14 @@ impl Api {
         measurement: &mut Measurement,
         on_result: &mut impl FnMut(&str, u32),
     ) -> Result<BTreeMap<String, u32>> {
+        // Recovery confirmation already requires two targets to fail; keep
+        // its one-sample-per-target contract.
         let keys = names
             .iter()
-            .map(|name| self.probe_key(name, url, expected, providers.get(name.as_str())))
+            .map(|name| ProbeKey {
+                samples: 1,
+                ..self.probe_key(name, url, expected, providers.get(name.as_str()))
+            })
             .collect();
         let mut outcome = ProbeOutcome::default();
         self.run_probes(keys, measurement, on_result, &mut outcome)
@@ -2144,7 +2185,9 @@ rules: ['MATCH,group']\n";
         let port = listener.local_addr().unwrap().port();
         let server = tokio::spawn(async move {
             let mut tasks = Vec::new();
-            for _ in 0..10 {
+            // Eight healthy nodes take three samples each; the timed-out node stops
+            // after two failures, so the majority is already decided.
+            for _ in 0..(1 + 8 * 3 + 2) {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 tasks.push(tokio::spawn(async move {
                     let mut request = Vec::new();
@@ -2303,7 +2346,7 @@ rules: ['MATCH,group']\n";
         let port = listener.local_addr().unwrap().port();
         let server = tokio::spawn(async move {
             let mut requests: Vec<String> = Vec::new();
-            for _ in 0..5 {
+            for _ in 0..8 {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut buffer = vec![0; 4096];
                 let length = socket.read(&mut buffer).await.unwrap();
@@ -2320,7 +2363,7 @@ rules: ['MATCH,group']\n";
                 } else if request.starts_with("DELETE /proxies/Auto HTTP") {
                     assert_eq!(
                         requests.len(),
-                        3,
+                        1 + 3 + 2,
                         "Refresh only after all measurements finish"
                     );
                     ("204 No Content", "")
@@ -2351,7 +2394,7 @@ rules: ['MATCH,group']\n";
                     .iter()
                     .filter(|request| request.starts_with("GET /proxies/a/"))
                     .count(),
-                1
+                3
             );
         });
         let api = Api::new(&Settings {
@@ -2380,7 +2423,7 @@ rules: ['MATCH,group']\n";
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let server = tokio::spawn(async move {
-            for index in 0..5 {
+            for index in 0..7 {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut buf = [0; 4096];
                 let n = socket.read(&mut buf).await.unwrap();
@@ -2394,18 +2437,18 @@ rules: ['MATCH,group']\n";
                         "GET /providers/proxies HTTP",
                         r#"{"providers":{"Feed":{"proxies":[{"name":"provided /1","type":"Socks5"}]}}}"#,
                     ),
-                    2 => (
+                    2..=4 => (
                         "GET /providers/proxies/Feed/provided%20%2F1/healthcheck?",
                         r#"{"delay":45}"#,
                     ),
-                    3 => ("DELETE /proxies/Auto HTTP", ""),
+                    5 => ("DELETE /proxies/Auto HTTP", ""),
                     _ => (
                         "GET /proxies/Auto HTTP",
                         r#"{"type":"URLTest","now":"provided /1","all":["provided /1"]}"#,
                     ),
                 };
                 assert!(req.starts_with(path), "{req}");
-                let status = if index == 3 {
+                let status = if index == 5 {
                     "204 No Content"
                 } else {
                     "200 OK"
@@ -2523,17 +2566,16 @@ rules: ['MATCH,group']\n";
 
     #[tokio::test]
     async fn delay_group_with_emits_faster_nodes_before_slower_nodes_finish() {
-        use std::sync::Arc;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        let release_slow = Arc::new(tokio::sync::Notify::new());
-        let release_for_server = release_slow.clone();
+        let (release_slow, released) = tokio::sync::watch::channel(false);
         let server = tokio::spawn(async move {
             let mut tasks = Vec::new();
-            for _ in 0..3 {
+            // One listing plus three samples for each node.
+            for _ in 0..7 {
                 let (mut socket, _) = listener.accept().await.unwrap();
-                let release_slow = release_for_server.clone();
+                let mut released = released.clone();
                 tasks.push(tokio::spawn(async move {
                     let mut request = Vec::new();
                     let mut buffer = [0; 4096];
@@ -2549,7 +2591,7 @@ rules: ['MATCH,group']\n";
                             r#"{"proxies":{"Proxy":{"type":"Selector","now":"slow","all":["slow","fast"]},"slow":{"type":"Socks5"},"fast":{"type":"Socks5"}}}"#,
                         )
                     } else if request.starts_with("GET /proxies/slow/") {
-                        release_slow.notified().await;
+                        released.wait_for(|open| *open).await.unwrap();
                         ("200 OK", r#"{"delay":320}"#)
                     } else {
                         assert!(request.starts_with("GET /proxies/fast/"));
@@ -2588,7 +2630,7 @@ rules: ['MATCH,group']\n";
             .unwrap()
             .unwrap();
         assert_eq!(first, ("fast".to_owned(), 18));
-        release_slow.notify_one();
+        release_slow.send(true).unwrap();
         let second = tokio::time::timeout(Duration::from_secs(5), rx.recv())
             .await
             .unwrap()
@@ -2687,7 +2729,8 @@ rules: ['MATCH,group']\n";
             ])
         );
         assert_eq!(streamed.len(), 3);
-        assert_eq!(flaky_hits.load(Ordering::SeqCst), 2);
+        // The 502 ends the first probe; the retry takes all three samples.
+        assert_eq!(flaky_hits.load(Ordering::SeqCst), 1 + 3);
         let report = api.measurement_diagnostics().pop().unwrap();
         assert!(report.completed);
         assert_eq!(report.codes[&MeasurementCode::NodeTimeout], 1);
@@ -2698,6 +2741,93 @@ rules: ['MATCH,group']\n";
             api.measurement_diagnostics().pop().unwrap().codes[&MeasurementCode::NodeTimeout],
             1
         );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn each_node_shows_the_median_of_three_samples_and_fails_by_majority() {
+        use std::{
+            collections::HashMap,
+            sync::{Arc, Mutex},
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        // 0 stands for a kernel timeout (HTTP 504) in these scripts.
+        let scripts = HashMap::from([
+            ("jitter", vec![250, 90, 95]),
+            ("lossy", vec![0, 90, 92]),
+            ("dead", vec![0, 0, 77]),
+            ("mixed", vec![90, 0, 300]),
+        ]);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let hits = Arc::new(Mutex::new(HashMap::<String, usize>::new()));
+        let counted = hits.clone();
+        let server = tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let mut buffer = [0; 4096];
+                while !request.windows(4).any(|s| s == b"\r\n\r\n") {
+                    let n = socket.read(&mut buffer).await.unwrap();
+                    assert!(n > 0);
+                    request.extend_from_slice(&buffer[..n]);
+                }
+                let request = String::from_utf8(request).unwrap();
+                let (status, body) = if request.starts_with("GET /proxies HTTP") {
+                    (
+                        "200 OK",
+                        r#"{"proxies":{"Proxy":{"type":"Selector","now":"jitter","all":["jitter","lossy","dead","mixed"]},"jitter":{"type":"Socks5"},"lossy":{"type":"Socks5"},"dead":{"type":"Socks5"},"mixed":{"type":"Socks5"}}}"#.to_owned(),
+                    )
+                } else {
+                    let name = request
+                        .strip_prefix("GET /proxies/")
+                        .and_then(|rest| rest.split('/').next())
+                        .unwrap()
+                        .to_owned();
+                    let index = {
+                        let mut hits = counted.lock().unwrap();
+                        let entry = hits.entry(name.clone()).or_default();
+                        *entry += 1;
+                        *entry - 1
+                    };
+                    match scripts[name.as_str()][index] {
+                        0 => ("504 Gateway Timeout", "{}".to_owned()),
+                        delay => ("200 OK", format!(r#"{{"delay":{delay}}}"#)),
+                    }
+                };
+                socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await
+                    .unwrap();
+            }
+        });
+        let api = Api::new(&Settings {
+            controller_port: port,
+            ..Default::default()
+        })
+        .unwrap();
+        let delays = api.delay_group("Proxy").await.unwrap();
+        assert_eq!(
+            delays,
+            BTreeMap::from([
+                ("dead".into(), 0),
+                ("jitter".into(), 95),
+                ("lossy".into(), 92),
+                ("mixed".into(), 300),
+            ])
+        );
+        // A node fails once two samples fail; the third is never sent.
+        assert_eq!(hits.lock().unwrap()["dead"], 2);
+        assert_eq!(hits.lock().unwrap()["jitter"], 3);
+        let report = api.measurement_diagnostics().pop().unwrap();
+        assert_eq!((report.attempted, report.succeeded), (4, 3));
+        assert_eq!(report.codes[&MeasurementCode::NodeTimeout], 1);
         server.abort();
     }
 
