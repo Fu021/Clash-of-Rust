@@ -8,10 +8,12 @@ use std::{collections::BTreeMap, io::Read, time::Duration};
 mod connection_path;
 mod connection_preview;
 mod measurement;
+mod probe;
 pub use connection_path::{connection_paths, dial_attempts};
 pub use connection_preview::{CONNECTION_PREVIEW_LIMIT, ConnectionPreview};
 use measurement::{Measurement, MeasurementFailure, MeasurementHistory};
 pub use measurement::{MeasurementCode, MeasurementDiagnostic};
+use probe::{PROBE_CONCURRENCY, ProbeGate, ProbeKey};
 
 const JSON_LIMIT: usize = 32 * 1024 * 1024;
 
@@ -151,6 +153,49 @@ pub struct Api {
     base: Url,
     secret: String,
     measurements: MeasurementHistory,
+    probes: ProbeGate,
+}
+
+const DEFAULT_PROBE_URL: &str = "https://www.gstatic.com/generate_204";
+/// The kernel gives up after 5 s; the margin absorbs controller scheduling
+/// while overlapping checks queue on the shared probe permits.
+const PROBE_REQUEST_TIMEOUT: Duration = if cfg!(test) {
+    Duration::from_millis(1500)
+} else {
+    Duration::from_secs(10)
+};
+
+#[derive(Default)]
+struct ProbeOutcome {
+    values: BTreeMap<ProbeKey, u32>,
+    failures: usize,
+    failure: Option<(String, anyhow::Error)>,
+}
+
+impl ProbeOutcome {
+    fn fail(&mut self, phase: String, error: anyhow::Error) {
+        self.failures += 1;
+        if self.failure.is_none() {
+            self.failure = Some((phase, error));
+        }
+    }
+
+    fn into_result(
+        self,
+        measurement: &mut Measurement,
+        delays: BTreeMap<String, u32>,
+    ) -> Result<BTreeMap<String, u32>> {
+        match self.failure {
+            Some((phase, error)) => {
+                measurement.phase(&phase);
+                Err(error.context(format!(
+                    "{} 项测速请求未完成，未判定节点失联",
+                    self.failures
+                )))
+            }
+            None => Ok(delays),
+        }
+    }
 }
 
 // The pool belongs to one deserialized document, never to the process lifetime.
@@ -778,6 +823,7 @@ impl Api {
             base: Url::parse(&format!("http://127.0.0.1:{}/", settings.controller_port))?,
             secret: settings.secret.clone(),
             measurements: Default::default(),
+            probes: ProbeGate::default(),
         })
     }
     pub fn reconfigured(&self, settings: &Settings) -> Result<Self> {
@@ -1001,10 +1047,71 @@ impl Api {
     pub async fn delay(&self, name: &str) -> Result<u32> {
         let mut measurement = Measurement::new("node");
         measurement.phase("measure");
-        let target = "https://www.gstatic.com/generate_204";
-        let result = measurement.observe(self.delay_at(name, target, "").await, target);
+        let probe = self.probe(self.probe_key(name, DEFAULT_PROBE_URL, "", None));
+        let result = self.settle_single_probe(probe.await).await;
+        let result = measurement.observe(result, DEFAULT_PROBE_URL);
         self.finish_measurement(measurement, &result);
         result
+    }
+    /// A lone probe that outlives the kernel's own timeout is that node timing
+    /// out when the controller still answers; otherwise it stays a controller
+    /// failure.
+    async fn settle_single_probe(&self, result: Result<u32>) -> Result<u32> {
+        let timed_out = result
+            .as_ref()
+            .err()
+            .and_then(|error| error.downcast_ref::<MeasurementFailure>())
+            .is_some_and(|failure| failure.code == MeasurementCode::ControllerTimeout);
+        if timed_out && self.controller_answers().await {
+            return Err(MeasurementFailure::new(MeasurementCode::NodeTimeout, None).into());
+        }
+        result
+    }
+    async fn controller_answers(&self) -> bool {
+        let Ok(url) = self.url(&["version"]) else {
+            return false;
+        };
+        self.request(Method::GET, url)
+            .timeout(Duration::from_secs(2))
+            .send()
+            .await
+            .is_ok_and(|response| response.status().is_success())
+    }
+    fn probe_key(
+        &self,
+        name: &str,
+        url: &str,
+        expected: &str,
+        provider: Option<&Text>,
+    ) -> ProbeKey {
+        ProbeKey {
+            name: name.to_owned(),
+            url: url.to_owned(),
+            expected: expected.to_owned(),
+            provider: provider.map(ToString::to_string),
+        }
+    }
+    /// One bounded, de-duplicated controller probe; see [`probe`].
+    fn probe(&self, key: ProbeKey) -> impl std::future::Future<Output = Result<u32>> + use<> {
+        use futures_util::FutureExt;
+        let api = self.clone();
+        let request = key.clone();
+        let shared = self.probes.join(key, move || {
+            async move {
+                match &request.provider {
+                    Some(provider) => {
+                        api.provider_delay(&request.name, &request.url, &request.expected, provider)
+                            .await
+                    }
+                    None => {
+                        api.delay_at(&request.name, &request.url, &request.expected)
+                            .await
+                    }
+                }
+            }
+            .boxed()
+        });
+        async move { shared.await.map_err(anyhow::Error::from) }
     }
     async fn delay_at(&self, name: &str, test_url: &str, expected: &str) -> Result<u32> {
         let mut url = self.url(&["proxies", name, "delay"])?;
@@ -1012,7 +1119,11 @@ impl Api {
             .append_pair("url", test_url)
             .append_pair("timeout", "5000")
             .append_pair("expected", expected);
-        let response = self.request(Method::GET, url).send().await?;
+        let response = self
+            .request(Method::GET, url)
+            .timeout(PROBE_REQUEST_TIMEOUT)
+            .send()
+            .await?;
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             let (provider, _) = self
                 .provider_leaf(name)
@@ -1037,7 +1148,13 @@ impl Api {
             .append_pair("url", test_url)
             .append_pair("timeout", "5000")
             .append_pair("expected", expected);
-        Self::measurement_response(self.request(Method::GET, url).send().await?).await
+        Self::measurement_response(
+            self.request(Method::GET, url)
+                .timeout(PROBE_REQUEST_TIMEOUT)
+                .send()
+                .await?,
+        )
+        .await
     }
 
     async fn provider_routes(
@@ -1201,8 +1318,9 @@ impl Api {
                     .await
             } else {
                 measurement.phase("measure");
-                let target = "https://www.gstatic.com/generate_204";
-                let delay = measurement.observe(self.delay_at(name, target, "").await, target)?;
+                let probe = self.probe(self.probe_key(name, DEFAULT_PROBE_URL, "", None));
+                let result = self.settle_single_probe(probe.await).await;
+                let delay = measurement.observe(result, DEFAULT_PROBE_URL)?;
                 on_result(name, delay);
                 Ok(BTreeMap::from([(name.to_owned(), delay)]))
             }
@@ -1257,41 +1375,94 @@ impl Api {
         measurement: &mut Measurement,
         on_result: &mut impl FnMut(&str, u32),
     ) -> Result<BTreeMap<String, u32>> {
+        let keys = names
+            .iter()
+            .map(|name| self.probe_key(name, url, expected, providers.get(name.as_str())))
+            .collect();
+        let mut outcome = ProbeOutcome::default();
+        self.run_probes(keys, measurement, on_result, &mut outcome)
+            .await;
+        let delays = std::mem::take(&mut outcome.values)
+            .into_iter()
+            .map(|(key, delay)| (key.name, delay))
+            .collect();
+        outcome.into_result(measurement, delays)
+    }
+
+    /// Measures every probe even when some fail. Transient controller errors
+    /// get one more attempt. A request that outlives the kernel's own probe
+    /// timeout counts as that node timing out once the controller has answered
+    /// another probe of this check; it is only a controller failure when the
+    /// controller answered nothing, so one stuck node cannot fail the batch.
+    async fn run_probes(
+        &self,
+        mut keys: Vec<ProbeKey>,
+        measurement: &mut Measurement,
+        on_result: &mut impl FnMut(&str, u32),
+        outcome: &mut ProbeOutcome,
+    ) {
         use futures_util::{StreamExt, stream};
         measurement.phase("measure");
-        let mut pending = stream::iter(names.into_iter().map(|name| async move {
-            (
-                name.to_string(),
-                match providers.get(name.as_str()) {
-                    Some(provider) => self.provider_delay(&name, url, expected, provider).await,
-                    None => self.delay_at(&name, url, expected).await,
-                },
-            )
-        }))
-        .buffer_unordered(6);
-        let mut values = BTreeMap::new();
-        let mut failure = None;
-        let mut failed_requests = 0;
-        while let Some((name, result)) = pending.next().await {
-            match measurement.observe(result, url) {
-                Ok(delay) => {
-                    on_result(&name, delay);
-                    values.insert(name, delay);
-                }
-                Err(error) => {
-                    failed_requests += 1;
-                    if failure.is_none() {
-                        failure = Some(error);
+        // Keep configuration order so results appear in the order shown.
+        let mut seen = std::collections::BTreeSet::new();
+        keys.retain(|key| !outcome.values.contains_key(key) && seen.insert(key.clone()));
+        let failure_of =
+            |error: &anyhow::Error| error.downcast_ref::<MeasurementFailure>().copied();
+        let mut answered = !outcome.values.is_empty();
+        let mut stalled = Vec::new();
+        for attempt in 0..2 {
+            let mut retry = Vec::new();
+            let mut pending = stream::iter(keys.into_iter().map(|key| {
+                let probe = self.probe(key.clone());
+                async move { (key, probe.await) }
+            }))
+            .buffer_unordered(PROBE_CONCURRENCY);
+            while let Some((key, result)) = pending.next().await {
+                let failure = result.as_ref().err().and_then(failure_of);
+                let result = match failure {
+                    Some(failure) if failure.code == MeasurementCode::ControllerTimeout => {
+                        if !answered {
+                            stalled.push((key, result));
+                            continue;
+                        }
+                        Err(MeasurementFailure::new(MeasurementCode::NodeTimeout, None).into())
                     }
+                    Some(failure) if attempt == 0 && failure.code.transient() => {
+                        measurement.observe(result, &key.url).ok();
+                        retry.push(key);
+                        continue;
+                    }
+                    _ => result,
+                };
+                answered |= result.is_ok() || failure.is_some_and(|f| f.http_status.is_some());
+                match measurement.observe(result, &key.url) {
+                    Ok(delay) => {
+                        on_result(&key.name, delay);
+                        outcome.values.insert(key, delay);
+                    }
+                    Err(error) => outcome.fail(measurement.current_phase(), error),
                 }
             }
+            if retry.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            keys = retry;
         }
-        if let Some(error) = failure {
-            return Err(error.context(format!(
-                "{failed_requests} 项测速请求未完成，未判定节点失联"
-            )));
+        for (key, result) in stalled {
+            let result = if answered {
+                Err(MeasurementFailure::new(MeasurementCode::NodeTimeout, None).into())
+            } else {
+                result
+            };
+            match measurement.observe(result, &key.url) {
+                Ok(delay) => {
+                    on_result(&key.name, delay);
+                    outcome.values.insert(key, delay);
+                }
+                Err(error) => outcome.fail(measurement.current_phase(), error),
+            }
         }
-        Ok(values)
     }
 
     async fn delay_batch(
@@ -1309,49 +1480,94 @@ impl Api {
             measurement.phase("query_providers");
             self.provider_routes(&plan.missing).await?
         };
+        let key = |name: &Text, url: &str, expected: &str| {
+            self.probe_key(name, url, expected, providers.get(name.as_str()))
+        };
+        let groups: Vec<(Text, Vec<ProbeKey>)> = plan
+            .automatic_groups
+            .iter()
+            .map(|(name, members)| {
+                let group = &proxies.proxies[name.as_str()];
+                let url = if group.test_url.is_empty() {
+                    DEFAULT_PROBE_URL
+                } else {
+                    group.test_url.as_str()
+                };
+                let keys = members
+                    .iter()
+                    .map(|member| key(member, url, &group.expected_status))
+                    .collect();
+                (name.clone(), keys)
+            })
+            .collect();
+        // A selector target is measured through its current choice, so it waits
+        // for automatic children to get fresh winners. Leaf nodes do not wait.
+        let (leaves, selectors): (Vec<_>, Vec<_>) = plan
+            .targets
+            .iter()
+            .map(|name| key(name, DEFAULT_PROBE_URL, ""))
+            .partition(|key| {
+                proxies
+                    .proxies
+                    .get(key.name.as_str())
+                    .is_none_or(|proxy| proxy.all.is_empty())
+            });
+        let mut outcome = ProbeOutcome::default();
+        let first = groups
+            .iter()
+            .flat_map(|(_, keys)| keys.iter().cloned())
+            .chain(leaves.iter().cloned())
+            .collect();
+        self.run_probes(first, measurement, on_result, &mut outcome)
+            .await;
         let mut delays = BTreeMap::new();
-        for (name, members) in plan.automatic_groups {
-            let group = &proxies.proxies[name.as_str()];
-            let url = if group.test_url.is_empty() {
-                "https://www.gstatic.com/generate_204"
-            } else {
-                group.test_url.as_str()
-            };
-            let values = self
-                .measure_delays(
-                    members,
-                    url,
-                    &group.expected_status,
-                    &providers,
-                    measurement,
-                    on_result,
-                )
-                .await?;
+        for (name, members) in &groups {
+            for member in members {
+                if let Some(delay) = outcome.values.get(member) {
+                    delays.insert(member.name.clone(), *delay);
+                }
+            }
             // Clears both a previous manual override and URLTest's cached winner
             // AFTER its own URL has fresh measurements. Selector groups created
             // by Claude protection never enter this branch.
             measurement.phase("reset_automatic_group");
-            self.unfix(&name).await?;
+            if let Err(error) = self.unfix(name).await {
+                outcome.fail(measurement.current_phase(), error);
+                continue;
+            }
             measurement.phase("read_automatic_selection");
-            let current = self.proxy_nodes(&name).await?;
-            let delay = values.get(current.now.as_str()).copied().unwrap_or(0);
+            let current = match self.proxy_nodes(name).await {
+                Ok(current) => current,
+                Err(error) => {
+                    outcome.fail(measurement.current_phase(), error);
+                    continue;
+                }
+            };
+            let winner = members
+                .iter()
+                .find(|member| member.name == current.now.as_str());
+            // A winner whose own request failed has no fresh value; do not
+            // present that controller failure as the group timing out.
+            let delay = match winner {
+                Some(member) => match outcome.values.get(member) {
+                    Some(delay) => *delay,
+                    None => continue,
+                },
+                None => 0,
+            };
             on_result(name.as_str(), delay);
-            delays.extend(values);
             delays.insert(name.to_string(), delay);
         }
-        // Test selectors only after their automatic children have fresh winners.
-        delays.extend(
-            self.measure_delays(
-                plan.targets,
-                "https://www.gstatic.com/generate_204",
-                "",
-                &providers,
-                measurement,
-                on_result,
-            )
-            .await?,
-        );
-        Ok(delays)
+        if !selectors.is_empty() {
+            self.run_probes(selectors.clone(), measurement, on_result, &mut outcome)
+                .await;
+        }
+        for target in leaves.iter().chain(&selectors) {
+            if let Some(delay) = outcome.values.get(target) {
+                delays.insert(target.name.clone(), *delay);
+            }
+        }
+        outcome.into_result(measurement, delays)
     }
     pub async fn close_connections(&self) -> Result<()> {
         Self::checked(
@@ -2384,6 +2600,163 @@ rules: ['MATCH,group']\n";
             BTreeMap::from([("fast".into(), 18), ("slow".into(), 320)])
         );
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn one_stuck_node_times_out_alone_and_transient_errors_are_retried() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let flaky_hits = Arc::new(AtomicUsize::new(0));
+        let hits = flaky_hits.clone();
+        let server = tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let hits = hits.clone();
+                tokio::spawn(async move {
+                    let mut request = Vec::new();
+                    let mut buffer = [0; 4096];
+                    while !request.windows(4).any(|s| s == b"\r\n\r\n") {
+                        let Ok(n) = socket.read(&mut buffer).await else {
+                            return;
+                        };
+                        if n == 0 {
+                            return;
+                        }
+                        request.extend_from_slice(&buffer[..n]);
+                    }
+                    let request = String::from_utf8(request).unwrap();
+                    let (status, body) = if request.starts_with("GET /proxies HTTP") {
+                        (
+                            "200 OK",
+                            r#"{"proxies":{"Proxy":{"type":"Selector","now":"fast","all":["fast","stuck","flaky"]},"fast":{"type":"Socks5"},"stuck":{"type":"Socks5"},"flaky":{"type":"Socks5"}}}"#,
+                        )
+                    } else if request.starts_with("GET /proxies/stuck/") {
+                        // The kernel never answers this probe at all.
+                        std::future::pending::<()>().await;
+                        unreachable!()
+                    } else if request.starts_with("GET /version ") {
+                        ("200 OK", r#"{"version":"fixture"}"#)
+                    } else if request.starts_with("GET /proxies/flaky/") {
+                        if hits.fetch_add(1, Ordering::SeqCst) == 0 {
+                            ("502 Bad Gateway", "{}")
+                        } else {
+                            ("200 OK", r#"{"delay":77}"#)
+                        }
+                    } else {
+                        assert!(request.starts_with("GET /proxies/fast/"));
+                        ("200 OK", r#"{"delay":18}"#)
+                    };
+                    let _ = socket
+                        .write_all(
+                            format!(
+                                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            )
+                            .as_bytes(),
+                        )
+                        .await;
+                });
+            }
+        });
+        let api = Api::new(&Settings {
+            controller_port: port,
+            ..Default::default()
+        })
+        .unwrap();
+        let mut streamed = Vec::new();
+        let delays = tokio::time::timeout(
+            Duration::from_secs(8),
+            api.delay_group_with("Proxy", |name, delay| {
+                streamed.push((name.to_owned(), delay))
+            }),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            delays,
+            BTreeMap::from([
+                ("fast".into(), 18),
+                ("flaky".into(), 77),
+                ("stuck".into(), 0)
+            ])
+        );
+        assert_eq!(streamed.len(), 3);
+        assert_eq!(flaky_hits.load(Ordering::SeqCst), 2);
+        let report = api.measurement_diagnostics().pop().unwrap();
+        assert!(report.completed);
+        assert_eq!(report.codes[&MeasurementCode::NodeTimeout], 1);
+        assert_eq!(report.codes[&MeasurementCode::ControllerHttp], 1);
+        // A lone stuck probe is a node timeout while the controller answers.
+        assert_eq!(api.delay("stuck").await.unwrap(), 0);
+        assert_eq!(
+            api.measurement_diagnostics().pop().unwrap().codes[&MeasurementCode::NodeTimeout],
+            1
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_silent_controller_is_still_a_controller_failure() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut request = Vec::new();
+                    let mut buffer = [0; 4096];
+                    while !request.windows(4).any(|s| s == b"\r\n\r\n") {
+                        let Ok(n) = socket.read(&mut buffer).await else {
+                            return;
+                        };
+                        if n == 0 {
+                            return;
+                        }
+                        request.extend_from_slice(&buffer[..n]);
+                    }
+                    if !request.starts_with(b"GET /proxies HTTP") {
+                        std::future::pending::<()>().await;
+                    }
+                    let body = r#"{"proxies":{"Proxy":{"type":"Selector","now":"a","all":["a","b"]},"a":{"type":"Socks5"},"b":{"type":"Socks5"}}}"#;
+                    let _ = socket
+                        .write_all(
+                            format!(
+                                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            )
+                            .as_bytes(),
+                        )
+                        .await;
+                });
+            }
+        });
+        let api = Api::new(&Settings {
+            controller_port: port,
+            ..Default::default()
+        })
+        .unwrap();
+        let mut streamed = Vec::new();
+        let result = tokio::time::timeout(
+            Duration::from_secs(8),
+            api.delay_group_with("Proxy", |name, delay| {
+                streamed.push((name.to_owned(), delay))
+            }),
+        )
+        .await
+        .unwrap();
+        assert!(result.is_err());
+        assert!(streamed.is_empty());
+        let report = api.measurement_diagnostics().pop().unwrap();
+        assert!(!report.completed);
+        assert_eq!(report.codes[&MeasurementCode::ControllerTimeout], 2);
+        server.abort();
     }
 
     #[test]

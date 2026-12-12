@@ -9,6 +9,17 @@ pub(crate) enum DelayScope {
     Node(String),
 }
 
+pub(crate) const MAX_GROUP_DELAYS: usize = 4;
+pub(crate) const MAX_NODE_DELAYS: usize = 12;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DelayRejected {
+    /// The request is already running or included in a running check.
+    Covered,
+    /// Too many manual checks are queued; the user should wait.
+    Busy,
+}
+
 #[derive(Default)]
 pub(crate) struct DelayTracker {
     pub(crate) generation: u64,
@@ -17,11 +28,14 @@ pub(crate) struct DelayTracker {
 }
 
 impl DelayTracker {
+    /// Admits a check. A manual check replaces a scheduled background run;
+    /// overlapping manual checks share the core's probe permits, so the caps
+    /// only bound queued work.
     pub(crate) fn start(
         &mut self,
         scope: DelayScope,
         proxies: &api::Proxies,
-    ) -> Option<(u64, DelayScope)> {
+    ) -> Result<(u64, DelayScope), DelayRejected> {
         let scope = match scope {
             DelayScope::Node(name)
                 if proxies.proxies.get(name.as_str()).is_some_and(|proxy| {
@@ -32,42 +46,52 @@ impl DelayTracker {
             }
             other => other,
         };
-        let has_full = self.tasks.contains_key(&DelayScope::All)
-            || self.tasks.contains_key(&DelayScope::PeriodicAll);
+        let manual = self
+            .tasks
+            .keys()
+            .filter(|key| !matches!(key, DelayScope::PeriodicAll));
+        let has_all = self.tasks.contains_key(&DelayScope::All);
         match &scope {
-            DelayScope::All | DelayScope::PeriodicAll => {
+            DelayScope::PeriodicAll => {
                 if !self.tasks.is_empty() {
-                    return None;
+                    return Err(DelayRejected::Busy);
+                }
+            }
+            DelayScope::All => {
+                if has_all {
+                    return Err(DelayRejected::Covered);
+                }
+                if manual.count() > 0 {
+                    return Err(DelayRejected::Busy);
                 }
             }
             DelayScope::Group(group) => {
-                let active_groups = self
-                    .tasks
-                    .keys()
+                if has_all || group.is_empty() || self.tasks.contains_key(&scope) {
+                    return Err(DelayRejected::Covered);
+                }
+                if manual
                     .filter(|key| matches!(key, DelayScope::Group(_)))
-                    .count();
-                if has_full
-                    || group.is_empty()
-                    || active_groups >= 2
-                    || self.tasks.contains_key(&scope)
+                    .count()
+                    >= MAX_GROUP_DELAYS
                 {
-                    return None;
+                    return Err(DelayRejected::Busy);
                 }
             }
             DelayScope::Node(node) => {
-                let active_nodes = self
-                    .tasks
-                    .keys()
+                if has_all || node.is_empty() || self.is_node_testing_direct(node) {
+                    return Err(DelayRejected::Covered);
+                }
+                if manual
                     .filter(|key| matches!(key, DelayScope::Node(_)))
-                    .count();
-                if has_full
-                    || node.is_empty()
-                    || active_nodes >= 6
-                    || self.is_node_testing_direct(node)
+                    .count()
+                    >= MAX_NODE_DELAYS
                 {
-                    return None;
+                    return Err(DelayRejected::Busy);
                 }
             }
+        }
+        if !matches!(scope, DelayScope::PeriodicAll) {
+            self.tasks.remove(&DelayScope::PeriodicAll);
         }
         let targets = match &scope {
             DelayScope::All => api::delay_all_targets(proxies),
@@ -81,7 +105,11 @@ impl DelayTracker {
             }
         }
         self.tasks.insert(scope.clone(), targets);
-        Some((self.generation, scope))
+        Ok((self.generation, scope))
+    }
+
+    pub(crate) fn periodic_active(&self) -> bool {
+        self.tasks.contains_key(&DelayScope::PeriodicAll)
     }
 
     pub(crate) fn progress(
@@ -235,10 +263,9 @@ mod tests {
         assert!(tracker.group_testing("Auto"));
         assert!(tracker.node_testing("slow", &proxies));
         // Duplicate node already covered by Auto cannot start separately.
-        assert!(
-            tracker
-                .start(DelayScope::Node("slow".into()), &proxies)
-                .is_none()
+        assert_eq!(
+            tracker.start(DelayScope::Node("slow".into()), &proxies),
+            Err(DelayRejected::Covered)
         );
         // Unrelated single node can run concurrently.
         let (_, node_scope) = tracker
@@ -248,7 +275,10 @@ mod tests {
         assert!(tracker.node_testing("fast", &proxies));
         assert!(tracker.node_testing("Sub", &proxies));
         // Periodic delay waits while manual tests are active.
-        assert!(tracker.start(DelayScope::PeriodicAll, &proxies).is_none());
+        assert_eq!(
+            tracker.start(DelayScope::PeriodicAll, &proxies),
+            Err(DelayRejected::Busy)
+        );
 
         assert!(tracker.finish(
             generation,
@@ -285,5 +315,56 @@ mod tests {
         assert!(!tracker.progress(pgen, &pscope, "fast".into(), 999));
         assert!(!tracker.finish(pgen, &pscope, Some(BTreeMap::from([("fast".into(), 999)]))));
         assert!(!tracker.any_active());
+    }
+
+    #[test]
+    fn manual_checks_preempt_scheduled_runs_and_report_a_full_queue() {
+        let proxies = sample_proxies();
+        let mut tracker = DelayTracker::default();
+        tracker.delays.insert("fast".into(), 30);
+        let (generation, periodic) = tracker.start(DelayScope::PeriodicAll, &proxies).unwrap();
+        assert!(tracker.periodic_active());
+        let (_, group) = tracker
+            .start(DelayScope::Group("Proxy".into()), &proxies)
+            .unwrap();
+        assert!(!tracker.periodic_active());
+        // A result the cancelled scheduled run already queued cannot replace
+        // the manual group's fresh values.
+        assert!(!tracker.finish(
+            generation,
+            &periodic,
+            Some(BTreeMap::from([("fast".into(), 999)]))
+        ));
+        assert!(tracker.progress(generation, &group, "fast".into(), 21));
+        assert_eq!(tracker.node_delay("fast", &proxies), Some(21));
+        assert_eq!(
+            tracker.start(DelayScope::All, &proxies),
+            Err(DelayRejected::Busy)
+        );
+        for index in 1..MAX_GROUP_DELAYS {
+            tracker
+                .start(DelayScope::Group(format!("group-{index}")), &proxies)
+                .unwrap();
+        }
+        assert_eq!(
+            tracker.start(DelayScope::Group("Sub".into()), &proxies),
+            Err(DelayRejected::Busy)
+        );
+        for index in 0..MAX_NODE_DELAYS {
+            tracker
+                .start(DelayScope::Node(format!("node-{index}")), &proxies)
+                .unwrap();
+        }
+        assert_eq!(
+            tracker.start(DelayScope::Node("extra".into()), &proxies),
+            Err(DelayRejected::Busy)
+        );
+        tracker.cancel();
+        let (_, all) = tracker.start(DelayScope::All, &proxies).unwrap();
+        assert_eq!(all, DelayScope::All);
+        assert_eq!(
+            tracker.start(DelayScope::Group("Proxy".into()), &proxies),
+            Err(DelayRejected::Covered)
+        );
     }
 }

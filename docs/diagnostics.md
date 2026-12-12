@@ -122,7 +122,7 @@ Linux 的桌面导出及 `cor diagnose`／`--offline` 另保存：
 
 桌面和 Android 报告的 `data.context.measurements`、`cor diagnose` 的 `data.measurements` 保存当前进程/后台最近四次已完成的测速摘要。CLI 后台通过可选 `Meta.measurements` 传给附加前端；旧后台没有该字段时视为无记录。当前进程中重新应用设置或切换控制端口会保留记录，进程退出后不保证仍有这些内存记录。
 
-每项含 `schema=1`、`scope`、UTC 开始时间、耗时、结束阶段、请求次数、成功数、节点失败数、控制请求失败数、错误码计数及 HTTP 状态计数。`completed=true` 表示这一轮请求处理完成，节点仍可能失败；不能据此认定所有节点可用。当前并发上限为 6，单次内核探测参数为 5000 ms，控制客户端总超时为 8 秒，两者不能混淆。
+每项含 `schema=1`、`scope`、UTC 开始时间、耗时、结束阶段、请求次数、成功数、节点失败数、控制请求失败数、错误码计数及 HTTP 状态计数。`completed=true` 表示这一轮请求处理完成，节点仍可能失败；不能据此认定所有节点可用。同一控制接口的全部测速（单节点、策略组、全部、定时及复测）共用 6 个并发名额，重叠的相同探测（同一节点、目标与预期状态）合并为一次请求；单次内核探测参数为 5000 ms，测速请求的控制客户端超时为 10 秒，其他控制查询为 8 秒，两者不能混淆。
 
 目标只记录 `gstatic_generate_204`、`cloudflare_trace` 或 `subscription_custom`，不保存自定义测速 URL、查询参数、节点地址、订阅令牌或任意控制响应正文。记录阶段包括 `query_nodes`、`query_providers`、`measure`、`reset_automatic_group`、`read_automatic_selection`、`verify_controller`、`complete`。准备、provider 查询及组状态更新失败可能使 `attempted=0` 或保留之前已完成请求的计数，应结合 `phase` 与 `failure` 判断。
 
@@ -139,7 +139,7 @@ Linux 的桌面导出及 `cor diagnose`／`--offline` 另保存：
 | `invalid_probe` | 测速端点返回 HTTP 400/422 | 否 | 测速 URL、预期状态及参数 |
 | `query_failed` | 其他无法归类的准备、传输或组操作错误 | 否 | 保留阶段和可读错误，不能猜为网络或节点故障 |
 
-非节点类错误使本轮测速明确失败，不再用 `unwrap_or(0)` 吞掉错误；不发布不完整结果，不触发“全部节点不可达”恢复确认，旧测量值也不冒充本次结果。只有收到有效节点失败结果后，才沿用双目标确认与保留接管的策略。成功响应仍保持 CLI 原有的节点到延迟数值映射。
+单个请求出错不中断本轮：其余节点照常测完并逐项显示，`controller_connect`、`controller_http`、`controller_response` 与 `query_failed` 在本轮末重试一次（`attempted` 计入重试）。某个探测超过客户端超时而同轮控制接口已应答其他探测时，按该节点 `node_timeout` 计入，避免单个卡住的节点拖垮整轮；同轮没有任何应答时仍记 `controller_timeout`；单节点测速改为用 2 秒内的 `version` 查询确认控制接口仍应答。重试后仍有非节点类错误时本轮明确失败，不再用 `unwrap_or(0)` 吞掉错误；不发布不完整的最终结果，自动组的当前节点请求失败时也不记作该组超时，不触发“全部节点不可达”恢复确认，旧测量值也不冒充本次结果。只有收到有效节点失败结果后，才沿用双目标确认与保留接管的策略。成功响应仍保持 CLI 原有的节点到延迟数值映射。
 
 状态分类依据固定依赖 mihomo `v1.19.34` 的 [`getProxyDelay`](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/hub/route/proxies.go) 和 [provider 路由](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/hub/route/provider.go)；后续升级须同时核对这些语义。
 

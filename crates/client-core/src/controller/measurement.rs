@@ -39,6 +39,17 @@ impl MeasurementCode {
     fn node_failure(self) -> bool {
         matches!(self, Self::NodeTimeout | Self::NodeFailed)
     }
+
+    /// A local controller hiccup worth one more attempt in the same check.
+    pub(super) fn transient(self) -> bool {
+        matches!(
+            self,
+            Self::ControllerConnect
+                | Self::ControllerHttp
+                | Self::ControllerResponse
+                | Self::QueryFailed
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -52,7 +63,7 @@ impl MeasurementFailure {
         Self { code, http_status }
     }
 
-    fn classify(error: &anyhow::Error) -> Self {
+    pub(super) fn classify(error: &anyhow::Error) -> Self {
         if let Some(failure) = error.downcast_ref::<Self>() {
             return *failure;
         }
@@ -141,6 +152,10 @@ impl Measurement {
                 failure: None,
             },
         }
+    }
+
+    pub(super) fn current_phase(&self) -> String {
+        self.diagnostic.phase.clone()
     }
 
     pub(super) fn phase(&mut self, phase: &str) {
@@ -320,13 +335,15 @@ mod tests {
     #[tokio::test]
     async fn batch_controller_failures_do_not_publish_zero_delays_as_unreachable_nodes() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        for (status, success, code) in [
+        // A transient controller error is retried once before the batch fails.
+        for (status, success, code, attempts) in [
             (
                 "500 Internal Server Error",
                 false,
                 MeasurementCode::ControllerHttp,
+                2,
             ),
-            ("504 Gateway Timeout", true, MeasurementCode::NodeTimeout),
+            ("504 Gateway Timeout", true, MeasurementCode::NodeTimeout, 1),
         ] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let api = Api::new(&Settings {
@@ -335,7 +352,7 @@ mod tests {
             })
             .unwrap();
             let server = tokio::spawn(async move {
-                for _ in 0..2 {
+                for _ in 0..=attempts {
                     let (mut socket, _) = listener.accept().await.unwrap();
                     let mut request = Vec::new();
                     while !request.windows(4).any(|bytes| bytes == b"\r\n\r\n") {
@@ -375,10 +392,13 @@ mod tests {
             let reports = api.measurement_diagnostics();
             assert_eq!(reports.len(), 1);
             assert_eq!(reports[0].completed, success);
-            assert_eq!(reports[0].attempted, 1);
+            assert_eq!(reports[0].attempted, attempts);
             assert_eq!(reports[0].node_failures, usize::from(success));
-            assert_eq!(reports[0].request_failures, usize::from(!success));
-            assert_eq!(reports[0].codes[&code], 1);
+            assert_eq!(
+                reports[0].request_failures,
+                usize::from(!success) * attempts
+            );
+            assert_eq!(reports[0].codes[&code], attempts);
             server.await.unwrap();
         }
     }

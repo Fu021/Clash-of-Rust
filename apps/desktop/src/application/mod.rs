@@ -227,6 +227,8 @@ fn startup_store() -> anyhow::Result<Store> {
     Store::discover()
 }
 
+const MAX_GROUP_DELAYS: usize = 4;
+const MAX_NODE_DELAYS: usize = 12;
 const PAGE_SIZE: usize = 60;
 const GROUP_PAGE_SIZE: usize = 8;
 const GROUP_SEARCH_EXPANSION_LIMIT: usize = 4;
@@ -1970,17 +1972,18 @@ impl App {
                 }
                 if !self.snapshot.running
                     || self.working
-                    || self.periodic_testing
                     || self.claude.protection_pending.is_some()
                     || node.is_empty()
                     || self.is_node_testing_direct(&node)
-                    || self.testing_nodes.len() >= 6
                 {
                     return Task::none();
                 }
                 let Some(engine) = self.engine.clone() else {
                     return Task::none();
                 };
+                if !self.admit_manual_delay(false) {
+                    return Task::none();
+                }
                 self.testing_nodes.insert(node.clone());
                 self.node_delays.remove(&node);
                 self.proxy_order.get_mut().clear();
@@ -2034,9 +2037,7 @@ impl App {
             Message::GroupDelay(group) => {
                 if !self.snapshot.running
                     || self.working
-                    || self.periodic_testing
                     || self.claude.protection_pending.is_some()
-                    || self.testing_groups.len() >= 2
                     || self.testing_groups.contains_key(&group)
                 {
                     return Task::none();
@@ -2044,6 +2045,9 @@ impl App {
                 let Some(engine) = self.engine.clone() else {
                     return Task::none();
                 };
+                if !self.admit_manual_delay(true) {
+                    return Task::none();
+                }
                 let targets =
                     clash_of_rust::api::delay_group_targets(&self.snapshot.proxies, &group);
                 for node in &targets {
@@ -3129,6 +3133,30 @@ impl App {
         task
     }
 
+    /// Admits a manual check. Overlapping checks share the core's probe
+    /// permits and de-duplicate identical probes, so these caps only bound
+    /// queued work; a scheduled background run yields to the user's request.
+    fn admit_manual_delay(&mut self, group: bool) -> bool {
+        let full = if group {
+            self.testing_groups.len() >= MAX_GROUP_DELAYS
+        } else {
+            self.testing_nodes.len() >= MAX_NODE_DELAYS
+        };
+        if full {
+            let message = match self.presentation_language {
+                Language::SimplifiedChinese => "测速任务较多，请等待当前测速完成",
+                _ => "Several speed tests are running; wait for them to finish",
+            };
+            self.show_notice(message.into(), false);
+            return false;
+        }
+        if let Some(handle) = self.periodic_aborter.take() {
+            handle.abort();
+        }
+        self.periodic_testing = false;
+        true
+    }
+
     fn cancel_delay_checks(&mut self) {
         self.delay_generation = self.delay_generation.wrapping_add(1);
         for (_, handle) in std::mem::take(&mut self.delay_aborters) {
@@ -4195,6 +4223,38 @@ mod async_state_tests {
         ));
         assert!(!app.node_testing("slow"));
         assert_eq!(app.node_delays.get("slow"), Some(&55));
+    }
+    #[test]
+    fn manual_delay_preempts_scheduled_run_and_reports_a_full_queue() {
+        let mut app = app();
+        let (periodic, _) = AbortHandle::new_pair();
+        let watched = periodic.clone();
+        app.periodic_aborter = Some(periodic);
+        app.periodic_testing = true;
+        let generation = app.delay_generation;
+        assert!(app.admit_manual_delay(true));
+        assert!(watched.is_aborted());
+        assert!(!app.periodic_testing);
+        // The aborted run's late result cannot overwrite manual measurements.
+        let _ = app.update(Message::PeriodicDone(
+            generation,
+            Ok(BTreeMap::from([("node".into(), 999)])),
+        ));
+        assert!(app.node_delays.is_empty());
+
+        for index in 0..MAX_GROUP_DELAYS {
+            app.testing_groups
+                .insert(format!("group-{index}"), BTreeSet::new());
+        }
+        app.notice.clear();
+        app.notice_visible = false;
+        assert!(!app.admit_manual_delay(true));
+        assert!(!app.notice.is_empty());
+        assert!(app.admit_manual_delay(false));
+        for index in 0..MAX_NODE_DELAYS {
+            app.testing_nodes.insert(format!("node-{index}"));
+        }
+        assert!(!app.admit_manual_delay(false));
     }
     #[test]
     fn late_periodic_result_cannot_replace_current_run() {

@@ -3,7 +3,7 @@ use crate::{
     connection_detail::{
         self, CONNECTIONS_PAGE, Detail, Selection as ConnectionSelection, Status as DetailStatus,
     },
-    delay_state::{DelayScope, DelayTracker},
+    delay_state::{DelayRejected, DelayScope, DelayTracker},
     list_presentation::{
         self, CONNECTION_PAGE_SIZE, ConnectionPageCursor, ConnectionPager, LogMessage,
     },
@@ -1563,9 +1563,20 @@ async fn run_loop(
                     if state.protection_change.is_none() {
                         let scope=match intent { MobileIntent::GroupDelay=>DelayScope::Group(request.a),
                             MobileIntent::DelayAll=>DelayScope::All,_=>DelayScope::Node(request.a) };
-                        if start_delay(&mut state, &mut delay_jobs, scope, updates.clone()) {
-                            if let Some(job) = recovery_job.take() { job.abort(); }
-                            last_delay=std::time::Instant::now();
+                        match start_delay(&mut state, &mut delay_jobs, scope, updates.clone()) {
+                            Ok(()) => {
+                                if let Some(job) = recovery_job.take() { job.abort(); }
+                                last_delay=std::time::Instant::now();
+                            }
+                            Err(DelayRejected::Busy) => {
+                                state.notice = state.presentation_language.text(
+                                    "测速任务较多，请等待当前测速完成",
+                                    "Several speed tests are running; wait for them to finish",
+                                ).into();
+                                state.notice_network_recovery = false;
+                                state.notice_error = false;
+                            }
+                            Err(DelayRejected::Covered) => {}
                         }
                     }
                 } else if intent == MobileIntent::ClaudeProtection && request.a == "true" {
@@ -1824,7 +1835,9 @@ async fn run_loop(
                                             ),
                                         };
                                         state.notice_network_recovery = false;
-                                        state.notice_error = failed > 0;
+                                        // A few timeouts are routine; the
+                                        // all-unreachable branch above alerts.
+                                        state.notice_error = false;
                                     }
                                     if unavailable
                                         && state.session.vpn
@@ -2110,7 +2123,7 @@ async fn run_loop(
                     && can_run_active_probe(&state)
                     && last_delay.elapsed()>=Duration::from_secs(minutes as u64*60) && !state.delay_tracker.any_active()
                     && recovery_job.is_none()
-                    && start_delay(&mut state, &mut delay_jobs, DelayScope::PeriodicAll, updates.clone()) {
+                    && start_delay(&mut state, &mut delay_jobs, DelayScope::PeriodicAll, updates.clone()).is_ok() {
                     last_delay=std::time::Instant::now();
                 }
                 refresh_requested = true;
@@ -4193,10 +4206,13 @@ fn start_delay(
     jobs: &mut BTreeMap<DelayScope, tokio::task::JoinHandle<()>>,
     scope: DelayScope,
     send: mpsc::Sender<Update>,
-) -> bool {
-    let Some((generation, scope)) = state.delay_tracker.start(scope, &state.session.proxies) else {
-        return false;
-    };
+) -> Result<(), DelayRejected> {
+    let (generation, scope) = state.delay_tracker.start(scope, &state.session.proxies)?;
+    if !state.delay_tracker.periodic_active()
+        && let Some(job) = jobs.remove(&DelayScope::PeriodicAll)
+    {
+        job.abort();
+    }
     let api = state.session.api.clone();
     let key = scope.clone();
     let handle = tokio::spawn(async move {
@@ -4244,7 +4260,7 @@ fn start_delay(
         let _ = send.send(Update::Delays(generation, scope, result)).await;
     });
     jobs.insert(key, handle);
-    true
+    Ok(())
 }
 struct GroupView {
     name: String,
