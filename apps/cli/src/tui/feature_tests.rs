@@ -74,9 +74,9 @@ fn node_sort_cycles_preserve_selection_and_show_only_the_saved_mode() {
     state.group = Some("PROXY".into());
     assert_eq!(
         state.items(),
-        ["DIRECT", "🇺🇸 美国 02", "🇯🇵 日本 01", "AUTO"]
+        ["DIRECT", "AUTO", "🇺🇸 美国 02", "🇯🇵 日本 01"]
     );
-    state.selected = 1;
+    state.selected = 2;
     assert!(matches!(state.key(Key::Char('s')), Action::None));
     assert_eq!(
         state.poll.as_ref().unwrap().meta.settings.tui_node_sort,
@@ -137,7 +137,7 @@ fn node_sort_cycles_preserve_selection_and_show_only_the_saved_mode() {
         NodeSort::LatencyAscending
     );
     connected.group = Some("PROXY".into());
-    connected.selected = 1;
+    connected.selected = 2;
     let mut saved = demo_poll();
     saved.meta.settings.tui_node_sort = NodeSort::Name;
     connected.accept(Some(saved));
@@ -1299,4 +1299,94 @@ fn page_shortcuts_prefill_scope_without_editable_target_fields() {
     let args = state.form.take().unwrap().args(&context()).unwrap();
     assert_eq!(args.positional, ["demo-1"]);
     assert!(!args.flag("all"));
+}
+
+#[test]
+fn protected_tui_hides_locked_page_actions_and_arranges_active_proxy_groups() {
+    use clash_client_core::{
+        api::Proxies,
+        model::ProxyMode,
+        protection::{Previous, Protection},
+        proxy_order::NodeSort,
+    };
+
+    let mut state = State::new(false);
+    let mut poll = crate::tui::model::demo_poll();
+    poll.meta.profiles = vec![clash_client_core::config::Profile {
+        id: "00000000-0000-0000-0000-000000000001".into(),
+        name: "ProtectedSub".into(),
+        source: "/tmp/protected.yaml".into(),
+        updated: 0,
+        usage: None,
+        builtin: false,
+    }];
+    poll.meta.settings.claude_protection = Some(std::sync::Arc::new(Protection::new(
+        "00000000-0000-0000-0000-000000000001".into(),
+        "fast".into(),
+        Previous {
+            mode: "rule".into(),
+            proxy_mode: ProxyMode::System,
+            selectors: Vec::new(),
+        },
+    )));
+    poll.snapshot.running = false;
+    poll.snapshot.mode = "rule".into();
+    poll.snapshot.active_group = Some("Proxy".into());
+    poll.snapshot.route_group = Some("Proxy".into());
+    poll.snapshot.proxies = serde_json::from_str::<Proxies>(
+        r#"{"proxies":{"GLOBAL":{"type":"Selector","now":"Proxy","all":["Proxy"]},"Proxy":{"type":"Selector","now":"Sub","all":["slow","Sub"]},"Sub":{"type":"Selector","now":"fast","all":["fast"]},"fast":{"type":"Shadowsocks","history":[{"delay":25}]},"slow":{"type":"Trojan","history":[{"delay":180}]}}}"#,
+    )
+    .unwrap();
+    poll.meta.settings.tui_node_sort = NodeSort::LatencyAscending;
+    state.accept(Some(poll));
+
+    // Locked write actions stay hidden on Profiles, Connections and Settings,
+    // while read-only inspection actions remain reachable.
+    state.page = Page::Profiles;
+    for key in ['a', 'e', 'u', 'x', 'U', 'o'] {
+        assert!(matches!(state.key(Key::Char(key)), Action::None));
+        assert!(
+            state.form.is_none(),
+            "locked profile key {key:?} opened a form"
+        );
+    }
+    state.key(Key::Char('s'));
+    assert_eq!(state.form.take().unwrap().spec.path, "profile source");
+
+    state.page = Page::Connections;
+    for key in ['x', 'X'] {
+        assert!(matches!(state.key(Key::Char(key)), Action::None));
+        assert!(
+            state.form.is_none(),
+            "locked connection key {key:?} opened a form"
+        );
+    }
+
+    state.page = Page::Settings;
+    for key in ['u', 'a'] {
+        assert!(matches!(state.key(Key::Char(key)), Action::None));
+        assert!(
+            state.form.is_none(),
+            "locked setting key {key:?} opened a form"
+        );
+    }
+    state.key(Key::Char('i'));
+    assert_eq!(state.form.take().unwrap().spec.path, "geo status");
+
+    // Stopped core hides delay testing actions on Nodes.
+    state.page = Page::Nodes;
+    assert_eq!(state.items(), vec!["Proxy", "Sub", "GLOBAL"]);
+    for key in ['t', 'T'] {
+        assert!(matches!(state.key(Key::Char(key)), Action::None));
+        assert!(
+            state.form.is_none(),
+            "stopped core node key {key:?} opened a form"
+        );
+    }
+
+    // Nested Selector subgroup inherits its active leaf delay when sorting.
+    state.group = Some("Proxy".into());
+    assert_eq!(state.items(), vec!["Sub", "slow"]);
+    let frame = render::frame(&state, 80, 20);
+    assert!(frame.iter().any(|line| line.text.contains("25 ms")));
 }

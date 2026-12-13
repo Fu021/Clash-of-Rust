@@ -378,6 +378,32 @@ fn automatic(proxy: &Proxy) -> bool {
     matches!(proxy.kind.as_str(), "URLTest" | "Fallback") && !proxy.all.is_empty()
 }
 
+fn group_depends_on_pending(
+    group: &str,
+    members: &[ProbeKey],
+    pending: &std::collections::BTreeSet<&str>,
+    proxies: &Proxies,
+) -> bool {
+    let mut visited = std::collections::BTreeSet::from([group]);
+    let mut stack: Vec<&str> = members.iter().map(|key| key.name.as_str()).collect();
+    while let Some(name) = stack.pop() {
+        if !visited.insert(name) {
+            continue;
+        }
+        if pending.contains(name) {
+            return true;
+        }
+        if let Some(proxy) = proxies.proxies.get(name) {
+            for child in &proxy.all {
+                if !visited.contains(child.as_str()) {
+                    stack.push(child.as_str());
+                }
+            }
+        }
+    }
+    false
+}
+
 fn delay_eligible(proxies: &Proxies, name: &Text, direct: bool) -> bool {
     proxies.proxies.get(name.as_str()).is_none_or(|p| {
         !matches!(p.kind.as_str(), "Reject" | "Pass" | "Compatible")
@@ -827,6 +853,9 @@ impl Api {
         })
     }
     pub fn reconfigured(&self, settings: &Settings) -> Result<Self> {
+        if self.base.port() == Some(settings.controller_port) && self.secret == settings.secret {
+            return Ok(self.clone());
+        }
         let mut api = Self::new(settings)?;
         api.measurements = self.measurements.clone();
         Ok(api)
@@ -1486,6 +1515,9 @@ impl Api {
             }
             keys = retry;
         }
+        if !answered && !stalled.is_empty() {
+            answered = self.controller_answers().await;
+        }
         for (key, result) in stalled {
             let result = if answered {
                 Err(MeasurementFailure::new(MeasurementCode::NodeTimeout, None).into())
@@ -1550,50 +1582,93 @@ impl Api {
                     .is_none_or(|proxy| proxy.all.is_empty())
             });
         let mut outcome = ProbeOutcome::default();
-        let first = groups
-            .iter()
-            .flat_map(|(_, keys)| keys.iter().cloned())
-            .chain(leaves.iter().cloned())
-            .collect();
-        self.run_probes(first, true, measurement, on_result, &mut outcome)
-            .await;
+        let automatic_set: std::collections::BTreeSet<&str> =
+            groups.iter().map(|(name, _)| name.as_str()).collect();
+        let mut remaining: Vec<usize> = (0..groups.len()).collect();
         let mut delays = BTreeMap::new();
-        for (name, members) in &groups {
-            for member in members {
-                if let Some(delay) = outcome.values.get(member) {
-                    delays.insert(member.name.clone(), *delay);
+        let mut first_wave = true;
+        while !remaining.is_empty() || first_wave {
+            let pending: std::collections::BTreeSet<&str> = remaining
+                .iter()
+                .map(|&index| groups[index].0.as_str())
+                .collect();
+            let mut ready = Vec::new();
+            let mut deferred = Vec::new();
+            for index in remaining {
+                let (name, members) = &groups[index];
+                if group_depends_on_pending(name.as_str(), members, &pending, &proxies) {
+                    deferred.push(index);
+                } else {
+                    ready.push(index);
                 }
             }
-            // Clears both a previous manual override and URLTest's cached winner
-            // AFTER its own URL has fresh measurements. Selector groups created
-            // by Claude protection never enter this branch.
-            measurement.phase("reset_automatic_group");
-            if let Err(error) = self.unfix(name).await {
-                outcome.fail(measurement.current_phase(), error);
-                continue;
+            if ready.is_empty() && !deferred.is_empty() {
+                ready.push(deferred.remove(0));
             }
-            measurement.phase("read_automatic_selection");
-            let current = match self.proxy_nodes(name).await {
-                Ok(current) => current,
-                Err(error) => {
+            let mut wave_keys: Vec<ProbeKey> = ready
+                .iter()
+                .flat_map(|&index| groups[index].1.iter().cloned())
+                .collect();
+            if first_wave {
+                wave_keys.extend(leaves.iter().cloned());
+                first_wave = false;
+            } else {
+                // Re-measure members whose child automatic groups just switched winners.
+                for key in &wave_keys {
+                    if !proxies
+                        .proxies
+                        .get(key.name.as_str())
+                        .is_none_or(|proxy| proxy.all.is_empty())
+                    {
+                        outcome.values.remove(key);
+                    }
+                }
+            }
+            if !wave_keys.is_empty() {
+                self.run_probes(wave_keys, true, measurement, on_result, &mut outcome)
+                    .await;
+            }
+            for index in ready {
+                let (name, members) = &groups[index];
+                for member in members {
+                    if !automatic_set.contains(member.name.as_str())
+                        && let Some(delay) = outcome.values.get(member)
+                    {
+                        delays.insert(member.name.clone(), *delay);
+                    }
+                }
+                // Clears both a previous manual override and URLTest's cached winner
+                // AFTER its own URL has fresh measurements. Selector groups created
+                // by Claude protection never enter this branch.
+                measurement.phase("reset_automatic_group");
+                if let Err(error) = self.unfix(name).await {
                     outcome.fail(measurement.current_phase(), error);
                     continue;
                 }
-            };
-            let winner = members
-                .iter()
-                .find(|member| member.name == current.now.as_str());
-            // A winner whose own request failed has no fresh value; do not
-            // present that controller failure as the group timing out.
-            let delay = match winner {
-                Some(member) => match outcome.values.get(member) {
-                    Some(delay) => *delay,
-                    None => continue,
-                },
-                None => 0,
-            };
-            on_result(name.as_str(), delay);
-            delays.insert(name.to_string(), delay);
+                measurement.phase("read_automatic_selection");
+                let current = match self.proxy_nodes(name).await {
+                    Ok(current) => current,
+                    Err(error) => {
+                        outcome.fail(measurement.current_phase(), error);
+                        continue;
+                    }
+                };
+                let winner = members
+                    .iter()
+                    .find(|member| member.name == current.now.as_str());
+                // A winner whose own request failed has no fresh value; do not
+                // present that controller failure as the group timing out.
+                let delay = match winner {
+                    Some(member) => match outcome.values.get(member) {
+                        Some(delay) => *delay,
+                        None => continue,
+                    },
+                    None => 0,
+                };
+                on_result(name.as_str(), delay);
+                delays.insert(name.to_string(), delay);
+            }
+            remaining = deferred;
         }
         if !selectors.is_empty() {
             self.run_probes(
@@ -2986,5 +3061,206 @@ rules: ['MATCH,group']\n";
         assert_eq!(delay_node_targets(&proxies, ""), set(&[]));
         assert_eq!(delay_group_targets(&proxies, "Missing"), set(&[]));
         assert_eq!(delay_all_targets(&proxies), set(&["Auto", "a", "b", "c"]));
+    }
+
+    #[tokio::test]
+    async fn reconfigured_same_endpoint_reuses_probe_gate_for_dedup() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (release, released) = tokio::sync::watch::channel(false);
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counted = hits.clone();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0; 4096];
+            while !request.windows(4).any(|s| s == b"\r\n\r\n") {
+                let n = socket.read(&mut buffer).await.unwrap();
+                assert!(n > 0);
+                request.extend_from_slice(&buffer[..n]);
+            }
+            counted.fetch_add(1, Ordering::SeqCst);
+            let mut wait = released.clone();
+            wait.wait_for(|open| *open).await.unwrap();
+            let body = r#"{"delay":33}"#;
+            socket
+                .write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+        });
+        let settings = Settings {
+            controller_port: port,
+            secret: "same-secret".into(),
+            ..Default::default()
+        };
+        let api = Api::new(&settings).unwrap();
+        let same = api.reconfigured(&settings).unwrap();
+        let first = tokio::spawn(async move { api.delay("shared").await });
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while hits.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let second = tokio::spawn(async move { same.delay("shared").await });
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        release.send(true).unwrap();
+        assert_eq!(first.await.unwrap().unwrap(), 33);
+        assert_eq!(second.await.unwrap().unwrap(), 33);
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn single_stalled_group_member_checks_controller_liveness_before_failing_batch() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut request = Vec::new();
+                    let mut buffer = [0; 4096];
+                    while !request.windows(4).any(|s| s == b"\r\n\r\n") {
+                        let Ok(n) = socket.read(&mut buffer).await else {
+                            return;
+                        };
+                        if n == 0 {
+                            return;
+                        }
+                        request.extend_from_slice(&buffer[..n]);
+                    }
+                    let request = String::from_utf8(request).unwrap();
+                    let (status, body) = if request.starts_with("GET /proxies HTTP") {
+                        (
+                            "200 OK",
+                            r#"{"proxies":{"Solo":{"type":"Selector","now":"stuck","all":["stuck"]},"stuck":{"type":"Socks5"}}}"#,
+                        )
+                    } else if request.starts_with("GET /version ") {
+                        ("200 OK", r#"{"version":"fixture"}"#)
+                    } else {
+                        std::future::pending::<()>().await;
+                        unreachable!()
+                    };
+                    let _ = socket
+                        .write_all(
+                            format!(
+                                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            )
+                            .as_bytes(),
+                        )
+                        .await;
+                });
+            }
+        });
+        let api = Api::new(&Settings {
+            controller_port: port,
+            ..Default::default()
+        })
+        .unwrap();
+        let delays = tokio::time::timeout(Duration::from_secs(6), api.delay_group("Solo"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(delays, BTreeMap::from([("stuck".into(), 0)]));
+        let report = api.measurement_diagnostics().pop().unwrap();
+        assert!(report.completed);
+        assert_eq!(report.codes[&MeasurementCode::NodeTimeout], 1);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn nested_automatic_groups_refresh_inner_winner_before_measuring_outer() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let inner_refreshed = Arc::new(AtomicBool::new(false));
+        let flag = inner_refreshed.clone();
+        let server = tokio::spawn(async move {
+            for _ in 0..8 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let mut buffer = [0; 4096];
+                while !request.windows(4).any(|s| s == b"\r\n\r\n") {
+                    let n = socket.read(&mut buffer).await.unwrap();
+                    assert!(n > 0);
+                    request.extend_from_slice(&buffer[..n]);
+                }
+                let request = String::from_utf8(request).unwrap();
+                let (status, body) = if request.starts_with("GET /proxies HTTP") {
+                    (
+                        "200 OK",
+                        r#"{"proxies":{"AutoOuter":{"type":"URLTest","now":"AutoInner","all":["AutoInner","b"]},"AutoInner":{"type":"URLTest","now":"a","all":["a"]},"a":{"type":"Socks5"},"b":{"type":"Socks5"}}}"#,
+                    )
+                } else if request.starts_with("GET /proxies/a/delay?") {
+                    ("200 OK", r#"{"delay":22}"#)
+                } else if request.starts_with("DELETE /proxies/AutoInner HTTP") {
+                    flag.store(true, Ordering::SeqCst);
+                    ("204 No Content", "")
+                } else if request.starts_with("GET /proxies/AutoInner HTTP") {
+                    ("200 OK", r#"{"type":"URLTest","now":"a","all":["a"]}"#)
+                } else if request.starts_with("GET /proxies/AutoInner/delay?") {
+                    assert!(
+                        flag.load(Ordering::SeqCst),
+                        "Outer must measure AutoInner only after AutoInner refreshes its winner"
+                    );
+                    ("200 OK", r#"{"delay":25}"#)
+                } else if request.starts_with("GET /proxies/b/delay?") {
+                    ("200 OK", r#"{"delay":90}"#)
+                } else if request.starts_with("DELETE /proxies/AutoOuter HTTP") {
+                    ("204 No Content", "")
+                } else {
+                    assert!(request.starts_with("GET /proxies/AutoOuter HTTP"));
+                    (
+                        "200 OK",
+                        r#"{"type":"URLTest","now":"AutoInner","all":["AutoInner","b"]}"#,
+                    )
+                };
+                socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await
+                    .unwrap();
+            }
+        });
+        let api = Api::new(&Settings {
+            controller_port: port,
+            ..Default::default()
+        })
+        .unwrap();
+        let delays = api.delay_group("AutoOuter").await.unwrap();
+        assert_eq!(
+            delays,
+            BTreeMap::from([
+                ("AutoInner".into(), 22),
+                ("AutoOuter".into(), 25),
+                ("a".into(), 22),
+                ("b".into(), 90),
+            ])
+        );
+        server.await.unwrap();
     }
 }

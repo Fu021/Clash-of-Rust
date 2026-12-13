@@ -273,12 +273,14 @@ async fn nodes(args: &Args) -> Result<()> {
         .first()
         .and_then(|name| proxies.proxies.get(name.as_str()))
         .map(|p| &p.now);
-    let mut indices = proxy_order::sorted_indices(
-        &names,
-        sort,
-        |name| proxies.proxies.get(name).and_then(|p| p.delay),
-        |name| name.to_lowercase().contains(&filter),
-    );
+    let latency_of = |name: &str| {
+        proxy_order::entry_delay(name, &proxies, |entry| {
+            proxies.proxies.get(entry).and_then(|p| p.delay)
+        })
+    };
+    let mut indices = proxy_order::sorted_indices(&names, sort, latency_of, |name| {
+        name.to_lowercase().contains(&filter)
+    });
     if matches!(
         sort,
         proxy_order::NodeSort::Name | proxy_order::NodeSort::Original
@@ -288,7 +290,7 @@ async fn nodes(args: &Args) -> Result<()> {
     }
     let rows=indices.into_iter().map(|i|{
         let name=&names[i]; let proxy=proxies.proxies.get(name.as_str());
-        json!({"name":name,"type":proxy.map(|p|&p.kind),"selected":selected==Some(name),"now":proxy.map(|p|&p.now),"latency_ms":proxy.and_then(|p|p.delay),"members":proxy.map_or(0,|p|p.all.len())})
+        json!({"name":name,"type":proxy.map(|p|&p.kind),"selected":selected==Some(name),"now":proxy.map(|p|&p.now),"latency_ms":latency_of(name.as_str()),"members":proxy.map_or(0,|p|p.all.len())})
     }).collect();
     let mut page = output::page(args, rows)?;
     page["offline"] = json!(offline);

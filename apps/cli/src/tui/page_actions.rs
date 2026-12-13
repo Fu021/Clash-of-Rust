@@ -223,22 +223,33 @@ impl PageAction {
 
 fn actions(state: &State) -> Vec<PageAction> {
     use PageAction::*;
+    let protected = state
+        .poll
+        .as_ref()
+        .is_some_and(|poll| poll.meta.settings.claude_protection.is_some());
+    let running = state
+        .poll
+        .as_ref()
+        .is_some_and(|poll| poll.snapshot.running);
     let mut actions = Vec::new();
     match state.page {
         Page::Profiles => {
-            actions.push(AddProfile);
+            if !protected {
+                actions.push(AddProfile);
+            }
             if let Some(id) = state.items().get(state.selected)
                 && let Some(profile) = state
                     .poll
                     .as_ref()
                     .and_then(|poll| poll.meta.profiles.iter().find(|profile| profile.id == *id))
             {
-                if !profile.is_default() && state.error.is_none() {
+                if !protected && !profile.is_default() && state.error.is_none() {
                     actions.extend([EditProfile, UpdateProfile, RemoveProfile]);
                 }
                 actions.push(ProfileSource);
             }
-            if state.error.is_none()
+            if !protected
+                && state.error.is_none()
                 && state.poll.as_ref().is_some_and(|poll| {
                     poll.meta
                         .profiles
@@ -251,9 +262,11 @@ fn actions(state: &State) -> Vec<PageAction> {
             {
                 actions.push(UpdateProfiles);
             }
-            actions.push(GlobalOverride);
+            if !protected {
+                actions.push(GlobalOverride);
+            }
         }
-        Page::Nodes if state.poll.is_some() && state.error.is_none() => {
+        Page::Nodes if running && state.error.is_none() => {
             if state.group.is_some() || !state.items().is_empty() {
                 actions.push(TestSelection);
             }
@@ -262,7 +275,7 @@ fn actions(state: &State) -> Vec<PageAction> {
             }
             actions.push(TestAll);
         }
-        Page::Connections if state.error.is_none() => {
+        Page::Connections if !protected && state.error.is_none() => {
             if state.connection.is_some() || !state.items().is_empty() {
                 actions.push(CloseConnection);
             }
@@ -276,7 +289,12 @@ fn actions(state: &State) -> Vec<PageAction> {
             }
         }
         Page::Network => actions.extend([Diagnose, Logs]),
-        Page::Settings => actions.extend([GeoStatus, GeoUpdate, Autostart]),
+        Page::Settings => {
+            actions.push(GeoStatus);
+            if !protected {
+                actions.extend([GeoUpdate, Autostart]);
+            }
+        }
         _ => {}
     }
     actions

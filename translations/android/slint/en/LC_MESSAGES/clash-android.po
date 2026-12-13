@@ -1120,6 +1120,9 @@ msgstr "Name A–Z"
 msgid "名称 Z–A"
 msgstr "Name Z–A"
 
+msgid "默认"
+msgstr "Default"
+
 msgid "默认排序"
 msgstr "Config order"
 

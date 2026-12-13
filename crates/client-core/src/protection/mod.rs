@@ -512,36 +512,35 @@ pub fn apply(map: &mut Mapping, settings: &Settings) -> Result<()> {
         .as_sequence_mut()
         .ok_or_else(|| anyhow::anyhow!("订阅代理组格式无效"))?;
     for group in groups.iter_mut() {
-        let Some(selected) = group
-            .get("name")
-            .and_then(Value::as_str)
-            .and_then(|name| protection.locked_groups.get(name))
-        else {
-            continue;
-        };
         if !matches!(
             group.get("type").and_then(Value::as_str),
             Some("url-test" | "fallback" | "load-balance")
         ) {
             continue;
         }
+        let selected = group
+            .get("name")
+            .and_then(Value::as_str)
+            .and_then(|name| protection.locked_groups.get(name));
         let group = group
             .as_mapping_mut()
             .ok_or_else(|| anyhow::anyhow!("自动组配置无效"))?;
         group.insert("type".into(), "select".into());
-        group.insert("filter".into(), exact_group_pattern(selected).into());
-        // Raw members skip mihomo's positive provider filter. This exclusion
-        // also locks them, while preserving the original provider ownership.
-        group.insert(
-            "exclude-filter".into(),
-            format!(
-                "^(?!{})",
-                exact_group_pattern(selected).trim_start_matches('^')
-            )
-            .into(),
-        );
-        group.remove(Value::from("exclude-type"));
-        group.insert("empty-fallback".into(), "REJECT".into());
+        if let Some(selected) = selected {
+            group.insert("filter".into(), exact_group_pattern(selected).into());
+            // Raw members skip mihomo's positive provider filter. This exclusion
+            // also locks them, while preserving the original provider ownership.
+            group.insert(
+                "exclude-filter".into(),
+                format!(
+                    "^(?!{})",
+                    exact_group_pattern(selected).trim_start_matches('^')
+                )
+                .into(),
+            );
+            group.remove(Value::from("exclude-type"));
+            group.insert("empty-fallback".into(), "REJECT".into());
+        }
         group.insert("interval".into(), 0.into());
         group.insert("lazy".into(), true.into());
     }
@@ -1579,5 +1578,47 @@ mod tests {
             );
             assert!(!recover(&store.root).unwrap());
         }
+    }
+
+    #[test]
+    fn unlocked_automatic_groups_are_also_converted_to_select_during_protection() {
+        let profile_id = uuid::Uuid::new_v4().to_string();
+        let mut settings = Settings {
+            active_profile: Some(profile_id.clone()),
+            ..Default::default()
+        };
+        settings.claude_protection = Some(std::sync::Arc::new(Protection::new(
+            profile_id,
+            "node-a".into(),
+            Previous {
+                mode: "rule".into(),
+                proxy_mode: ProxyMode::System,
+                selectors: Vec::new(),
+            },
+        )));
+        let mut map: Mapping = yaml_serde::from_str(
+            r#"
+dns:
+  enable: true
+tun:
+  enable: true
+proxies:
+  - {name: node-a, type: socks5, server: 127.0.0.1, port: 1080}
+proxy-groups:
+  - {name: IdleAuto, type: url-test, proxies: [node-a], url: https://www.gstatic.com/generate_204, interval: 300}
+rules:
+  - MATCH,IdleAuto
+"#,
+        )
+        .unwrap();
+        apply(&mut map, &settings).unwrap();
+        let groups = map[Value::from("proxy-groups")].as_sequence().unwrap();
+        let idle = groups
+            .iter()
+            .find(|group| group.get("name").and_then(Value::as_str) == Some("IdleAuto"))
+            .unwrap();
+        assert_eq!(idle.get("type").and_then(Value::as_str), Some("select"));
+        assert_eq!(idle.get("interval").and_then(Value::as_i64), Some(0));
+        assert_eq!(idle.get("lazy").and_then(Value::as_bool), Some(true));
     }
 }

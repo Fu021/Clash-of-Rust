@@ -402,18 +402,33 @@ impl State {
                     Some(group) => proxy_order::sorted_indices(
                         &group.all,
                         poll.meta.settings.tui_node_sort,
-                        |name| proxies.get(name).and_then(|proxy| proxy.delay),
+                        |name| {
+                            proxy_order::entry_delay(name, &poll.snapshot.proxies, |entry| {
+                                proxies.get(entry).and_then(|proxy| proxy.delay)
+                            })
+                        },
                         |name| name.to_lowercase().contains(&query),
                     )
                     .into_iter()
                     .map(|index| group.all[index].as_str())
                     .collect(),
-                    None => proxies
-                        .iter()
-                        .filter(|(_, proxy)| !proxy.all.is_empty())
-                        .map(|(name, _)| name.as_str())
-                        .filter(|name| name.to_lowercase().contains(&query))
-                        .collect(),
+                    None => {
+                        let mut groups: Vec<&str> = proxies
+                            .iter()
+                            .filter(|(_, proxy)| !proxy.all.is_empty())
+                            .map(|(name, _)| name.as_str())
+                            .filter(|name| name.to_lowercase().contains(&query))
+                            .collect();
+                        clash_client_core::active_route::arrange_groups(
+                            &mut groups,
+                            |name| *name,
+                            &poll.snapshot.mode,
+                            poll.snapshot.active_group.as_deref(),
+                            poll.snapshot.route_group.as_deref(),
+                            &poll.snapshot.proxies,
+                        );
+                        groups
+                    }
                 }
             }
             Page::Connections => poll

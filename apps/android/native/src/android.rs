@@ -366,6 +366,7 @@ struct State {
     notice_critical: bool,
     notice_network_recovery: bool,
     notice_followup: bool,
+    notice_dispatched: bool,
     issue_events: VecDeque<Value>,
     system_incidents: crate::incident_delivery::Delivery,
     copied: (i32, Arc<str>),
@@ -1174,6 +1175,7 @@ async fn run_loop(
         notice_critical: false,
         notice_network_recovery: false,
         notice_followup: false,
+        notice_dispatched: false,
         issue_events: incidents,
         system_incidents: crate::incident_delivery::Delivery::default(),
         copied: Default::default(),
@@ -1328,8 +1330,7 @@ async fn run_loop(
                 if matches!(intent, MobileIntent::Connect | MobileIntent::Disconnect
                     | MobileIntent::RestartCore | MobileIntent::Mode | MobileIntent::SelectNode
                     | MobileIntent::ActivateProfile | MobileIntent::ClaudeProtection) {
-                    if let Some(job) = recovery_job.take() { job.abort(); }
-                    cancel_delay(&mut state, &mut delay_jobs);
+                    cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
                 }
                 if matches!(intent, MobileIntent::Connect | MobileIntent::Disconnect
                     | MobileIntent::RestartCore | MobileIntent::Mode | MobileIntent::SelectNode
@@ -1560,7 +1561,7 @@ async fn run_loop(
                     if let Some(job) = checks.take() { job.abort(); }
                     state.generation += 1; state.detecting = false;
                 } else if matches!(intent,MobileIntent::NodeDelay|MobileIntent::GroupDelay|MobileIntent::DelayAll) {
-                    if state.protection_change.is_none() {
+                    if state.session.running && state.protection_change.is_none() {
                         let scope=match intent { MobileIntent::GroupDelay=>DelayScope::Group(request.a),
                             MobileIntent::DelayAll=>DelayScope::All,_=>DelayScope::Node(request.a) };
                         match start_delay(&mut state, &mut delay_jobs, scope, updates.clone()) {
@@ -1569,12 +1570,16 @@ async fn run_loop(
                                 last_delay=std::time::Instant::now();
                             }
                             Err(DelayRejected::Busy) => {
-                                state.notice = state.presentation_language.text(
-                                    "测速任务较多，请等待当前测速完成",
-                                    "Several speed tests are running; wait for them to finish",
-                                ).into();
-                                state.notice_network_recovery = false;
-                                state.notice_error = false;
+                                set_notice(
+                                    &mut state,
+                                    state.presentation_language.text(
+                                        "测速任务较多，请等待当前测速完成",
+                                        "Several speed tests are running; wait for them to finish",
+                                    ).into(),
+                                    false,
+                                    false,
+                                    false,
+                                );
                             }
                             Err(DelayRejected::Covered) => {}
                         }
@@ -1583,7 +1588,7 @@ async fn run_loop(
                     if state.protection_change.is_none() && state.session.settings.claude_protection.is_none()
                         && !state.saved_protection_recovery.is_active() {
                         geo_gate.cancel();
-                        cancel_delay(&mut state,&mut delay_jobs);
+                        cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
                         state.update_generation = state.update_generation.wrapping_add(1);
                         if let Some(job) = update_job.take() { job.abort(); let _ = job.await; }
                         state.update_busy = false; state.update_downloading = false;
@@ -1625,6 +1630,7 @@ async fn run_loop(
                 } else {
                     state.notice_error = false;
                     state.notice_critical = false;
+                    state.notice_dispatched = false;
                     state.notice_followup = matches!(intent, MobileIntent::ExportDiagnostics | MobileIntent::CopyDiagnostics | MobileIntent::ReportIssue | MobileIntent::ExportThemePrompt);
                     let recovering_protection = intent == MobileIntent::RestartCore
                         && state.saved_protection_recovery.is_active();
@@ -1655,7 +1661,18 @@ async fn run_loop(
                             if matches!(intent,MobileIntent::SelectNode|MobileIntent::ActivateProfile|MobileIntent::UpdateProfile
                                 |MobileIntent::SaveProfile|MobileIntent::DeleteProfile|MobileIntent::RestartCore|MobileIntent::Mode
                                 |MobileIntent::DnsOverride|MobileIntent::FakeIp|MobileIntent::FakeIpAdd|MobileIntent::FakeIpRemove|MobileIntent::FakeIpRestoreDefaults|MobileIntent::Ipv6|MobileIntent::Udp|MobileIntent::SavePorts
-                                |MobileIntent::ClaudeProtection) {cancel_delay(&mut state,&mut delay_jobs);}
+                                |MobileIntent::RuleApply|MobileIntent::ClaudeProtection) {
+                                cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
+                            }
+                            if matches!(intent, MobileIntent::ActivateProfile | MobileIntent::UpdateProfile | MobileIntent::DeleteProfile) {
+                                state.group_expansion.clear();
+                            }
+                            if intent == MobileIntent::Interval && state.session.settings.delay_interval_minutes == 0 {
+                                state.delay_tracker.cancel_periodic();
+                                if let Some(job) = delay_jobs.remove(&DelayScope::PeriodicAll) {
+                                    job.abort();
+                                }
+                            }
                             if !matches!(intent, MobileIntent::Query | MobileIntent::Copy | MobileIntent::ConnectionSort
                                 | MobileIntent::ConnectionPage | MobileIntent::RulePage
                                 | MobileIntent::LogLevel | MobileIntent::ClearLogs | MobileIntent::ExportLogs | MobileIntent::ExportDiagnostics | MobileIntent::CopyDiagnostics | MobileIntent::ReportIssue | MobileIntent::RuleTextMode
@@ -1738,7 +1755,7 @@ async fn run_loop(
                             state.rule_rows = None;
                             state.overview_epoch = state.overview_epoch.wrapping_add(1);
                             reset_subscription_results(&mut state, &mut checks, &mut claude_jobs);
-                            cancel_delay(&mut state, &mut delay_jobs);
+                            cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
                             if let Some(job) = refresh_job.take() { job.abort(); }
                             refresh_generation += 1;
                             refresh_requested = true;
@@ -1799,32 +1816,55 @@ async fn run_loop(
                         ) {
                             delay_jobs.remove(&scope);
                             let silent = matches!(scope, DelayScope::PeriodicAll);
+                            let is_node = matches!(scope, DelayScope::Node(_));
                             match result {
                                 Ok(values) => {
                                     let failed = values.values().filter(|&&delay| delay == 0).count();
-                                    let unavailable = !values.is_empty() && failed == values.len();
+                                    let unavailable =
+                                        !is_node && !values.is_empty() && failed == values.len();
                                     if unavailable {
-                                        let detail = if state.session.settings.claude_protection.is_some() {
-                                            state.presentation_language.text(
-                                                "请检查 Claude 保护线路。",
-                                                "Check the Claude protection route.",
-                                            )
-                                        } else {
-                                            state.presentation_language.text(
-                                                "请更换节点；更新失败后会自动尝试直连。",
-                                                "Choose another node; failed updates will retry directly.",
-                                            )
-                                        };
-                                        state.notice = match state.presentation_language {
-                                            config::Language::SimplifiedChinese => {
-                                                format!("本次测速：{} 个节点不可达。{detail}", values.len())
+                                        if !silent
+                                            || state.delay_tracker.should_notify_periodic_unreachable()
+                                        {
+                                            let detail = if state.session.settings.claude_protection.is_some() {
+                                                state.presentation_language.text(
+                                                    "请检查 Claude 保护线路。",
+                                                    "Check the Claude protection route.",
+                                                )
+                                            } else {
+                                                state.presentation_language.text(
+                                                    "请更换节点；更新失败后会自动尝试直连。",
+                                                    "Choose another node; failed updates will retry directly.",
+                                                )
+                                            };
+                                            let prefix = if silent {
+                                                state.presentation_language.text("定时测速", "Scheduled test")
+                                            } else {
+                                                state.presentation_language.text("本次测速", "Speed test")
+                                            };
+                                            let message = match state.presentation_language {
+                                                config::Language::SimplifiedChinese => {
+                                                    format!("{prefix}：{} 个节点不可达。{detail}", values.len())
+                                                }
+                                                _ => format!("{prefix}: {} nodes unreachable. {detail}", values.len()),
+                                            };
+                                            set_notice(&mut state, message, true, false, true);
+                                        }
+                                    } else if let DelayScope::Node(ref name) = scope {
+                                        let delay = values.get(name).copied().unwrap_or(0);
+                                        let message = match (state.presentation_language, delay) {
+                                            (config::Language::SimplifiedChinese, 0) => {
+                                                format!("{name} 测速超时")
                                             }
-                                            _ => format!("{} nodes unreachable. {detail}", values.len()),
+                                            (config::Language::SimplifiedChinese, ms) => {
+                                                format!("{name}：{ms} ms")
+                                            }
+                                            (_, 0) => format!("{name} timed out"),
+                                            (_, ms) => format!("{name}: {ms} ms"),
                                         };
-                                        state.notice_network_recovery = true;
-                                        state.notice_error = true;
+                                        set_notice(&mut state, message, false, false, false);
                                     } else if !silent {
-                                        state.notice = match state.presentation_language {
+                                        let message = match state.presentation_language {
                                             config::Language::SimplifiedChinese => {
                                                 format!("测速完成 · {} 项，{} 项超时", values.len(), failed)
                                             }
@@ -1834,10 +1874,9 @@ async fn run_loop(
                                                 failed
                                             ),
                                         };
-                                        state.notice_network_recovery = false;
                                         // A few timeouts are routine; the
                                         // all-unreachable branch above alerts.
-                                        state.notice_error = false;
+                                        set_notice(&mut state, message, false, false, false);
                                     }
                                     if unavailable
                                         && state.session.vpn
@@ -1849,6 +1888,7 @@ async fn run_loop(
                                         let settings = serde_json::to_value(&state.session.settings)?;
                                         let vpn_generation =
                                             state.session.platform["vpn_generation"].as_u64().unwrap_or(0);
+                                        let recovery_generation = state.delay_tracker.generation;
                                         let sender = updates.clone();
                                         recovery_job = Some(tokio::spawn(async move {
                                             let result = tokio::time::timeout(
@@ -1861,7 +1901,7 @@ async fn run_loop(
                                             .map_err(|error| format!("{error:#}"));
                                             let _ = sender
                                                 .send(Update::Unreachable(
-                                                    generation,
+                                                    recovery_generation,
                                                     vpn_generation,
                                                     settings,
                                                     result,
@@ -1871,9 +1911,16 @@ async fn run_loop(
                                     }
                                 }
                                 Err(error) => {
-                                    if !silent {
-                                        state.notice = format!("测速失败：{error}");
-                                        state.notice_error = true;
+                                    if silent {
+                                        log::warn!("Scheduled speed test failed: {error}");
+                                    } else {
+                                        set_notice(
+                                            &mut state,
+                                            format!("测速失败：{error}"),
+                                            true,
+                                            false,
+                                            false,
+                                        );
                                     }
                                 }
                             }
@@ -1887,16 +1934,15 @@ async fn run_loop(
                             && state.session.settings.claude_protection.is_none()
                             && serde_json::to_value(&state.session.settings)? == settings
                             && state.session.platform["vpn_generation"].as_u64().unwrap_or(0) == vpn_generation {
-                            match result {
+                            let (message, network_recovery) = match result {
                                 Ok(true) => {
                                     state.logs.push_back(("WARN".into(), LogMessage::NodesUnreachable));
-                                    state.notice = state.presentation_language.text("全部节点不可达，VPN 仍连接。请更换节点；更新失败后会自动尝试直连。", "All nodes are unreachable; the VPN remains connected. Choose another node; failed updates will retry directly.").into();
-                                    state.notice_network_recovery = true;
+                                    (state.presentation_language.text("全部节点不可达，VPN 仍连接。请更换节点；更新失败后会自动尝试直连。", "All nodes are unreachable; the VPN remains connected. Choose another node; failed updates will retry directly.").into(), true)
                                 },
-                                Ok(false) => state.notice = state.presentation_language.text("未确认全部节点失联，可重试或更换节点。", "Not all nodes were confirmed unreachable. Retry or choose another node.").into(),
-                                Err(error) => state.notice = format!("节点复测失败：{error}"),
-                            }
-                            state.notice_error = true;
+                                Ok(false) => (state.presentation_language.text("未确认全部节点失联，可重试或更换节点。", "Not all nodes were confirmed unreachable. Retry or choose another node.").into(), false),
+                                Err(error) => (format!("节点复测失败：{error}"), false),
+                            };
+                            set_notice(&mut state, message, true, false, network_recovery);
                             immediate = true;
                             refresh_requested = true;
                         }
@@ -1906,6 +1952,7 @@ async fn run_loop(
                         immediate = true;
                         match result {
                             Ok(snapshot) => {
+                                let has_proxies = snapshot.proxies.is_some();
                                 state.session.apply_snapshot(snapshot);
                                 if let Some(selection) = selection
                                     && Some(&selection) == visible_detail.borrow().as_ref()
@@ -1929,7 +1976,9 @@ async fn run_loop(
                                         }));
                                     }
                                 }
-                                state.delay_tracker.retain_proxies(&state.session.proxies);
+                                if has_proxies {
+                                    state.delay_tracker.retain_proxies(&state.session.proxies);
+                                }
                             }
                             Err(error) => {
                                 if let Some(selection) = selection.as_ref()
@@ -1996,8 +2045,12 @@ async fn run_loop(
                         refresh_generation += 1;
                         refresh_requested = true;
                         match result.and_then(|staged|state.session.install_geo(staged.path()).map_err(|e|format!("{e:#}"))) {
-                            Ok(manifest)=> {state.geo=Some(manifest.display_status());state.notice=state.presentation_language.text("Geo 数据已更新", "Geo data updated").into();},
-                            Err(error)=>{state.notice=format!("Geo 更新失败：{error}");state.notice_error=true;},
+                            Ok(manifest)=> {
+                                cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
+                                state.geo=Some(manifest.display_status());
+                                set_notice(&mut state, state.presentation_language.text("Geo 数据已更新", "Geo data updated").into(), false, false, false);
+                            },
+                            Err(error)=>{set_notice(&mut state, format!("Geo 更新失败：{error}"), true, false, false);},
                         }
                     }
                     Some(Update::Subscription(generation, pending, result)) if generation == subscription_generation => {
@@ -2008,7 +2061,8 @@ async fn run_loop(
                                     Ok(true) => {
                                         network_generation = network_generation.wrapping_add(1);
                                         if let Some(job) = network_job.take() { job.abort(); }
-                                        cancel_delay(&mut state, &mut delay_jobs);
+                                        cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
+                                        state.group_expansion.clear();
                                         reset_subscription_results(&mut state, &mut checks, &mut claude_jobs);
                                         state.rule_rows = None;
                                         if let Some(job) = refresh_job.take() { job.abort(); }
@@ -2120,6 +2174,7 @@ async fn run_loop(
                 }
                 let minutes=state.session.settings.delay_interval_minutes;
                 if state.session.running && minutes>0
+                    && state.session.settings.claude_protection.is_none()
                     && can_run_active_probe(&state)
                     && last_delay.elapsed()>=Duration::from_secs(minutes as u64*60) && !state.delay_tracker.any_active()
                     && recovery_job.is_none()
@@ -2215,9 +2270,14 @@ async fn run_loop(
                 }
             }
             if was_running && !state.session.running {
-                state.notice = "内核已意外停止，请导出诊断后重试启动。".into();
-                state.notice_error = true;
-                state.notice_critical = true;
+                cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
+                set_notice(
+                    &mut state,
+                    "内核已意外停止，请导出诊断后重试启动。".into(),
+                    true,
+                    true,
+                    false,
+                );
             }
             match observe_protection(&mut state, protection_dns_result) {
                 Ok(true) => claude_jobs.start(&mut state, updates.clone()),
@@ -2385,6 +2445,25 @@ async fn run_loop(
         while state.logs.len() > 300 {
             state.logs.pop_front();
         }
+        if !state.visible
+            && state.notice_error
+            && !state.notice.is_empty()
+            && !state.notice_dispatched
+        {
+            if let Err(error) = state.session.native.request(json!({
+                "op":"notify-incident","critical":state.notice_critical
+            })) {
+                log::warn!("Incident notification unavailable: {error:#}");
+            }
+            state.issue_events.push_back(core::support::incident(
+                &state.notice,
+                state.notice_critical,
+            ));
+            while state.issue_events.len() > 20 {
+                state.issue_events.pop_front();
+            }
+            state.notice_dispatched = true;
+        }
         if (!state.visible && profile_completed.is_none())
             || (!immediate && last_frame.elapsed() < Duration::from_millis(100))
         {
@@ -2448,10 +2527,15 @@ async fn run_loop(
         let notice_critical = std::mem::take(&mut state.notice_critical);
         let notice_network_recovery = std::mem::take(&mut state.notice_network_recovery);
         let notice_followup = std::mem::take(&mut state.notice_followup);
+        let notice_dispatched = std::mem::take(&mut state.notice_dispatched);
         let yaml_notice_active = move |cancel: Option<&watch::Receiver<bool>>| {
             notice_critical || cancel.is_none_or(|cancel| !*cancel.borrow())
         };
-        if notice_error && !notice.is_empty() && yaml_notice_active(yaml_notice_cancel.as_ref()) {
+        if notice_error
+            && !notice.is_empty()
+            && !notice_dispatched
+            && yaml_notice_active(yaml_notice_cancel.as_ref())
+        {
             if !system_notice
                 && let Err(error) = state.session.native.request(json!({
                     "op":"notify-incident","critical":notice_critical
@@ -4010,6 +4094,9 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
             let mut next = session.settings.clone();
             next.delay_interval_minutes = settings_input::parse_number(&a)?;
             session.save_preferences(next)?;
+            state.notice = language
+                .text("定时测速间隔已保存", "Scheduled speed test interval saved")
+                .into();
         }
         MobileIntent::SubscriptionInterval => {
             let mut next = session.settings.clone();
@@ -4177,7 +4264,33 @@ fn bytes(value: u64) -> String {
         format!("{size:.1} {}", units[index])
     }
 }
-fn cancel_delay(state: &mut State, jobs: &mut BTreeMap<DelayScope, tokio::task::JoinHandle<()>>) {
+fn set_notice(
+    state: &mut State,
+    message: String,
+    error: bool,
+    critical: bool,
+    network_recovery: bool,
+) {
+    if !state.notice.is_empty()
+        && ((state.notice_critical && !critical) || (state.notice_error && !error))
+    {
+        return;
+    }
+    state.notice = message;
+    state.notice_error = error;
+    state.notice_critical = critical;
+    state.notice_network_recovery = network_recovery;
+    state.notice_followup = false;
+    state.notice_dispatched = false;
+}
+fn cancel_delay(
+    state: &mut State,
+    jobs: &mut BTreeMap<DelayScope, tokio::task::JoinHandle<()>>,
+    recovery_job: &mut Option<tokio::task::JoinHandle<()>>,
+) {
+    if let Some(job) = recovery_job.take() {
+        job.abort();
+    }
     for job in std::mem::take(jobs).into_values() {
         job.abort();
     }

@@ -830,6 +830,17 @@ fn nodes(state: &State, width: usize, height: usize, spacious: bool) -> Vec<Body
                             }
                         })
                         .unwrap_or_else(|| language.text("未测速", "Not tested").into())
+                } else if state.group.is_some() {
+                    let members = messages::tui_node_member_count(language, proxy.all.len());
+                    match clash_client_core::proxy_order::entry_delay(
+                        name,
+                        &poll.snapshot.proxies,
+                        |entry| proxies.get(entry).and_then(|item| item.delay),
+                    ) {
+                        Some(0) => format!("{} · {members}", language.text("超时", "Timed out")),
+                        Some(delay) => format!("{delay} ms · {members}"),
+                        None => members,
+                    }
                 } else {
                     messages::tui_node_member_count(language, proxy.all.len())
                 }

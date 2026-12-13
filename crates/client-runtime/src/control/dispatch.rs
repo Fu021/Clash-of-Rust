@@ -110,10 +110,24 @@ pub(super) async fn execute(
             start(&mut engine).await?;
             engine.api.clone()
         };
-        let result = match name {
-            Some(name) if *group => api.delay_group(name).await?,
-            Some(name) => api.delay_node(name).await?,
-            None => api.delay_all_nodes().await?,
+        let measure = async {
+            match name {
+                Some(name) if *group => api.delay_group(name).await,
+                Some(name) => api.delay_node(name).await,
+                None => api.delay_all_nodes().await,
+            }
+        };
+        let result = match disconnected.clone() {
+            Some(mut rx) => tokio::select! {
+                result = measure => result?,
+                _ = async move {
+                    if *rx.borrow() {
+                        return;
+                    }
+                    let _ = rx.wait_for(|closed| *closed).await;
+                } => anyhow::bail!("测速已取消"),
+            },
+            None => measure.await?,
         };
         if (name.is_none() || *group)
             && !result.is_empty()

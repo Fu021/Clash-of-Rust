@@ -221,7 +221,7 @@ export component MobileProxies inherits PageSurface {
         HorizontalLayout { spacing: MobileTypography.small-gap;
             MSelect { options: [@tr("默认排序"), @tr("延迟从低到高"), @tr("延迟从高到低"), @tr("名称排序")]; value: self.options[MobileView.node-sort];
                 value-label: self.width >= full-sort-label.preferred-width + 36px ? self.value
-                    : [@tr("延迟 ↑"), @tr("延迟 ↓"), @tr("名称 A–Z")][MobileView.node-sort];
+                    : [@tr("默认"), @tr("延迟 ↑"), @tr("延迟 ↓"), @tr("名称 A–Z")][MobileView.node-sort];
                 full-sort-label := MText { text: parent.value; font-size: MobileTypography.font-size(15); visible: false; }
                 selected(index, value) => { MobileView.node-sort = index; MobileActions.request(MobileIntent.node-sort, "" + index, ""); }
             }

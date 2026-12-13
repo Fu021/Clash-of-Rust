@@ -524,6 +524,7 @@ struct App {
     connection_sort: ConnectionSort,
     connection_order: RefCell<Option<Vec<usize>>>,
     delay_generation: u64,
+    periodic_generation: u64,
     delay_aborters: BTreeMap<String, AbortHandle>,
     node_delay_aborters: BTreeMap<String, AbortHandle>,
     periodic_aborter: Option<AbortHandle>,
@@ -821,6 +822,7 @@ impl App {
             connection_sort: ConnectionSort::default(),
             connection_order: RefCell::new(None),
             delay_generation: 0,
+            periodic_generation: 0,
             delay_aborters: BTreeMap::new(),
             node_delay_aborters: BTreeMap::new(),
             periodic_aborter: None,
@@ -1961,22 +1963,26 @@ impl App {
                 self.group_expansion.insert(group, expanded);
             }
             Message::NodeDelay(node) => {
-                if self
-                    .snapshot
-                    .proxies
-                    .proxies
-                    .get(node.as_str())
-                    .is_some_and(|proxy| matches!(proxy.kind.as_str(), "URLTest" | "Fallback"))
-                {
-                    return self.update(Message::GroupDelay(node));
-                }
                 if !self.snapshot.running
                     || self.working
+                    || self.exiting
                     || self.claude.protection_pending.is_some()
                     || node.is_empty()
                     || self.is_node_testing_direct(&node)
                 {
                     return Task::none();
+                }
+                if self
+                    .snapshot
+                    .proxies
+                    .proxies
+                    .get(node.as_str())
+                    .is_some_and(|proxy| {
+                        matches!(proxy.kind.as_str(), "URLTest" | "Fallback")
+                            && !proxy.all.is_empty()
+                    })
+                {
+                    return self.update(Message::GroupDelay(node));
                 }
                 let Some(engine) = self.engine.clone() else {
                     return Task::none();
@@ -2037,8 +2043,10 @@ impl App {
             Message::GroupDelay(group) => {
                 if !self.snapshot.running
                     || self.working
+                    || self.exiting
                     || self.claude.protection_pending.is_some()
                     || self.testing_groups.contains_key(&group)
+                    || self.is_node_testing_direct(&group)
                 {
                     return Task::none();
                 }
@@ -2069,7 +2077,7 @@ impl App {
                                     let _ = tx.send((name.to_owned(), delay));
                                 })
                                 .await
-                                .map_err(|e| e.to_string())
+                                .map_err(|e| format!("{e:#}"))
                             },
                             registration,
                         );
@@ -2132,7 +2140,8 @@ impl App {
                 match result {
                     Ok(delays) => {
                         let good = delays.values().filter(|d| **d > 0).count();
-                        if good == 0 && !delays.is_empty() {
+                        let had_delays = !delays.is_empty();
+                        if good == 0 && had_delays {
                             self.show_unreachable_nodes(&group, delays.len());
                         } else {
                             let message = match self.presentation_language {
@@ -2148,6 +2157,7 @@ impl App {
                         self.node_delays.extend(delays);
                         self.proxy_order.get_mut().clear();
                         if good == 0
+                            && had_delays
                             && self.settings.claude_protection.is_none()
                             && self.settings.proxy_mode != ProxyMode::Off
                         {
@@ -2268,7 +2278,8 @@ impl App {
                     return Task::none();
                 };
                 self.periodic_testing = true;
-                let generation = self.delay_generation;
+                self.periodic_generation = self.periodic_generation.wrapping_add(1);
+                let generation = self.periodic_generation;
                 let (handle, registration) = AbortHandle::new_pair();
                 self.periodic_aborter = Some(handle);
                 return Task::perform(
@@ -2278,7 +2289,7 @@ impl App {
                                 let api = engine.lock().await.api.clone();
                                 api.delay_all_nodes()
                                     .await
-                                    .map_err(|error| error.to_string())
+                                    .map_err(|error| format!("{error:#}"))
                             },
                             registration,
                         )
@@ -2290,7 +2301,8 @@ impl App {
                 );
             }
             Message::PeriodicDone(generation, result) => {
-                if generation != self.delay_generation || self.periodic_aborter.take().is_none() {
+                if generation != self.periodic_generation || self.periodic_aborter.take().is_none()
+                {
                     return Task::none();
                 }
                 self.periodic_testing = false;
@@ -2658,6 +2670,11 @@ impl App {
                     self.settings.update_prereleases != reply.settings.update_prereleases;
                 let language_changed = self.settings.language != reply.settings.language;
                 self.settings = reply.settings;
+                if self.settings.delay_interval_minutes == 0
+                    || self.settings.claude_protection.is_some()
+                {
+                    self.cancel_periodic_delay();
+                }
                 if language_changed {
                     self.presentation_language = self.settings.language.resolve_desktop();
                     self.refresh_network_result();
@@ -2986,6 +3003,7 @@ impl App {
                     if let Some(handle) = self.window_state_debounce.take() {
                         handle.abort();
                     }
+                    self.cancel_manual_delay_checks();
                     self.snapshot.retain_scope(Scope::Other);
                     if !self.rule_state.dirty() && !self.rule_state.has_editor() {
                         self.rule_state.release_document();
@@ -3150,14 +3168,19 @@ impl App {
             self.show_notice(message.into(), false);
             return false;
         }
+        self.cancel_periodic_delay();
+        true
+    }
+
+    fn cancel_periodic_delay(&mut self) {
+        self.periodic_generation = self.periodic_generation.wrapping_add(1);
         if let Some(handle) = self.periodic_aborter.take() {
             handle.abort();
         }
         self.periodic_testing = false;
-        true
     }
 
-    fn cancel_delay_checks(&mut self) {
+    pub(super) fn cancel_manual_delay_checks(&mut self) {
         self.delay_generation = self.delay_generation.wrapping_add(1);
         for (_, handle) in std::mem::take(&mut self.delay_aborters) {
             handle.abort();
@@ -3165,15 +3188,18 @@ impl App {
         for (_, handle) in std::mem::take(&mut self.node_delay_aborters) {
             handle.abort();
         }
-        if let Some(handle) = self.periodic_aborter.take() {
-            handle.abort();
-        }
+        self.testing_groups.clear();
+        self.testing_nodes.clear();
+        self.node_delays.clear();
+        self.proxy_order.get_mut().clear();
+    }
+
+    fn cancel_delay_checks(&mut self) {
+        self.cancel_manual_delay_checks();
+        self.cancel_periodic_delay();
         if let Some(handle) = self.recovery_aborter.take() {
             handle.abort();
         }
-        self.testing_groups.clear();
-        self.testing_nodes.clear();
-        self.periodic_testing = false;
     }
 
     fn cancel_site_checks(&mut self) {
@@ -4231,16 +4257,22 @@ mod async_state_tests {
         let watched = periodic.clone();
         app.periodic_aborter = Some(periodic);
         app.periodic_testing = true;
-        let generation = app.delay_generation;
+        let generation = app.periodic_generation;
         assert!(app.admit_manual_delay(true));
         assert!(watched.is_aborted());
         assert!(!app.periodic_testing);
-        // The aborted run's late result cannot overwrite manual measurements.
+        // Even if a fresh scheduled run starts right after preemption, the
+        // aborted run's late result cannot clear or overwrite the new run.
+        let (replacement, _) = AbortHandle::new_pair();
+        app.periodic_aborter = Some(replacement);
+        app.periodic_testing = true;
         let _ = app.update(Message::PeriodicDone(
             generation,
             Ok(BTreeMap::from([("node".into(), 999)])),
         ));
+        assert!(app.periodic_testing);
         assert!(app.node_delays.is_empty());
+        app.cancel_periodic_delay();
 
         for index in 0..MAX_GROUP_DELAYS {
             app.testing_groups
@@ -4259,7 +4291,7 @@ mod async_state_tests {
     #[test]
     fn late_periodic_result_cannot_replace_current_run() {
         let mut app = app();
-        let obsolete = app.delay_generation;
+        let obsolete = app.periodic_generation;
         app.cancel_delay_checks();
         let (handle, _) = AbortHandle::new_pair();
         app.periodic_aborter = Some(handle);
@@ -4271,11 +4303,28 @@ mod async_state_tests {
         assert!(app.periodic_testing);
         assert!(app.node_delays.is_empty());
         let _ = app.update(Message::PeriodicDone(
-            app.delay_generation,
+            app.periodic_generation,
             Ok(BTreeMap::from([("node".into(), 42)])),
         ));
         assert!(!app.periodic_testing);
         assert_eq!(app.node_delays["node"], 42);
+    }
+
+    #[test]
+    fn empty_group_delay_result_does_not_trigger_unreachable_recovery() {
+        let mut app = app();
+        app.settings.proxy_mode = ProxyMode::System;
+        let (handle, _) = AbortHandle::new_pair();
+        app.delay_aborters.insert("OnlyDirect".into(), handle);
+        app.testing_groups
+            .insert("OnlyDirect".into(), BTreeSet::new());
+        let _ = app.update(Message::GroupDelayDone(
+            app.delay_generation,
+            "OnlyDirect".into(),
+            Ok(BTreeMap::new()),
+        ));
+        assert!(app.recovery_aborter.is_none());
+        assert!(!app.notice_network_recovery);
     }
     #[test]
     fn cancelled_recovery_cannot_clear_a_new_task_or_override_its_notice() {
