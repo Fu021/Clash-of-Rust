@@ -1785,6 +1785,123 @@ fn clicking_a_node_selects_it_but_its_latency_button_only_tests_it() {
 }
 
 #[test]
+fn node_card_footer_stays_aligned_across_delay_labels_and_views() {
+    use clash_client_ui::{GroupItem, NodeItem, NodePair};
+    let _surface = ui_testing::initialize(950, 700);
+    let app = fixture(Page::Proxies);
+    let window = AppWindow::new().unwrap();
+    let data = window.global::<UiData>();
+    let mut models = ViewModels::default();
+    models.attach(&data);
+    app.present_slint(&data, &mut models);
+    // 950x700 renders 3 columns: indices 0, 3, 6 share column 0 with distinct protocols and delays.
+    let specs = [
+        ("node-0", "Fallback", "290 ms", false),
+        ("node-1", "VLESS", "28 ms", false),
+        ("node-2", "Shadowsocks", "64 ms", false),
+        ("node-3", "AnyTLS", "超时", false),
+        ("node-4", "VLESS", "未测速", false),
+        ("node-5", "Trojan", "128 ms", false),
+        ("node-6", "Direct", "9999 ms", true),
+    ];
+    let nodes: Vec<_> = specs
+        .iter()
+        .map(|(name, kind, delay, testing)| NodeItem {
+            group: "Proxy".into(),
+            name: (*name).into(),
+            kind: (*kind).into(),
+            delay: (*delay).into(),
+            testing: *testing,
+            valid: true,
+            ..Default::default()
+        })
+        .collect();
+    models.set_groups(vec![(
+        GroupItem {
+            id: "Proxy".into(),
+            title: "Proxy".into(),
+            expanded: true,
+            ..Default::default()
+        },
+        nodes
+            .chunks(2)
+            .map(|pair| NodePair {
+                left: pair[0].clone(),
+                right: pair.get(1).cloned().unwrap_or_default(),
+            })
+            .collect(),
+    )]);
+    window.show().unwrap();
+    track_targets(&window);
+    motion_frame(&window, 250);
+
+    let assert_column_aligned = |names: &[&str]| {
+        let base_card = target_bounds(&format!("node:{}", names[0]));
+        let base_kind = target_bounds(&format!("node-kind:{}", names[0]));
+        let base_detail = target_bounds(&format!("node-detail:{}", names[0]));
+        let base_delay = target_bounds(&format!("node-delay:{}", names[0]));
+        assert!(
+            (base_kind[0] - (base_card[0] + 16.)).abs() < 1.5,
+            "protocol label must align with card left padding: card={base_card:?} kind={base_kind:?}"
+        );
+        for name in &names[1..] {
+            let card = target_bounds(&format!("node:{name}"));
+            let kind = target_bounds(&format!("node-kind:{name}"));
+            let detail = target_bounds(&format!("node-detail:{name}"));
+            let delay = target_bounds(&format!("node-delay:{name}"));
+            assert!(
+                (card[0] - base_card[0]).abs() < 1.,
+                "{name}: expected same column as {}: {card:?} vs {base_card:?}",
+                names[0]
+            );
+            assert!(
+                (kind[0] - base_kind[0]).abs() < 1.,
+                "{name}: protocol label drifted horizontally: {kind:?} vs {base_kind:?}"
+            );
+            assert!(
+                (detail[0] - base_detail[0]).abs() < 1. && (detail[2] - base_detail[2]).abs() < 1.,
+                "{name}: detail button shifted or resized with delay label: {detail:?} vs {base_detail:?}"
+            );
+            assert!(
+                (delay[0] - base_delay[0]).abs() < 1. && (delay[2] - base_delay[2]).abs() < 1.,
+                "{name}: delay slot shifted or resized across delay labels: {delay:?} vs {base_delay:?}"
+            );
+        }
+    };
+
+    assert_column_aligned(&["node-0", "node-3", "node-6"]);
+    assert_column_aligned(&["node-1", "node-4"]);
+
+    // Expanding details ("详情" -> "收起") must not shift the detail or delay columns.
+    click_target(&window, "node-detail:node-3");
+    motion_frame(&window, 0);
+    assert_column_aligned(&["node-0", "node-3", "node-6"]);
+
+    // List view must also keep delay and detail columns aligned across different labels.
+    click_target(&window, "nodes-view");
+    motion_frame(&window, 250);
+    let base_list_delay = target_bounds("node-delay:node-0");
+    let base_list_detail = target_bounds("node-detail:node-0");
+    for name in ["node-3", "node-4", "node-6"] {
+        let delay = target_bounds(&format!("node-delay:{name}"));
+        let detail = target_bounds(&format!("node-detail:{name}"));
+        assert!(
+            (delay[0] - base_list_delay[0]).abs() < 1.
+                && (delay[2] - base_list_delay[2]).abs() < 1.,
+            "{name}: list delay button misaligned: {delay:?} vs {base_list_delay:?}"
+        );
+        assert!(
+            (detail[0] - base_list_detail[0]).abs() < 1.
+                && (detail[2] - base_list_detail[2]).abs() < 1.,
+            "{name}: list detail button misaligned: {detail:?} vs {base_list_detail:?}"
+        );
+    }
+    click_target(&window, "nodes-view");
+    motion_frame(&window, 250);
+    window.hide().unwrap();
+}
+
+#[test]
 fn resizing_a_node_grid_preserves_odd_tail_nodes_and_their_own_actions() {
     use clash_client_ui::{GroupItem, NodeItem, NodePair};
     let surface = ui_testing::initialize(1600, 900);

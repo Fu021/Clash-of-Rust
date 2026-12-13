@@ -14,6 +14,8 @@ component NodeCard inherits ContentPanel {
     if UiGeometry.enabled: GeometryTarget { key: "node:" + root.node.name; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
     in property <bool> detailed;
     in property <bool> list-view;
+    in property <length> detail-width: 42px;
+    in property <length> delay-width: 72px * Theme.text-scale;
     callback detail-requested();
     preferred-width: 0px; min-width: 0px; horizontal-stretch: 1;
     vertical-padding: root.list-view ? 4px : 10px;
@@ -27,25 +29,35 @@ component NodeCard inherits ContentPanel {
     background: node.selected ? Theme.accent-wash : Theme.seasonal ? Theme.raised : Theme.canvas;
     if root.list-view: HorizontalLayout { spacing: Theme.content-gap; cross-axis-alignment: center;
         Label { text: root.node.name; preferred-width: 0px; font-size: 14px * Theme.text-scale; font-weight: root.node.selected ? 600 : 500; }
-        ActionButton { geometry-key: "node-delay:" + root.node.name; text: root.node.delay; width: 78px; compact: true; quiet: true; spinner: root.node.testing; text-color: Theme.tone-color(root.node.tone); enabled: UiData.running && !UiData.working && !UiData.protection-pending && !root.node.testing;
+        ActionButton { geometry-key: "node-delay:" + root.node.name; text: root.node.delay; width: root.delay-width; compact: true; quiet: true; spinner: root.node.testing; text-color: Theme.tone-color(root.node.tone); enabled: UiData.running && !UiData.working && !UiData.protection-pending && !root.node.testing;
             accessible-label: root.node.testing ? @tr("正在测速 {}", root.node.name) : @tr("测速 {}，{}", root.node.name, root.node.delay);
             clicked => { UiActions.dispatch(Intent.node-delay, root.node.name, ""); }
         }
-        ActionButton { geometry-key: "node-detail:" + root.node.name; text: root.detailed ? @tr("收起") : @tr("详情"); compact: true; quiet: true; clicked => { root.detail-requested(); } }
+        ActionButton { geometry-key: "node-detail:" + root.node.name; text: root.detailed ? @tr("收起") : @tr("详情"); width: root.detail-width; compact: true; quiet: true; clicked => { root.detail-requested(); } }
     }
-    if !root.list-view: GridLayout { spacing: Theme.content-gap;
+    if !root.list-view: GridLayout { spacing-horizontal: 4px; spacing-vertical: Theme.content-gap;
         HorizontalLayout { col: 0; row: 0; colspan: 3; cross-axis-alignment: center; spacing: Theme.content-gap;
             Label { text: root.node.name; preferred-width: 0px; font-size: 14px * Theme.text-scale; font-weight: root.node.selected ? 600 : 500; }
         }
         Rectangle { col: 0; row: 1; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-            if !Theme.seasonal: Caption { text: root.node.kind; }
+            if !Theme.seasonal: Rectangle {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                kind-label := Caption {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    text: root.node.kind;
+                }
+                if UiGeometry.enabled: GeometryTarget {
+                    key: "node-kind:" + root.node.name;
+                    bounds: [kind-label.absolute-position.x, kind-label.absolute-position.y, kind-label.width, kind-label.height];
+                }
+            }
             if Theme.seasonal: Badge {
                 x: 0px; y: (parent.height - self.height) / 2;
                 text: root.node.kind; tone: 4; width-limit: parent.width;
             }
         }
-        ActionButton { col: 1; row: 1; geometry-key: "node-detail:" + root.node.name; text: root.detailed ? @tr("收起") : @tr("详情"); compact: true; quiet: true; clicked => { root.detail-requested(); } }
-        ActionButton { col: 2; row: 1; geometry-key: "node-delay:" + root.node.name; text: root.node.delay; compact: true; quiet: true; spinner: root.node.testing; text-color: Theme.tone-color(root.node.tone); enabled: UiData.running && !UiData.working && !UiData.protection-pending && !root.node.testing;
+        ActionButton { col: 1; row: 1; geometry-key: "node-detail:" + root.node.name; text: root.detailed ? @tr("收起") : @tr("详情"); width: root.detail-width; compact: true; quiet: true; clicked => { root.detail-requested(); } }
+        ActionButton { col: 2; row: 1; geometry-key: "node-delay:" + root.node.name; text: root.node.delay; width: root.delay-width; compact: true; quiet: true; spinner: root.node.testing; text-color: Theme.tone-color(root.node.tone); enabled: UiData.running && !UiData.working && !UiData.protection-pending && !root.node.testing;
             accessible-label: root.node.testing ? @tr("正在测速 {}", root.node.name) : @tr("测速 {}，{}", root.node.name, root.node.delay);
             clicked => { UiActions.dispatch(Intent.node-delay, root.node.name, ""); }
         }
@@ -61,6 +73,12 @@ export component ProxiesPage inherits PageSurface {
     motion-enabled: Motion.layout-active;
     property <string> detail-group;
     property <string> detail-node;
+    detail-measure := Caption { visible: false; text: @tr("详情"); }
+    collapse-measure := Caption { visible: false; text: @tr("收起"); }
+    delay-measure := Caption { visible: false; text: "9999 ms"; }
+    property <length> node-detail-width: max(42px, max(detail-measure.preferred-width, collapse-measure.preferred-width) + 16px);
+    property <length> node-delay-width: max(66px * Theme.text-scale, delay-measure.preferred-width + 12px);
+    property <length> list-delay-width: max(78px * Theme.text-scale, delay-measure.preferred-width + 16px);
     pager := PageTurn {
         context: list.content-key; viewport-top: list.absolute-position.y;
         scroll-y <=> list.content-y; bottom: min(0px, list.visible-height - list.content-height);
@@ -131,6 +149,8 @@ export component ProxiesPage inherits PageSurface {
                                     width: grid.column-width; alignment: start;
                                     if row * grid.columns + column < grid.count: NodeCard {
                                         list-view: PageViews.nodes-list;
+                                        detail-width: root.node-detail-width;
+                                        delay-width: PageViews.nodes-list ? root.list-delay-width : root.node-delay-width;
                                         node: grid.node(row * grid.columns + column);
                                         detailed: root.detail-group == self.node.group && root.detail-node == self.node.name;
                                         detail-requested => {
