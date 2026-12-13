@@ -641,7 +641,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn checks_latest_and_at_most_one_preview_page_and_keeps_stable_when_page_is_oversized() {
+    async fn checks_one_preview_page_before_offering_an_android_update() {
         use crate::download::tests::serve_responses;
 
         let release = |version: &str, prerelease: bool, draft: bool| {
@@ -675,18 +675,19 @@ mod tests {
         .into_bytes();
         for (current, extra, expected, incomplete) in [
             ("0.6.2", None, Some(("0.6.3", false)), false),
-            ("0.6.2", Some(page), Some(("0.7.0-dev.10", true)), false),
+            ("0.6.2", Some(oversized.clone()), None, true),
+            (
+                "0.6.2",
+                Some(page.clone()),
+                Some(("0.7.0-dev.10", true)),
+                false,
+            ),
+            ("0.7.0-dev.10", Some(page), None, false),
             (
                 "0.6.2",
                 Some(wire(serde_json::json!([]))),
                 Some(("0.6.3", false)),
                 false,
-            ),
-            (
-                "0.6.2",
-                Some(oversized.clone()),
-                Some(("0.6.3", false)),
-                true,
             ),
             ("0.6.3", Some(oversized), None, true),
         ] {

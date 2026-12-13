@@ -21,7 +21,7 @@
 | `0.6.4` | 关闭 | 已是最新正式版，不提示其他旧正式版。 |
 | `0.6.4` | 开启 | 提供 `0.6.5-dev.1.example`，需确认预发布风险后安装。 |
 
-各端共用 [GitHub 更新查询](../../crates/client-core/src/update/metadata.rs)。正式版读取 `/releases/latest`。开启预发布时额外读取 `/releases?per_page=10` 的第一页，按 SemVer 比较页内预发布与 `latest` 正式版。发布预发布时应使目标条目留在第一页。草稿和非法标签忽略，GitHub `prerelease` 标记或 SemVer 预发布后缀均视为预发布。每个元数据响应上限为 2 MiB。预发布第一页检查失败时，保留已经确认可升级的正式版，并通过界面和 [CLI](../cli/maintenance.md)提示检查未完成。
+各端共用 [GitHub 更新查询](../../crates/client-core/src/update/metadata.rs)。正式版读取 `/releases/latest`。开启预发布时额外读取 `/releases?per_page=10` 的第一页，按 SemVer 比较页内预发布与 `latest` 正式版。发布预发布时应使目标条目留在第一页。草稿和非法标签忽略，GitHub `prerelease` 标记或 SemVer 预发布后缀均视为预发布。每个元数据响应上限为 2 MiB。开启预发布且第一页检查失败时，本轮暂不提供安装目标，界面和 [CLI](../cli/maintenance.md)提示检查未完成。列表恢复后重新检查即可直接选择通道内最高版本。
 
 通道由用户设置决定，安装过的预发布不要求仍保留在 GitHub。桌面 API 不可用时，通过 GitHub 网页的 latest 跳转识别正式版，并核对本平台安装包与校验文件是否可读。官方 Arch 在 `latest` 缺少匹配附件时可在同一个十条第一页内寻找有完整附件的正式版。格式校验允许合法的 `0.999.0`，版本管理规则要求避免无意跳号。
 

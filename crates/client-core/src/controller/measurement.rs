@@ -162,6 +162,22 @@ impl Measurement {
         self.diagnostic.phase = phase.into();
     }
 
+    pub(super) fn merge_probes(&mut self, branch: Self) {
+        let branch = branch.diagnostic;
+        let diagnostic = &mut self.diagnostic;
+        diagnostic.attempted += branch.attempted;
+        diagnostic.succeeded += branch.succeeded;
+        diagnostic.node_failures += branch.node_failures;
+        diagnostic.request_failures += branch.request_failures;
+        diagnostic.targets.extend(branch.targets);
+        for (code, count) in branch.codes {
+            *diagnostic.codes.entry(code).or_default() += count;
+        }
+        for (status, count) in branch.http_statuses {
+            *diagnostic.http_statuses.entry(status).or_default() += count;
+        }
+    }
+
     pub(super) fn observe(&mut self, result: Result<u32>, target: &str) -> Result<u32> {
         self.diagnostic.attempted += 1;
         let target = match target {

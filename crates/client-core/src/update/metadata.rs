@@ -105,8 +105,10 @@ impl Endpoints<'_> {
                 }));
                 Ok((releases, false))
             }
-            Err(error) if allow_older_stable => Err(error),
-            Err(_) => Ok((releases, true)),
+            // A stable offer can lead to a second install once the preview
+            // list recovers. Wait until the selected channel can be checked.
+            Err(_) if include_prereleases => Ok((Vec::new(), true)),
+            Err(error) => Err(error),
         }
     }
 

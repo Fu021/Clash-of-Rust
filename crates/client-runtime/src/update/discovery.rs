@@ -433,7 +433,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn failed_preview_check_keeps_the_verified_stable_installer() {
+    async fn failed_preview_check_does_not_offer_a_stable_installer() {
         let name = package_name("0.8.0").expect("CI desktop platform");
         let stable = serde_json::json!({
             "tag_name":"v0.8.0","draft":false,"prerelease":false,"assets":[
@@ -460,19 +460,7 @@ mod tests {
         assert!(check.preview_incomplete);
         let mut state = State::default();
         state.finish_check(Ok(check));
-        assert!(!state.available.as_ref().unwrap().preview);
-        assert_eq!(
-            state
-                .available
-                .as_ref()
-                .unwrap()
-                .package
-                .as_ref()
-                .unwrap()
-                .asset
-                .name,
-            name
-        );
+        assert!(state.available.is_none());
         assert!(state.status.contains("预发布检查未完成"));
         assert!(
             state

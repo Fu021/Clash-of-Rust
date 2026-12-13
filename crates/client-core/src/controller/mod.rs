@@ -378,14 +378,14 @@ fn automatic(proxy: &Proxy) -> bool {
     matches!(proxy.kind.as_str(), "URLTest" | "Fallback") && !proxy.all.is_empty()
 }
 
-fn group_depends_on_pending(
+fn group_depends_on_pending<'a>(
     group: &str,
-    members: &[ProbeKey],
+    members: impl IntoIterator<Item = &'a str>,
     pending: &std::collections::BTreeSet<&str>,
     proxies: &Proxies,
 ) -> bool {
     let mut visited = std::collections::BTreeSet::from([group]);
-    let mut stack: Vec<&str> = members.iter().map(|key| key.name.as_str()).collect();
+    let mut stack: Vec<&str> = members.into_iter().collect();
     while let Some(name) = stack.pop() {
         if !visited.insert(name) {
             continue;
@@ -1569,25 +1569,77 @@ impl Api {
                 (name.clone(), keys)
             })
             .collect();
-        // A selector target is measured through its current choice, so it waits
-        // for automatic children to get fresh winners. Leaf nodes do not wait.
-        let (leaves, selectors): (Vec<_>, Vec<_>) = plan
-            .targets
-            .iter()
+        let automatic_set = groups.iter().map(|(name, _)| name.as_str()).collect();
+        // Only target groups with an automatic dependency wait for a fresh
+        // winner. Ordinary siblings and the automatic groups advance separately.
+        let (independent, dependent): (Vec<_>, Vec<_>) = plan.targets.iter().partition(|name| {
+            proxies.proxies.get(name.as_str()).is_none_or(|proxy| {
+                !group_depends_on_pending(
+                    name.as_str(),
+                    proxy.all.iter().map(Text::as_str),
+                    &automatic_set,
+                    &proxies,
+                )
+            })
+        });
+        let independent = independent
+            .into_iter()
             .map(|name| key(name, DEFAULT_PROBE_URL, ""))
-            .partition(|key| {
-                proxies
-                    .proxies
-                    .get(key.name.as_str())
-                    .is_none_or(|proxy| proxy.all.is_empty())
-            });
+            .collect();
+        let dependent = dependent
+            .into_iter()
+            .map(|name| key(name, DEFAULT_PROBE_URL, ""))
+            .collect();
+        let on_result = std::sync::Mutex::new(on_result);
+        let emit = |name: &str, delay| {
+            on_result.lock().unwrap_or_else(|error| error.into_inner())(name, delay);
+        };
+        let mut emit_direct = &emit;
+        let mut emit_group = &emit;
+        let mut direct_measurement = Measurement::new("batch_targets");
+        let mut direct_outcome = ProbeOutcome::default();
+        let ((mut outcome, mut delays), ()) = tokio::join!(
+            self.refresh_automatic_groups(
+                &proxies,
+                groups,
+                dependent,
+                measurement,
+                &mut emit_group,
+            ),
+            self.run_probes(
+                independent,
+                true,
+                &mut direct_measurement,
+                &mut emit_direct,
+                &mut direct_outcome,
+            ),
+        );
+        measurement.merge_probes(direct_measurement);
+        outcome.failures += direct_outcome.failures;
+        outcome.failure = outcome.failure.or(direct_outcome.failure);
+        delays.extend(
+            direct_outcome
+                .values
+                .into_iter()
+                .map(|(key, delay)| (key.name, delay)),
+        );
+        outcome.into_result(measurement, delays)
+    }
+
+    async fn refresh_automatic_groups(
+        &self,
+        proxies: &Proxies,
+        groups: Vec<(Text, Vec<ProbeKey>)>,
+        selectors: Vec<ProbeKey>,
+        measurement: &mut Measurement,
+        on_result: &mut impl FnMut(&str, u32),
+    ) -> (ProbeOutcome, BTreeMap<String, u32>) {
         let mut outcome = ProbeOutcome::default();
         let automatic_set: std::collections::BTreeSet<&str> =
             groups.iter().map(|(name, _)| name.as_str()).collect();
         let mut remaining: Vec<usize> = (0..groups.len()).collect();
         let mut delays = BTreeMap::new();
-        let mut first_wave = true;
-        while !remaining.is_empty() || first_wave {
+        while !remaining.is_empty() {
             let pending: std::collections::BTreeSet<&str> = remaining
                 .iter()
                 .map(|&index| groups[index].0.as_str())
@@ -1596,7 +1648,12 @@ impl Api {
             let mut deferred = Vec::new();
             for index in remaining {
                 let (name, members) = &groups[index];
-                if group_depends_on_pending(name.as_str(), members, &pending, &proxies) {
+                if group_depends_on_pending(
+                    name.as_str(),
+                    members.iter().map(|key| key.name.as_str()),
+                    &pending,
+                    proxies,
+                ) {
                     deferred.push(index);
                 } else {
                     ready.push(index);
@@ -1605,23 +1662,18 @@ impl Api {
             if ready.is_empty() && !deferred.is_empty() {
                 ready.push(deferred.remove(0));
             }
-            let mut wave_keys: Vec<ProbeKey> = ready
+            let wave_keys: Vec<ProbeKey> = ready
                 .iter()
                 .flat_map(|&index| groups[index].1.iter().cloned())
                 .collect();
-            if first_wave {
-                wave_keys.extend(leaves.iter().cloned());
-                first_wave = false;
-            } else {
-                // Re-measure members whose child automatic groups just switched winners.
-                for key in &wave_keys {
-                    if !proxies
-                        .proxies
-                        .get(key.name.as_str())
-                        .is_none_or(|proxy| proxy.all.is_empty())
-                    {
-                        outcome.values.remove(key);
-                    }
+            // Re-measure members whose child automatic groups just switched winners.
+            for key in &wave_keys {
+                if proxies
+                    .proxies
+                    .get(key.name.as_str())
+                    .is_some_and(|proxy| !proxy.all.is_empty())
+                {
+                    outcome.values.remove(key);
                 }
             }
             if !wave_keys.is_empty() {
@@ -1680,12 +1732,12 @@ impl Api {
             )
             .await;
         }
-        for target in leaves.iter().chain(&selectors) {
+        for target in &selectors {
             if let Some(delay) = outcome.values.get(target) {
                 delays.insert(target.name.clone(), *delay);
             }
         }
-        outcome.into_result(measurement, delays)
+        (outcome, delays)
     }
     pub async fn close_connections(&self) -> Result<()> {
         Self::checked(
@@ -2642,15 +2694,15 @@ rules: ['MATCH,group']\n";
     }
 
     #[tokio::test]
-    async fn delay_group_with_emits_faster_nodes_before_slower_nodes_finish() {
+    async fn delay_group_streams_independent_subgroups_before_sibling_timeout() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let (release_slow, released) = tokio::sync::watch::channel(false);
         let server = tokio::spawn(async move {
             let mut tasks = Vec::new();
-            // One listing plus one probe for each node.
-            for _ in 0..3 {
+            // Listing, four distinct probes, one timeout retry, and two Auto requests.
+            for _ in 0..8 {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut released = released.clone();
                 tasks.push(tokio::spawn(async move {
@@ -2665,14 +2717,22 @@ rules: ['MATCH,group']\n";
                     let (status, body) = if request.starts_with("GET /proxies HTTP") {
                         (
                             "200 OK",
-                            r#"{"proxies":{"Proxy":{"type":"Selector","now":"slow","all":["slow","fast"]},"slow":{"type":"Socks5"},"fast":{"type":"Socks5"}}}"#,
+                            r#"{"proxies":{"Proxy":{"type":"Selector","now":"slow","all":["slow","fast","Auto","Sub"]},"slow":{"type":"Socks5"},"fast":{"type":"Socks5"},"Auto":{"type":"URLTest","now":"nested","all":["nested"]},"Sub":{"type":"Selector","now":"fast","all":["fast"]},"nested":{"type":"Socks5"}}}"#,
                         )
                     } else if request.starts_with("GET /proxies/slow/") {
                         released.wait_for(|open| *open).await.unwrap();
-                        ("200 OK", r#"{"delay":320}"#)
-                    } else {
-                        assert!(request.starts_with("GET /proxies/fast/"));
+                        ("504 Gateway Timeout", "{}")
+                    } else if request.starts_with("GET /proxies/fast/") {
                         ("200 OK", r#"{"delay":18}"#)
+                    } else if request.starts_with("GET /proxies/Sub/delay?") {
+                        ("200 OK", r#"{"delay":21}"#)
+                    } else if request.starts_with("GET /proxies/nested/delay?") {
+                        ("200 OK", r#"{"delay":33}"#)
+                    } else if request.starts_with("DELETE /proxies/Auto HTTP") {
+                        ("204 No Content", "")
+                    } else {
+                        assert!(request.starts_with("GET /proxies/Auto HTTP"));
+                        ("200 OK", r#"{"type":"URLTest","now":"nested","all":["nested"]}"#)
                     };
                     socket
                         .write_all(
@@ -2702,22 +2762,32 @@ rules: ['MATCH,group']\n";
             })
             .await
         });
-        let first = tokio::time::timeout(Duration::from_secs(5), rx.recv())
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(first, ("fast".to_owned(), 18));
-        release_slow.send(true).unwrap();
-        let second = tokio::time::timeout(Duration::from_secs(5), rx.recv())
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(second, ("slow".to_owned(), 320));
-        let delays = handle.await.unwrap().unwrap();
+        let mut early = BTreeMap::new();
+        for _ in 0..4 {
+            let (name, delay) = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(early.insert(name, delay).is_none());
+        }
         assert_eq!(
-            delays,
-            BTreeMap::from([("fast".into(), 18), ("slow".into(), 320)])
+            early,
+            BTreeMap::from([
+                ("Auto".into(), 33),
+                ("Sub".into(), 21),
+                ("fast".into(), 18),
+                ("nested".into(), 33),
+            ])
         );
+        release_slow.send(true).unwrap();
+        let last = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(last, ("slow".to_owned(), 0));
+        early.insert(last.0, last.1);
+        let delays = handle.await.unwrap().unwrap();
+        assert_eq!(delays, early);
         server.await.unwrap();
     }
 
