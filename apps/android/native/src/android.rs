@@ -1570,16 +1570,14 @@ async fn run_loop(
                                 last_delay=std::time::Instant::now();
                             }
                             Err(DelayRejected::Busy) => {
-                                set_notice(
-                                    &mut state,
-                                    state.presentation_language.text(
+                                let message = state
+                                    .presentation_language
+                                    .text(
                                         "测速任务较多，请等待当前测速完成",
                                         "Several speed tests are running; wait for them to finish",
-                                    ).into(),
-                                    false,
-                                    false,
-                                    false,
-                                );
+                                    )
+                                    .into();
+                                set_notice(&mut state, message, false, false, false);
                             }
                             Err(DelayRejected::Covered) => {}
                         }
@@ -2048,7 +2046,8 @@ async fn run_loop(
                             Ok(manifest)=> {
                                 cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
                                 state.geo=Some(manifest.display_status());
-                                set_notice(&mut state, state.presentation_language.text("Geo 数据已更新", "Geo data updated").into(), false, false, false);
+                                let message = state.presentation_language.text("Geo 数据已更新", "Geo data updated").into();
+                                set_notice(&mut state, message, false, false, false);
                             },
                             Err(error)=>{set_notice(&mut state, format!("Geo 更新失败：{error}"), true, false, false);},
                         }
