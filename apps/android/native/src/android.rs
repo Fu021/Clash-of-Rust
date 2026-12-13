@@ -1952,7 +1952,7 @@ async fn run_loop(
                         immediate = true;
                         match result {
                             Ok(snapshot) => {
-                                let has_proxies = snapshot.proxies.is_some();
+                                let has_proxies = snapshot.has_proxies();
                                 state.session.apply_snapshot(snapshot);
                                 if let Some(selection) = selection
                                     && Some(&selection) == visible_detail.borrow().as_ref()

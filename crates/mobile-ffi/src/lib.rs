@@ -65,6 +65,10 @@ pub struct Snapshot {
     at: Instant,
 }
 impl Snapshot {
+    pub fn has_proxies(&self) -> bool {
+        self.proxies.is_some()
+    }
+
     pub async fn fetch(api: &Api, page: i32, refresh_route: bool) -> Result<Self> {
         let proxies = async {
             if refresh_route || matches!(page, 0 | 1) {
