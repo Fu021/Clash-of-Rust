@@ -13,7 +13,7 @@ use std::{
 };
 
 /// Concurrent controller delay requests across all overlapping checks.
-pub(super) const PROBE_CONCURRENCY: usize = 6;
+pub(super) const PROBE_CONCURRENCY: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) struct ProbeKey {
@@ -21,8 +21,6 @@ pub(super) struct ProbeKey {
     pub(super) url: String,
     pub(super) expected: String,
     pub(super) provider: Option<String>,
-    /// Kernel samples combined into this probe's value.
-    pub(super) samples: u8,
 }
 
 type ProbeOutput = Result<u32, MeasurementFailure>;
@@ -100,7 +98,6 @@ mod tests {
             url: "https://example.test/204".into(),
             expected: String::new(),
             provider: None,
-            samples: 1,
         }
     }
 

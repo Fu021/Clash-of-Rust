@@ -141,7 +141,7 @@ impl Measurement {
                 phase: "query_nodes".into(),
                 completed: false,
                 probe_timeout_ms: 5_000,
-                concurrency: 6,
+                concurrency: PROBE_CONCURRENCY,
                 attempted: 0,
                 succeeded: 0,
                 node_failures: 0,
@@ -335,23 +335,16 @@ mod tests {
     #[tokio::test]
     async fn batch_controller_failures_do_not_publish_zero_delays_as_unreachable_nodes() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        // A transient controller error ends the probe and is retried once
-        // before the batch fails; a node timeout takes two of three samples.
-        for (status, success, code, attempts, probes) in [
+        // Both a transient controller error and a kernel node timeout (504)
+        // get one retry before the batch settles.
+        for (status, success, code, attempts) in [
             (
                 "500 Internal Server Error",
                 false,
                 MeasurementCode::ControllerHttp,
                 2,
-                2,
             ),
-            (
-                "504 Gateway Timeout",
-                true,
-                MeasurementCode::NodeTimeout,
-                1,
-                2,
-            ),
+            ("504 Gateway Timeout", true, MeasurementCode::NodeTimeout, 2),
         ] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let api = Api::new(&Settings {
@@ -360,7 +353,7 @@ mod tests {
             })
             .unwrap();
             let server = tokio::spawn(async move {
-                for _ in 0..1 + probes {
+                for _ in 0..1 + attempts {
                     let (mut socket, _) = listener.accept().await.unwrap();
                     let mut request = Vec::new();
                     while !request.windows(4).any(|bytes| bytes == b"\r\n\r\n") {
@@ -401,7 +394,7 @@ mod tests {
             assert_eq!(reports.len(), 1);
             assert_eq!(reports[0].completed, success);
             assert_eq!(reports[0].attempted, attempts);
-            assert_eq!(reports[0].node_failures, usize::from(success));
+            assert_eq!(reports[0].node_failures, usize::from(success) * attempts);
             assert_eq!(
                 reports[0].request_failures,
                 usize::from(!success) * attempts

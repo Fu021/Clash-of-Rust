@@ -2730,7 +2730,7 @@ public class ProxyTunTest {
             assertFalse(measurement.getString("started_at").isEmpty());
             assertTrue(measurement.getLong("duration_ms") >= 0);
             assertEquals(5000, measurement.getInt("probe_timeout_ms"));
-            assertEquals(6, measurement.getInt("concurrency"));
+            assertEquals(10, measurement.getInt("concurrency"));
         }
         return report;
     }

@@ -157,10 +157,6 @@ pub struct Api {
 }
 
 const DEFAULT_PROBE_URL: &str = "https://www.gstatic.com/generate_204";
-/// One kernel sample is a single round trip, so packet loss or the kernel's
-/// silent fallback to the handshake timing makes it jump. The median of three
-/// sequential samples, with failures ranked last, is shown instead.
-const DELAY_SAMPLES: u8 = 3;
 /// The kernel gives up after 5 s; the margin absorbs controller scheduling
 /// while overlapping checks queue on the shared probe permits.
 const PROBE_REQUEST_TIMEOUT: Duration = if cfg!(test) {
@@ -435,7 +431,7 @@ impl DelayPlan {
     fn build(proxies: &Proxies, roots: Vec<Text>, direct: bool) -> Self {
         // Visit child groups first, without recursion or an unbounded fan-out.
         // Native /group/{name}/delay probes every member concurrently; keeping
-        // individual requests preserves this client's six-request memory bound.
+        // individual requests preserves this client's shared probe bound.
         let mut seen = std::collections::BTreeSet::new();
         let mut stack: Vec<_> = roots.iter().cloned().map(|name| (name, false)).collect();
         let mut automatic_names = Vec::new();
@@ -1051,11 +1047,29 @@ impl Api {
     pub async fn delay(&self, name: &str) -> Result<u32> {
         let mut measurement = Measurement::new("node");
         measurement.phase("measure");
-        let probe = self.probe(self.probe_key(name, DEFAULT_PROBE_URL, "", None));
-        let result = self.settle_single_probe(probe.await).await;
-        let result = measurement.observe(result, DEFAULT_PROBE_URL);
+        let key = self.probe_key(name, DEFAULT_PROBE_URL, "", None);
+        let result = self.probe_single(key, &mut measurement).await;
         self.finish_measurement(measurement, &result);
         result
+    }
+    /// Measures one standalone probe: retries a single kernel node timeout
+    /// (HTTP 504) once, and checks controller liveness if the client timeout
+    /// fires instead.
+    async fn probe_single(&self, key: ProbeKey, measurement: &mut Measurement) -> Result<u32> {
+        let first = self.probe(key.clone()).await;
+        let timed_out = first
+            .as_ref()
+            .err()
+            .and_then(|error| error.downcast_ref::<MeasurementFailure>())
+            .is_some_and(|failure| failure.code == MeasurementCode::NodeTimeout);
+        let result = if timed_out {
+            measurement.observe(first, &key.url).ok();
+            self.probe(key.clone()).await
+        } else {
+            first
+        };
+        let settled = self.settle_single_probe(result).await;
+        measurement.observe(settled, &key.url)
     }
     /// A lone probe that outlives the kernel's own timeout is that node timing
     /// out when the controller still answers; otherwise it stays a controller
@@ -1093,7 +1107,6 @@ impl Api {
             url: url.to_owned(),
             expected: expected.to_owned(),
             provider: provider.map(ToString::to_string),
-            samples: DELAY_SAMPLES,
         }
     }
     /// One bounded, de-duplicated controller probe; see [`probe`].
@@ -1102,52 +1115,21 @@ impl Api {
         let api = self.clone();
         let request = key.clone();
         let shared = self.probes.join(key, move || {
-            async move { api.sampled_delay(&request).await }.boxed()
+            async move {
+                match &request.provider {
+                    Some(provider) => {
+                        api.provider_delay(&request.name, &request.url, &request.expected, provider)
+                            .await
+                    }
+                    None => {
+                        api.delay_at(&request.name, &request.url, &request.expected)
+                            .await
+                    }
+                }
+            }
+            .boxed()
         });
         async move { shared.await.map_err(anyhow::Error::from) }
-    }
-    async fn sample_delay(&self, request: &ProbeKey) -> Result<u32> {
-        match &request.provider {
-            Some(provider) => {
-                self.provider_delay(&request.name, &request.url, &request.expected, provider)
-                    .await
-            }
-            None => {
-                self.delay_at(&request.name, &request.url, &request.expected)
-                    .await
-            }
-        }
-    }
-    /// Median of up to `samples` sequential kernel samples, failures ranked
-    /// last, so a node fails only when most samples fail. Sampling stops once
-    /// the outcome is decided; a controller error ends the probe unchanged.
-    async fn sampled_delay(&self, request: &ProbeKey) -> Result<u32> {
-        let samples = usize::from(request.samples.max(1));
-        let majority = samples / 2 + 1;
-        let mut delays = Vec::with_capacity(samples);
-        let mut failure = None;
-        let mut failures = 0;
-        for _ in 0..samples {
-            match self.sample_delay(request).await {
-                Ok(delay) if delay > 0 => delays.push(delay),
-                Ok(_) => failures += 1,
-                Err(error)
-                    if error
-                        .downcast_ref::<MeasurementFailure>()
-                        .is_some_and(|failure| failure.code.node_failure()) =>
-                {
-                    failures += 1;
-                    failure.get_or_insert(error);
-                }
-                Err(error) => return Err(error),
-            }
-            if failures >= majority {
-                return failure.map_or(Ok(0), Err);
-            }
-        }
-        delays.sort_unstable();
-        // Failures sort after every delay, so the median is the middle sample.
-        Ok(delays.get((samples - 1) / 2).copied().unwrap_or(0))
     }
     async fn delay_at(&self, name: &str, test_url: &str, expected: &str) -> Result<u32> {
         let mut url = self.url(&["proxies", name, "delay"])?;
@@ -1354,9 +1336,8 @@ impl Api {
                     .await
             } else {
                 measurement.phase("measure");
-                let probe = self.probe(self.probe_key(name, DEFAULT_PROBE_URL, "", None));
-                let result = self.settle_single_probe(probe.await).await;
-                let delay = measurement.observe(result, DEFAULT_PROBE_URL)?;
+                let key = self.probe_key(name, DEFAULT_PROBE_URL, "", None);
+                let delay = self.probe_single(key, &mut measurement).await?;
                 on_result(name, delay);
                 Ok(BTreeMap::from([(name.to_owned(), delay)]))
             }
@@ -1411,17 +1392,14 @@ impl Api {
         measurement: &mut Measurement,
         on_result: &mut impl FnMut(&str, u32),
     ) -> Result<BTreeMap<String, u32>> {
-        // Recovery confirmation already requires two targets to fail; keep
-        // its one-sample-per-target contract.
+        // Recovery confirmation already requires two distinct targets to fail,
+        // so keep one attempt per target without retrying node timeouts.
         let keys = names
             .iter()
-            .map(|name| ProbeKey {
-                samples: 1,
-                ..self.probe_key(name, url, expected, providers.get(name.as_str()))
-            })
+            .map(|name| self.probe_key(name, url, expected, providers.get(name.as_str())))
             .collect();
         let mut outcome = ProbeOutcome::default();
-        self.run_probes(keys, measurement, on_result, &mut outcome)
+        self.run_probes(keys, false, measurement, on_result, &mut outcome)
             .await;
         let delays = std::mem::take(&mut outcome.values)
             .into_iter()
@@ -1431,13 +1409,16 @@ impl Api {
     }
 
     /// Measures every probe even when some fail. Transient controller errors
-    /// get one more attempt. A request that outlives the kernel's own probe
-    /// timeout counts as that node timing out once the controller has answered
-    /// another probe of this check; it is only a controller failure when the
-    /// controller answered nothing, so one stuck node cannot fail the batch.
+    /// and (when `retry_timeouts` is set) kernel node timeouts (HTTP 504) are
+    /// deferred to one trailing pass so they never hold up the primary queue.
+    /// A request that outlives the kernel's own probe timeout counts as that
+    /// node timing out once the controller has answered another probe of this
+    /// check; it is only a controller failure when the controller answered
+    /// nothing, so one stuck node cannot fail the batch.
     async fn run_probes(
         &self,
         mut keys: Vec<ProbeKey>,
+        retry_timeouts: bool,
         measurement: &mut Measurement,
         on_result: &mut impl FnMut(&str, u32),
         outcome: &mut ProbeOutcome,
@@ -1453,6 +1434,7 @@ impl Api {
         let mut stalled = Vec::new();
         for attempt in 0..2 {
             let mut retry = Vec::new();
+            let mut transient_retry = false;
             let mut pending = stream::iter(keys.into_iter().map(|key| {
                 let probe = self.probe(key.clone());
                 async move { (key, probe.await) }
@@ -1468,8 +1450,20 @@ impl Api {
                         }
                         Err(MeasurementFailure::new(MeasurementCode::NodeTimeout, None).into())
                     }
-                    Some(failure) if attempt == 0 && failure.code.transient() => {
+                    Some(failure)
+                        if attempt == 0
+                            && retry_timeouts
+                            && failure.code == MeasurementCode::NodeTimeout =>
+                    {
+                        answered |= failure.http_status.is_some();
                         measurement.observe(result, &key.url).ok();
+                        retry.push(key);
+                        continue;
+                    }
+                    Some(failure) if attempt == 0 && failure.code.transient() => {
+                        answered |= failure.http_status.is_some();
+                        measurement.observe(result, &key.url).ok();
+                        transient_retry = true;
                         retry.push(key);
                         continue;
                     }
@@ -1487,7 +1481,9 @@ impl Api {
             if retry.is_empty() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            if transient_retry {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
             keys = retry;
         }
         for (key, result) in stalled {
@@ -1559,7 +1555,7 @@ impl Api {
             .flat_map(|(_, keys)| keys.iter().cloned())
             .chain(leaves.iter().cloned())
             .collect();
-        self.run_probes(first, measurement, on_result, &mut outcome)
+        self.run_probes(first, true, measurement, on_result, &mut outcome)
             .await;
         let mut delays = BTreeMap::new();
         for (name, members) in &groups {
@@ -1600,8 +1596,14 @@ impl Api {
             delays.insert(name.to_string(), delay);
         }
         if !selectors.is_empty() {
-            self.run_probes(selectors.clone(), measurement, on_result, &mut outcome)
-                .await;
+            self.run_probes(
+                selectors.clone(),
+                true,
+                measurement,
+                on_result,
+                &mut outcome,
+            )
+            .await;
         }
         for target in leaves.iter().chain(&selectors) {
             if let Some(delay) = outcome.values.get(target) {
@@ -2185,9 +2187,9 @@ rules: ['MATCH,group']\n";
         let port = listener.local_addr().unwrap().port();
         let server = tokio::spawn(async move {
             let mut tasks = Vec::new();
-            // Eight healthy nodes take three samples each; the timed-out node stops
-            // after two failures, so the majority is already decided.
-            for _ in 0..(1 + 8 * 3 + 2) {
+            // Eight healthy nodes take one request each; the timed-out node
+            // (HTTP 504) gets one trailing retry.
+            for _ in 0..(1 + 8 + 2) {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 tasks.push(tokio::spawn(async move {
                     let mut request = Vec::new();
@@ -2346,7 +2348,7 @@ rules: ['MATCH,group']\n";
         let port = listener.local_addr().unwrap().port();
         let server = tokio::spawn(async move {
             let mut requests: Vec<String> = Vec::new();
-            for _ in 0..8 {
+            for _ in 0..6 {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut buffer = vec![0; 4096];
                 let length = socket.read(&mut buffer).await.unwrap();
@@ -2363,7 +2365,7 @@ rules: ['MATCH,group']\n";
                 } else if request.starts_with("DELETE /proxies/Auto HTTP") {
                     assert_eq!(
                         requests.len(),
-                        1 + 3 + 2,
+                        1 + 1 + 2,
                         "Refresh only after all measurements finish"
                     );
                     ("204 No Content", "")
@@ -2394,7 +2396,7 @@ rules: ['MATCH,group']\n";
                     .iter()
                     .filter(|request| request.starts_with("GET /proxies/a/"))
                     .count(),
-                3
+                1
             );
         });
         let api = Api::new(&Settings {
@@ -2423,7 +2425,7 @@ rules: ['MATCH,group']\n";
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let server = tokio::spawn(async move {
-            for index in 0..7 {
+            for index in 0..5 {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut buf = [0; 4096];
                 let n = socket.read(&mut buf).await.unwrap();
@@ -2437,18 +2439,18 @@ rules: ['MATCH,group']\n";
                         "GET /providers/proxies HTTP",
                         r#"{"providers":{"Feed":{"proxies":[{"name":"provided /1","type":"Socks5"}]}}}"#,
                     ),
-                    2..=4 => (
+                    2 => (
                         "GET /providers/proxies/Feed/provided%20%2F1/healthcheck?",
                         r#"{"delay":45}"#,
                     ),
-                    5 => ("DELETE /proxies/Auto HTTP", ""),
+                    3 => ("DELETE /proxies/Auto HTTP", ""),
                     _ => (
                         "GET /proxies/Auto HTTP",
                         r#"{"type":"URLTest","now":"provided /1","all":["provided /1"]}"#,
                     ),
                 };
                 assert!(req.starts_with(path), "{req}");
-                let status = if index == 5 {
+                let status = if index == 3 {
                     "204 No Content"
                 } else {
                     "200 OK"
@@ -2572,8 +2574,8 @@ rules: ['MATCH,group']\n";
         let (release_slow, released) = tokio::sync::watch::channel(false);
         let server = tokio::spawn(async move {
             let mut tasks = Vec::new();
-            // One listing plus three samples for each node.
-            for _ in 0..7 {
+            // One listing plus one probe for each node.
+            for _ in 0..3 {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut released = released.clone();
                 tasks.push(tokio::spawn(async move {
@@ -2729,8 +2731,8 @@ rules: ['MATCH,group']\n";
             ])
         );
         assert_eq!(streamed.len(), 3);
-        // The 502 ends the first probe; the retry takes all three samples.
-        assert_eq!(flaky_hits.load(Ordering::SeqCst), 1 + 3);
+        // The 502 ends the first probe; the retry succeeds in one request.
+        assert_eq!(flaky_hits.load(Ordering::SeqCst), 2);
         let report = api.measurement_diagnostics().pop().unwrap();
         assert!(report.completed);
         assert_eq!(report.codes[&MeasurementCode::NodeTimeout], 1);
@@ -2745,19 +2747,12 @@ rules: ['MATCH,group']\n";
     }
 
     #[tokio::test]
-    async fn each_node_shows_the_median_of_three_samples_and_fails_by_majority() {
+    async fn node_timeouts_retry_once_after_primary_pass_and_confirmation_does_not_retry() {
         use std::{
             collections::HashMap,
             sync::{Arc, Mutex},
         };
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        // 0 stands for a kernel timeout (HTTP 504) in these scripts.
-        let scripts = HashMap::from([
-            ("jitter", vec![250, 90, 95]),
-            ("lossy", vec![0, 90, 92]),
-            ("dead", vec![0, 0, 77]),
-            ("mixed", vec![90, 0, 300]),
-        ]);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let hits = Arc::new(Mutex::new(HashMap::<String, usize>::new()));
@@ -2776,23 +2771,52 @@ rules: ['MATCH,group']\n";
                 let (status, body) = if request.starts_with("GET /proxies HTTP") {
                     (
                         "200 OK",
-                        r#"{"proxies":{"Proxy":{"type":"Selector","now":"jitter","all":["jitter","lossy","dead","mixed"]},"jitter":{"type":"Socks5"},"lossy":{"type":"Socks5"},"dead":{"type":"Socks5"},"mixed":{"type":"Socks5"}}}"#.to_owned(),
+                        r#"{"proxies":{"Proxy":{"type":"Selector","now":"fast","all":["flaky_timeout","dead_timeout","refused","fast"]},"flaky_timeout":{"type":"Socks5"},"dead_timeout":{"type":"Socks5"},"refused":{"type":"Socks5"},"fast":{"type":"Socks5"}}}"#.to_owned(),
                     )
+                } else if request.starts_with("GET /providers/proxies HTTP") {
+                    ("200 OK", r#"{"providers":{}}"#.to_owned())
+                } else if request.starts_with("GET /configs HTTP") {
+                    ("200 OK", r#"{"mode":"rule"}"#.to_owned())
                 } else {
                     let name = request
                         .strip_prefix("GET /proxies/")
                         .and_then(|rest| rest.split('/').next())
                         .unwrap()
                         .to_owned();
+                    let is_confirmation =
+                        request.contains("expected=204") || request.contains("expected=200");
+                    let key = if is_confirmation {
+                        format!(
+                            "confirm:{name}:{}",
+                            if request.contains("cloudflare.com") {
+                                "cf"
+                            } else {
+                                "gs"
+                            }
+                        )
+                    } else {
+                        name.clone()
+                    };
                     let index = {
                         let mut hits = counted.lock().unwrap();
-                        let entry = hits.entry(name.clone()).or_default();
+                        let entry = hits.entry(key).or_default();
                         *entry += 1;
                         *entry - 1
                     };
-                    match scripts[name.as_str()][index] {
-                        0 => ("504 Gateway Timeout", "{}".to_owned()),
-                        delay => ("200 OK", format!(r#"{{"delay":{delay}}}"#)),
+                    if is_confirmation {
+                        ("504 Gateway Timeout", "{}".to_owned())
+                    } else {
+                        match (name.as_str(), index) {
+                            ("fast", _) => ("200 OK", r#"{"delay":31}"#.to_owned()),
+                            ("refused", _) => ("503 Service Unavailable", "{}".to_owned()),
+                            ("flaky_timeout", 0) => ("504 Gateway Timeout", "{}".to_owned()),
+                            ("flaky_timeout", _) => ("200 OK", r#"{"delay":88}"#.to_owned()),
+                            ("dead_timeout", _) => ("504 Gateway Timeout", "{}".to_owned()),
+                            ("single_flaky", 0) => ("504 Gateway Timeout", "{}".to_owned()),
+                            ("single_flaky", _) => ("200 OK", r#"{"delay":64}"#.to_owned()),
+                            ("single_dead", _) => ("504 Gateway Timeout", "{}".to_owned()),
+                            _ => unreachable!("unexpected probe {name} #{index}"),
+                        }
                     }
                 };
                 socket
@@ -2812,22 +2836,67 @@ rules: ['MATCH,group']\n";
             ..Default::default()
         })
         .unwrap();
-        let delays = api.delay_group("Proxy").await.unwrap();
+        let mut streamed = Vec::new();
+        let delays = api
+            .delay_group_with("Proxy", |name, delay| {
+                streamed.push((name.to_owned(), delay))
+            })
+            .await
+            .unwrap();
         assert_eq!(
             delays,
             BTreeMap::from([
-                ("dead".into(), 0),
-                ("jitter".into(), 95),
-                ("lossy".into(), 92),
-                ("mixed".into(), 300),
+                ("dead_timeout".into(), 0),
+                ("fast".into(), 31),
+                ("flaky_timeout".into(), 88),
+                ("refused".into(), 0),
             ])
         );
-        // A node fails once two samples fail; the third is never sent.
-        assert_eq!(hits.lock().unwrap()["dead"], 2);
-        assert_eq!(hits.lock().unwrap()["jitter"], 3);
+        // Primary pass emits non-timeout nodes before deferred timeout retries settle.
+        assert_eq!(streamed.len(), 4);
+        let fast_pos = streamed.iter().position(|(n, _)| n == "fast").unwrap();
+        let refused_pos = streamed.iter().position(|(n, _)| n == "refused").unwrap();
+        let flaky_pos = streamed
+            .iter()
+            .position(|(n, _)| n == "flaky_timeout")
+            .unwrap();
+        let dead_pos = streamed
+            .iter()
+            .position(|(n, _)| n == "dead_timeout")
+            .unwrap();
+        assert!(fast_pos < flaky_pos && fast_pos < dead_pos);
+        assert!(refused_pos < flaky_pos && refused_pos < dead_pos);
+        {
+            let hits = hits.lock().unwrap();
+            assert_eq!(hits["fast"], 1);
+            assert_eq!(hits["refused"], 1);
+            assert_eq!(hits["flaky_timeout"], 2);
+            assert_eq!(hits["dead_timeout"], 2);
+        }
         let report = api.measurement_diagnostics().pop().unwrap();
-        assert_eq!((report.attempted, report.succeeded), (4, 3));
-        assert_eq!(report.codes[&MeasurementCode::NodeTimeout], 1);
+        assert_eq!(report.concurrency, PROBE_CONCURRENCY);
+        assert_eq!((report.attempted, report.succeeded), (6, 2));
+        assert_eq!(report.codes[&MeasurementCode::NodeTimeout], 3);
+        assert_eq!(report.codes[&MeasurementCode::NodeFailed], 1);
+
+        // Standalone single-node probes also retry HTTP 504 once.
+        assert_eq!(api.delay("single_flaky").await.unwrap(), 64);
+        assert_eq!(api.delay("single_dead").await.unwrap(), 0);
+        {
+            let hits = hits.lock().unwrap();
+            assert_eq!(hits["single_flaky"], 2);
+            assert_eq!(hits["single_dead"], 2);
+        }
+
+        // Unreachable confirmation already checks two targets and must not retry 504s.
+        assert!(api.confirm_all_nodes_unreachable().await.unwrap());
+        {
+            let hits = hits.lock().unwrap();
+            for node in ["fast", "refused", "flaky_timeout", "dead_timeout"] {
+                assert_eq!(hits[&format!("confirm:{node}:gs")], 1);
+                assert_eq!(hits[&format!("confirm:{node}:cf")], 1);
+            }
+        }
         server.abort();
     }
 
