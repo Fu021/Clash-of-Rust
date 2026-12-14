@@ -190,12 +190,25 @@ fn append_core(logs: &LogBuffer, message: impl Into<String>) {
 }
 
 pub async fn read_core_logs(reader: impl AsyncRead + Unpin, logs: LogBuffer) {
+    read_core_logs_observing(reader, logs, |_| false).await;
+}
+
+pub async fn read_core_logs_observing(
+    reader: impl AsyncRead + Unpin,
+    logs: LogBuffer,
+    mut observe: impl FnMut(&str) -> bool,
+) {
     let mut reader = BufReader::new(reader);
     let mut line = Vec::with_capacity(4096);
+    let mut observing = true;
     while let Ok(bytes) = reader.fill_buf().await {
         if bytes.is_empty() {
             if !line.is_empty() {
-                append_core(&logs, String::from_utf8_lossy(&line));
+                let text = String::from_utf8_lossy(&line);
+                if observing {
+                    let _ = observe(&text);
+                }
+                append_core(&logs, text);
             }
             break;
         }
@@ -205,7 +218,11 @@ pub async fn read_core_logs(reader: impl AsyncRead + Unpin, logs: LogBuffer) {
         reader.consume(used);
         if end.is_some() {
             let text = String::from_utf8_lossy(&line);
-            append_core(&logs, text.trim_end_matches(['\r', '\n']));
+            let trimmed = text.trim_end_matches(['\r', '\n']);
+            if observing {
+                observing = observe(trimmed);
+            }
+            append_core(&logs, trimmed);
             line.clear();
         }
     }

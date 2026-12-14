@@ -326,29 +326,35 @@ async fn fetch_release_via(routes: &[DownloadRoute], endpoint: &str) -> Result<R
     for route in routes {
         match fetch_release(route, endpoint).await {
             Ok(release) => return Ok(release),
-            Err(error) => errors.push(format!("{}：{error:#}", route.label)),
+            Err(error) => errors.push(format!("{}：{error}", route.label)),
         }
     }
     bail!("Geo 发布信息获取失败：{}", errors.join("；"));
 }
 
 async fn fetch_release(route: &DownloadRoute, endpoint: &str) -> Result<Release> {
-    let mut response = route
+    let response = route
         .client()?
         .get(endpoint)
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .timeout(Duration::from_secs(30))
         .send()
-        .await?
-        .error_for_status()?;
+        .await
+        .map_err(|error| crate::network::request_error(error, "GitHub API"))?;
+    let mut response = crate::update::metadata::check_github_response(response).await?;
     crate::download::require_complete_response(&response)?;
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| crate::network::request_error(error, "Geo 发布信息"))?
+    {
         if chunk.len() > (1024 * 1024usize).saturating_sub(bytes.len()) {
             bail!("Geo 发布信息超过大小限制");
         }
         bytes.extend_from_slice(&chunk);
     }
-    Ok(serde_json::from_slice(&bytes)?)
+    serde_json::from_slice(&bytes).context("Geo 发布信息格式无效")
 }
 
 async fn download_asset(
@@ -366,10 +372,9 @@ async fn download_asset(
                 } else {
                     download_client(&route.route)?
                 };
-                let mut response =
-                    crate::download::response(client.get(&asset.browser_download_url))
-                        .await?
-                        .error_for_status()?;
+                let response =
+                    crate::download::response(client.get(&asset.browser_download_url)).await?;
+                let mut response = crate::update::metadata::check_github_response(response).await?;
                 if response
                     .content_length()
                     .is_some_and(|size| size != asset.size)
@@ -1543,5 +1548,40 @@ mod tests {
                 b"new-data"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn rate_limited_geo_release_reports_retry_hint_without_raw_urls() {
+        use crate::download::tests::serve_responses;
+
+        let (proxy, proxy_task) = serve_responses(vec![
+            b"HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nRetry-After: 900\r\nContent-Length: 0\r\n\r\n"
+                .to_vec(),
+        ])
+        .await;
+        let (endpoint, origin_task) = serve_responses(vec![
+            b"HTTP/1.1 403 Forbidden\r\nContent-Length: 55\r\n\r\n{\"message\":\"API rate limit exceeded for 203.0.113.10\"}".to_vec(),
+        ])
+        .await;
+        let routes: Vec<_> = crate::network::routes(None, Some(proxy))
+            .iter()
+            .map(DownloadRoute::new)
+            .collect();
+        let error = fetch_release_via(&routes, &endpoint)
+            .await
+            .err()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            error,
+            "Geo 发布信息获取失败：系统代理：GitHub 暂时限制请求，请约 15 分钟后再试；直连：GitHub 暂时限制请求，请稍后再试"
+        );
+        assert!(!error.contains("http://") && !error.contains("https://"));
+        assert_eq!(
+            crate::error_message::localize(&error, crate::config::Language::English),
+            "Could not retrieve Geo release information: System proxy: GitHub is temporarily rate limiting requests; retry in about 15 minutes; Direct: GitHub is temporarily rate limiting requests; retry later"
+        );
+        proxy_task.await.unwrap();
+        origin_task.await.unwrap();
     }
 }

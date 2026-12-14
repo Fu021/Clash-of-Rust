@@ -33,7 +33,9 @@ use tokio::{
 };
 
 pub use crate::proxy::ProxyMode;
-use clash_client_core::runtime::logging::{LOG_FRAME_LIMIT, LogFrames, append, read_core_logs};
+use clash_client_core::runtime::logging::{
+    LOG_FRAME_LIMIT, LogFrames, append, read_core_logs, read_core_logs_observing,
+};
 pub use clash_client_core::runtime::logging::{LOG_LIMIT, LogBuffer};
 
 static SOURCE_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
@@ -51,6 +53,28 @@ fn startup_config_ready(config: &Value, mixed_port: u16) -> bool {
         && config["tun"]["enable"].as_bool() == Some(false)
         && config["tun"]["auto-route"].as_bool() == Some(true)
         && config["tun"]["auto-detect-interface"].as_bool() == Some(true)
+}
+
+fn is_known_launcher_error(line: &str) -> bool {
+    [
+        "无法安全打开安装目录 ",
+        "无法安全打开安装文件 ",
+        "无法安全打开安装路径 ",
+        "无法安全打开安装文件:",
+        "安装路径 ",
+        "安装文件必须由 root 所有",
+        "安装文件类型或硬链接数量无效",
+        "内核启动器不能以 root 运行",
+        "请使用 DEB 安装的内核启动器",
+        "旧内核权限尚未迁移，请重新授权 TUN",
+        "无法读取启动器网络权限",
+        "无法设置可继承的网络权限",
+        "无法清理 ambient 权限",
+        "无法继承 TUN 网络权限",
+        "无法启动已安装的 mihomo 内核",
+    ]
+    .iter()
+    .any(|prefix| line.starts_with(prefix))
 }
 
 #[cfg(target_os = "macos")]
@@ -665,10 +689,33 @@ impl Engine {
             self.readers
                 .push(tokio::spawn(read_core_logs(stdout, logs)));
         }
+        let startup_exit_detail: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         if let Some(stderr) = child.stderr.take() {
             let logs = self.logs.clone();
-            self.readers
-                .push(tokio::spawn(read_core_logs(stderr, logs)));
+            let mut capture = Some((startup_exit_detail.clone(), 8usize));
+            self.readers.push(tokio::spawn(read_core_logs_observing(
+                stderr,
+                logs,
+                move |line| {
+                    let Some((slot, remaining)) = capture.as_mut() else {
+                        return false;
+                    };
+                    let trimmed = line.trim();
+                    if is_known_launcher_error(trimmed) {
+                        if let Ok(mut guard) = slot.lock() {
+                            *guard = Some(trimmed.to_owned());
+                        }
+                        capture = None;
+                        return false;
+                    }
+                    *remaining = remaining.saturating_sub(1);
+                    if *remaining == 0 {
+                        capture = None;
+                        return false;
+                    }
+                    true
+                },
+            )));
         }
         self.child = Some(child);
         trace.stage("check_controller");
@@ -683,6 +730,13 @@ impl Engine {
                     {
                         reader.abort();
                     }
+                }
+                if let Some(detail) = startup_exit_detail
+                    .lock()
+                    .ok()
+                    .and_then(|mut guard| guard.take())
+                {
+                    bail!("内核启动后退出（{status}）：{detail}");
                 }
                 bail!("内核启动后退出：{status}，请查看日志");
             }
@@ -3511,5 +3565,41 @@ mod memory_tests {
         assert_eq!(detail.chars().count(), 2048);
         assert!(detail.ends_with("根因：无效代理类型"));
         assert_eq!(validation_error_detail(" \n\r\t"), "内核未返回错误详情");
+    }
+
+    #[tokio::test]
+    async fn startup_log_observer_captures_known_launcher_errors_without_leaking_core_logs() {
+        use tokio::io::AsyncWriteExt;
+
+        let launcher_line = "无法安全打开安装文件 /opt/clash-of-rust/resources/mihomo（当前权限 0111，属主 0:0）：Permission denied (os error 13)；请检查文件权限或重新安装 DEB";
+        assert!(is_known_launcher_error(launcher_line));
+        assert!(!is_known_launcher_error(
+            "level=error msg=\"proxy secret example\""
+        ));
+
+        let logs = Arc::new(Mutex::new(std::collections::VecDeque::new()));
+        let captured = Arc::new(Mutex::new(None::<String>));
+        let (reader, mut writer) = tokio::io::duplex(256);
+        let producer = tokio::spawn(async move {
+            writer
+                .write_all(format!("level=info msg=boot\n{launcher_line}\n").as_bytes())
+                .await
+                .unwrap();
+        });
+        let slot = captured.clone();
+        let mut remaining = 8usize;
+        read_core_logs_observing(reader, logs.clone(), move |line| {
+            let trimmed = line.trim();
+            if is_known_launcher_error(trimmed) {
+                *slot.lock().unwrap() = Some(trimmed.to_owned());
+                return false;
+            }
+            remaining = remaining.saturating_sub(1);
+            remaining > 0
+        })
+        .await;
+        producer.await.unwrap();
+        assert_eq!(captured.lock().unwrap().as_deref(), Some(launcher_line));
+        assert_eq!(logs.lock().unwrap().len(), 2);
     }
 }

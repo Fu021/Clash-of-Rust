@@ -101,6 +101,7 @@ Linux 的桌面导出及 `cor diagnose`／`--offline` 另保存：
 - `host_routes.tcp_uid_samples`：普通观察保留当前有效 UID 的两个固定目标 TCP/443 查询；诊断另补 root 对照，root 通过 sudo 运行时改与 `SUDO_UID` 比较。不以另一用户身份发送网络请求。
 - `host_routes.policy_rules`：两种地址族的策略表号、优先级及 UID、mark、接口、协议/端口选择条件，不导出任意字段。每族限 64 KiB、256 条，截断记 `partial`；不可读、超时及格式无效保持 `unknown`，不能推定没有限制。
 - `tun_configuration` 追加 UID/UID 范围、接口及排除地址配置，区分“没有配置限制”和“显式限制其他用户”；仍为生成文件快照，不替代实时内核状态。
+- `data.local_evidence.linux_installation`：只读采集 `/opt`、`/opt/clash-of-rust` 及 6 个固定子路径的元信息（类型、八进制权限、`uid`/`gid`、`nlink`、`mtime`/`ctime`、POSIX ACL 与 capability 摘要，以及当前进程 `O_RDONLY`/`O_PATH` 打开判定），并附有界读取的发行版标识、`/opt` 挂载选项摘要和当前进程安全上下文（UID、`NoNewPrivs`、`CapEff`/`CapBnd`、LSM 上下文）。不调用外部命令，不导出设备路径、订阅或控制凭据，非 DEB 环境下缺失路径记 `missing` 且不触发失败标记。
 
 普通覆盖检查优先当前 UID 的有效 TCP 样本，不借用 root 或未知样本；`auto-redirect` 的转发标记例外、旧报告兼容及查询边界见[跨用户路由检查](network-paths.md#跨用户路由检查)。`tun_configuration.auto_redirect` 保留生成配置开关。只有对照用户和策略表查询限于诊断导出；`policy_unavailable`、`policy_query_timeout`、`invalid_policy_response`、`policy_response_too_large`、`tcp_route_unavailable` 是取证标记，不直接弹窗。
 

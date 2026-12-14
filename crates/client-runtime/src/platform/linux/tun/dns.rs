@@ -82,10 +82,11 @@ fn same_executable(actual: &File, expected: &File) -> Result<()> {
 
 fn system_command(name: &str) -> Result<Command> {
     for directory in ["/", "/usr", "/usr/bin"] {
-        trusted::trusted_metadata(&std::fs::metadata(directory)?, true)?;
+        trusted::trusted_metadata(&std::fs::metadata(directory)?, directory, true)?;
     }
     let path = Path::new("/usr/bin").join(name);
-    trusted::trusted_metadata(&File::open(&path)?.metadata()?, false)?;
+    let display = path.to_string_lossy();
+    trusted::trusted_metadata(&File::open(&path)?.metadata()?, &display, false)?;
     let mut command = Command::new(path);
     command
         .env_clear()
@@ -109,7 +110,7 @@ pub(super) fn run() -> Result<()> {
         "DNS 助手需要一次 TUN 授权"
     );
     let resources = trusted::installed_resources()?;
-    let expected = trusted::open_at(&resources, c"mihomo", false)?;
+    let expected = trusted::open_at(&resources, c"mihomo", trusted::CORE, false)?;
     let parent = unsafe { libc::getppid() };
     // Pin the process and its proc directory, then recheck the parent after all
     // reads. PID recycling or reparenting cannot substitute an unrelated caller.

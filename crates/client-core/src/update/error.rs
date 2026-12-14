@@ -157,6 +157,18 @@ fn check_reason(
         }
         _ => {}
     }
+    if let Some(minutes) = error
+        .strip_prefix("GitHub 暂时限制请求，请约 ")
+        .and_then(|value| value.strip_suffix(" 分钟后再试"))
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|minutes| *minutes > 0)
+    {
+        return if minutes == 1 {
+            messages::update_check_rate_limited_after_one_minute(language).into()
+        } else {
+            messages::update_check_rate_limited_after_minutes(language, minutes).into()
+        };
+    }
     if let Some(status) = error.strip_prefix("GitHub 返回 HTTP ") {
         return messages::update_check_github_status(language, status).into();
     }
@@ -185,6 +197,20 @@ mod tests {
         assert_eq!(
             localize_check_error("预发布检查未完成", Language::English),
             "Pre-release check incomplete"
+        );
+        assert_eq!(
+            localize_check_error(
+                "直连：GitHub 暂时限制请求，请约 1 分钟后再试",
+                Language::English
+            ),
+            "Direct: GitHub is temporarily rate limiting requests; retry in about 1 minute"
+        );
+        assert_eq!(
+            localize_check_error(
+                "直连：GitHub 暂时限制请求，请约 25 分钟后再试",
+                Language::English
+            ),
+            "Direct: GitHub is temporarily rate limiting requests; retry in about 25 minutes"
         );
     }
 }

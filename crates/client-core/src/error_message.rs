@@ -515,9 +515,24 @@ fn legacy_message(message: &str, language: Language) -> Option<&'static str> {
         "Geo 更新失败" => "Geo update failed",
         "Geo 数据正在更新，请稍候" => messages::geo_update_in_progress(language),
         "Geo 发布缺少 SHA256 校验信息" => messages::geo_release_checksum_missing(language),
+        "Geo 发布信息格式无效" => messages::geo_release_information_invalid(language),
         "Geo 数据校验信息无效" => messages::geo_release_verification_invalid(language),
         "Geo 下载源不是官方 HTTPS 发布" => messages::geo_release_source_invalid(language),
         "Geo 发布信息超过大小限制" => messages::geo_release_metadata_too_large(language),
+        "GitHub 暂时限制请求，请稍后再试" => {
+            messages::update_check_rate_limited(language)
+        }
+        "内核未通过启动健康检查，请查看日志" => {
+            messages::core_startup_health_check_failed(language)
+        }
+        "无法安全打开安装文件" => messages::linux_install_open_failed_legacy(language),
+        "内核启动器不能以 root 运行" => {
+            messages::linux_launcher_requires_non_root(language)
+        }
+        "请使用 DEB 安装的内核启动器" => messages::linux_launcher_requires_deb(language),
+        "旧内核权限尚未迁移，请重新授权 TUN" => {
+            messages::linux_launcher_legacy_caps_migration(language)
+        }
         "Geo 更新失败，已恢复旧数据" => "Geo update failed; previous data restored",
         "Geo 更新失败，恢复旧文件也失败" => {
             "Geo update failed; previous files could not be restored"
@@ -571,12 +586,133 @@ fn localize_routes(message: &str, language: Language) -> Option<String> {
         .map(|parts| parts.join(messages::download_route_error_separator(language)))
 }
 
+fn localize_request_target_error(message: &str, language: Language) -> Option<String> {
+    for (prefix, label) in [
+        ("GitHub API", "GitHub API"),
+        ("Geo 发布信息", messages::geo_release_information(language)),
+        ("下载", messages::update_check_download(language)),
+    ] {
+        if let Some(reason) = message.strip_prefix(prefix) {
+            let reason = match reason {
+                "连接超时" => Some(messages::update_check_connection_timeout(language)),
+                "证书校验失败，请检查系统时间或代理证书" => {
+                    Some(messages::update_check_certificate_failed(language))
+                }
+                "域名解析失败" => Some(messages::update_check_dns_failed(language)),
+                "代理连接失败" => Some(messages::update_check_proxy_failed(language)),
+                "网络连接失败" => Some(messages::update_check_network_failed(language)),
+                _ => None,
+            };
+            if let Some(reason) = reason {
+                return Some(messages::update_check_target_reason(
+                    language, reason, label,
+                ));
+            }
+        }
+    }
+    None
+}
+
+fn localize_linux_install_error(message: &str, language: Language) -> Option<String> {
+    if let Some((head, detail)) = message
+        .strip_prefix("无法安全打开安装目录 ")
+        .and_then(|rest| {
+            rest.strip_suffix("；请检查目录权限（正常应为 root:root 0755）或重新安装 DEB")
+        })
+        .and_then(|rest| rest.split_once("）："))
+        && let Some((path, meta)) = head.split_once("（当前权限 ")
+        && let Some((mode, owner)) = meta.split_once("，属主 ")
+    {
+        return Some(messages::linux_install_dir_open_failed(
+            language, detail, mode, owner, path,
+        ));
+    }
+    if let Some((head, detail)) = message
+        .strip_prefix("无法安全打开安装文件 ")
+        .and_then(|rest| rest.strip_suffix("；请检查文件权限或重新安装 DEB"))
+        .and_then(|rest| rest.split_once("）："))
+        && let Some((path, meta)) = head.split_once("（当前权限 ")
+        && let Some((mode, owner)) = meta.split_once("，属主 ")
+    {
+        return Some(messages::linux_install_file_open_failed(
+            language, detail, mode, owner, path,
+        ));
+    }
+    if let Some((path, detail)) = message
+        .strip_prefix("无法安全打开安装路径 ")
+        .and_then(|rest| rest.strip_suffix("；请检查路径权限或重新安装 DEB"))
+        .and_then(|rest| rest.split_once('：'))
+    {
+        return Some(messages::linux_install_path_open_failed(
+            language, detail, path,
+        ));
+    }
+    if let Some((path, meta)) = message
+        .strip_prefix("安装路径 ")
+        .and_then(|rest| rest.strip_suffix("），请重新安装 DEB"))
+        .and_then(|rest| rest.split_once(" 必须由 root 所有且其他用户不可写（当前权限 "))
+        && let Some((mode, owner)) = meta.split_once("，属主 ")
+    {
+        return Some(messages::linux_install_path_untrusted_owner_or_mode(
+            language, mode, owner, path,
+        ));
+    }
+    if let Some(path) = message
+        .strip_prefix("安装路径 ")
+        .and_then(|rest| rest.strip_suffix(" 的文件类型或硬链接数量无效，请重新安装 DEB"))
+    {
+        return Some(messages::linux_install_path_invalid_type(language, path));
+    }
+    None
+}
+
 pub fn localize(message: &str, language: Language) -> Cow<'_, str> {
     if language == Language::SimplifiedChinese {
         return Cow::Borrowed(message);
     }
     if let Some(translated) = legacy_message(message, language) {
         return Cow::Borrowed(translated);
+    }
+    if let Some(translated) = localize_request_target_error(message, language) {
+        return translated.into();
+    }
+    if let Some(translated) = localize_linux_install_error(message, language) {
+        return translated.into();
+    }
+    if let Some(minutes) = message
+        .strip_prefix("GitHub 暂时限制请求，请约 ")
+        .and_then(|value| value.strip_suffix(" 分钟后再试"))
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|minutes| *minutes > 0)
+    {
+        return if minutes == 1 {
+            messages::update_check_rate_limited_after_one_minute(language).into()
+        } else {
+            messages::update_check_rate_limited_after_minutes(language, minutes).into()
+        };
+    }
+    if let Some(status) = message.strip_prefix("GitHub 返回 HTTP ").filter(|value| {
+        let number = value.split_once(' ').map_or(*value, |(number, _)| number);
+        reqwest::StatusCode::from_bytes(number.as_bytes()).is_ok()
+    }) {
+        return messages::update_check_github_status(language, status).into();
+    }
+    if let Some(status) = message
+        .strip_prefix("内核启动后退出：")
+        .and_then(|rest| rest.strip_suffix("，请查看日志"))
+    {
+        return messages::core_exited_after_start(language, status).into();
+    }
+    if let Some((status, detail)) = message
+        .strip_prefix("内核启动后退出（")
+        .and_then(|rest| rest.split_once("）："))
+    {
+        return messages::core_exited_after_start_with_detail(
+            language,
+            localize(detail, language),
+            status,
+        )
+        .into();
     }
     if let Some(location) = message.strip_prefix("全局覆写 YAML 格式错误 · ") {
         return format!("Invalid global override YAML · {location}").into();
@@ -1012,6 +1148,43 @@ mod tests {
             (
                 "TUN 授权助手未就绪：TUN 助手响应无效；请检查安装包与系统日志",
                 "The TUN helper is not ready. Invalid response from the TUN helper. Check the installer and system logs.",
+            ),
+        ] {
+            assert_eq!(localize(message, Language::English), expected);
+            assert_eq!(localize(message, Language::SimplifiedChinese), message);
+        }
+    }
+
+    #[test]
+    fn github_rate_limits_and_linux_install_errors_follow_the_display_language() {
+        for (message, expected) in [
+            (
+                "Geo 更新失败：Geo 发布信息获取失败：内核代理：GitHub 暂时限制请求，请约 1 分钟后再试；内核直连：GitHub 暂时限制请求，请约 35 分钟后再试",
+                "Geo update failed: Could not retrieve Geo release information: Core proxy: GitHub is temporarily rate limiting requests; retry in about 1 minute; Core direct: GitHub is temporarily rate limiting requests; retry in about 35 minutes",
+            ),
+            (
+                "Geo 更新失败：Geo 发布信息获取失败：内核代理：GitHub API连接超时；内核直连：GitHub 返回 HTTP 502 Bad Gateway",
+                "Geo update failed: Could not retrieve Geo release information: Core proxy: GitHub API: connection timed out; Core direct: GitHub returned HTTP 502 Bad Gateway",
+            ),
+            (
+                "内核启动后退出：exit status: 1，请查看日志",
+                "The core exited after starting: exit status: 1; check the logs",
+            ),
+            (
+                "内核启动后退出（exit status: 1）：无法安全打开安装文件 /opt/clash-of-rust/resources/mihomo（当前权限 0711，属主 0:0）：Permission denied (os error 13)；请检查文件权限或重新安装 DEB",
+                "The core exited after starting (exit status: 1): Could not safely open installation file /opt/clash-of-rust/resources/mihomo (mode 0711, owner 0:0): Permission denied (os error 13); check file permissions or reinstall the DEB",
+            ),
+            (
+                "无法安全打开安装目录 /opt（当前权限 0711，属主 0:0）：Permission denied (os error 13)；请检查目录权限（正常应为 root:root 0755）或重新安装 DEB",
+                "Could not safely open installation directory /opt (mode 0711, owner 0:0): Permission denied (os error 13); check directory permissions (expected root:root 0755) or reinstall the DEB",
+            ),
+            (
+                "安装路径 /opt/clash-of-rust 必须由 root 所有且其他用户不可写（当前权限 0777，属主 1000:1000），请重新安装 DEB",
+                "Installation path /opt/clash-of-rust must be owned by root and not writable by others (mode 0777, owner 1000:1000); reinstall the DEB",
+            ),
+            (
+                "无法安全打开安装文件: Permission denied (os error 13)",
+                "Could not safely open installation file: Permission denied (os error 13)",
             ),
         ] {
             assert_eq!(localize(message, Language::English), expected);

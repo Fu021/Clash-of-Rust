@@ -7,6 +7,10 @@ use std::{
     time::UNIX_EPOCH,
 };
 
+#[cfg(target_os = "linux")]
+#[path = "support_linux.rs"]
+mod linux_installation;
+
 const JSON_LIMIT: u64 = 1024 * 1024;
 const LOG_LIMIT: u64 = 64 * 1024;
 pub const BUG_REPORT_URL: &str =
@@ -325,6 +329,10 @@ fn evidence(root: &Path, helper_log: Option<&Path>) -> Value {
         evidence["core_startup"] = json_record(&root.join("core-startup.json"));
         evidence["last_core_startup_failure"] =
             json_record(&root.join("core-startup.failure.json"));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        evidence["linux_installation"] = linux_installation::collect();
     }
     if let Some(path) = helper_log {
         evidence["network_helper_log"] = file_log(path, &secrets, redaction_ready);
@@ -942,5 +950,48 @@ mod tests {
             evidence(temporary.path(), None)["daemon_log"]["state"],
             "unavailable"
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_installation_diagnostics_record_permissions_and_do_not_trigger_false_failures() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temporary = tempfile::tempdir().unwrap();
+        let execute_only_dir = temporary.path().join("exec-only");
+        std::fs::create_dir(&execute_only_dir).unwrap();
+        std::fs::set_permissions(&execute_only_dir, std::fs::Permissions::from_mode(0o111))
+            .unwrap();
+        let dir_report = linux_installation::inspect_path(&execute_only_dir, true, false);
+        assert_eq!(dir_report["state"], "present");
+        assert_eq!(dir_report["kind"], "directory");
+        assert_eq!(dir_report["mode"], "0111");
+        assert_eq!(dir_report["open_path"], "ok");
+        assert!(dir_report["changed_unix"].is_i64());
+        // Restore directory permissions so tempdir cleanup succeeds.
+        std::fs::set_permissions(&execute_only_dir, std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        if unsafe { libc::geteuid() } != 0 {
+            assert_eq!(dir_report["open_read"], "permission_denied");
+        }
+
+        let missing_report =
+            linux_installation::inspect_path(&temporary.path().join("absent"), false, true);
+        assert_eq!(missing_report["state"], "missing");
+        assert!(!has_failure(&missing_report));
+
+        let collected = linux_installation::collect();
+        assert_eq!(collected["state"], "collected");
+        assert_eq!(collected["paths"].as_array().unwrap().len(), 8);
+        assert!(!has_failure(&collected));
+
+        let mounts = "/dev/nvme0n1p2 / ext4 rw,relatime,errors=remount-ro 0 0\n\
+                      /dev/nvme0n1p3 /opt btrfs rw,nosuid,nodev,subvol=/@opt 0 0\n";
+        let mount = linux_installation::parse_mount_for_path(mounts, "/opt").unwrap();
+        assert_eq!(mount["mount_point"], "/opt");
+        assert_eq!(mount["fs_type"], "btrfs");
+        assert_eq!(mount["flags"], json!(["rw", "nosuid", "nodev"]));
+        assert!(!mount.to_string().contains("nvme0n1p3"));
+        assert!(!mount.to_string().contains("@opt"));
     }
 }

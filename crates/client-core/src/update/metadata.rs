@@ -2,7 +2,7 @@ use crate::network::{Route, request_error};
 use anyhow::{Context, Result, bail, ensure};
 use reqwest::{Client, Response, StatusCode, Url, header};
 use serde::{Deserialize, de::DeserializeOwned};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const RELEASES: &str = "https://github.com/Fu021/Clash-of-Rust/releases";
 pub const API: Endpoints<'static> = Endpoints {
@@ -210,18 +210,78 @@ pub async fn request<T: DeserializeOwned>(client: &Client, endpoint: &str) -> Re
     serde_json::from_slice(&read(response).await?).context("Release 信息格式无效")
 }
 
-pub async fn read(mut response: Response) -> Result<Vec<u8>> {
+const RATE_LIMIT_SNIFF_LIMIT: usize = 4096;
+const MAX_RATE_LIMIT_MINUTES: u64 = 180;
+
+fn github_rate_limit_minutes(headers: &header::HeaderMap, now_unix: u64) -> Option<u64> {
+    if let Some(seconds) = headers
+        .get(header::RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+    {
+        let minutes = seconds.div_ceil(60);
+        if (1..=MAX_RATE_LIMIT_MINUTES).contains(&minutes) {
+            return Some(minutes);
+        }
+    }
+    let reset = headers
+        .get("x-ratelimit-reset")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok())?;
+    let seconds = reset.checked_sub(now_unix).filter(|seconds| *seconds > 0)?;
+    let minutes = seconds.div_ceil(60);
+    (1..=MAX_RATE_LIMIT_MINUTES)
+        .contains(&minutes)
+        .then_some(minutes)
+}
+
+fn format_rate_limit_error(minutes: Option<u64>) -> anyhow::Error {
+    match minutes {
+        Some(minutes) => anyhow::anyhow!("GitHub 暂时限制请求，请约 {minutes} 分钟后再试"),
+        None => anyhow::anyhow!("GitHub 暂时限制请求，请稍后再试"),
+    }
+}
+
+pub(crate) async fn check_github_response(mut response: Response) -> Result<Response> {
     let status = response.status();
-    if status == StatusCode::TOO_MANY_REQUESTS
+    if status.is_success() {
+        return Ok(response);
+    }
+    let mut rate_limited = status == StatusCode::TOO_MANY_REQUESTS
         || (status == StatusCode::FORBIDDEN
-            && response
+            && (response
                 .headers()
                 .get("x-ratelimit-remaining")
-                .is_some_and(|remaining| remaining == "0"))
-    {
-        bail!("GitHub 暂时限制请求，请稍后再试");
+                .is_some_and(|remaining| remaining.as_bytes().trim_ascii() == b"0")
+                || response.headers().contains_key(header::RETRY_AFTER)));
+    if !rate_limited && status == StatusCode::FORBIDDEN {
+        let mut snippet = Vec::new();
+        while snippet.len() < RATE_LIMIT_SNIFF_LIMIT {
+            match response.chunk().await {
+                Ok(Some(chunk)) => {
+                    let take = (RATE_LIMIT_SNIFF_LIMIT - snippet.len()).min(chunk.len());
+                    snippet.extend_from_slice(&chunk[..take]);
+                }
+                Ok(None) | Err(_) => break,
+            }
+        }
+        let body = String::from_utf8_lossy(&snippet).to_ascii_lowercase();
+        rate_limited = body.contains("rate limit");
     }
-    ensure!(status.is_success(), "GitHub 返回 HTTP {status}");
+    if rate_limited {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .map(|duration| duration.as_secs());
+        let minutes = now.and_then(|now| github_rate_limit_minutes(response.headers(), now));
+        return Err(format_rate_limit_error(minutes));
+    }
+    bail!("GitHub 返回 HTTP {status}");
+}
+
+pub async fn read(response: Response) -> Result<Vec<u8>> {
+    let mut response = check_github_response(response).await?;
     crate::download::require_complete_response(&response)?;
     ensure!(
         response
@@ -291,5 +351,77 @@ mod tests {
         ] {
             assert!(release(assets).installer_asset(name).is_none());
         }
+    }
+
+    #[test]
+    fn rate_limit_retry_window_uses_retry_after_or_reset_and_rejects_unbounded_values() {
+        let mut headers = header::HeaderMap::new();
+        headers.insert(header::RETRY_AFTER, "45".parse().unwrap());
+        assert_eq!(github_rate_limit_minutes(&headers, 1_000), Some(1));
+
+        headers.insert(header::RETRY_AFTER, "601".parse().unwrap());
+        assert_eq!(github_rate_limit_minutes(&headers, 1_000), Some(11));
+
+        headers.clear();
+        headers.insert("x-ratelimit-reset", "2800".parse().unwrap());
+        assert_eq!(github_rate_limit_minutes(&headers, 1_000), Some(30));
+
+        headers.insert("x-ratelimit-reset", "999".parse().unwrap());
+        assert_eq!(github_rate_limit_minutes(&headers, 1_000), None);
+
+        headers.insert("x-ratelimit-reset", "99999999".parse().unwrap());
+        assert_eq!(github_rate_limit_minutes(&headers, 1_000), None);
+    }
+
+    #[tokio::test]
+    async fn github_response_distinguishes_primary_secondary_rate_limits_and_plain_403() {
+        use crate::download::tests::serve_responses;
+
+        let future_reset = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            + 900;
+        let (endpoint, task) = serve_responses(vec![
+            format!(
+                "HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: {future_reset}\r\nContent-Length: 0\r\n\r\n"
+            )
+            .into_bytes(),
+            b"HTTP/1.1 403 Forbidden\r\nContent-Length: 55\r\n\r\n{\"message\":\"API rate limit exceeded for 203.0.113.10\"}".to_vec(),
+            b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".to_vec(),
+            b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 120\r\nContent-Length: 0\r\n\r\n"
+                .to_vec(),
+        ])
+        .await;
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+        let primary = check_github_response(client.get(&endpoint).send().await.unwrap())
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            primary.starts_with("GitHub 暂时限制请求，请约 ") && primary.ends_with(" 分钟后再试"),
+            "{primary}"
+        );
+
+        let secondary = check_github_response(client.get(&endpoint).send().await.unwrap())
+            .await
+            .unwrap_err()
+            .to_string();
+        assert_eq!(secondary, "GitHub 暂时限制请求，请稍后再试");
+
+        let plain = check_github_response(client.get(&endpoint).send().await.unwrap())
+            .await
+            .unwrap_err()
+            .to_string();
+        assert_eq!(plain, "GitHub 返回 HTTP 403 Forbidden");
+
+        let retry_after = check_github_response(client.get(&endpoint).send().await.unwrap())
+            .await
+            .unwrap_err()
+            .to_string();
+        assert_eq!(retry_after, "GitHub 暂时限制请求，请约 2 分钟后再试");
+
+        task.await.unwrap();
     }
 }

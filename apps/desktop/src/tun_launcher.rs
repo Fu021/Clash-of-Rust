@@ -24,7 +24,7 @@ fn launch() -> anyhow::Result<()> {
         "请使用 DEB 安装的内核启动器"
     );
     let resources = installed_resources()?;
-    let core = open_at(&resources, c"mihomo", false)?;
+    let core = open_at(&resources, c"mihomo", CORE, false)?;
     let status = std::fs::read_to_string("/proc/self/status")?;
     let permitted = status
         .lines()
