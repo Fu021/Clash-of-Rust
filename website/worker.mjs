@@ -45,7 +45,8 @@ export default {
     const cacheKey = new Request(new URL("/api/visitors", url.origin));
     if (digest === null) {
       const cached = await caches.default.match(cacheKey);
-      if (cached) return cached;
+      // Cloudflare's zone browser-TTL rewrites Cache-Control on cache hits; restore the intended headers.
+      if (cached) return new Response(cached.body, { headers: { ...cachedHeaders, "Content-Type": "application/json" } });
     }
     let count;
     try {
