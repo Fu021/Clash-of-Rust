@@ -46,7 +46,7 @@ python3 -B website/export_preview.py
 
 共用猫标、字标和共享外观素材有变动时，也运行网站验证。浏览器回归还覆盖手机版版本记录的当前页标记、两个时区的四季昼夜边界与跨季切换、手动主题跨页与语言／标签页同步、存储不可用和无脚本深色回退；分别保存日间与夜间截图，检查插画和深浅字标。
 
-页脚访客数统计功能启用以来的独立浏览器。同一站点的页面、语言和标签页共用 IndexedDB 中的随机标识。Worker 只保存该标识的摘要，并用 SQLite 唯一约束去重。换浏览器、换设备或清除站点数据会重新计数。浏览器存储不可用时只查询总数，接口离线、静态预览或禁用 JavaScript 时隐藏计数。测试同一浏览器同时打开中英文页面、刷新和接口失败。需要连同计数接口预览时，先构建网站，再在仓库根目录运行 `npx wrangler dev`，使用本地的计数存储。
+页脚访客数统计功能启用以来的独立浏览器。同一站点的页面、语言和标签页共用 IndexedDB 中的随机标识。Worker 只保存该标识的摘要，并用 SQLite 唯一约束去重。每个浏览器首次登记成功后在本地记下，之后只用 GET 读取总数；Worker 将总数在所在边缘机房缓存 60 秒，登记时同步刷新，避免每次浏览都跨洋访问单个 Durable Object。换浏览器、换设备或清除站点数据会重新计数。浏览器存储不可用时只查询总数，接口离线、静态预览或禁用 JavaScript 时隐藏计数。测试同一浏览器同时打开中英文页面、刷新和接口失败。需要连同计数接口预览时，先构建网站，再在仓库根目录运行 `npx wrangler dev`，使用本地的计数存储。
 
 首页首屏和双语内存区共用 `src/content/memory.json` 中的正式版测量值和运行编号。按原始基准更新时，同步内存区的环境和测量边界。内存区保留底部留白，使用与终端区相同的像素过渡连接下一节。“测试条件与来源”和手机菜单共用展开、收起动效，支持键盘、连续切换及动态启用减少动态效果；无脚本时保留原生折叠操作。浏览器回归核对中英文电脑/手机的间距、展开/收起及无脚本回退。
 
@@ -65,6 +65,8 @@ python3 -B website/export_preview.py
 
 更新配图时用 `prepare_assets.py shots --gui-previews ZH_DIR EN_DIR --android-preview ZH_DIR EN_DIR --gui-commit SHA --terminal-previews ZH_DIR EN_DIR --terminal-commit SHA`。桌面目录包含首页、代理、订阅、规则、网络和 A÷页面的 `-light.png` 与 `-dark.png`。Android 用 `--mobile --platform android --page settings --pages-only --detail 18` 打开应用分流，输出 `android/settings-light.png` 与 `android/settings-dark.png`。终端目录各包含实际 PTY 的 `background-tui-{home,network}.json`。英文预览同时本地化演示数据；如 Viewer 的 gettext 未正确处理带上下文的译文，应在临时源码副本中按正式译表代入对应译文。须目视核对语言、主题、画面文字及操作入口，检查同页深浅尺寸一致。将同一批首页 PTY 帧渲染为双语 README 图片，核对深色背景上的边缘。来源提交指生成画面的实际发行标签所指提交。
 
+GUI 画面以无损 WebP 保存，与源 PNG 逐像素一致，体积约为 PNG 的四分之一。
+
 独立更新终端帧用 `prepare_assets.py terminal --terminal-previews ZH_DIR EN_DIR --terminal-commit SHA`。新增插画可用 `prepare_assets.py art --art-name start --art-name manual --art-name versions`，避免重复转换已有大图。字体源未保留在本机时，新增中文使用系统字体回退；只有取得原字体源后才更新字形子集，不替换成其他字标。
 
 `dist/`、`.cache/`、单文件预览和实时接口检查文件均不提交。构建过程不发布、不安装客户端、不修改用户网络。
@@ -72,6 +74,8 @@ python3 -B website/export_preview.py
 ## 部署
 
 [Cloudflare Workers 网站](https://cor.fu021.uk/)从仓库构建。仓库根目录执行 `python3 -B website/build.py`，再运行 `npx wrangler deploy`。现有显式传入 Worker 名称、静态目录和兼容日期的命令也使用根目录的 `wrangler.toml`，由首次迁移创建 SQLite Durable Object。推送来源分支可能触发现有自动部署，部署后可查询 `/api/visitors` 检查计数接口。
+
+`_headers` 让 HTML 保持每次重新验证。构建时为 `site.css`、`site.js` 和 `theme.js` 的引用附加内容摘要 `?v=`，三者可长期缓存；`assets/` 下的图片和字体不带摘要，缓存 1 天并在之后一周内后台重新验证。替换已有资源时，回访者最长约一天后看到新文件；需要立即生效的图片应改用新文件名。
 
 根目录的 `wrangler.toml` 用 `workers_dev = false` 和 `preview_urls = false` 在每次部署时关闭 Worker 自带的生产域名、版本 URL 和 `workers.dev` 预览域名。正式站点由 Cloudflare 中单独设置的自定义域名绑定提供。[Wrangler 配置说明](https://developers.cloudflare.com/workers/wrangler/configuration/)
 

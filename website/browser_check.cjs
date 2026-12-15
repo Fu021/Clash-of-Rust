@@ -22,16 +22,23 @@ const mime = {
   ".woff2": "font/woff2", ".webp": "image/webp", ".png": "image/png",
   ".svg": "image/svg+xml",
 };
-const headers = {};
+const headerRules = [];
 for (const line of fs.readFileSync(path.join(root, "_headers"), "utf8").split("\n")) {
-  if (!line.startsWith("  ")) continue;
+  if (line.startsWith("/")) {
+    const pattern = line.trim().split("*").map(part => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+    headerRules.push({ pattern: new RegExp(`^${pattern}$`), headers: {} });
+    continue;
+  }
+  if (!line.startsWith("  ") || !headerRules.length) continue;
   const separator = line.indexOf(":");
-  if (separator > 0) headers[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
+  if (separator > 0) headerRules.at(-1).headers[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
 }
+const headersFor = route => Object.assign({}, ...headerRules.filter(rule => rule.pattern.test(route)).map(rule => rule.headers));
 const server = http.createServer((request, response) => {
   let target;
+  let route;
   try {
-    const route = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    route = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
     if (route === "/api/visitors") {
       response.writeHead(200, { "Content-Type": "application/json" }).end('{"count":12480}');
       return;
@@ -44,7 +51,7 @@ const server = http.createServer((request, response) => {
     response.writeHead(404).end();
     return;
   }
-  response.writeHead(200, { ...headers, "Content-Type": mime[path.extname(target)] || "text/plain" });
+  response.writeHead(200, { ...headersFor(route), "Content-Type": mime[path.extname(target)] || "text/plain" });
   const stream = fs.createReadStream(target);
   stream.on("error", error => response.destroy(error));
   stream.pipe(response);
@@ -611,11 +618,11 @@ async function checkPostalAppearance(origin) {
       assert.equal(await page.locator("html").getAttribute("data-theme-mode"), "light");
       assert.equal(await page.locator("[data-theme-toggle]").isVisible(), false);
       const capture = page.locator('[data-capture-name="home"] [data-enlarge]');
-      assert.match(await capture.getAttribute("href"), /app-home-dark\.png$/);
+      assert.match(await capture.getAttribute("href"), /app-home-dark\.webp$/);
       assert.match(await capture.locator("img").evaluate(async image => {
         await image.decode();
         return image.currentSrc;
-      }), /app-home-dark\.png$/);
+      }), /app-home-dark\.webp$/);
       assert.ok((await page.locator('[data-capture-name="home"] figcaption').innerText()).includes(snapshot.tag.slice(1)));
       await page.locator("[data-set-lang]").tap();
       assert.equal(await page.locator("html").getAttribute("lang"), "en");
@@ -629,7 +636,7 @@ async function checkPostalAppearance(origin) {
       assert.equal(await page.locator("html").getAttribute("data-theme-mode"), "light");
       assert.equal(await page.locator("[data-theme-toggle]").isVisible(), true);
       assert.match(await page.locator(".hero .scene img").evaluate(image => image.currentSrc), /hero/);
-      assert.match(await page.locator('[data-capture-name="home"] [data-enlarge]').getAttribute("href"), /app-home-en\.png$/);
+      assert.match(await page.locator('[data-capture-name="home"] [data-enlarge]').getAttribute("href"), /app-home-en\.webp$/);
       assert.ok(await page.locator('[data-capture-name="home"] figcaption').isVisible());
       await page.clock.setSystemTime(new Date(fixture.start));
       await page.evaluate(() => dispatchEvent(new Event("focus")));
@@ -770,7 +777,7 @@ async function checkVisitors(origin) {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       if (url.pathname !== "/api/visitors") return route.continue();
-      identifiers.push(route.request().headers()["x-cor-visitor"]);
+      identifiers.push([route.request().method(), route.request().headers()["x-cor-visitor"]]);
       return route.fulfill({ status: available ? 200 : 503, json: { count: 12480 } });
     });
     const [home, english] = await Promise.all([context.newPage(), context.newPage()]);
@@ -783,8 +790,12 @@ async function checkVisitors(origin) {
     await home.reload();
     await home.locator("[data-visitor-count]").waitFor({ state: "visible" });
     assert.equal(identifiers.length, 3);
-    assert.match(identifiers[0], /^[a-f0-9-]{36}$/);
-    assert.equal(new Set(identifiers).size, 1, "Concurrent tabs, another page and reload must share one visitor ID");
+    const [first, second, reload] = identifiers;
+    assert.equal(first[0], "POST");
+    assert.match(first[1], /^[a-f0-9-]{36}$/);
+    assert.ok(second[0] === "GET" ? second[1] === undefined : second[1] === first[1],
+      "Concurrent tabs on different pages must share one visitor ID");
+    assert.deepEqual(reload, ["GET", undefined], "A registered browser must only read the cached total");
     available = false;
     const failure = english.waitForResponse(response => response.url() === origin + "/api/visitors");
     await english.reload();
@@ -861,7 +872,7 @@ async function run() {
       assert.equal(await fallback.isVisible(), true);
       assert.equal(await page.locator(".capture-fallback-light").first().isVisible(), false);
       assert.equal(await page.locator(".capture-script").first().isVisible(), false);
-      assert.ok((await fallback.getAttribute("href")).endsWith(language ? "app-home-en-dark.png" : "app-home-dark.png"));
+      assert.ok((await fallback.getAttribute("href")).endsWith(language ? "app-home-en-dark.webp" : "app-home-dark.webp"));
       await page.goto(origin + language + "/", { waitUntil: "load", timeout: 20000 });
       const summary = page.locator(".benchmark-details summary");
       await summary.click();

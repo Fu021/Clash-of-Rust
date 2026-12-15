@@ -2,6 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 
 const visitorPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+// Counts change slowly; a short edge cache keeps repeat views off the single remote Durable Object.
+const cachedHeaders = { ...headers, "Cache-Control": "public, max-age=60" };
 
 export class SiteVisitors extends DurableObject {
   #sql;
@@ -21,7 +23,7 @@ export class SiteVisitors extends DurableObject {
 }
 
 export default {
-  async fetch(request, environment) {
+  async fetch(request, environment, context) {
     const url = new URL(request.url);
     if (url.pathname !== "/api/visitors") return environment.ASSETS.fetch(request);
     if (![environment.VISITOR_HOST, "localhost", "127.0.0.1"].includes(url.hostname)) {
@@ -40,11 +42,19 @@ export default {
       const buffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identifier));
       digest = new Uint8Array(buffer).toHex();
     }
+    const cacheKey = new Request(new URL("/api/visitors", url.origin));
+    if (digest === null) {
+      const cached = await caches.default.match(cacheKey);
+      if (cached) return cached;
+    }
+    let count;
     try {
-      const count = await environment.SITE_VISITORS.getByName("site").count(digest);
-      return Response.json({ count }, { headers });
+      count = await environment.SITE_VISITORS.getByName("site").count(digest);
     } catch {
       return new Response(null, { status: 503, headers });
     }
+    // Refresh after a registration too, so later views in this location never show a smaller count.
+    context.waitUntil(caches.default.put(cacheKey, Response.json({ count }, { headers: cachedHeaders })));
+    return Response.json({ count }, { headers: digest === null ? cachedHeaders : headers });
   },
 };

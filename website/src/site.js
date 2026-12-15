@@ -100,7 +100,7 @@ github("").then(repo => {
   for (const slot of $$("[data-stars]")) slot.textContent = repo.stargazers_count.toLocaleString(ZH ? "zh-CN" : "en");
 }).catch(() => {});
 
-function visitorIdentifier() {
+function visitorDatabase(work) {
   return new Promise((resolve, reject) => {
     if (!globalThis.crypto?.randomUUID || !globalThis.indexedDB) {
       resolve(null);
@@ -112,19 +112,11 @@ function visitorIdentifier() {
     request.onsuccess = () => {
       const database = request.result;
       const transaction = database.transaction("browser", "readwrite");
-      const store = transaction.objectStore("browser");
-      const lookup = store.get("id");
-      let identifier;
-      lookup.onsuccess = () => {
-        identifier = lookup.result;
-        if (identifier === undefined) {
-          identifier = crypto.randomUUID();
-          store.add(identifier, "id");
-        }
-      };
+      let result = null;
+      work(transaction.objectStore("browser"), value => { result = value; });
       transaction.oncomplete = () => {
         database.close();
-        resolve(identifier);
+        resolve(result);
       };
       transaction.onabort = () => {
         database.close();
@@ -134,16 +126,32 @@ function visitorIdentifier() {
   });
 }
 
+/* Register each browser once; later views only read the edge-cached total. */
+const visitorState = () => visitorDatabase((store, done) => {
+  const lookup = store.get("id");
+  const counted = store.get("counted");
+  counted.onsuccess = () => {
+    let identifier = lookup.result;
+    if (identifier === undefined) {
+      identifier = crypto.randomUUID();
+      store.add(identifier, "id");
+    }
+    done({ identifier, counted: counted.result === identifier });
+  };
+});
+
 async function showVisitors(slot) {
-  const identifier = await visitorIdentifier().catch(() => null);
+  const state = await visitorState().catch(() => null);
+  const register = Boolean(state && !state.counted);
   const response = await fetch("/api/visitors", {
-    method: identifier ? "POST" : "GET",
-    headers: identifier ? { "X-Cor-Visitor": identifier } : {},
+    method: register ? "POST" : "GET",
+    headers: register ? { "X-Cor-Visitor": state.identifier } : {},
     credentials: "omit",
     redirect: "error",
     signal: AbortSignal.timeout(4000),
   });
   if (!response.ok) return;
+  if (register) await visitorDatabase(store => store.put(state.identifier, "counted")).catch(() => {});
   const { count } = await response.json();
   if (!Number.isSafeInteger(count) || count < 0) return;
   slot.textContent = count.toLocaleString(document.documentElement.lang);

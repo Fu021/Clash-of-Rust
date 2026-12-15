@@ -23,9 +23,9 @@ function showPage(route){
  const key=!clean||clean.endsWith('/')?clean+'index.html':clean.endsWith('.html')?clean:clean+'.html';
  if(!bundle.pages[key])return;
  let html=bundle.pages[key].replace(/<link[^>]+rel="(?:stylesheet|preload)"[^>]*>/g,'');
- html=html.replace(/<script src="[^"]*theme.js"><\\/script>/,()=>'<script>'+bundle.theme+'<\\/script>');
+ html=html.replace(/<script src="[^"]*theme\\.js[^"]*"><\\/script>/,()=>'<script>'+bundle.theme+'<\\/script>');
  html=html.replace('</head>',()=>'<style>'+bundle.css+'</style></head>');
- html=html.replace(/<script src="[^"]*site.js" defer><\\/script>/,'');
+ html=html.replace(/<script src="[^"]*site\\.js[^"]*" defer><\\/script>/,'');
  for(const [name,data] of Object.entries(bundle.assets))html=html.split((key.startsWith('en/')?'../':'')+name).join(data);
  const bridge=`<script>document.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;const raw=a.getAttribute('href');if(!raw)return;const u=new URL(raw,'https://preview.invalid/${key}');if(u.origin==='https://preview.invalid'){e.preventDefault();parent.showPage(u.pathname.slice(1)+u.hash)}});${hash?'addEventListener("load",()=>document.getElementById('+JSON.stringify(decodeURIComponent(hash))+')?.scrollIntoView());':''}<\\/script>`;
  const virtual='window.previewLocation={hash:'+JSON.stringify(hash?'#'+hash:'')+',replaceState(_state,_title,next){this.hash=new URL(next,"https://preview.invalid/'+key+'").hash;}};';

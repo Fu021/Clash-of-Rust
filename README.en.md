@@ -53,7 +53,7 @@ Desktop component previews and an actual terminal frame from an isolated test of
 
 | Home screen, light theme | Home screen, dark theme |
 | --- | --- |
-| [![Home screen, light theme](website/src/assets/app-home-en.png)](website/src/assets/app-home-en.png) | [![Home screen, dark theme](website/src/assets/app-home-en-dark.png)](website/src/assets/app-home-en-dark.png) |
+| [![Home screen, light theme](website/src/assets/app-home-en.webp)](website/src/assets/app-home-en.webp) | [![Home screen, dark theme](website/src/assets/app-home-en-dark.webp)](website/src/assets/app-home-en-dark.webp) |
 
 | TUI home screen |
 | :---: |

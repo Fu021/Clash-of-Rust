@@ -1,11 +1,11 @@
 """Offline checks for release identity, generated navigation and embedded previews."""
 import copy
 from html.parser import HTMLParser
+import hashlib
 import json
 from pathlib import Path
 import re
 import shutil
-import struct
 import tempfile
 import unittest
 from unittest import mock
@@ -192,13 +192,25 @@ class SiteTests(unittest.TestCase):
                                 for tag, attrs in document.elements))
             self.assertTrue(any(tag == "source" and "data-night" in attrs
                                 for tag, attrs in document.elements))
-            self.assertLess(source.index('theme.js"></script>'), source.index('rel="stylesheet"'))
+            self.assertLess(source.index(f'{build.versioned("theme.js")}"></script>'), source.index('rel="stylesheet"'))
+            for name in ("site.css", "site.js", "theme.js"):
+                digest = hashlib.sha256((build.DIST/name).read_bytes()).hexdigest()[:10]
+                self.assertEqual(re.findall(rf'(?:src|href)="(?:\.\./)?{re.escape(name)}(\?v=[0-9a-f]+)?"', source),
+                                 [f"?v={digest}"], (page, name))
             if page.stem != "tui":
                 self.assertIn("-night-small.webp", source)
         self.assertEqual((build.DIST/"theme.js").read_bytes(), (build.SRC/"theme.js").read_bytes())
     def test_deployment_metadata_and_content_policy(self):
         for name in ('_headers', '_redirects', 'robots.txt', 'sitemap.xml'):
             self.assertEqual((build.DIST/name).read_bytes(), (build.ROOT/name).read_bytes())
+        rules = {}
+        for block in (build.DIST/'_headers').read_text().strip().split('\n\n'):
+            path, *lines = block.splitlines()
+            rules[path] = dict(line.strip().split(': ', 1) for line in lines)
+        self.assertNotIn('Cache-Control', rules['/*'], 'HTML must keep revalidating so new fingerprints are picked up')
+        for name in ('site.css', 'site.js', 'theme.js'):
+            self.assertEqual(rules[f'/{name}']['Cache-Control'], 'public, max-age=31536000, immutable')
+        self.assertRegex(rules['/assets/*']['Cache-Control'], r'^public, max-age=\d+, stale-while-revalidate=\d+$')
         redirects = (build.DIST/'_redirects').read_text()
         self.assertIn('/features /guide 301', redirects)
         self.assertIn('/zh/:page /:page 301', redirects)
@@ -387,8 +399,10 @@ class SiteTests(unittest.TestCase):
                     self.assertNotIn(filename, image_files)
                     image_files.add(filename)
                     image = (build.SRC/'assets'/filename).read_bytes()
-                    self.assertEqual(image[:8], b'\x89PNG\r\n\x1a\n')
-                    self.assertEqual(struct.unpack('>II', image[16:24]), (capture['width'], capture['height']))
+                    self.assertEqual((image[:4], image[8:16]), (b'RIFF', b'WEBPVP8L'), filename)
+                    bits = int.from_bytes(image[21:25], 'little')
+                    self.assertEqual(((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1),
+                                     (capture['width'], capture['height']))
             for frame in terminal[language].values():
                 self.assertEqual(frame['source'], 'actual-cor-pty')
                 text = '\n'.join(line['text'] for line in frame['lines'])
@@ -403,7 +417,7 @@ class SiteTests(unittest.TestCase):
                     self.assertIn('terminal-capture', source)
                     self.assertRegex(source, r'terminal-rule">[ ─]+</span>')
                 self.assertNotIn('app-home-light.webp', source)
-                self.assertNotIn('app-network.webp', source)
+                self.assertNotRegex(source, r'assets/app-[\w-]+\.png')
             readme_name = 'README.md' if language == 'zh' else 'README.en.md'
             readme = (REPO_ROOT/readme_name).read_text(encoding='utf-8')
             for filename in captures[language]['home']['files'].values():

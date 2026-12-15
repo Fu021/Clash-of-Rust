@@ -79,7 +79,7 @@ def screenshots(options):
                     image.verify()
                 lang_suffix = "-en" if lang == "en" else ""
                 theme_suffix = "-dark" if theme == "dark" else ""
-                target = OUT / f"app-{name}{lang_suffix}{theme_suffix}.png"
+                target = OUT / f"app-{name}{lang_suffix}{theme_suffix}.webp"
                 files[theme] = target.name
                 copies.append((source, target))
             if len(sizes) != 1:
@@ -90,7 +90,8 @@ def screenshots(options):
                                    "version": version, "commit": options.gui_commit,
                                    "source": "production-slint-preview"}
     for source, target in copies:
-        shutil.copyfile(source, target)
+        with Image.open(source) as image:
+            image.save(target, "WEBP", lossless=True, quality=100, method=6, exact=True)
     write_captures("screenshots", records)
     write_captures("terminal", terminal)
     print(f"  {len(copies)} bilingual light and dark GUI previews")

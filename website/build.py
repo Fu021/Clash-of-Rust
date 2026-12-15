@@ -6,6 +6,8 @@ Chinese pages land in dist/, English pages in dist/en/. Illustrations and fonts
 come ready-made from src/assets; prepare_assets.py regenerates those.
 """
 from argparse import ArgumentParser
+from functools import cache
+import hashlib
 from html import escape
 import json
 from pathlib import Path
@@ -255,6 +257,14 @@ def canonical_links(document, lang):
     return re.sub(rf' href="(\.\./|en/)?({pages})\.html(?=[?#"])', rewrite, document)
 
 
+@cache
+def versioned(name, file_links=False):
+    """Fingerprint the shared stylesheet and scripts so _headers can cache them long-term."""
+    if file_links:
+        return name
+    return f"{name}?v={hashlib.sha256((SRC / name).read_bytes()).hexdigest()[:10]}"
+
+
 def layout(lang, page, title, description, body, release_data, file_links=False):
     text = TEXT[lang]
     root = "" if lang == "zh" else "../"
@@ -286,7 +296,7 @@ def layout(lang, page, title, description, body, release_data, file_links=False)
 <meta name="description" content="{escape(description)}">
 <meta name="theme-color" content="#f8f3e7">
 <meta name="color-scheme" content="light dark">
-<script src="{root}theme.js"></script>
+<script src="{root}{versioned('theme.js', file_links)}"></script>
 <link rel="canonical" href="{canonical}">
 <link rel="alternate" hreflang="en" href="{SITE_URL}{site_path('en', page)}">
 <link rel="alternate" hreflang="zh-CN" href="{SITE_URL}{site_path('zh', page)}">
@@ -296,8 +306,8 @@ def layout(lang, page, title, description, body, release_data, file_links=False)
 <link rel="preload" href="{root}assets/fonts/national-park.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{root}assets/fonts/departure-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{root}assets/fonts/noto-sans-sc-display.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{root}site.css">
-<script type="application/json" id="release-data">{release_json}</script><script src="{root}site.js" defer></script>
+<link rel="stylesheet" href="{root}{versioned('site.css', file_links)}">
+<script type="application/json" id="release-data">{release_json}</script><script src="{root}{versioned('site.js', file_links)}" defer></script>
 </head>
 <body class="page-{page}">
 <a class="skip" href="#main">{text['skip']}</a>

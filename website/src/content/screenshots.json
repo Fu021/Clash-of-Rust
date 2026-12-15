@@ -2,8 +2,8 @@
   "zh": {
     "home": {
       "files": {
-        "light": "app-home.png",
-        "dark": "app-home-dark.png"
+        "light": "app-home.webp",
+        "dark": "app-home-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -14,8 +14,8 @@
     },
     "nodes": {
       "files": {
-        "light": "app-nodes.png",
-        "dark": "app-nodes-dark.png"
+        "light": "app-nodes.webp",
+        "dark": "app-nodes-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -26,8 +26,8 @@
     },
     "subscriptions": {
       "files": {
-        "light": "app-subscriptions.png",
-        "dark": "app-subscriptions-dark.png"
+        "light": "app-subscriptions.webp",
+        "dark": "app-subscriptions-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -38,8 +38,8 @@
     },
     "rules": {
       "files": {
-        "light": "app-rules.png",
-        "dark": "app-rules-dark.png"
+        "light": "app-rules.webp",
+        "dark": "app-rules-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -50,8 +50,8 @@
     },
     "network": {
       "files": {
-        "light": "app-network.png",
-        "dark": "app-network-dark.png"
+        "light": "app-network.webp",
+        "dark": "app-network-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -62,8 +62,8 @@
     },
     "protection": {
       "files": {
-        "light": "app-protection.png",
-        "dark": "app-protection-dark.png"
+        "light": "app-protection.webp",
+        "dark": "app-protection-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -74,8 +74,8 @@
     },
     "applications": {
       "files": {
-        "light": "app-applications.png",
-        "dark": "app-applications-dark.png"
+        "light": "app-applications.webp",
+        "dark": "app-applications-dark.webp"
       },
       "width": 393,
       "height": 932,
@@ -88,8 +88,8 @@
   "en": {
     "home": {
       "files": {
-        "light": "app-home-en.png",
-        "dark": "app-home-en-dark.png"
+        "light": "app-home-en.webp",
+        "dark": "app-home-en-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -100,8 +100,8 @@
     },
     "nodes": {
       "files": {
-        "light": "app-nodes-en.png",
-        "dark": "app-nodes-en-dark.png"
+        "light": "app-nodes-en.webp",
+        "dark": "app-nodes-en-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -112,8 +112,8 @@
     },
     "subscriptions": {
       "files": {
-        "light": "app-subscriptions-en.png",
-        "dark": "app-subscriptions-en-dark.png"
+        "light": "app-subscriptions-en.webp",
+        "dark": "app-subscriptions-en-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -124,8 +124,8 @@
     },
     "rules": {
       "files": {
-        "light": "app-rules-en.png",
-        "dark": "app-rules-en-dark.png"
+        "light": "app-rules-en.webp",
+        "dark": "app-rules-en-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -136,8 +136,8 @@
     },
     "network": {
       "files": {
-        "light": "app-network-en.png",
-        "dark": "app-network-en-dark.png"
+        "light": "app-network-en.webp",
+        "dark": "app-network-en-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -148,8 +148,8 @@
     },
     "protection": {
       "files": {
-        "light": "app-protection-en.png",
-        "dark": "app-protection-en-dark.png"
+        "light": "app-protection-en.webp",
+        "dark": "app-protection-en-dark.webp"
       },
       "width": 1200,
       "height": 800,
@@ -160,8 +160,8 @@
     },
     "applications": {
       "files": {
-        "light": "app-applications-en.png",
-        "dark": "app-applications-en-dark.png"
+        "light": "app-applications-en.webp",
+        "dark": "app-applications-en-dark.webp"
       },
       "width": 393,
       "height": 932,

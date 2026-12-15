@@ -53,7 +53,7 @@ Clash of Rust 是基于 **Rust + Slint + mihomo** 的原生代理客户端。桌
 
 | 浅色首页 | 深色首页 |
 | --- | --- |
-| [![浅色首页](website/src/assets/app-home.png)](website/src/assets/app-home.png) | [![深色首页](website/src/assets/app-home-dark.png)](website/src/assets/app-home-dark.png) |
+| [![浅色首页](website/src/assets/app-home.webp)](website/src/assets/app-home.webp) | [![深色首页](website/src/assets/app-home-dark.webp)](website/src/assets/app-home-dark.webp) |
 
 | TUI 首页 |
 | :---: |
