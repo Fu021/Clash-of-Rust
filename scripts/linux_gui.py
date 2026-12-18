@@ -501,7 +501,7 @@ def gui(backend, report, evaluate_window=evaluate, *, force_wayland=False, verif
     fixture = report/'local.yaml'
     fixture.write_text("proxies: []\nproxy-groups: []\nrules: ['MATCH,DIRECT']\n")
     mixed_port = available_mixed_port()
-    write_json(data/'settings.json', {'mixed_port': mixed_port})
+    write_json(data/'settings.json', {'mixed_port': mixed_port, 'appearance_style': 'original'})
     with (report/(backend+'.log')).open('w') as log, process([APP/'clash-of-rust'], log, env) as owner:
         observed = []
         renderer_pids = []
@@ -1169,7 +1169,7 @@ def gui_update_session(report, case, checks, locate, restart_agent, password_fil
     write_json(data/'settings.json', {'language': 'zh-CN', 'accent_color': UPDATE_FIXTURE_ACCENT[0],
                                     'update_prereleases': published['prerelease'],
                                     'update_check_interval_minutes': 0, 'proxy_mode': 'off',
-                                    'theme_mode': 'light', 'dark': False,
+                                    'theme_mode': 'light', 'dark': False, 'appearance_style': 'original',
                                     'mixed_port': available_mixed_port()})
     profile = report/'fixture.yaml'
     profile.write_text("proxies: []\nproxy-groups: []\nrules: ['MATCH,DIRECT']\n")

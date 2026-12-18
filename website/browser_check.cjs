@@ -81,6 +81,11 @@ async function settleImages(page) {
   await page.waitForFunction(() => !document.documentElement.classList.contains("theme-loading"));
 }
 
+// Day/night controls and captures are intentionally overridden during Christmas.
+async function useOrdinaryDate(context) {
+  await context.clock.setFixedTime(new Date("2026-12-18T12:00:00Z"));
+}
+
 async function checkPage(context, origin, route, width) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
@@ -412,6 +417,7 @@ async function checkBenchmarkDetails(origin) {
         viewport: { width, height: 852 }, reducedMotion, serviceWorkers: "block",
         isMobile: width === 393, hasTouch: width === 393,
       });
+      await useOrdinaryDate(context);
       await context.route("**/*", route => new URL(route.request().url()).origin === origin
         ? route.continue() : route.abort());
       await context.addInitScript(() => { localStorage.setItem("cor-site-theme", "light"); });
@@ -571,6 +577,7 @@ async function checkThemes(origin) {
   }
   const context = await browser.newContext({ viewport: { width: 360, height: 640 }, serviceWorkers: "block" });
   await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await useOrdinaryDate(context);
   await context.addInitScript(() => {
     Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Storage blocked", "SecurityError"); } });
   });
@@ -591,6 +598,10 @@ async function checkThemes(origin) {
 }
 
 async function checkPostalAppearance(origin) {
+  const decodedSource = locator => locator.evaluate(async image => {
+    await image.decode();
+    return image.currentSrc;
+  });
   for (const fixture of [
     { timezone: "Asia/Shanghai", start: "2026-12-19T23:59:50+08:00", end: "2026-12-26T23:59:50+08:00" },
     { timezone: "America/Los_Angeles", start: "2026-12-19T23:59:50-08:00", end: "2026-12-26T23:59:50-08:00" },
@@ -607,22 +618,19 @@ async function checkPostalAppearance(origin) {
       await page.evaluate(() => window.siteTheme.setMode("light"));
       assert.equal(await page.locator("html").getAttribute("data-postal"), null);
       const hero = page.locator(".hero .scene img");
-      assert.match(await hero.evaluate(image => image.currentSrc), /hero/);
+      assert.match(await decodedSource(hero), /hero/);
       const originalAlt = await hero.getAttribute("alt");
       await page.clock.fastForward(10000);
       assert.equal(await page.locator("html").getAttribute("data-postal"), "");
-      assert.match(await hero.evaluate(image => image.currentSrc), /winter-post/);
+      assert.match(await decodedSource(hero), /winter-post/);
       assert.notEqual(await hero.getAttribute("alt"), originalAlt);
-      assert.match(await page.locator(".brand-cat img").evaluate(image => image.currentSrc), /cat-winter/);
+      assert.match(await decodedSource(page.locator(".brand-cat img")), /cat-winter/);
       assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
       assert.equal(await page.locator("html").getAttribute("data-theme-mode"), "light");
       assert.equal(await page.locator("[data-theme-toggle]").isVisible(), false);
       const capture = page.locator('[data-capture-name="home"] [data-enlarge]');
       assert.match(await capture.getAttribute("href"), /app-home-dark\.webp$/);
-      assert.match(await capture.locator("img").evaluate(async image => {
-        await image.decode();
-        return image.currentSrc;
-      }), /app-home-dark\.webp$/);
+      assert.match(await decodedSource(capture.locator("img")), /app-home-dark\.webp$/);
       assert.ok((await page.locator('[data-capture-name="home"] figcaption').innerText()).includes(snapshot.tag.slice(1)));
       await page.locator("[data-set-lang]").tap();
       assert.equal(await page.locator("html").getAttribute("lang"), "en");
@@ -635,7 +643,7 @@ async function checkPostalAppearance(origin) {
       assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
       assert.equal(await page.locator("html").getAttribute("data-theme-mode"), "light");
       assert.equal(await page.locator("[data-theme-toggle]").isVisible(), true);
-      assert.match(await page.locator(".hero .scene img").evaluate(image => image.currentSrc), /hero/);
+      assert.match(await decodedSource(hero), /hero/);
       assert.match(await page.locator('[data-capture-name="home"] [data-enlarge]').getAttribute("href"), /app-home-en\.webp$/);
       assert.ok(await page.locator('[data-capture-name="home"] figcaption').isVisible());
       await page.clock.setSystemTime(new Date(fixture.start));
@@ -663,12 +671,7 @@ async function checkPostalPreview(origin) {
       serviceWorkers: "block",
     });
     await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await context.addInitScript(() => {
-      const NativeDate = window.Date;
-      window.Date = class extends NativeDate {
-        constructor(...args) { super(...(args.length ? args : [2026, 11, 19, 12])); }
-      };
-    });
+    await useOrdinaryDate(context);
     try {
       const page = await context.newPage();
       await page.goto(origin + language + "/");
@@ -734,6 +737,7 @@ async function checkPostalPreview(origin) {
 async function checkCaptureThemes(origin) {
   const records = JSON.parse(fs.readFileSync(path.join(__dirname, "src/content/screenshots.json"), "utf8"));
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+  await useOrdinaryDate(context);
   await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   try {
     for (const language of ["zh", "en"]) {
@@ -820,6 +824,7 @@ async function run() {
       viewport, reducedMotion: "reduce", serviceWorkers: "block",
       isMobile: viewport.width === 360, hasTouch: viewport.width === 360,
     });
+    await useOrdinaryDate(context);
     await context.route("**/*", route => new URL(route.request().url()).origin === origin
       ? route.continue() : route.abort());
     await context.addInitScript(() => { localStorage.setItem("cor-site-theme", "light"); });

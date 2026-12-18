@@ -474,8 +474,8 @@ msgstr "Merry Christmas!"
 msgid "愿这个冬天，温暖与好消息都能准时送达。"
 msgstr "May warmth and good news find their way to you this winter."
 
-msgid "官网也换上了圣诞新装，欢迎来看看。"
-msgstr "Our website has dressed up for Christmas too. Come take a look."
+msgid "2026 年 12 月 20 日至 26 日，欢迎来官网看雪。"
+msgstr "Visit our website for a snowy scene from December 20 to 26, 2026."
 
 msgid "以后不再显示"
 msgstr "Don't show again"

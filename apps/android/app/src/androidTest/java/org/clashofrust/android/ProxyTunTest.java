@@ -29,6 +29,20 @@ import static org.junit.Assert.*;
 /** Uses the packaged Slint Activity, embedded core and the real Android VPN. */
 @RunWith(AndroidJUnit4.class)
 public class ProxyTunTest {
+    // Ordinary navigation must not depend on the emulator's local holiday calendar.
+    private static JSONObject ordinarySettings(File file) throws Exception {
+        JSONObject saved = file.isFile()
+            ? new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8))
+            : new JSONObject();
+        return saved.put("appearance_style", "original");
+    }
+
+    private static void prepareOrdinaryAppearance() throws Exception {
+        File file = seasonalFile("settings.json");
+        Files.createDirectories(file.toPath().getParent());
+        Files.write(file.toPath(), ordinarySettings(file).toString().getBytes(StandardCharsets.UTF_8));
+    }
+
     private static void persistNetworkProfile(Context context) throws Exception {
         assertFalse("Prepare the network profile before starting the core", CoreBridge.ready());
         File directory = new File(context.getFilesDir(), "client");
@@ -36,9 +50,7 @@ public class ProxyTunTest {
         assertTrue(profiles.isDirectory() || profiles.mkdirs());
         String profileId = "b4f7a20e-402d-4739-90dd-4b517591e653";
         File settingsFile = new File(directory, "settings.json");
-        JSONObject settings = settingsFile.isFile()
-            ? new JSONObject(new String(java.nio.file.Files.readAllBytes(settingsFile.toPath()), StandardCharsets.UTF_8))
-            : new JSONObject();
+        JSONObject settings = ordinarySettings(settingsFile);
         File indexFile = new File(directory, "profiles.json");
         JSONArray index = indexFile.isFile()
             ? new JSONArray(new String(java.nio.file.Files.readAllBytes(indexFile.toPath()), StandardCharsets.UTF_8))
@@ -211,7 +223,7 @@ public class ProxyTunTest {
         shell("cmd uimode night no");
         File settings=new File(context.getFilesDir(),"client/settings.json");
         settings.getParentFile().mkdirs();
-        JSONObject saved=settings.isFile()?new JSONObject(new String(java.nio.file.Files.readAllBytes(settings.toPath()),StandardCharsets.UTF_8)):new JSONObject();
+        JSONObject saved = ordinarySettings(settings);
         saved.put("theme_mode","dark");
         saved.put("accent_color","purple");
         java.nio.file.Files.write(settings.toPath(),saved.toString().getBytes(StandardCharsets.UTF_8));
@@ -640,6 +652,7 @@ public class ProxyTunTest {
     @Test public void subscriptionKeyboardProbeCapturesBothFields() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         shell("settings put system font_scale 1.0");
+        prepareOrdinaryAppearance();
         context.startActivity(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
             await("Keyboard probe Activity did not receive focus",()->inStage(androidx.test.runner.lifecycle.Stage.RESUMED,true));
@@ -715,6 +728,7 @@ public class ProxyTunTest {
     @Test public void subscriptionFieldsShowImeAcceptTextAndReopenAfterBack() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         shell("settings put system font_scale 1.0");
+        prepareOrdinaryAppearance();
         context.startActivity(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
             await("Input test Activity did not receive focus",()->inStage(androidx.test.runner.lifecycle.Stage.RESUMED,true));
@@ -2124,6 +2138,7 @@ public class ProxyTunTest {
         assertTrue(directory.isDirectory() || directory.mkdirs());
         JSONArray cases = new JSONArray();
         android.app.UiAutomation automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        prepareOrdinaryAppearance();
         context.startActivity(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
             await("Slint did not start for Android screenshots", () -> MainActivity.diagnostics().optBoolean("live"));

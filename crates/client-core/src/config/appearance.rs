@@ -152,17 +152,27 @@ mod tests {
 
     #[test]
     fn automatic_window_and_manual_styles_have_separate_boundaries() {
-        let mut settings = Settings::default();
-        let before = START.pred_opt().unwrap();
-        assert!(!Appearance::on_date(&settings, None, before).unlocked);
-        assert!(Appearance::on_date(&settings, None, START).christmas);
-        assert!(!Appearance::on_date(&settings, None, END).christmas);
-        assert!(Appearance::on_date(&settings, None, END).unlocked);
-        settings.appearance_style = Style::Christmas;
-        assert!(!Appearance::on_date(&settings, None, before).christmas);
-        assert!(Appearance::on_date(&settings, None, END).christmas);
-        settings.appearance_style = Style::Original;
-        assert!(!Appearance::on_date(&settings, None, START).christmas);
+        // Use calendar dates independent of START and END so a shifted launch fails here.
+        let date = |day| NaiveDate::from_ymd_opt(2026, 12, day).unwrap();
+        for (day, unlocked, automatic) in [
+            (19, false, false),
+            (20, true, true),
+            (26, true, true),
+            (27, true, false),
+        ] {
+            let mut settings = Settings::default();
+            let current = |settings: &Settings| Appearance::on_date(settings, None, date(day));
+            assert_eq!(current(&settings).unlocked, unlocked);
+            assert_eq!(current(&settings).christmas, automatic);
+            for choice in [ThemeChoice::Light, ThemeChoice::Dark] {
+                choice.apply(&mut settings);
+                assert!(!current(&settings).christmas);
+            }
+            ThemeChoice::Christmas.apply(&mut settings);
+            assert_eq!(current(&settings).christmas, unlocked);
+            ThemeChoice::Default.apply(&mut settings);
+            assert_eq!(current(&settings).christmas, automatic);
+        }
     }
 
     #[test]
