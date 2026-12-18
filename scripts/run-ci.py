@@ -82,7 +82,10 @@ def main():
                 run(['cargo', 'test', '-p', 'clash-client-runtime', '--lib', '--release', '--locked',
                      case, '--', '--test-threads=1', '--show-output'])
     if not extended and desktop_ui_tests() and (args.system, args.arch) == ('linux', 'x64'):
-        for case in ('application::ui_tests::network_report_is_replaced_and_late_results_cannot_reappear_after_navigation',
+        for case in ('application::ui_tests::completed_report_survives_navigation_but_cancelled_work_cannot_reappear',
+                     'application::ui_tests::home_connection_opens_the_selected_preview_in_the_full_list',
+                     'application::ui_tests::copy_subscription_rule_prefills_a_new_rule_and_preserves_the_original',
+                     'application::async_state_tests::all_node_progress_and_named_groups_use_distinct_batches',
                      'application::ui_tests::english_network_report_displays_translated_status_and_preserves_raw_evidence',
                      'application::ui_tests::network_report_follows_language_changes_from_another_client',
                      'application::ui_tests::network_tools_remain_reachable_after_scrolling_other_pages',

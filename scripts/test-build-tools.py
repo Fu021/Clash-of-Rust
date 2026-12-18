@@ -3492,6 +3492,10 @@ class BuildTests(unittest.TestCase):
             self.assertFalse(any(target in command for command in ui_checks))
         focused = [command for command in ui_checks if command[command.index('-p')+1] == 'clash-of-rust']
         for case in (
+                'application::ui_tests::completed_report_survives_navigation_but_cancelled_work_cannot_reappear',
+                'application::ui_tests::home_connection_opens_the_selected_preview_in_the_full_list',
+                'application::ui_tests::copy_subscription_rule_prefills_a_new_rule_and_preserves_the_original',
+                'application::async_state_tests::all_node_progress_and_named_groups_use_distinct_batches',
                 'application::ui_tests::network_report_follows_language_changes_from_another_client',
                 'application::ui_tests::network_tools_remain_reachable_after_scrolling_other_pages',
                 'application::ui_tests::remounted_subscription_list_clamps_a_stale_scroll_position',

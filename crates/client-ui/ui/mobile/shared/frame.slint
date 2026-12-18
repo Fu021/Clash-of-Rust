@@ -110,7 +110,7 @@ export component MobileFrame inherits Rectangle {
     out property <bool> narrow: root.usable-width < 640px && !root.short;
     property <bool> rules-header-actions: MobileView.page == 4 && !root.detail-page && !root.standalone-detail;
     property <bool> wrap-rules-header-actions: root.rules-header-actions
-        && header.width < (YamlDocument.available && MobileData.global-override-enabled ? 480 : 340)
+        && header.width < (YamlDocument.available && MobileData.global-override-enabled ? 480 : 320)
             * MobileTypography.font-size(13) / 13 + (MobileData.protection-health > 0 ? 56px : 0px);
     property <bool> expanded: root.usable-width >= 1024px && !root.short;
     property <bool> bottom: root.narrow && MobileView.keyboard-inset == 0px;
