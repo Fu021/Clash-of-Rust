@@ -9,7 +9,7 @@ i-slint-backend-android-activity = { path = "vendor/slint-android-activity" }
 winit = { path = "vendor/winit" }
 
 [workspace.package]
-version = "0.7.6-dev.5.update-and-delay"
+version = "0.7.6-dev.6.diagnostics"
 edition = "2024"
 license = "GPL-3.0-only"
 
