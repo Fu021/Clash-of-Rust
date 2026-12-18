@@ -21,7 +21,7 @@ BASIC_CONTAINER_IMAGES = {
     ('pop', '22.04'): JAMMY_CONTAINER,
     ('pop', '24.04'): NOBLE_CONTAINER,
     ('zorin', '17.3'): JAMMY_CONTAINER,
-    ('zorin', '18.1'): NOBLE_CONTAINER,
+    ('zorin', '18.2'): NOBLE_CONTAINER,
     ('opensuse', '16.0'): 'registry.opensuse.org/opensuse/leap@sha256:9c88da273b41600dfd12790849dfb198ddefed3a109eaf42ada944afb4282a9d',
     ('opensuse', '16.1'): 'registry.opensuse.org/opensuse/leap@sha256:755746c7eec92fbdd3c4b02be194bfded4a8d4fde0abedf1835f945d403f43c8',
     ('opensuse', '20261204'): 'registry.opensuse.org/opensuse/tumbleweed@sha256:10063ab13bab17df3df5d6adb155a9669740f8ef89cd61bf466e6d5d662ca014',
@@ -84,12 +84,12 @@ DEB_CONTAINER_INPUTS = {
             'sha256': '452d8e3135efaa75eea2e7c98aa107dfeccc5d34ce704ef6f1c0ab7b73cb0bc5',
         },
     },
-    ('zorin', '18.1'): {
+    ('zorin', '18.2'): {
         'patches.asc': ZORIN_PATCHES_KEY,
         'base-files.deb': {
-            'url': 'https://launchpad.net/~zorinos/+archive/ubuntu/patches/+build/32745935/+files/'
-                   'base-files_13ubuntu10.4+zorin2_amd64.deb',
-            'sha256': '22cf137b5ac4a9e6a0a08faa928166b67256f99f1213113f111ca19f2ea50114',
+            'url': 'https://ppa.launchpadcontent.net/zorinos/patches/ubuntu/pool/main/b/base-files/'
+                   'base-files_13ubuntu10.5+zorin1_amd64.deb',
+            'sha256': '48f45849454a60c6f1c372cc33184948279abb2565a46dc099b131991f07a0ca',
         },
     },
 }
@@ -285,8 +285,8 @@ TARGETS = {
     'zorin': (
         zorin_target('17.3', 'Zorin-OS-17.3-Core-64-bit-r2.iso',
                      'c1510d1e16ec50c884faeb4e32326ba8d2e38d2cf22698b649168011d00220f6'),
-        zorin_target('18.1', 'Zorin-OS-18.1-Core-64-bit.iso',
-                     '44649b97bd307fc4c8529205d098ebbf98575a1e1ba2ee7d7005b697af1721d5'),
+        zorin_target('18.2', 'Zorin-OS-18.2-Core-64-bit.iso',
+                     'af074bb908490b31a9ccb0ae728b77a0928c8b53b35d0a527e772c94b01bbeac'),
     ),
     'fedora': (
         fedora_target('44-1.7', 'x64', '28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f'),

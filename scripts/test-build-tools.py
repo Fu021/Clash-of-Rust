@@ -10229,7 +10229,7 @@ success="$1"
         for suite, filenames, releases in (
                 ('linuxmint', {'release-keyring.deb', 'base-files.deb'}, {'21.3', '22.3'}),
                 ('pop', {'release-keyring.deb'}, {'22.04', '24.04'}),
-                ('zorin', {'patches.asc', 'base-files.deb'}, {'17.3', '18.1'})):
+                ('zorin', {'patches.asc', 'base-files.deb'}, {'17.3', '18.2'})):
             with self.subTest(suite=suite):
                 basic = compatibility.suite_matrix(suite)['include']
                 pairs = {(version, 'x64') for version in releases}
