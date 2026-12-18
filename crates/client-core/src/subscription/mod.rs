@@ -12,8 +12,45 @@ const LIMIT: usize = 10 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UpdateFailure {
+    #[serde(default)]
+    pub critical: bool,
     pub revision: u64,
     pub message: String,
+}
+
+pub fn scheduled_failure(stage: &'static str, error: &anyhow::Error) -> (String, bool) {
+    use crate::config::documents::{FailureDetails, Recovery};
+    if let Some(recovery) = error.downcast_ref::<Recovery>() {
+        let detail = FailureDetails::from_error(error)
+            .map(|e| e.to_string())
+            .unwrap_or_else(|| "配置提交失败".into());
+        return (
+            format!("订阅定时更新失败：{detail} · {recovery}"),
+            recovery.critical(),
+        );
+    }
+    let detail = if let Some(format) = format_notice(error) {
+        format
+    } else if let Some(io) = error.downcast_ref::<std::io::Error>() {
+        match io.kind() {
+            std::io::ErrorKind::PermissionDenied => "文件访问被拒绝，请检查权限",
+            std::io::ErrorKind::NotFound => "找不到订阅文件",
+            std::io::ErrorKind::StorageFull => "磁盘空间不足",
+            _ => "订阅文件读写失败",
+        }
+        .to_owned()
+    } else if stage == "download" {
+        // download_routes emits route summaries, never response bodies.
+        error.to_string()
+    } else if stage == "prepare" {
+        "读取订阅文件失败".into()
+    } else {
+        "订阅校验失败，请检查配置".into()
+    };
+    (
+        format!("订阅定时更新失败，已保留原配置与运行状态：{detail}"),
+        false,
+    )
 }
 
 /// A safe, actionable message without response contents or subscription URLs.
@@ -27,6 +64,9 @@ pub async fn download_routes(url: &Url, routes: &[Route]) -> Result<(String, Opt
     for (index, route) in routes.iter().enumerate() {
         let has_fallback = index + 1 < routes.len();
         for attempt in 0..2 {
+            if attempt > 0 {
+                crate::runtime::diagnostics::retry();
+            }
             let retry_slow = crate::download::monitor_slow(has_fallback, attempt);
             match download_route(url, route, retry_slow).await {
                 Ok(subscription) => return Ok(subscription),
@@ -131,6 +171,30 @@ mod tests {
     use super::*;
     use crate::network::routes;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn scheduled_rollback_reports_each_failed_target_without_provider_content() {
+        use crate::config::{
+            Language,
+            documents::{ApplyStage, Recovery},
+        };
+        for (disk, runtime, reason) in [
+            (false, true, "配置文件恢复失败"),
+            (true, false, "原运行配置恢复失败"),
+            (false, false, "均恢复失败"),
+            (true, true, "已恢复旧配置"),
+        ] {
+            let error = anyhow::anyhow!("provider-secret")
+                .context(ApplyStage::Reload)
+                .context(Recovery::after_attempt(disk, runtime));
+            let (message, critical) = scheduled_failure("apply", &error);
+            assert_eq!(critical, !(disk && runtime));
+            assert!(message.contains(reason), "{message}");
+            assert!(!message.contains("provider-secret"));
+            assert!(!message.contains("已保留"));
+            assert!(crate::error_message::localize(&message, Language::English).is_ascii());
+        }
+    }
 
     async fn server(wire: Vec<u8>) -> (String, tokio::task::JoinHandle<String>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

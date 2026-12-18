@@ -445,13 +445,13 @@ impl Session {
         let manifest = match result {
             Ok(manifest) => manifest,
             Err(error) => {
-                core::geodata::recover(&runtime).context("Geo 更新失败，恢复旧文件也失败")?;
+                core::geodata::recover(&runtime).context(core::geodata::Restore::FilesFailed)?;
                 if self.running {
                     self.native
                         .request(json!({"op":"reload","config":raw,"ipv6":effective_ipv6(&self.settings)}))
-                        .context("Geo 文件已恢复，但旧内核配置重载失败")?;
+                        .context(core::geodata::Restore::ReloadFailed)?;
                 }
-                return Err(error.context("Geo 更新失败，已恢复旧数据"));
+                return Err(error.context(core::geodata::Restore::Restored));
             }
         };
         Ok(manifest)
@@ -1044,6 +1044,7 @@ impl Session {
             tx.stage(&path, raw.as_bytes())?;
         }
         tx.prepare()?;
+        let mut stage = ApplyStage::Reload;
         let result = (|| {
             if self.running
                 && let Some(raw) = &new_runtime
@@ -1052,6 +1053,7 @@ impl Session {
                     json!({"op":"reload","config":raw,"ipv6":effective_ipv6(&self.settings)}),
                 )?;
             }
+            stage = ApplyStage::Commit;
             tx.commit()
         })();
         if let Err(error) = result {
@@ -1064,9 +1066,9 @@ impl Session {
                     )
                 })
                 .transpose();
-            disk.context("配置写入失败，磁盘恢复也失败")?;
-            runtime.context("配置保存失败，内核恢复也失败")?;
-            return Err(error);
+            return Err(error
+                .context(stage)
+                .context(Recovery::after_attempt(disk.is_ok(), runtime.is_ok())));
         }
         self.profiles = profiles;
         if let Some(route) = new_route {
@@ -1096,6 +1098,7 @@ impl Session {
             .download_subscription(&profile.source)
             .await
             .context("订阅更新失败，已保留原配置与运行状态")?;
+        core::runtime::diagnostics::stage("apply");
         self.save_profile_content(Some(id), &profile.name, &profile.source, raw, usage)
     }
     pub fn activate(&mut self, id: &str) -> Result<()> {

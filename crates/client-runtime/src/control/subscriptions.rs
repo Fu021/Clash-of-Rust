@@ -1,4 +1,5 @@
 use crate::engine::Engine;
+use clash_client_core::runtime::diagnostics::Task;
 use clash_client_core::subscription::schedule::Schedule;
 use std::{
     sync::Weak,
@@ -26,15 +27,18 @@ pub(super) fn start(
                 break;
             };
             let pending = {
-                let owner = shared.lock().await;
+                let mut owner = shared.lock().await;
                 let now = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_secs();
                 match owner.prepare_scheduled_subscription(&mut schedule, now) {
                     Ok(pending) => pending,
-                    Err(_) => {
-                        owner.record_failure("订阅定时更新失败，已保留原配置");
+                    Err(error) => {
+                        let mut task = Task::start("subscription", true);
+                        task.stage("prepare");
+                        owner.subscription_error("prepare", &error);
+                        task.result(&Err::<(), _>(error));
                         None
                     }
                 }
@@ -43,14 +47,16 @@ pub(super) fn start(
                 continue;
             };
             let mut disconnected = Some(shutdown.clone());
-            let result = job
-                .download(
+            let mut task = Task::start("subscription", true);
+            task.stage("download");
+            let result = task
+                .run(job.download(
                     async {
                         let url = reqwest::Url::parse(&pending.profile.source)?;
                         crate::subscription::download(&url, port).await
                     },
                     &mut disconnected,
-                )
+                ))
                 .await;
             if *shutdown.borrow() {
                 break;
@@ -59,24 +65,34 @@ pub(super) fn start(
             if job.ensure_current(&disconnected).is_err() {
                 continue;
             }
-            match result {
+            let result = match result {
                 Ok((raw, usage)) => {
-                    if let Err(error) = owner.update_subscription(&pending, raw, usage).await {
-                        owner.record_subscription_format_failure(&error);
-                        owner.record_failure("订阅定时更新失败，已保留原配置与运行状态");
+                    task.stage("apply");
+                    let result = owner.update_subscription(&pending, raw, usage).await;
+                    if let Err(error) = &result {
+                        owner.subscription_error("apply", error);
                     }
+                    result
                 }
                 Err(error) => {
-                    if pending
-                        .is_current(&owner.settings, &owner.profiles, &owner.store)
-                        .unwrap_or(false)
-                    {
-                        owner.record_subscription_format_failure(&error);
+                    match pending.is_current(&owner.settings, &owner.profiles, &owner.store) {
+                        Ok(false) => Ok(false),
+                        Ok(true) => {
+                            owner.subscription_error("download", &error);
+                            Err(error)
+                        }
+                        Err(error) => {
+                            task.stage("prepare");
+                            owner.subscription_error("prepare", &error);
+                            Err(error)
+                        }
                     }
-                    owner.record_failure(&format!(
-                        "订阅定时下载失败，已保留原配置与运行状态：{error}"
-                    ));
                 }
+            };
+            if matches!(result, Ok(false)) {
+                task.finish("superseded");
+            } else {
+                task.result(&result);
             }
         }
     })

@@ -384,6 +384,7 @@ mod tests {
             profile_updated: false,
             selected_node: None,
             scope: Scope::Other,
+            recovery_failed: false,
             start_requested: false,
             settings: Settings {
                 language,

@@ -207,6 +207,14 @@ impl State {
     }
 
     pub fn accept(&mut self, poll: Option<Poll>) {
+        let previous = self
+            .poll
+            .as_ref()
+            .and_then(|p| p.snapshot.subscription_failure.as_ref());
+        let incoming = poll
+            .as_ref()
+            .and_then(|p| p.snapshot.subscription_failure.as_ref());
+        let failure = incoming.filter(|f| Some(*f) != previous).cloned();
         let selected_node = self.selected_node();
         if let Some(poll) = &poll {
             self.language_preference = poll.meta.settings.language;
@@ -268,6 +276,15 @@ impl State {
                 self.form = None;
                 self.execution = None;
             }
+        }
+        if let Some(failure) = failure
+            && self.form.is_none()
+            && (failure.critical || self.message.is_none())
+        {
+            self.message = Some(
+                clash_client_core::error_message::localize(&failure.message, self.language)
+                    .into_owned(),
+            );
         }
         if self.page != Page::Network {
             let selected = {

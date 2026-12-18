@@ -95,6 +95,7 @@ pub(super) struct Reply {
     pub(super) selected_node: Option<String>,
     pub(super) scope: Scope,
     pub(super) start_requested: bool,
+    pub(super) recovery_failed: bool,
     pub(super) settings: Settings,
     pub(super) profiles: Option<Vec<Profile>>,
     pub(super) snapshot: Option<Snapshot>,
@@ -507,6 +508,10 @@ pub(super) async fn execute(
     let rules_applied = saving_rules && result.is_ok();
     let profile_updated = updating_profile && result.is_ok();
     let protection_changed = protection_requested && result.is_ok();
+    let recovery_failed = result.as_ref().is_err_and(|e| {
+        e.downcast_ref::<clash_client_core::config::documents::Recovery>()
+            .is_some_and(|r| r.critical())
+    });
     let mut notice = result.map_err(|e| format!("{e:#}"));
     // The editor uses the original YAML, not the lossy core rule API. Avoid
     // retaining a second complete rule list on this page.
@@ -562,6 +567,7 @@ pub(super) async fn execute(
         tray_nodes,
         scope,
         start_requested,
+        recovery_failed,
         settings: engine.settings.clone(),
         profiles: (include_profiles || external_change).then(|| engine.profiles.clone()),
         snapshot,

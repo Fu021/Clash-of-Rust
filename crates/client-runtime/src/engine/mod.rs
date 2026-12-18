@@ -16,6 +16,7 @@ use crate::{
     platform,
 };
 use anyhow::{Context, Result, bail, ensure};
+use clash_client_core::runtime::diagnostics::{self, stream};
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -34,7 +35,7 @@ use tokio::{
 
 pub use crate::proxy::ProxyMode;
 use clash_client_core::runtime::logging::{
-    LOG_FRAME_LIMIT, LogFrames, append, read_core_logs, read_core_logs_observing,
+    LOG_FRAME_LIMIT, LogFrames, append, read_core_logs_observing,
 };
 pub use clash_client_core::runtime::logging::{LOG_LIMIT, LogBuffer};
 
@@ -53,6 +54,19 @@ fn startup_config_ready(config: &Value, mixed_port: u16) -> bool {
         && config["tun"]["enable"].as_bool() == Some(false)
         && config["tun"]["auto-route"].as_bool() == Some(true)
         && config["tun"]["auto-detect-interface"].as_bool() == Some(true)
+}
+
+fn startup_hint(line: &str) -> Option<&'static str> {
+    let line = line.to_ascii_lowercase();
+    if line.contains("address already in use")
+        || line.contains("only one usage of each socket address")
+    {
+        Some("监听地址已被占用，请检查端口设置")
+    } else if line.contains("permission denied") || line.contains("access is denied") {
+        Some("内核访问被拒绝，请检查权限")
+    } else {
+        None
+    }
 }
 
 fn is_known_launcher_error(line: &str) -> bool {
@@ -215,6 +229,7 @@ pub struct Engine {
     subscription_failure_revision: u64,
     resources: PathBuf,
     child: Option<Child>,
+    launched_at: Option<String>,
     #[cfg(windows)]
     windows_tun: bool,
     #[cfg(target_os = "macos")]
@@ -378,6 +393,7 @@ impl Engine {
             subscription_failure: None,
             subscription_failure_revision: 0,
             child: None,
+            launched_at: None,
             #[cfg(windows)]
             windows_tun: false,
             #[cfg(target_os = "macos")]
@@ -684,12 +700,27 @@ impl Engine {
             .stderr(std::process::Stdio::piped())
             .spawn()
             .with_context(|| format!("无法启动内核程序：{}", self.resources.display()))?;
+        let startup_exit_detail: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         if let Some(stdout) = child.stdout.take() {
             let logs = self.logs.clone();
-            self.readers
-                .push(tokio::spawn(read_core_logs(stdout, logs)));
+            let slot = Arc::downgrade(&startup_exit_detail);
+            self.readers.push(tokio::spawn(read_core_logs_observing(
+                stdout,
+                logs,
+                move |line| {
+                    let Some(slot) = slot.upgrade() else {
+                        return false;
+                    };
+                    if let Some(hint) = startup_hint(line) {
+                        if let Ok(mut guard) = slot.lock() {
+                            guard.get_or_insert_with(|| hint.to_owned());
+                        }
+                        return false;
+                    }
+                    true
+                },
+            )));
         }
-        let startup_exit_detail: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         if let Some(stderr) = child.stderr.take() {
             let logs = self.logs.clone();
             let mut capture = Some((startup_exit_detail.clone(), 8usize));
@@ -708,6 +739,11 @@ impl Engine {
                         capture = None;
                         return false;
                     }
+                    if let Some(hint) = startup_hint(trimmed)
+                        && let Ok(mut guard) = slot.lock()
+                    {
+                        guard.get_or_insert_with(|| hint.to_owned());
+                    }
                     *remaining = remaining.saturating_sub(1);
                     if *remaining == 0 {
                         capture = None;
@@ -717,8 +753,10 @@ impl Engine {
                 },
             )));
         }
+        self.launched_at = Some(clash_client_core::support::timestamp());
         self.child = Some(child);
         trace.stage("check_controller");
+        let mut failed_probe = "version";
         for _ in 0..30 {
             if let Some(status) = self.child.as_mut().unwrap().try_wait()? {
                 trace.process_exit(status);
@@ -766,6 +804,7 @@ impl Engine {
                 .await
                 .map_err(anyhow::Error::from)
                 .and_then(|result| result);
+            failed_probe = probe;
             trace.probe(probe, result.as_ref().err());
             if let Ok(version) = result {
                 self.version = version;
@@ -776,8 +815,14 @@ impl Engine {
         }
         let cleanup = self.stop().await;
         trace.cleanup(&cleanup);
-        cleanup?;
-        bail!("内核未通过启动健康检查，请查看日志");
+        let reason = match failed_probe {
+            "configs" => "内核启动超时，无法读取运行配置",
+            "runtime_configuration" => "内核启动超时，代理端口或 TUN 配置未就绪",
+            "direct_listener" => "内核启动超时，直连下载端口未就绪",
+            _ => "内核启动超时，控制接口未就绪",
+        };
+        cleanup.context(reason)?;
+        bail!(reason);
     }
 
     /// Restore the saved network mode as part of starting the shared owner.
@@ -889,7 +934,10 @@ impl Engine {
                 #[cfg(not(target_os = "macos"))]
                 child.kill().await?;
             }
-            child.wait().await?;
+            let status = child.wait().await?;
+            diagnostics::record_exit(
+                json!({"kind":"requested","started_at":self.launched_at.take(),"code":status.code()}),
+            );
             #[cfg(target_os = "macos")]
             if let Some(session) = &self.mac_tun {
                 session.wait_idle()?;
@@ -1696,20 +1744,11 @@ impl Engine {
                 Ok(())
             };
             let disk = transaction.rollback();
+            let recovery = Recovery::after_attempt(disk.is_ok(), runtime.is_ok());
             if override_change.is_some() {
-                return Err(Recovery::after_attempt(disk.is_ok(), runtime.is_ok())
-                    .with_failure(stage, &error));
+                return Err(recovery.with_failure(stage, &error));
             }
-            match (runtime, disk) {
-                (Ok(()), Ok(())) => {
-                    return Err(error.context("配置提交失败，已恢复旧配置与订阅信息"));
-                }
-                (runtime, disk) => bail!(
-                    "配置提交失败：{error}；运行配置恢复：{}；文件恢复：{}",
-                    runtime.err().map_or("成功".into(), |e| e.to_string()),
-                    disk.err().map_or("成功".into(), |e| e.to_string())
-                ),
-            }
+            return Err(error.context(stage).context(recovery));
         }
         if active {
             self.node_root.lock().expect("header route lock").take();
@@ -2288,17 +2327,18 @@ impl Engine {
         let manifest = match result {
             Ok(manifest) => manifest,
             Err(error) => {
+                use clash_client_core::geodata::Restore;
                 if self.running() {
-                    self.stop_process().await?;
+                    self.stop_process().await.context(Restore::StopFailed)?;
                 }
-                assets::recover(&runtime)?;
+                assets::recover(&runtime).context(Restore::FilesFailed)?;
                 if let Some(state) = &state
                     && let Err(restart) = self.resume(state).await
                 {
-                    platform::restore(&self.journal())?;
-                    bail!("Geo 文件已恢复，但内核重新启动失败：{restart}");
+                    platform::restore(&self.journal()).context(Restore::RestartFailed)?;
+                    return Err(restart.context(Restore::RestartFailed));
                 }
-                return Err(error.context("Geo 更新失败，已恢复旧数据"));
+                return Err(error.context(Restore::Restored));
             }
         };
         self.geo_manifest = manifest;
@@ -2776,6 +2816,7 @@ impl Engine {
         if !enabled {
             if let Some(handle) = self.log_pump.take() {
                 handle.abort();
+                stream(|s| s.stopped());
             }
             return;
         }
@@ -2786,12 +2827,30 @@ impl Engine {
         let logs = self.logs.clone();
         self.log_pump = Some(tokio::spawn(async move {
             loop {
-                if let Ok(response) = api.logs().await {
-                    let mut stream = response.bytes_stream();
-                    let mut frames = LogFrames::default();
-                    while let Some(Ok(chunk)) = stream.next().await {
-                        frames.push_core_events(&chunk, &logs);
+                match api.logs().await {
+                    Ok(response) => {
+                        stream(|s| s.opened());
+                        let mut chunks = response.bytes_stream();
+                        let mut frames = LogFrames::default();
+                        loop {
+                            match chunks.next().await {
+                                Some(Ok(chunk)) => {
+                                    stream(|s| {
+                                        s.last_received_at =
+                                            Some(clash_client_core::support::timestamp())
+                                    });
+                                    frames.push_core_events(&chunk, &logs);
+                                }
+                                end => {
+                                    stream(|s| {
+                                        s.failed(if end.is_none() { "eof" } else { "read" })
+                                    });
+                                    break;
+                                }
+                            }
+                        }
                     }
+                    Err(_) => stream(|s| s.failed("connect")),
                 }
                 tokio::time::sleep(Duration::from_secs(3)).await;
             }
@@ -2803,9 +2862,10 @@ impl Engine {
             let _: Value = remote.call(ControlCommand::Logs { clear: true })?;
             return Ok(());
         }
-        if let Ok(mut logs) = self.logs.lock() {
-            logs.clear();
-        }
+        self.logs
+            .lock()
+            .map_err(|_| anyhow::anyhow!("日志缓冲区不可用"))?
+            .clear();
         Ok(())
     }
     pub fn record_failure(&self, error: &str) {
@@ -2823,14 +2883,19 @@ impl Engine {
             ),
         );
     }
-    pub(crate) fn record_subscription_format_failure(&mut self, error: &anyhow::Error) {
-        if let Some(message) = clash_client_core::subscription::format_notice(error) {
-            self.subscription_failure_revision = self.subscription_failure_revision.wrapping_add(1);
-            self.subscription_failure = Some(clash_client_core::subscription::UpdateFailure {
-                revision: self.subscription_failure_revision,
-                message: format!("订阅定时更新失败，已保留原配置与运行状态：{message}"),
-            });
-        }
+    pub(crate) fn subscription_error(&mut self, stage: &'static str, error: &anyhow::Error) {
+        let (message, critical) = clash_client_core::subscription::scheduled_failure(stage, error);
+        self.record_failure(&message);
+        self.subscription_failure_revision = self.subscription_failure_revision.wrapping_add(1);
+        self.subscription_failure = Some(clash_client_core::subscription::UpdateFailure {
+            revision: self.subscription_failure_revision,
+            message,
+            critical,
+        });
+    }
+    /// Clone the endpoint so diagnostic I/O does not hold the engine lock.
+    pub fn diagnostic_remote(&self) -> Option<crate::control::Remote> {
+        self.remote.clone()
     }
     pub fn log_snapshot(&self) -> Result<Vec<String>> {
         if let Some(remote) = &self.remote {
@@ -2917,15 +2982,48 @@ impl Engine {
         {
             self.child = None;
             self.protection_guard = None;
-            for reader in self.readers.drain(..) {
-                reader.abort();
-            }
             self.last_totals = None;
             self.version.clear();
+            self.external_logs_until = None;
             self.set_logs(false);
-            #[cfg(target_os = "macos")]
-            self.mac_protection_dns(false).await?;
-            platform::restore(&self.journal())?;
+            for mut reader in self.readers.drain(..) {
+                if tokio::time::timeout(Duration::from_millis(200), &mut reader)
+                    .await
+                    .is_err()
+                {
+                    reader.abort();
+                }
+            }
+            #[cfg(unix)]
+            let signal = {
+                use std::os::unix::process::ExitStatusExt;
+                status.signal()
+            };
+            #[cfg(not(unix))]
+            let signal: Option<i32> = None;
+            let restore = async {
+                #[cfg(target_os = "macos")]
+                self.mac_protection_dns(false).await?;
+                platform::restore(&self.journal())
+            }
+            .await;
+            let lines = self.log_snapshot().unwrap_or_default();
+            let record = diagnostics::record_exit(
+                json!({"kind":"unexpected","started_at":self.launched_at.take(),
+                "code":status.code(),"signal":signal,"network_restore":match &restore{
+                    Ok(true)=>"restored",Ok(false)=>"unchanged",Err(_)=>"failed"
+                },"restore_cause":restore.as_ref().err().map(diagnostics::cause),
+                "recent_errors":diagnostics::error_tail(lines.iter().map(String::as_str))}),
+            );
+            if atomic_write(
+                &self.store.root.join("core-exit.json"),
+                record.to_string().as_bytes(),
+            )
+            .is_err()
+            {
+                append(&self.logs, "[客户端] 无法保存内核退出记录");
+            }
+            restore.context("内核意外退出，恢复网络设置失败")?;
             append(
                 &self.logs,
                 format!("[客户端] 内核意外退出：{status}，已尝试恢复系统代理"),
@@ -3573,6 +3671,11 @@ mod memory_tests {
 
         let launcher_line = "无法安全打开安装文件 /opt/clash-of-rust/resources/mihomo（当前权限 0111，属主 0:0）：Permission denied (os error 13)；请检查文件权限或重新安装 DEB";
         assert!(is_known_launcher_error(launcher_line));
+        assert_eq!(
+            startup_hint("listen tcp 127.0.0.1:8000: bind: address already in use secret"),
+            Some("监听地址已被占用，请检查端口设置")
+        );
+        assert_eq!(startup_hint("provider secret"), None);
         assert!(!is_known_launcher_error(
             "level=error msg=\"proxy secret example\""
         ));

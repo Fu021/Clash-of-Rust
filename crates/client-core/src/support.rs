@@ -209,7 +209,9 @@ pub fn core_logs(lines: Vec<String>, credentials: &Value) -> Value {
     json!({
         "state":"collected","truncated":start > 0,
         "contents":sanitize_log(&lines[start..].join("\n"), &secrets),
-        "note":"仅为当前最多 500 条、单条最多 1000 字符的缓冲，不含已淘汰的历史日志"
+        "buffer_capacity":if cfg!(target_os="android"){300}else{crate::runtime::logging::LOG_LIMIT},
+        "payload_char_limit":if cfg!(target_os="android"){8192}else{1000},
+        "note":"仅含当前缓冲的日志"
     })
 }
 
@@ -326,6 +328,7 @@ fn evidence(root: &Path, helper_log: Option<&Path>) -> Value {
     });
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
+        evidence["last_unexpected_exit"] = json_record(&root.join("core-exit.json"));
         evidence["core_startup"] = json_record(&root.join("core-startup.json"));
         evidence["last_core_startup_failure"] =
             json_record(&root.join("core-startup.failure.json"));
@@ -456,8 +459,15 @@ pub fn issue_report(
         collect_secrets(&credentials, &mut secrets);
         secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
         secrets.dedup();
+        report["core_logs"] = if context.get("log_error").is_some() {
+            json!({"state":"unavailable","reason":"log_read_failed"})
+        } else if context["log_state"] == "not_sampled" {
+            json!({"state":"not_sampled"})
+        } else {
+            core_logs(lines, &credentials)
+        };
         report["context"] = sanitize_value(redact(context), &secrets);
-        report["core_logs"] = core_logs(lines, &credentials);
+        report["runtime_diagnostics"] = crate::runtime::diagnostics::snapshot();
     }
     report["sharing"] = json!({
         "issue_url":BUG_REPORT_URL,
@@ -751,6 +761,19 @@ mod tests {
             tun_configuration(temporary.path())["reason"],
             "file_invalid_or_too_large"
         );
+    }
+
+    #[test]
+    fn log_unavailable_is_distinct_from_an_empty_buffer() {
+        let root = tempfile::tempdir().unwrap();
+        for (context, state) in [
+            (json!({"log_error":"timeout"}), "unavailable"),
+            (json!({"log_state":"not_sampled"}), "not_sampled"),
+            (json!({}), "collected"),
+        ] {
+            let report = issue_report(root.path(), context, vec![], None);
+            assert_eq!(report["data"]["core_logs"]["state"], state);
+        }
     }
 
     #[test]

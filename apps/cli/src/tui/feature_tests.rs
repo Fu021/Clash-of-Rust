@@ -5,6 +5,29 @@ use crate::tui::{
     panels, render,
 };
 
+#[test]
+fn scheduled_subscription_warning_is_localized_once() {
+    let mut state = State::new(true);
+    state.set_language(clash_client_core::config::Language::English);
+    for first in [true, false] {
+        let mut poll = demo_poll();
+        poll.snapshot.subscription_failure = Some(clash_client_core::subscription::UpdateFailure {
+            revision: 1,
+            critical: true,
+            message: "订阅定时更新失败：内核重载失败".into(),
+        });
+        state.accept(Some(poll));
+        if first {
+            assert_eq!(
+                state.message.take().as_deref(),
+                Some("Scheduled subscription update failed: Core reload failed")
+            );
+        } else {
+            assert!(state.message.is_none());
+        }
+    }
+}
+
 fn context() -> crate::args::Args {
     crate::args::parse(
         [

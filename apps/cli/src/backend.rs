@@ -343,7 +343,7 @@ pub async fn run(args: &Args) -> Result<()> {
                     let api = owner.api.clone();
                     let shared = engine.clone();
                     delay_job = Some(tokio::spawn(async move {
-                        match api.delay_all_nodes().await {
+                        match clash_client_core::runtime::diagnostics::track("delay",true,api.delay_all_nodes()).await {
                             Ok(delays) => {
                                 shared.lock().await.invalidate_views();
                                 if !delays.is_empty()

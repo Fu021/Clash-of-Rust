@@ -246,6 +246,7 @@ impl App {
                     platform::host_network::HolderScope::CurrentUser,
                 )
                 .await;
+                let had_engine = engine.is_some();
                 let engine = if let Some(engine) = engine {
                     tokio::time::timeout(Duration::from_secs(5), engine.lock_owned())
                         .await
@@ -257,28 +258,54 @@ impl App {
                     .as_ref()
                     .filter(|engine| engine.running())
                     .map(|engine| engine.api.clone());
-                let local = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-                    let root = match &engine {
-                        Some(engine) => engine.store.root.clone(),
-                        None => Store::default_root()?,
+                let root = match &engine {
+                    Some(engine) => engine.store.root.clone(),
+                    None => Store::default_root().map_err(|e| format!("{e:#}"))?,
+                };
+                let measurements = engine
+                    .as_ref()
+                    .map(|engine| engine.api.measurement_diagnostics());
+                let remote = engine.as_ref().and_then(|e| e.diagnostic_remote());
+                let local = match &engine {
+                    Some(engine) if remote.is_none() => {
+                        engine.log_snapshot().map_err(|e| format!("{e:#}"))
+                    }
+                    None if had_engine => Err("读取后台日志超过 5 秒".into()),
+                    _ => Err("后台尚未就绪".into()),
+                };
+                drop(engine);
+                let read = async move {
+                    use clash_client_runtime::control::Command;
+                    let Some(remote) = remote else {
+                        return (local, None);
                     };
-                    let logs = match &engine {
-                        Some(engine) => engine.log_snapshot().map_err(|error| format!("{error:#}")),
-                        None => Err("后台未就绪或读取超时".into()),
+                    let deadline = Duration::from_secs(5);
+                    let (logs, details) = tokio::join!(
+                        tokio::time::timeout(
+                            deadline,
+                            remote.request::<Vec<String>>(Command::Logs { clear: false })
+                        ),
+                        tokio::time::timeout(
+                            deadline,
+                            remote.request::<serde_json::Value>(Command::RuntimeDiagnostics)
+                        )
+                    );
+                    let logs = match logs {
+                        Ok(result) => result.map_err(|e| format!("{e:#}")),
+                        Err(_) => Err("读取后台日志超过 5 秒".into()),
                     };
-                    let measurements = engine
-                        .as_ref()
-                        .map(|engine| engine.api.measurement_diagnostics())
-                        .unwrap_or_default();
-                    Ok((root, logs, measurements))
-                });
-                let (paths, local) = tokio::join!(
-                    clash_client_core::api::connection_paths(api.as_ref()),
-                    local
-                );
-                let (root, logs, measurements) = local
-                    .map_err(|error| format!("{error:#}"))?
-                    .map_err(|error| format!("{error:#}"))?;
+                    (
+                        logs,
+                        Some(
+                            details
+                                .ok()
+                                .and_then(Result::ok)
+                                .unwrap_or_else(|| json!({"state":"unavailable"})),
+                        ),
+                    )
+                };
+                let (paths, (logs, owner)) =
+                    tokio::join!(clash_client_core::api::connection_paths(api.as_ref()), read);
                 tokio::task::spawn_blocking(move || -> anyhow::Result<(String, Option<String>)> {
                     let mut context = context;
                     context["desktop_startup"]["autostart"] = match platform::autostart_enabled() {
@@ -290,7 +317,12 @@ impl App {
                         context["desktop_startup"]["linux"] =
                             platform::desktop_startup_diagnostics();
                     }
-                    context["measurements"] = json!(measurements);
+                    if let Some(owner) = owner {
+                        context["backend_diagnostics"] = owner;
+                    }
+                    if let Some(measurements) = measurements {
+                        context["measurements"] = json!(measurements);
+                    }
                     context["connection_paths"] = paths;
                     context["outbound_dial_failures"] =
                         clash_client_core::api::dial_attempts(logs.as_deref().ok());

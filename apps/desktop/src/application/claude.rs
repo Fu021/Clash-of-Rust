@@ -816,6 +816,7 @@ mod tests {
             selected_node: None,
             profile_edit: false,
             scope: Scope::Claude,
+            recovery_failed: false,
             start_requested: false,
             settings: app.settings.clone(),
             profiles: None,

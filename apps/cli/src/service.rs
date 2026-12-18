@@ -97,7 +97,7 @@ fn system(args: &[&str]) -> Result<()> {
         .args(args)
         .status()
         .context("无法调用 systemctl --user；请在有用户会话的终端配置后台自启")?;
-    ensure!(status.success(), "systemctl --user 操作失败");
+    ensure!(status.success(), "systemctl {} ({status})", args.join(" "));
     Ok(())
 }
 #[cfg(unix)]

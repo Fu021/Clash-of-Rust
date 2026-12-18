@@ -15,9 +15,6 @@ pub(crate) enum LogMessage {
     ActionFailed(String),
     NodesUnreachable,
     StatusRefreshFailed(String),
-    SubscriptionUpdateFailed,
-    SubscriptionDownloadFailed(String),
-    SubscriptionPrepareFailed,
 }
 
 impl From<String> for LogMessage {
@@ -40,18 +37,6 @@ impl LogMessage {
             Self::NodesUnreachable => messages::nodes_unreachable(language).into(),
             Self::StatusRefreshFailed(detail) => {
                 messages::status_refresh_failed(language, error_message::localize(detail, language))
-            }
-            Self::SubscriptionUpdateFailed => {
-                messages::scheduled_subscription_update_failed(language).into()
-            }
-            Self::SubscriptionDownloadFailed(detail) => {
-                messages::scheduled_subscription_download_failed(
-                    language,
-                    error_message::localize(detail, language),
-                )
-            }
-            Self::SubscriptionPrepareFailed => {
-                messages::scheduled_subscription_prepare_failed(language).into()
             }
         }
     }
@@ -376,7 +361,9 @@ mod tests {
             ("WARN".into(), LogMessage::NodesUnreachable),
             (
                 "WARN".into(),
-                LogMessage::SubscriptionDownloadFailed("provider 原始错误".into()),
+                LogMessage::ActionFailed(
+                    "订阅定时下载失败，已保留原配置与运行状态：provider 原始错误".into(),
+                ),
             ),
             (
                 "WARN".into(),
@@ -388,7 +375,7 @@ mod tests {
         assert_eq!(english[0].1, "订阅定时更新失败，已保留原配置");
         assert_eq!(
             english[1].1,
-            "Scheduled subscription download failed; configuration and connection preserved: provider 原始错误"
+            "Scheduled subscription download failed. Configuration and running state retained: provider 原始错误"
         );
         assert!(english[2].1.starts_with("All nodes remain unreachable"));
         let chinese = logs(&entries, "WARN", "订阅", Language::SimplifiedChinese);
@@ -433,21 +420,21 @@ mod tests {
                 "Protection rollback failed: VPN authorization timed out\nprovider: 東京",
             ),
             (
-                LogMessage::SubscriptionDownloadFailed(
-                    "订阅格式不兼容，请选择 Mihomo/Clash Meta YAML 订阅".into(),
+                LogMessage::ActionFailed(
+                    "订阅定时下载失败，已保留原配置与运行状态：订阅格式不兼容，请选择 Mihomo/Clash Meta YAML 订阅".into(),
                 ),
                 "订阅定时下载失败，已保留原配置与运行状态：订阅格式不兼容，请选择 Mihomo/Clash Meta YAML 订阅",
-                "Scheduled subscription download failed; configuration and connection preserved: Incompatible subscription; use a Mihomo/Clash Meta YAML subscription",
+                "Scheduled subscription download failed. Configuration and running state retained: Incompatible subscription; use a Mihomo/Clash Meta YAML subscription",
             ),
             (
-                LogMessage::SubscriptionUpdateFailed,
+                LogMessage::ActionFailed("订阅定时更新失败，已保留原配置与运行状态".into()),
                 "订阅定时更新失败，已保留原配置与运行状态",
-                "Scheduled subscription update failed; configuration and connection preserved",
+                "Scheduled subscription update failed; the previous configuration and running state were retained",
             ),
             (
-                LogMessage::SubscriptionPrepareFailed,
+                LogMessage::ActionFailed("订阅定时更新失败，已保留原配置".into()),
                 "订阅定时更新失败，已保留原配置",
-                "Scheduled subscription update failed; configuration preserved",
+                "Scheduled subscription update failed. Previous configuration retained",
             ),
         ] {
             assert_eq!(message.display(Language::SimplifiedChinese), chinese);
@@ -460,12 +447,9 @@ mod tests {
         let detail = "订阅格式不兼容，请选择 Mihomo/Clash Meta YAML 订阅";
         let raw = "[observed_at=12:00] [客户端] 配置已导入/更新";
         let chinese = format!("订阅定时下载失败，已保留原配置与运行状态：{detail}");
-        let english = "Scheduled subscription download failed; configuration and connection preserved: Incompatible subscription; use a Mihomo/Clash Meta YAML subscription";
+        let english = "Scheduled subscription download failed. Configuration and running state retained: Incompatible subscription; use a Mihomo/Clash Meta YAML subscription";
         let entries = VecDeque::from([
-            (
-                "WARN".into(),
-                LogMessage::SubscriptionDownloadFailed(detail.into()),
-            ),
+            ("WARN".into(), LogMessage::ActionFailed(chinese.clone())),
             ("INFO".into(), LogMessage::Raw(raw.into())),
         ]);
         let original = entries.clone();

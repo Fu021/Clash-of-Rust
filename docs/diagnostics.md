@@ -64,6 +64,16 @@ Windows CI 的[旧/新安装器对照](workflows/install-validation.md#平台范
 
 报告不包含完整命令行、环境变量正文、D-Bus 连接地址或自启动文件正文。`desktop_environment` 仅保留识别到的 COSMIC、GNOME 等固定标签，未知值不原样导出。注册项是有界 D-Bus 标识，不包含订阅或控制凭据。自启动配置存在不证明登录会话实际传入了后台参数；原生对象创建成功也不能反推托盘从未故障。旧报告缺少这些字段时保持未知，不凭“内核启动成功”或没有错误条幅认定托盘就绪。排查入口及行为见[静默自启动与托盘告警](agent-failures/desktop.md#静默自启动与托盘告警)。
 
+## 日志采集和任务历史
+
+先看 `data.core_logs.state`。只有 `collected` 表示成功读取缓冲，内容可以为空。`unavailable` 表示未就绪、读取失败或超时，桌面报告另见 `context.log_error`。`not_sampled`、`not_requested` 表示未采样或未请求，`withheld` 表示凭据文件无法用于脱敏。桌面缓冲最多 500 条，单条 1000 字符。Android 保留最近 300 条，内核消息正文最多 8192 字符。报告另按 64 KiB 截取缓冲末尾。
+
+`data.runtime_diagnostics` 来自当前进程，CLI 在线保存时取后台快照。桌面附加到独立后台时，后台快照另见 `data.context.backend_diagnostics`。旧后台不支持该查询时仍可读取日志。
+
+- `log_stream` 记录控制器日志流连接、最近接收与失败时间、失败阶段、重连次数。主动停止采集不算断流。`dropped_count` 统计丢弃的帧和队列消息，`truncated_count` 统计截短的消息，`evicted_count` 统计缓冲淘汰。桌面另记标准输出和错误输出的读取异常。
+- `tasks` 按订阅、Geo、测速、检查更新各保留最近 6 次任务。包含触发方式、开始时间、耗时、阶段和结果，按实际路径补充重试数、错误分类和恢复结果。测速任务完成时，节点结果另见[测速记录](#测速记录)。`active` 为采样时正在执行的任务，`client_events` 保留最近 32 条桌面启动、停止、配置和失败事件。进程退出后这些内存记录会丢失。
+- `last_exit` 记录最近观察到的内核退出。桌面还将最近一次运行中意外退出写入 `core-exit.json`，离线导出见 `data.local_evidence.last_unexpected_exit`。对照启动和观察时间、退出码、Unix 信号、当时任务及网络恢复结果。最近 8 条错误只保存类别，不落盘原始日志。
+
 ## 内核启动与 macOS 网络助手
 
 桌面和 `cor diagnose`（含 `--offline`）从 `data.local_evidence.core_startup` 读取最近一次已完成的本机启动尝试，从 `last_core_startup_failure` 读取最近一次失败。重试成功会更新前者并保留后者。用各自的 `started_at` 和 `version` 对照故障时间。记录含代理模式、Claude 保护状态、后台或更新重启标记、阶段起点与耗时。后台或导出进程退出前尚未写出的结果无法从该文件恢复。
@@ -145,6 +155,8 @@ Linux 的桌面导出及 `cor diagnose`／`--offline` 另保存：
 状态分类依据固定依赖 mihomo `v1.19.34` 的 [`getProxyDelay`](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/hub/route/proxies.go) 和 [provider 路由](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/hub/route/provider.go)；后续升级须同时核对这些语义。
 
 ## Android 现场
+
+平台快照中的 `vpn.failures` 保留最近 12 条建立连接、停止转发、关闭接口或同步保护失败的时间、阶段和异常类型。`incident_notifications` 提供通知投递结果、拒绝和限频计数。
 
 平台摘要另外记录活动网络是否为 VPN、是否通过系统验证、最多八个底层网络的类型、DNS 地址族数量、Android 10 起的 MTU 和 Android 9 起的私人 DNS 状态；系统不支持的字段不会出现。不记录 DNS 地址、Wi-Fi 名称、网络标识或私人 DNS 主机名；系统验证失败和私人 DNS 开启都只是观察结果，不能单独作为断网原因。
 

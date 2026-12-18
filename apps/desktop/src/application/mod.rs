@@ -389,7 +389,7 @@ enum Message {
     Action(Action),
     Finished(Box<Reply>),
     UpdateGeo,
-    GeoFinished(Result<(), String>),
+    GeoFinished(Result<(), (String, bool)>),
     CheckUpdate,
     UpdateChecked(u64, Result<update::Check<update::Available>, String>),
     InstallUpdateConfirmed(String),
@@ -878,13 +878,13 @@ impl App {
         ) && !self.working
             && self.queued_actions.is_empty()
         {
-            self.check_update()
+            self.check_update(true)
         } else {
             Task::none()
         }
     }
 
-    fn check_update(&mut self) -> Task<Message> {
+    fn check_update(&mut self, scheduled: bool) -> Task<Message> {
         if self.exiting
             || self.settings.claude_protection.is_some()
             || self.claude.protection_pending.is_some()
@@ -901,9 +901,13 @@ impl App {
         let id = self.updates.check_id;
         Task::perform(
             async move {
-                update::check_with_prereleases(proxy_port, include_prereleases)
-                    .await
-                    .map_err(|error| error.to_string())
+                clash_client_core::runtime::diagnostics::track(
+                    "update_check",
+                    scheduled,
+                    update::check_with_prereleases(proxy_port, include_prereleases),
+                )
+                .await
+                .map_err(|error| error.to_string())
             },
             move |result| Message::UpdateChecked(id, result),
         )
@@ -1378,7 +1382,7 @@ impl App {
                     }
                 }
             }
-            Message::CheckUpdate => return self.check_update(),
+            Message::CheckUpdate => return self.check_update(false),
             Message::UpdateChecked(id, result) => {
                 if id == self.updates.check_id && self.updates.checking {
                     match &result {
@@ -1923,8 +1927,8 @@ impl App {
                     async move {
                         let result = Engine::update_geo_shared(&engine)
                             .await
-                            .map_err(|error| format!("{error:#}"));
-                        if let Err(error) = &result {
+                            .map_err(|error| clash_client_core::geodata::Restore::notice(&error));
+                        if let Err((error, _)) = &result {
                             engine.lock().await.record_failure(error);
                         }
                         result
@@ -1945,7 +1949,8 @@ impl App {
                             false,
                         );
                     }
-                    Err(error) => self.show_notice(format!("Geo 更新失败：{error}"), true),
+                    Err((error, true)) => self.show_critical(error),
+                    Err((error, false)) => self.show_notice(error, true),
                 }
                 return self.dispatch(Action::Refresh);
             }
@@ -2002,7 +2007,13 @@ impl App {
                         Abortable::new(
                             async move {
                                 let api = engine.lock().await.api.clone();
-                                api.delay(&node).await.map_err(|e| format!("{e:#}"))
+                                clash_client_core::runtime::diagnostics::track(
+                                    "delay",
+                                    false,
+                                    api.delay(&node),
+                                )
+                                .await
+                                .map_err(|e| format!("{e:#}"))
                             },
                             registration,
                         )
@@ -2073,9 +2084,13 @@ impl App {
                         let task = Abortable::new(
                             async move {
                                 let api = engine.lock().await.api.clone();
-                                api.delay_group_with(&group, |name, delay| {
-                                    let _ = tx.send((name.to_owned(), delay));
-                                })
+                                clash_client_core::runtime::diagnostics::track(
+                                    "delay",
+                                    false,
+                                    api.delay_group_with(&group, |name, delay| {
+                                        let _ = tx.send((name.to_owned(), delay));
+                                    }),
+                                )
                                 .await
                                 .map_err(|e| format!("{e:#}"))
                             },
@@ -2287,9 +2302,13 @@ impl App {
                         Abortable::new(
                             async move {
                                 let api = engine.lock().await.api.clone();
-                                api.delay_all_nodes()
-                                    .await
-                                    .map_err(|error| format!("{error:#}"))
+                                clash_client_core::runtime::diagnostics::track(
+                                    "delay",
+                                    true,
+                                    api.delay_all_nodes(),
+                                )
+                                .await
+                                .map_err(|error| format!("{error:#}"))
                             },
                             registration,
                         )
@@ -2587,7 +2606,7 @@ impl App {
                     .as_ref()
                     .and_then(|snapshot| snapshot.subscription_failure.as_ref())
                     .filter(|failure| self.snapshot.subscription_failure.as_ref() != Some(failure))
-                    .map(|failure| failure.message.clone());
+                    .cloned();
                 if !self.geo_status.is_empty()
                     && !reply.geo_status.is_empty()
                     && self.geo_status != reply.geo_status
@@ -2861,7 +2880,11 @@ impl App {
                             self.profile_editor = None;
                         }
                         if let Some(error) = subscription_failure {
-                            self.show_notice(error, true);
+                            if error.critical {
+                                self.show_critical(error.message);
+                            } else {
+                                self.show_notice(error.message, true);
+                            }
                         } else if !notice.is_empty() {
                             if self.notice_network_recovery {
                                 self.show_notice_followup(notice, false);
@@ -2872,7 +2895,11 @@ impl App {
                     }
                     Err(error) => {
                         if !core_failed {
-                            self.show_notice(error, true);
+                            if reply.recovery_failed {
+                                self.show_critical(error);
+                            } else {
+                                self.show_notice(error, true);
+                            }
                         }
                     }
                 }
@@ -4031,6 +4058,7 @@ mod async_state_tests {
             profile_updated: false,
             selected_node: None,
             scope: Scope::Home,
+            recovery_failed: false,
             start_requested: true,
             settings: app.settings.clone(),
             profiles: None,
@@ -4064,6 +4092,7 @@ mod async_state_tests {
             profile_updated: false,
             selected_node: None,
             scope: Scope::Other,
+            recovery_failed: false,
             start_requested: false,
             settings: app.settings.clone(),
             profiles: None,
@@ -4089,6 +4118,7 @@ mod async_state_tests {
             profile_updated: false,
             selected_node: None,
             scope: Scope::Home,
+            recovery_failed: false,
             start_requested: true,
             settings: app.settings.clone(),
             profiles: None,

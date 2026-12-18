@@ -35,6 +35,9 @@ where
         {
             return Err(failure(attempt, last, Some(elapsed)));
         }
+        if attempt > 0 {
+            crate::runtime::diagnostics::retry();
+        }
         match tokio::time::timeout_at(deadline, operation()).await {
             Ok(Ok(value)) => return Ok(value),
             Ok(Err(error)) => last = Some(error),

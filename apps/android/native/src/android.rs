@@ -24,6 +24,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use clash_mobile_runtime::{NativeHost, Session, Snapshot, core};
+use core::runtime::diagnostics::{self, Task as DiagnosticTask};
 use core::{api, config, model::contains_query, proxy_order, rule_manager};
 use futures_util::{StreamExt, stream};
 use jni::{
@@ -760,6 +761,7 @@ enum Update {
     Subscription(
         u64,
         core::subscription::schedule::PendingUpdate,
+        DiagnosticTask,
         Result<(String, Option<String>)>,
     ),
     DelayProgress(u64, DelayScope, String, u32),
@@ -802,7 +804,7 @@ enum Update {
         std::result::Result<core::network_tools::Report, String>,
     ),
     Log(String, String),
-    Geo(u64, std::result::Result<tempfile::TempDir, String>),
+    Geo(u64, DiagnosticTask, Result<tempfile::TempDir>),
     Checked(
         u64,
         std::result::Result<core::update::Check<core::update::Package>, String>,
@@ -1086,7 +1088,7 @@ async fn open_session(
                     let root = startup.root.clone();
                     let context = json!({
                         "error": error.clone(),
-                        "events": incidents.clone(),
+                        "events": incidents.clone(),"log_state":"not_sampled",
                         "platform": native.request(json!({"op":"diagnostics"}))
                             .map_err(|error| format!("{error:#}")),
                     });
@@ -1268,6 +1270,7 @@ async fn run_loop(
     let geo_gate = RequestGate::default();
     let mut geo_job: Option<tokio::task::JoinHandle<()>> = None;
     let mut log_port = 0;
+    let mut core_observed_at = state.session.running.then(core::support::timestamp);
     let mut last_delay = std::time::Instant::now();
     let mut subscription_schedule = core::subscription::schedule::Schedule::default();
     let mut subscription_job: Option<tokio::task::JoinHandle<()>> = None;
@@ -1477,7 +1480,7 @@ async fn run_loop(
                         update_schedule.checked(std::time::Instant::now());
                         state.update_generation = state.update_generation.wrapping_add(1);
                         state.update_confirmation = None;
-                        update_job=Some(start_update_check(state.session.settings.download_ports(),state.session.settings.update_prereleases,state.update_generation,updates.clone()));
+                        update_job=Some(start_update_check(false,state.session.settings.download_ports(),state.session.settings.update_prereleases,state.update_generation,updates.clone()));
                     }
                 } else if intent==MobileIntent::InstallUpdate {
                     if request.b == "cancel" {
@@ -1523,12 +1526,14 @@ async fn run_loop(
                         let port=state.session.running.then_some(state.session.settings.download_ports());
                         let send=updates.clone();
                         geo_job=Some(tokio::spawn(async move {
-                            let result=async {
+                            let mut task=DiagnosticTask::start("geo",false);
+                            task.stage("download");
+                            let result=task.run(async {
                                 let staged=tempfile::Builder::new().prefix(".geo-download-").tempdir_in(&runtime)?;
                                 core::geodata::download_geo(staged.path(),port).await?;
                                 Ok::<_,anyhow::Error>(staged)
-                            }.await.map_err(|e|format!("{e:#}"));
-                            let _=send.send(Update::Geo(ticket, result)).await;
+                            }).await;
+                            let _=send.send(Update::Geo(ticket, task,result)).await;
                         }));
                     }
                 } else if matches!(intent, MobileIntent::SiteStart | MobileIntent::SiteRetest | MobileIntent::SiteProbe) {
@@ -1691,7 +1696,7 @@ async fn run_loop(
                         Err(error) => {
                             state.notice = format!("{error:#}");
                             state.notice_error = true;
-                            state.notice_critical = intent == MobileIntent::RestartCore;
+                            state.notice_critical = intent == MobileIntent::RestartCore || error.downcast_ref::<config::documents::Recovery>().is_some_and(|r|r.critical());
                             log::error!("{}",state.notice);
                             state.logs.push_back(("ERROR".into(), LogMessage::ActionFailed(state.notice.clone())));
                         }
@@ -1910,7 +1915,7 @@ async fn run_loop(
                                 }
                                 Err(error) => {
                                     if silent {
-                                        log::warn!("Scheduled speed test failed: {error}");
+                                        state.logs.push_back(("WARN".into(),LogMessage::ActionFailed(format!("定时测速失败：{error}"))));
                                     } else {
                                         set_notice(
                                             &mut state,
@@ -2028,7 +2033,7 @@ async fn run_loop(
                         }
                     }
                     Some(Update::Log(level,message)) => state.logs.push_back((level,message.into())),
-                    Some(Update::Geo(ticket, result)) if geo_gate.finish(ticket) => {
+                    Some(Update::Geo(ticket,mut task, result)) if geo_gate.finish(ticket) => {
                         state.geo_updating = false;
                         geo_job = None;
                         if state.protection_change.is_some() || state.session.settings.claude_protection.is_some()
@@ -2042,22 +2047,25 @@ async fn run_loop(
                         if let Some(job) = refresh_job.take() { job.abort(); }
                         refresh_generation += 1;
                         refresh_requested = true;
-                        match result.and_then(|staged|state.session.install_geo(staged.path()).map_err(|e|format!("{e:#}"))) {
+                        let result=result.and_then(|staged|{task.stage("install");state.session.install_geo(staged.path())});
+                        task.result(&result);
+                        match result {
                             Ok(manifest)=> {
                                 cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
                                 state.geo=Some(manifest.display_status());
                                 let message = state.presentation_language.text("Geo 数据已更新", "Geo data updated").into();
                                 set_notice(&mut state, message, false, false, false);
                             },
-                            Err(error)=>{set_notice(&mut state, format!("Geo 更新失败：{error}"), true, false, false);},
+                            Err(error)=>{let (message,critical)=core::geodata::Restore::notice(&error);set_notice(&mut state,message,true,critical,false);},
                         }
                     }
-                    Some(Update::Subscription(generation, pending, result)) if generation == subscription_generation => {
+                    Some(Update::Subscription(generation, pending, mut task,result)) if generation == subscription_generation => {
                         subscription_job = None;
                         if !profile_gate.busy() && state.protection_change.is_none() {
                             match result {
-                                Ok((raw, usage)) => match state.session.update_subscription(&pending, raw, usage) {
+                                Ok((raw, usage)) => {task.stage("apply");match state.session.update_subscription(&pending, raw, usage) {
                                     Ok(true) => {
+                                        task.finish("succeeded");
                                         network_generation = network_generation.wrapping_add(1);
                                         if let Some(job) = network_job.take() { job.abort(); }
                                         cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
@@ -2069,17 +2077,13 @@ async fn run_loop(
                                         refresh_requested = true;
                                         immediate = true;
                                     }
-                                    Ok(false) => {}
-                                    Err(_) => state.logs.push_back(("WARN".into(), LogMessage::SubscriptionUpdateFailed)),
-                                },
-                                Err(error) => {
-                                    if pending.is_current(&state.session.settings, &state.session.profiles, &state.session.store).unwrap_or(false)
-                                        && let Some(message) = core::subscription::format_notice(&error) {
-                                        state.notice = LogMessage::SubscriptionDownloadFailed(message)
-                                            .display(config::Language::SimplifiedChinese);
-                                        state.notice_error = true;
-                                    }
-                                    state.logs.push_back(("WARN".into(), LogMessage::SubscriptionDownloadFailed(error.to_string())));
+                                    Ok(false) => task.finish("superseded"),
+                                    Err(error) =>subscription_error(&mut state,task,"apply",error),
+                                }},
+                                Err(error) =>match pending.is_current(&state.session.settings,&state.session.profiles,&state.session.store){
+                                    Ok(true)=>subscription_error(&mut state,task,"download",error),
+                                    Ok(false)=>task.finish("superseded"),
+                                    Err(error)=>subscription_error(&mut state,task,"prepare",error),
                                 },
                             }
                         }
@@ -2151,14 +2155,16 @@ async fn run_loop(
                                 subscription_generation = subscription_generation.wrapping_add(1);
                                 let generation = subscription_generation;
                                 subscription_job = Some(tokio::spawn(async move {
-                                    let result = async {
+                                    let mut task=DiagnosticTask::start("subscription",true);
+                                    task.stage("download");
+                                    let result = task.run(async {
                                         let url = core::probe::validate_url(&pending.profile.source)?;
                                         core::subscription::download_routes(&url, &core::network::download_routes(port, None)).await
-                                    }.await;
-                                    let _ = sender.send(Update::Subscription(generation, pending, result)).await;
+                                    }).await;
+                                    let _ = sender.send(Update::Subscription(generation, pending, task,result)).await;
                                 }));
                             }
-                            Err(_) => state.logs.push_back(("WARN".into(), LogMessage::SubscriptionPrepareFailed)),
+                            Err(error)=>subscription_error(&mut state,DiagnosticTask::start("subscription",true),"prepare",error),
                         }
                     }
                 }
@@ -2169,7 +2175,7 @@ async fn run_loop(
                     update_schedule.checked(std::time::Instant::now());state.update_busy=true;state.update_downloading=false;state.update_status=UpdateStatus::Checking;
                     state.update_generation = state.update_generation.wrapping_add(1);
                     state.update_confirmation = None;
-                    update_job=Some(start_update_check(state.session.settings.download_ports(),state.session.settings.update_prereleases,state.update_generation,updates.clone()));
+                    update_job=Some(start_update_check(true,state.session.settings.download_ports(),state.session.settings.update_prereleases,state.update_generation,updates.clone()));
                 }
                 let minutes=state.session.settings.delay_interval_minutes;
                 if state.session.running && minutes>0
@@ -2268,7 +2274,27 @@ async fn run_loop(
                     restore_protection = !restore_saved_protection(&mut state);
                 }
             }
+            if state.session.running && core_observed_at.is_none() {
+                core_observed_at = Some(core::support::timestamp());
+            }
             if was_running && !state.session.running {
+                let errors: Vec<_> = state
+                    .logs
+                    .iter()
+                    .rev()
+                    .filter(|(level, _)| level == "ERROR" || level == "FATAL")
+                    .take(8)
+                    .map(|(_, line)| {
+                        format!(
+                            "[error] {}",
+                            line.display(config::Language::SimplifiedChinese)
+                        )
+                    })
+                    .collect();
+                diagnostics::record_exit(
+                    json!({"kind":"unexpected","first_observed_at":core_observed_at.take(),
+                    "vpn":state.session.vpn,"recent_errors":diagnostics::error_tail(errors.iter().rev().map(String::as_str))}),
+                );
                 cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
                 set_notice(
                     &mut state,
@@ -2406,6 +2432,7 @@ async fn run_loop(
         if log_port != state.session.settings.controller_port {
             if let Some(job) = log_job.take() {
                 job.abort();
+                diagnostics::stream(|s| s.stopped());
             }
             log_port = state.session.settings.controller_port;
             let api = state.session.api.clone();
@@ -2414,7 +2441,20 @@ async fn run_loop(
                 loop {
                     if let Ok(mut response) = api.logs().await {
                         let mut frames = core::runtime::logging::LogFrames::default();
-                        while let Ok(Some(chunk)) = response.chunk().await {
+                        diagnostics::stream(|s| s.opened());
+                        loop {
+                            let chunk = match response.chunk().await {
+                                Ok(Some(chunk)) => chunk,
+                                end => {
+                                    diagnostics::stream(|s| {
+                                        s.failed(if end.is_err() { "read" } else { "eof" })
+                                    });
+                                    break;
+                                }
+                            };
+                            diagnostics::stream(|s| {
+                                s.last_received_at = Some(core::support::timestamp())
+                            });
                             frames.push(&chunk, |line| {
                                 if let Ok(value) = serde_json::from_slice::<Value>(line) {
                                     let level = value["type"]
@@ -2422,20 +2462,28 @@ async fn run_loop(
                                         .unwrap_or("info")
                                         .to_uppercase()
                                         .replace("WARNING", "WARN");
-                                    let text: String = value["payload"]
-                                        .as_str()
-                                        .unwrap_or("")
-                                        .chars()
-                                        .take(8192)
-                                        .collect();
+                                    let raw = value["payload"].as_str().unwrap_or("");
+                                    let text: String = raw.chars().take(8192).collect();
+                                    if text.len() < raw.len() {
+                                        diagnostics::stream(|s| s.truncated_count += 1);
+                                    }
                                     let time = core::support::timestamp();
-                                    let _ = send.try_send(Update::Log(
-                                        level,
-                                        format!("[observed_at={time}] {text}"),
-                                    ));
+                                    if send
+                                        .try_send(Update::Log(
+                                            level,
+                                            format!("[observed_at={time}] {text}"),
+                                        ))
+                                        .is_err()
+                                    {
+                                        diagnostics::stream(|s| s.dropped_count += 1);
+                                    }
+                                } else {
+                                    diagnostics::stream(|s| s.dropped_count += 1);
                                 }
                             });
                         }
+                    } else {
+                        diagnostics::stream(|s| s.failed("connect"));
                     }
                     tokio::time::sleep(Duration::from_secs(2)).await;
                 }
@@ -2443,6 +2491,7 @@ async fn run_loop(
         }
         while state.logs.len() > 300 {
             state.logs.pop_front();
+            diagnostics::stream(|s| s.evicted_count += 1);
         }
         if !state.visible
             && state.notice_error
@@ -2452,7 +2501,10 @@ async fn run_loop(
             if let Err(error) = state.session.native.request(json!({
                 "op":"notify-incident","critical":state.notice_critical
             })) {
-                log::warn!("Incident notification unavailable: {error:#}");
+                state.logs.push_back((
+                    "WARN".into(),
+                    LogMessage::ActionFailed(format!("后台通知发送失败：{error:#}")),
+                ));
             }
             state.issue_events.push_back(core::support::incident(
                 &state.notice,
@@ -2540,7 +2592,10 @@ async fn run_loop(
                     "op":"notify-incident","critical":notice_critical
                 }))
             {
-                log::warn!("Incident notification unavailable: {error:#}");
+                state.logs.push_back((
+                    "WARN".into(),
+                    LogMessage::ActionFailed(format!("后台通知发送失败：{error:#}")),
+                ));
             }
             if !system_notice || record_system_notice {
                 state.issue_events.push_back(
@@ -2629,6 +2684,7 @@ async fn run_loop(
     drop(rollback_dns_job);
     if let Some(job) = log_job {
         job.abort();
+        diagnostics::stream(|s| s.stopped());
     }
     for job in delay_jobs.into_values() {
         job.abort();
@@ -2649,6 +2705,7 @@ async fn run_loop(
 }
 
 fn start_update_check(
+    scheduled: bool,
     port: core::network::DownloadPorts,
     include_prereleases: bool,
     generation: u64,
@@ -2662,11 +2719,15 @@ fn start_update_check(
         } else {
             "android-x64.apk"
         };
-        let result = core::update::check_with_prereleases(
-            core::VERSION,
-            suffix,
-            Some(port),
-            include_prereleases,
+        let result = diagnostics::track(
+            "update_check",
+            scheduled,
+            core::update::check_with_prereleases(
+                core::VERSION,
+                suffix,
+                Some(port),
+                include_prereleases,
+            ),
         )
         .await;
         let _ = send
@@ -3728,7 +3789,7 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
             .into();
         }
         MobileIntent::UpdateProfile => {
-            session.update_profile(&a).await?;
+            diagnostics::track("subscription", false, session.update_profile(&a)).await?;
             state.notice = language.text("订阅已更新", "Subscription updated").into();
         }
         MobileIntent::CloseConnection => {
@@ -4263,6 +4324,22 @@ fn bytes(value: u64) -> String {
         format!("{size:.1} {}", units[index])
     }
 }
+fn subscription_error(
+    state: &mut State,
+    mut task: DiagnosticTask,
+    stage: &'static str,
+    error: anyhow::Error,
+) {
+    task.stage(stage);
+    let (message, critical) = core::subscription::scheduled_failure(stage, &error);
+    task.result(&Err::<(), _>(error));
+    state.logs.push_back((
+        if critical { "ERROR" } else { "WARN" }.into(),
+        LogMessage::ActionFailed(message.clone()),
+    ));
+    set_notice(state, message, true, critical, false);
+}
+
 fn set_notice(
     state: &mut State,
     message: String,
@@ -4329,7 +4406,9 @@ fn start_delay(
     let key = scope.clone();
     let handle = tokio::spawn(async move {
         if matches!(scope, DelayScope::PeriodicAll) {
-            let result = api.delay_all_nodes().await.map_err(|e| format!("{e:#}"));
+            let result = diagnostics::track("delay", true, api.delay_all_nodes())
+                .await
+                .map_err(|e| format!("{e:#}"));
             let _ = send.send(Update::Delays(generation, scope, result)).await;
             return;
         }
@@ -4339,12 +4418,15 @@ fn start_delay(
             let mut report = |name: &str, delay: u32| {
                 let _ = tx.send((name.to_owned(), delay));
             };
-            match task_scope {
-                DelayScope::All => api.delay_all_nodes_with(&mut report).await,
-                DelayScope::Group(name) => api.delay_group_with(&name, &mut report).await,
-                DelayScope::Node(name) => api.delay_node_with(&name, &mut report).await,
-                DelayScope::PeriodicAll => unreachable!(),
-            }
+            diagnostics::track("delay", false, async {
+                match task_scope {
+                    DelayScope::All => api.delay_all_nodes_with(&mut report).await,
+                    DelayScope::Group(name) => api.delay_group_with(&name, &mut report).await,
+                    DelayScope::Node(name) => api.delay_node_with(&name, &mut report).await,
+                    DelayScope::PeriodicAll => unreachable!(),
+                }
+            })
+            .await
             .map_err(|e| format!("{e:#}"))
         };
         tokio::pin!(task);

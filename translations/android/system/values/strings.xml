@@ -98,4 +98,7 @@
     <string name="android_operation_unknown">Unknown Android operation: %1$s</string>
     <string name="notification_permission_denied">Notification permission was not granted. Claude protection notifications cannot be shown.</string>
     <string name="notification_test_message">Meow!</string>
+    <string name="vpn_stop_failed">Could not stop TUN forwarding. Check VPN status.</string>
+    <string name="vpn_close_failed">Could not close the VPN interface. Check VPN status.</string>
+    <string name="vpn_protection_sync_failed">Could not sync protection after VPN disconnect. Check protection status.</string>
 </resources>

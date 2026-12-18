@@ -179,14 +179,18 @@ impl Engine {
             }
             return engine.import(name, source, existing).await;
         }
-        Self::import_remote_with(
-            shared,
-            name,
-            source,
-            existing,
-            expect_current,
-            disconnected,
-            |url, port| async move { crate::subscription::download(&url, port).await },
+        diagnostics::track(
+            "subscription",
+            false,
+            Self::import_remote_with(
+                shared,
+                name,
+                source,
+                existing,
+                expect_current,
+                disconnected,
+                |url, port| async move { crate::subscription::download(&url, port).await },
+            ),
         )
         .await
     }
@@ -250,6 +254,7 @@ impl Engine {
                 "订阅在下载期间已改变，已保留现有配置"
             );
         }
+        diagnostics::stage("apply");
         engine
             .import_content(name, source, existing, raw, usage)
             .await
@@ -283,9 +288,13 @@ impl Engine {
             let mut engine = shared.lock().await;
             return engine.apply_meta(remote.request(ControlCommand::Meta).await?);
         }
-        Self::download_geo_with(shared, disconnected, |path, port| async move {
-            assets::download_geo(&path, port).await.map(|_| ())
-        })
+        diagnostics::track(
+            "geo",
+            false,
+            Self::download_geo_with(shared, disconnected, |path, port| async move {
+                assets::download_geo(&path, port).await.map(|_| ())
+            }),
+        )
         .await
     }
 
@@ -316,6 +325,7 @@ impl Engine {
             .await?;
         let mut engine = shared.lock().await;
         job.ensure_current(&disconnected)?;
+        diagnostics::stage("install");
         engine.install_geo_staged(staged.path()).await
     }
 }
@@ -353,21 +363,29 @@ mod tests {
         server.await.unwrap();
         let root = tempfile::tempdir().unwrap();
         let mut owner = fixture(Store::at(root.path().into()).unwrap());
-        owner.record_subscription_format_failure(&error);
+        owner.subscription_error("download", &error);
         let first = owner.subscription_failure.clone().unwrap();
         assert!(first.message.contains("Mihomo/Clash Meta YAML"));
         assert!(first.message.contains("保留原配置与运行状态"));
         assert_eq!(owner.view_revision(), 0);
 
         owner.subscription_failure = None;
-        owner.record_subscription_format_failure(&error);
+        owner.subscription_error("download", &error);
         assert_ne!(
             owner.subscription_failure.as_ref().unwrap().revision,
             first.revision
         );
         let failure = owner.subscription_failure.clone();
-        owner.record_subscription_format_failure(&anyhow::anyhow!("连接超时"));
-        assert_eq!(owner.subscription_failure, failure);
+        owner.subscription_error("download", &anyhow::anyhow!("连接超时"));
+        assert_ne!(owner.subscription_failure, failure);
+        assert!(
+            owner
+                .subscription_failure
+                .as_ref()
+                .unwrap()
+                .message
+                .contains("连接超时")
+        );
         assert_eq!(owner.view_revision(), 0);
     }
 

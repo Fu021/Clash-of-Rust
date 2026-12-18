@@ -47,10 +47,15 @@ impl<T> Drop for Request<T> {
     }
 }
 
-fn check_update(state: &mut State) -> Result<Request<Check<Available>>> {
+fn check_update(state: &mut State, scheduled: bool) -> Result<Request<Check<Available>>> {
     let (ports, channel) = home::begin_check(state, std::time::Instant::now())?;
     Ok(Request(tokio::spawn(async move {
-        clash_client_runtime::update::check_with_prereleases(ports, channel).await
+        clash_client_core::runtime::diagnostics::track(
+            "update_check",
+            scheduled,
+            clash_client_runtime::update::check_with_prereleases(ports, channel),
+        )
+        .await
     })))
 }
 
@@ -650,7 +655,7 @@ pub async fn run(args: &Args) -> Result<()> {
                         )))
                     })));
                 }
-                Action::CheckUpdate => match check_update(&mut state) {
+                Action::CheckUpdate => match check_update(&mut state, false) {
                     Ok(job) => update_request = Some(job),
                     Err(error) => state.message = Some(format!("{error:#}")),
                 },
@@ -903,7 +908,7 @@ pub async fn run(args: &Args) -> Result<()> {
             dirty = true;
         }
         if update_request.is_none() && home::due(&mut state, std::time::Instant::now()) {
-            match check_update(&mut state) {
+            match check_update(&mut state, true) {
                 Ok(job) => update_request = Some(job),
                 Err(error) => {
                     state.updates.result =

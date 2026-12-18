@@ -98,4 +98,7 @@
     <string name="android_operation_unknown">未知 Android 操作：%1$s</string>
     <string name="notification_permission_denied">未获得系统通知权限，Claude 保护通知将无法显示</string>
     <string name="notification_test_message">喵!</string>
+    <string name="vpn_stop_failed">停止 TUN 转发失败，请检查 VPN 状态</string>
+    <string name="vpn_close_failed">关闭 VPN 接口失败，请检查 VPN 状态</string>
+    <string name="vpn_protection_sync_failed">断开 VPN 后同步保护失败，请检查保护状态</string>
 </resources>

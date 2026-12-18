@@ -1,4 +1,5 @@
 //! Bounded logs and stream framing, reusable by desktop and mobile core hosts.
+use super::diagnostics::stream;
 use std::{
     borrow::Cow,
     collections::VecDeque,
@@ -138,6 +139,8 @@ impl LogFrames {
                     entry.kind
                 };
                 append_core(logs, format!("[{kind}] {}", entry.payload));
+            } else {
+                stream(|s| s.dropped_count += 1);
             }
         });
     }
@@ -150,6 +153,7 @@ impl LogFrames {
                 if self.pending.len() + used > LOG_FRAME_LIMIT {
                     self.pending.clear();
                     self.discarding = true;
+                    stream(|s| s.dropped_count += 1);
                 } else if self.pending.is_empty() && end.is_some() {
                     emit(&chunk[..used]);
                 } else {
@@ -172,10 +176,15 @@ pub fn append(logs: &LogBuffer, message: impl Into<String>) {
     if let Ok(mut buffer) = logs.lock() {
         if buffer.len() >= LOG_LIMIT {
             buffer.pop_front();
+            stream(|s| s.evicted_count += 1);
         }
         let mut message = message.into();
+        if let Some(body) = message.strip_prefix(CLIENT_LOG_PREFIX) {
+            super::diagnostics::client_event(body);
+        }
         if let Some((end, _)) = message.char_indices().nth(1000) {
             message.truncate(end);
+            stream(|s| s.truncated_count += 1);
         }
         buffer.push_back(Arc::from(message));
     }
@@ -201,7 +210,11 @@ pub async fn read_core_logs_observing(
     let mut reader = BufReader::new(reader);
     let mut line = Vec::with_capacity(4096);
     let mut observing = true;
-    while let Ok(bytes) = reader.fill_buf().await {
+    loop {
+        let Ok(bytes) = reader.fill_buf().await else {
+            stream(|s| s.read_errors += 1);
+            break;
+        };
         if bytes.is_empty() {
             if !line.is_empty() {
                 let text = String::from_utf8_lossy(&line);

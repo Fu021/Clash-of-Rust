@@ -1496,6 +1496,7 @@ fn connection_sort_clicks_redraw_the_header_immediately_and_third_click_restores
                 profile_updated: false,
                 selected_node: None,
                 scope: Scope::Connections,
+                recovery_failed: false,
                 start_requested: false,
                 settings: app.settings.clone(),
                 profiles: None,
@@ -1569,6 +1570,7 @@ fn connection_detail_exposes_all_fields_and_copies_the_same_values() {
         profile_updated: false,
         selected_node: None,
         scope: Scope::Connections,
+        recovery_failed: false,
         start_requested: false,
         settings: app.settings.clone(),
         profiles: None,
@@ -2821,6 +2823,7 @@ fn appearance_remains_interactive_while_geo_owns_the_engine_and_late_reply_canno
         profile_updated: false,
         selected_node: None,
         scope: Scope::Other,
+        recovery_failed: false,
         start_requested: false,
         settings: old_settings,
         profiles: None,
@@ -5316,6 +5319,7 @@ fn synchronized_reply(app: &App) -> Reply {
         profile_updated: false,
         selected_node: None,
         scope: app.page.scope(),
+        recovery_failed: false,
         start_requested: false,
         settings: app.settings.clone(),
         profiles: Some(app.profiles.clone()),
@@ -5537,6 +5541,7 @@ fn scheduled_subscription_format_failure_notifies_once_without_marking_the_core_
     app.updates.started = true;
     app.node_delays.insert("saved node".into(), 42);
     let failure = UpdateFailure {
+        critical: false,
         revision: 1,
         message: "订阅格式不兼容，请选择 Mihomo/Clash Meta YAML 订阅".into(),
     };
@@ -5561,10 +5566,11 @@ fn scheduled_subscription_format_failure_notifies_once_without_marking_the_core_
     reply.view_revision = app.view_revision;
     reply.snapshot.as_mut().unwrap().subscription_failure = Some(UpdateFailure {
         revision: 2,
+        critical: true,
         ..failure
     });
     let _ = app.update(Message::Finished(Box::new(reply)));
-    assert!(app.notice_visible && app.error);
+    assert!(app.notice_visible && app.error && app.notice_critical);
 }
 
 #[test]
@@ -5577,7 +5583,10 @@ fn geo_download_survives_unrelated_refresh_and_only_success_clears_results() {
     let _ = app.update(Message::Finished(Box::new(refresh)));
     assert!(app.geo_updating);
 
-    let _ = app.update(Message::GeoFinished(Err("下载失败".into())));
+    let _ = app.update(Message::GeoFinished(Err((
+        "Geo 更新失败：下载失败".into(),
+        false,
+    ))));
     assert!(!app.geo_updating);
     assert_eq!(app.node_delays.get("Test"), Some(&42));
     assert!(app.error && app.notice.contains("下载失败"));
@@ -5606,20 +5615,21 @@ fn geo_failure_follows_the_current_language_and_keeps_external_details() {
     models.attach(&data);
     let mut app = fixture(Page::Settings);
     app.presentation_language = Language::English;
-    let _ = app.update(Message::GeoFinished(Err(
+    let _ = app.update(Message::GeoFinished(Err((
         "Geo 更新失败，已恢复旧数据: 東京；provider".into(),
-    )));
+        false,
+    ))));
     app.present_slint(&data, &mut models);
     assert_eq!(
         data.get_notice(),
-        "Geo update failed: Geo update failed; previous data restored: 東京；provider"
+        "Geo update failed; previous data restored: 東京；provider"
     );
     assert!(app.error && app.snapshot.running);
     app.presentation_language = Language::SimplifiedChinese;
     app.present_slint(&data, &mut models);
     assert_eq!(
         data.get_notice(),
-        "Geo 更新失败：Geo 更新失败，已恢复旧数据: 東京；provider"
+        "Geo 更新失败，已恢复旧数据: 東京；provider"
     );
 }
 

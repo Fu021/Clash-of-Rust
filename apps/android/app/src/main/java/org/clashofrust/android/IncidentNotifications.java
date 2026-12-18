@@ -101,13 +101,16 @@ final class IncidentNotifications {
         }
     }
 
+    static synchronized JSONObject deliveryStats() throws Exception {
+        return new JSONObject().put("attempted", attempted).put("sent", sent)
+            .put("suppressed", suppressed).put("denied", denied).put("delivery", delivery);
+    }
+
     static synchronized JSONObject state(Context context) throws Exception {
         SharedPreferences preferences = context.getSharedPreferences("runtime-incidents", Context.MODE_PRIVATE);
         String code = preferences.getString("code", "");
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        return new JSONObject().put("attempted", attempted).put("sent", sent)
-            .put("suppressed", suppressed).put("denied", denied).put("delivery", delivery)
-            .put("permitted", SystemNotifications.permitted(context))
+        return deliveryStats().put("permitted", SystemNotifications.permitted(context))
             .put("notifications_enabled", manager.areNotificationsEnabled())
             .put("recovery_channel", channelState(manager, RECOVERY_CHANNEL))
             .put("critical_channel", channelState(manager, CRITICAL_CHANNEL))

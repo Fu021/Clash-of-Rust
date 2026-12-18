@@ -29,6 +29,22 @@ public final class TunnelService extends VpnService {
     private static volatile TunnelService instance;
     private static volatile boolean connected;
     private static volatile String lastError = "";
+    private static final java.util.ArrayDeque<JSONObject> failures = new java.util.ArrayDeque<>();
+    static synchronized org.json.JSONArray failures() {
+        return new org.json.JSONArray(failures);
+    }
+    private static synchronized void recordFailure(String stage, Exception error) {
+        Map<String,Object> event = new HashMap<>();
+        event.put("stage", stage);
+        event.put("time_ms", System.currentTimeMillis());
+        event.put("exception", error.getClass().getSimpleName());
+        if (failures.size() == 12) failures.removeFirst();
+        failures.addLast(new JSONObject(event));
+    }
+    private void cleanupFailed(int resource) {
+        lastError = AppLanguage.current(this).getString(resource);
+        MainActivity.emit("critical", lastError);
+    }
     private static volatile long generation;
     private static String queuedRequest;
     private static String recoveryReservation;
@@ -676,6 +692,7 @@ public final class TunnelService extends VpnService {
                 cleanup(); return;
             }
             lastError = error.toString();
+            recordFailure("establish", error);
             android.util.Log.e("ClashOfRust", "VPN startup failed", error);
             if (established && forwardingHeld && (recovery || protectedVpn)) {
                 try {
@@ -753,6 +770,7 @@ public final class TunnelService extends VpnService {
             value.close();
             return true;
         } catch (Exception error) {
+            recordFailure("close_descriptor", error);
             android.util.Log.e("ClashOfRust", "Close TUN descriptor", error);
             return false;
         }
@@ -764,10 +782,13 @@ public final class TunnelService extends VpnService {
         boolean cleaned = true;
         try { Mobile.stopTun(); } catch (Exception error) {
             cleaned = false;
+            recordFailure("stop_tun", error);
+            cleanupFailed(R.string.vpn_stop_failed);
             android.util.Log.e("ClashOfRust", "Stop TUN", error);
             if (recovering) return false;
         }
         boolean closed = closeDescriptor(descriptor);
+        if (!closed) cleanupFailed(R.string.vpn_close_failed);
         if (recovering && !closed) return false;
         cleaned &= closed;
         descriptor = null;
@@ -780,6 +801,8 @@ public final class TunnelService extends VpnService {
         try { ProtectionRuntime.sync(this); }
         catch (Exception error) {
             cleaned = false;
+            recordFailure("sync_protection", error);
+            cleanupFailed(R.string.vpn_protection_sync_failed);
             android.util.Log.e("ClashOfRust", "Stop protection", error);
         }
         MainActivity.emit("vpn", false);
@@ -802,7 +825,7 @@ public final class TunnelService extends VpnService {
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 stopped = stopSelfResult(latestStartId);
                 reportRollback(request, cleaned,
-                    cleaned ? "" : AppLanguage.current(this).getString(R.string.vpn_cancelled));
+                    cleaned ? "" : lastError);
             }
             return cleaned;
         } catch (RuntimeException error) {

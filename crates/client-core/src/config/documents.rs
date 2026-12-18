@@ -121,7 +121,7 @@ impl Recovery {
         .context(self)
     }
 
-    fn detail(self, language: Language) -> &'static str {
+    pub(crate) fn detail(self, language: Language) -> &'static str {
         let (chinese, english) = match self {
             Self::Restored => (
                 "配置提交失败，已恢复旧配置与订阅信息",
@@ -160,6 +160,11 @@ pub enum ApplyStage {
     Commit,
 }
 
+impl fmt::Display for ApplyStage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.message())
+    }
+}
 impl ApplyStage {
     fn message(self) -> &'static str {
         match self {
@@ -195,12 +200,21 @@ pub struct FailureDetails {
 
 impl FailureDetails {
     pub fn from_error(error: &anyhow::Error) -> Option<Self> {
-        error.downcast_ref::<Self>().cloned().or_else(|| {
-            error.downcast_ref::<io::Error>().map(|error| Self {
-                stage: None,
-                io: Some(error.into()),
+        error
+            .downcast_ref::<Self>()
+            .cloned()
+            .or_else(|| {
+                error.downcast_ref::<ApplyStage>().map(|stage| Self {
+                    stage: Some(*stage),
+                    io: error.downcast_ref::<io::Error>().map(IoFailure::from),
+                })
             })
-        })
+            .or_else(|| {
+                error.downcast_ref::<io::Error>().map(|error| Self {
+                    stage: None,
+                    io: Some(error.into()),
+                })
+            })
     }
 }
 

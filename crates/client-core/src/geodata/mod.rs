@@ -11,6 +11,38 @@ use std::{
 };
 use tokio::io::AsyncWriteExt;
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Restore {
+    Restored,
+    StopFailed,
+    FilesFailed,
+    RestartFailed,
+    ReloadFailed,
+}
+impl Restore {
+    pub fn critical(self) -> bool {
+        !matches!(self, Self::Restored)
+    }
+    pub fn notice(error: &anyhow::Error) -> (String, bool) {
+        match error.downcast_ref::<Self>() {
+            Some(stage) => (format!("{error:#}"), stage.critical()),
+            None => (format!("Geo 更新失败：{error:#}"), false),
+        }
+    }
+}
+impl std::fmt::Display for Restore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Restored => "Geo 更新失败，已恢复旧数据",
+            Self::FilesFailed => "Geo 更新失败，恢复旧文件也失败",
+            Self::StopFailed => "Geo 回滚时停止内核失败",
+            Self::RestartFailed => "Geo 文件已恢复，但内核重新启动失败",
+            Self::ReloadFailed => "Geo 文件已恢复，但旧内核配置重载失败",
+        })
+    }
+}
+
 pub const GEO_FILES: [&str; 4] = ["GeoIP.dat", "GeoSite.dat", "Country.mmdb", "ASN.mmdb"];
 pub(crate) const RELEASE_ASSETS: [(&str, &str); 4] = [
     ("geoip.dat", "GeoIP.dat"),
@@ -366,6 +398,9 @@ async fn download_asset(
     for (index, route) in routes.iter().enumerate() {
         let has_fallback = index + 1 < routes.len();
         for attempt in 0..2 {
+            if attempt > 0 {
+                crate::runtime::diagnostics::retry();
+            }
             let result = async {
                 let client = if attempt == 0 {
                     route.client()?.clone()
