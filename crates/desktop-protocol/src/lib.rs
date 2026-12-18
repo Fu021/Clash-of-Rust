@@ -90,7 +90,7 @@ impl<T: Clone> List<T> {
 }
 include!(concat!(env!("OUT_DIR"), "/contract.rs"));
 
-pub const PROTOCOL: u32 = 28;
+pub const PROTOCOL: u32 = 29;
 pub const LIMIT: usize = 8 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Size {
@@ -306,6 +306,7 @@ mod tests {
             .into(),
         );
         data.set_fake_ip_removed_defaults(2);
+        data.set_delay_busy(true);
         models.logs.set_vec(vec![LogItem {
             message: "完整日志".into(),
             original: "原始日志".into(),
@@ -342,6 +343,7 @@ mod tests {
             panic!("wrong packet")
         };
         assert_eq!(accepted, 8);
+        assert!(decoded.delay_busy);
         assert_eq!(decoded.edit_name, "未保存订阅");
         assert_eq!(decoded.rule_payload, "google.com");
         assert_eq!(decoded.focus_target, "profile-name");

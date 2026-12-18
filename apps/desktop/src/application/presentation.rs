@@ -293,7 +293,9 @@ impl App {
                     detail: messages::proxy_group_detail(language, proxy.all.len(), &proxy.kind)
                         .into(),
                     expanded,
-                    testing: self.testing_groups.contains_key(group.as_str()),
+                    testing: self.testing_groups.keys().any(
+                        |batch| matches!(batch, DelayBatch::Group(name) if name == group.as_str()),
+                    ),
                     page: if expanded {
                         messages::proxy_group_page(
                             language,
@@ -644,6 +646,11 @@ impl App {
             get_geo_status,
             set_geo_status,
             clash_client_core::geodata::localize_status(&self.geo_status, language)
+        );
+        set!(
+            get_delay_busy,
+            set_delay_busy,
+            self.testing_groups.contains_key(&DelayBatch::All)
         );
         set!(get_node_sort, set_node_sort, self.node_sort.index() as i32);
         text!(

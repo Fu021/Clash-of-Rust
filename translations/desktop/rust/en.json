@@ -1,4 +1,5 @@
 {
+  "delay_all_title": "Test all",
   "dock_delegate_class_missing": "Could not read the macOS application delegate class",
   "dock_delegate_not_ready": "The macOS application delegate is not ready",
   "dock_quit_handler_exists": "The macOS application delegate already has a quit handler",

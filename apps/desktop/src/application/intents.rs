@@ -31,6 +31,7 @@ fn allowed_during_protection(intent: Intent, value: &str) -> bool {
             | Intent::DismissNotice
             | Intent::SystemNotification
             | Intent::ToggleGroup
+            | Intent::DelayAll
             | Intent::GroupDelay
             | Intent::GroupPage
             | Intent::NodeDelay
@@ -196,7 +197,8 @@ impl App {
             Intent::ToggleGroup => Message::ToggleGroup(a.into()),
             Intent::GroupPagination => Message::GroupPagination(boolean(a)),
             Intent::ProfilePagination => Message::ProfilePagination(boolean(a)),
-            Intent::GroupDelay => Message::GroupDelay(a.into()),
+            Intent::DelayAll => Message::GroupDelay(DelayBatch::All),
+            Intent::GroupDelay => Message::GroupDelay(DelayBatch::Group(a.into())),
             Intent::GroupPage => Message::GroupPage(a.into(), boolean(b)),
             Intent::SelectNode => Message::Action(Action::Select(a.into(), b.into())),
             Intent::NodeDelay => Message::NodeDelay(a.into()),

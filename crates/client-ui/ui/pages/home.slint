@@ -98,7 +98,7 @@ export component HomePage inherits PageSurface {
                 items: UiData.connections; count: UiData.connection-count; running: UiData.running;
                 enabled: UiData.modal == 0 && !UiData.notice-modal;
                 open-all => { UiActions.dispatch(Intent.navigate, "3", ""); }
-                item-selected(id) => { UiActions.dispatch(Intent.navigate, "3", ""); }
+                item-selected(id) => { UiActions.dispatch(Intent.connection-detail, id, ""); }
             }
         }
     }

@@ -62,7 +62,7 @@ export component AiCheckPage inherits PageSurface {
                 }
                 Heading { text: [@tr("实时保护与异常拦截"), @tr("Claude 连接与选路"), @tr("出口与 IP 属性"), @tr("DNS 与 WebRTC"), @tr("浏览器与配置")][UiData.claude-filter]; }
                 findings := FindingList { items: UiData.claude-results; }
-                HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
+                if UiData.claude-previous || UiData.claude-next: HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                     Caption { text: UiData.claude-result-status; }
                     ActionButton { text: @tr("上一页"); compact: true; enabled: UiData.claude-previous; clicked => { pager.request-at(-1, "", findings.absolute-position.y); } }
                     ActionButton { text: @tr("下一页"); geometry-key: "claude-results-next"; compact: true; enabled: UiData.claude-next; clicked => { pager.request-at(1, "", findings.absolute-position.y); } }

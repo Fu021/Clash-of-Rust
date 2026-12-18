@@ -101,22 +101,43 @@ component AndroidUpdates inherits VerticalLayout {
     }
 }
 export component AndroidSettings inherits PageSurface {
-    MScroll {
-        content-y <=> MobileView.settings-scroll-y;
-        changed content-height => { MobileView.settings-content-height = self.content-height; }
-        changed height => { MobileView.settings-viewport-height = self.height; }
-        init => { MobileView.settings-content-height = self.content-height; MobileView.settings-viewport-height = self.height; }
-        VerticalLayout { alignment: start; spacing: 20px;
-            AndroidHelp { }
-            if root.width < 760px: VerticalLayout { alignment: start; spacing: 20px; padding-bottom: 20px;
-                AndroidLanguage { } AndroidConnection { } AndroidNetwork { } AppearanceSettings { custom-font-size: false; theme-pack-support: true; } AndroidUpdates { } ScheduleSettings { }
+    property <bool> columns: root.width >= 760px;
+    function jump(section: int) {
+        let top = section == 0 ? help.absolute-position.y
+            : section == 1 ? vpn.absolute-position.y
+            : section == 2 ? network.absolute-position.y
+            : section == 3 ? appearance.absolute-position.y
+            : section == 4 ? updates.absolute-position.y : schedule.absolute-position.y;
+        scroll.content-y = clamp(scroll.content-y + scroll.absolute-position.y - top, min(0px, scroll.height - scroll.content-height), 0px);
+    }
+    VerticalLayout { spacing: MobileTypography.small-gap;
+        if root.width >= MobileTypography.font-size(15) * 36 && root.height >= 440px: HorizontalLayout {
+            spacing: 4px; alignment: start;
+            for label[index] in [@tr("常规"), @tr("VPN 与系统"), @tr("网络"), @tr("外观"), @tr("更新"), @tr("计划任务")]: MButton {
+                geometry-key: "settings-section:" + index;
+                text: label; quiet: true; compact: true; width: max(64px, self.natural-width + 12px);
+                clicked => { root.jump(index); }
             }
-            if root.width >= 760px: HorizontalLayout { spacing: 20px; width: root.width;
-                VerticalLayout { width: (root.width - 20px) / 2; horizontal-stretch: 0; alignment: start; spacing: 20px;
-                    AndroidLanguage { } AndroidConnection { } AndroidNetwork { }
-                }
-                VerticalLayout { width: (root.width - 20px) / 2; horizontal-stretch: 0; alignment: start; spacing: 20px;
-                    AppearanceSettings { custom-font-size: false; theme-pack-support: true; } AndroidUpdates { } ScheduleSettings { }
+        }
+        scroll := MScroll { width: root.width;
+            content-y <=> MobileView.settings-scroll-y;
+            changed content-height => { MobileView.settings-content-height = self.content-height; }
+            changed height => { MobileView.settings-viewport-height = self.height; }
+            init => { MobileView.settings-content-height = self.content-height; MobileView.settings-viewport-height = self.height; }
+            VerticalLayout { alignment: start; spacing: 20px; padding-bottom: 20px;
+                help := AndroidHelp { }
+                GridLayout { spacing: 20px;
+                    VerticalLayout { col: 0; row: 0; width: root.columns ? (root.width - 20px) / 2 : root.width; alignment: start; spacing: 20px;
+                        AndroidLanguage { }
+                        vpn := AndroidConnection { }
+                        network := AndroidNetwork { }
+                    }
+                    VerticalLayout { col: root.columns ? 1 : 0; row: root.columns ? 0 : 1;
+                        width: root.columns ? (root.width - 20px) / 2 : root.width; alignment: start; spacing: 20px;
+                        appearance := AppearanceSettings { custom-font-size: false; theme-pack-support: true; }
+                        updates := AndroidUpdates { }
+                        schedule := ScheduleSettings { }
+                    }
                 }
             }
         }

@@ -157,6 +157,10 @@ export component AppDialog inherits Rectangle {
                             spacing: Theme.content-gap;
                             Paragraph { text: root.opened ? root.rule-raw : root.last-rule-raw; }
                             if UiData.rule-types.length > 0: Divider { }
+                            if !UiData.rule-custom && UiData.rule-types.length > 0: ActionButton {
+                                modal-control: true; compact: true; text: @tr("复制为自定义规则"); enabled: root.rule-writable;
+                                clicked => { UiActions.dispatch(Intent.rule-edit, "", ""); }
+                            }
                             if UiData.rule-custom: HorizontalLayout { alignment: start; spacing: Theme.content-gap;
                                 ActionButton { modal-control: true; compact: true; text: @tr("编辑"); enabled: root.rule-writable;
                                     clicked => { UiActions.dispatch(Intent.rule-edit, "", ""); } }

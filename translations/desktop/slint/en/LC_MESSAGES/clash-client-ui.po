@@ -1210,3 +1210,9 @@ msgstr "South Korea"
 
 msgid "香港"
 msgstr "Hong Kong"
+
+msgid "全部测速"
+msgstr "Test all"
+
+msgid "复制为自定义规则"
+msgstr "Copy as custom rule"

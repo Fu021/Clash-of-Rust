@@ -1195,12 +1195,6 @@ msgstr "Current chain: {}"
 msgid "本地"
 msgstr "Local"
 
-msgid "本次累计"
-msgstr "Session total"
-
-msgid "查看实时连接"
-msgstr "View live connections"
-
 msgid "查看连接详情：{}"
 msgstr "View connection: {}"
 
@@ -1540,3 +1534,21 @@ msgstr "Retry"
 
 msgid "重试浏览器采样"
 msgstr "Retry browser sample"
+
+msgid "当前内核连接"
+msgstr "Current core connections"
+
+msgid "本次下载"
+msgstr "Downloaded"
+
+msgid "按检测结果筛选"
+msgstr "Filter by result"
+
+msgid "暂无排除项"
+msgstr "No exclusions"
+
+msgid "也支持 *.example.com，多个用逗号分隔"
+msgstr "*.example.com is also supported. Separate entries with commas."
+
+msgid "常规"
+msgstr "General"

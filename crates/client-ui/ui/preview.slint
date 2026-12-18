@@ -184,8 +184,8 @@ export component Preview inherits AppWindow {
         UiData.shortcut-values = [false, false, false, false, false]; UiData.shortcut-available = [true, true, true, true, true];
         UiData.rules = [
             {id: "1", position: "1", kind: "DOMAIN-SUFFIX", value: "github.com", policy: "Proxy", source: "订阅", selected: false, enabled: true, raw: "DOMAIN-SUFFIX,github.com,Proxy"},
-            {id: "2", position: "2", kind: "DOMAIN-SUFFIX", value: "google.com", policy: "Proxy", source: "订阅", selected: false, enabled: true, raw: "DOMAIN-SUFFIX,google.com,Proxy"},
-            {id: "3", position: "3", kind: "DOMAIN", value: "localhost", policy: "DIRECT", source: "订阅", selected: false, enabled: true, raw: "DOMAIN,localhost,DIRECT"},
+            {id: "2", position: "2", kind: "DOMAIN-SUFFIX", value: "ads.example.org", policy: "REJECT", source: "订阅", selected: false, enabled: true, raw: "DOMAIN-SUFFIX,ads.example.org,REJECT"},
+            {id: "3", position: "3", kind: "DOMAIN", value: "localhost", policy: "DIRECT", source: "自定义", selected: false, enabled: true, raw: "DOMAIN,localhost,DIRECT"},
             {id: "4", position: "4", kind: "IP-CIDR", value: "192.168.0.0/16", policy: "DIRECT", source: "订阅", selected: false, enabled: true, raw: "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"},
             {id: "5", position: "5", kind: "GEOIP", value: "CN", policy: "DIRECT", source: "订阅", selected: false, enabled: true, raw: "GEOIP,CN,DIRECT,no-resolve"},
             {id: "6", position: "6", kind: "MATCH", value: "", policy: "Proxy", source: "订阅", selected: false, enabled: true, raw: "MATCH,Proxy"}];

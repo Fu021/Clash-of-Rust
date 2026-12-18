@@ -1,8 +1,9 @@
+import { ReportItem } from "../../models.slint";
 import { Theme } from "../../theme/palette.slint";
 import { IpStatusText } from "../../components/ip-status.slint";
 import { MobileTypography } from "typography.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent } from "state.slint";
-import { MText, MSmall, MHeading, MParagraph, MCard, MButton, MRow, MDivider, MField, MSelect, MScroll, ListView, MTag } from "controls.slint";
+import { MText, MSmall, MHeading, MParagraph, MCard, MButton, MRow, MDivider, MField, MSelect, MScroll, ListHeader, ListView, MTag } from "controls.slint";
 
 export component MobileFakeIp inherits VerticalLayout {
     property <bool> editable: MobileData.dns-override && !MobileData.protected && !MobileData.protection-pending && !MobileData.working;
@@ -16,6 +17,8 @@ export component MobileFakeIp inherits VerticalLayout {
             clicked => { MobileActions.request(MobileIntent.fake-ip-add, MobileView.fake-ip-input, ""); }
         }
     }
+    MSmall { text: @tr("也支持 *.example.com，多个用逗号分隔"); wrap: word-wrap; }
+    if MobileData.fake-ip-exclusions.length == 0: MSmall { text: @tr("暂无排除项"); }
     if MobileData.fake-ip-removed-defaults > 0: MCard {
         MSmall { text: @tr("已移除 {} 项 DNS 覆盖排除项", MobileData.fake-ip-removed-defaults); wrap: word-wrap; }
         MButton { text: @tr("一键还原 DNS 覆盖项"); enabled: root.editable;
@@ -86,7 +89,7 @@ export component MobileRuleActions inherits MScroll {
     }
 }
 
-export component MobileSiteResults inherits VerticalLayout {
+component SiteFilters inherits VerticalLayout {
     spacing: MobileTypography.small-gap;
     HorizontalLayout { spacing: MobileTypography.small-gap;
         MField { text <=> MobileView.site-query; placeholder: @tr("搜索平台、地区或结果");
@@ -97,6 +100,10 @@ export component MobileSiteResults inherits VerticalLayout {
         }
     }
     if MobileView.site-filters: MCard {
+        MSelect { geometry-key: "site-filter-category"; options: MobileData.site-categories; value: MobileView.category;
+            display-value(value) => { value == "all" ? @tr("全部分类") : IpStatusText.label(value) }
+            selected(index, value) => { MobileView.category = value; MobileActions.request(MobileIntent.site-filter, value, "category"); }
+        }
         MSelect { geometry-key: "site-filter-status"; options: ["全部结果", "确认可用", "部分可用", "仅网页可达", "信息已识别", "不可用或受限", "结果未确认", "超时或失败", "未检测"]; value: MobileView.site-status;
             display-value(value) => { IpStatusText.label(value) }
             selected(index, value) => { MobileView.site-status = value; MobileActions.request(MobileIntent.site-filter, value, "status"); }
@@ -106,7 +113,7 @@ export component MobileSiteResults inherits VerticalLayout {
             selected(index, value) => { MobileView.site-region = value; MobileActions.request(MobileIntent.site-filter, value, "region"); }
         }
         MRow { title: @tr("清除筛选"); clicked => {
-            MobileView.site-query = ""; MobileView.site-status = "全部结果"; MobileView.site-region = "全部地区";
+            MobileView.category = "all"; MobileView.site-query = ""; MobileView.site-status = "全部结果"; MobileView.site-region = "全部地区";
             MobileActions.request(MobileIntent.site-filter, "", "reset");
         } }
     }
@@ -116,28 +123,44 @@ export component MobileSiteResults inherits VerticalLayout {
             clicked => { MobileActions.request(MobileIntent.site-retest, MobileView.category, ""); }
         }
     }
-    ListView { content-key: MobileView.site-query + "/" + MobileView.site-status + "/" + MobileView.site-region; min-height: 0px; vertical-stretch: 1;
-        for result in MobileData.site-results: Rectangle { height: card.height + MobileTypography.small-gap;
-            card := MCard { width: parent.width; interactive: true;
-                clicked => {
-                    MobileView.site-selected = result.id; MobileData.site-details = [];
-                    MobileActions.request(MobileIntent.site-detail, result.id, ""); MobileView.detail = 16;
-                }
-                HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
-                    MHeading { text: result.title; }
-                    MTag { text: IpStatusText.label(result.status-label); tone: result.tone; }
-                }
-                MParagraph { text: result.value; font-size: MobileTypography.font-size(14); }
-                if result.detail != "": MSmall { text: result.detail; wrap: word-wrap; }
-                HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
-                    Rectangle { width: 24px; height: 24px; horizontal-stretch: 0;
-                        if result.flagged: Text { text: result.flag; width: parent.width; height: parent.height; font-size: 20px; horizontal-alignment: center; vertical-alignment: center; }
+    if MobileData.site-results.length == 0: MParagraph { text: @tr("没有符合筛选条件的结果。"); color: Theme.secondary; }
+}
+
+export component MobileSiteResults inherits Rectangle {
+    clip: true; vertical-stretch: 1; horizontal-stretch: 1;
+    list := ListView {
+        width: root.width; height: root.height;
+        content-key: MobileView.category + "/" + MobileView.site-query + "/" + MobileView.site-status + "/" + MobileView.site-region;
+        for index in MobileData.site-results.length + 1: Rectangle {
+            height: index == 0 ? header.header-height : content.preferred-height + MobileTypography.small-gap;
+            content := VerticalLayout { width: parent.width; height: self.preferred-height;
+                if index > 0: MCard {
+                    property <ReportItem> result: MobileData.site-results[index - 1];
+                    interactive: true;
+                    clicked => {
+                        MobileView.site-selected = result.id; MobileData.site-details = [];
+                        MobileActions.request(MobileIntent.site-detail, result.id, ""); MobileView.detail = 16;
                     }
-                    MSmall { text: result.country == "" ? IpStatusText.label(result.source) : @tr("地区：{}", result.country); min-width: 0px; preferred-width: 0px; }
-                    MSmall { text: result.delay; width: 76px * Theme.text-scale; color: Theme.tone-color(result.delay-tone); horizontal-alignment: right; horizontal-stretch: 0; }
+                    HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
+                        MHeading { text: result.title; }
+                        MTag { text: IpStatusText.label(result.status-label); tone: result.tone; }
+                    }
+                    MParagraph { text: result.value; font-size: MobileTypography.font-size(14); }
+                    if result.detail != "": MSmall { text: result.detail; wrap: word-wrap; }
+                    HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
+                        Rectangle { width: 24px; height: 24px; horizontal-stretch: 0;
+                            if result.flagged: Text { text: result.flag; width: parent.width; height: parent.height; font-size: 20px; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        MSmall { text: result.country == "" ? IpStatusText.label(result.source) : @tr("地区：{}", result.country); min-width: 0px; preferred-width: 0px; }
+                        MSmall { text: result.delay; width: 76px * Theme.text-scale; color: Theme.tone-color(result.delay-tone); horizontal-alignment: right; horizontal-stretch: 0; }
+                    }
                 }
             }
         }
     }
-    if MobileData.site-results.length == 0: MParagraph { text: @tr("没有符合筛选条件的结果。"); color: Theme.secondary; }
+    header := ListHeader {
+        x: 0px; y: 0px; width: list.visible-width;
+        list-height: list.visible-height; list-content-height: list.content-height; content-y <=> list.content-y;
+        SiteFilters { }
+    }
 }

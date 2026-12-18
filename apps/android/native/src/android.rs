@@ -4186,13 +4186,19 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
             state.category = a;
             state.site_query.clear();
             state.site_region = "全部地区".into();
-            state.site_status = "全部结果".into();
+            state.site_status = if b.is_empty() {
+                "全部结果".into()
+            } else {
+                b
+            };
         }
         MobileIntent::SiteFilter => match b.as_str() {
             "query" => state.site_query = a,
             "region" => state.site_region = a,
+            "category" => state.category = a,
             "status" => state.site_status = a,
             _ => {
+                state.category = "all".into();
                 state.site_query.clear();
                 state.site_region = "全部地区".into();
                 state.site_status = "全部结果".into();
@@ -4539,7 +4545,7 @@ struct Projection {
     update_confirm_wait: i32,
     geo_updating: bool,
     delay_busy: bool,
-    site_summary: String,
+    site_counts: Vec<(String, String)>,
     claude_status: String,
     protection_pending: bool,
     protection_retry: bool,
@@ -5145,7 +5151,16 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
             .map_or(3, |consent| consent.remaining() as i32),
         geo_updating: state.geo_updating,
         delay_busy: state.delay_tracker.delay_busy(),
-        site_summary: report.totals.summary_in(language),
+        site_counts: core::ip_report::Status::ALL
+            .into_iter()
+            .map(|status| {
+                let count = report.totals.count(status);
+                (
+                    status.to_string(),
+                    format!("{} {count}", status.label_in(language)),
+                )
+            })
+            .collect(),
         claude_status: state.claude_status.render(language),
         protection_pending,
         protection_retry: !protection_pending
@@ -5293,7 +5308,30 @@ fn apply(ui: &AndroidWindow, p: Projection) {
     data.set_probe_busy(p.probe_busy);
     data.set_network_tool(p.network_tool);
     data.set_geo_status(p.geo.into());
-    data.set_site_summary(p.site_summary.into());
+    data.set_site_counts(stable(
+        data.get_site_counts(),
+        rows(
+            p.site_counts
+                .into_iter()
+                .map(|(id, label)| SelectOption {
+                    id: id.into(),
+                    label: label.into(),
+                })
+                .collect(),
+        ),
+    ));
+    data.set_site_categories(stable(
+        data.get_site_categories(),
+        rows(
+            std::iter::once("all".into())
+                .chain(
+                    p.categories
+                        .iter()
+                        .map(|category| category.0.as_str().into()),
+                )
+                .collect(),
+        ),
+    ));
     data.set_claude_status(p.claude_status.into());
     data.set_claude_busy(p.claude_busy);
     data.set_claude_browser_status(p.claude_browser_status.into());
@@ -5342,11 +5380,6 @@ fn apply(ui: &AndroidWindow, p: Projection) {
                 .collect(),
         ),
     ));
-    if p.completed == Some(MobileIntent::SiteCategory) {
-        view.set_site_query("".into());
-        view.set_site_region("全部地区".into());
-        view.set_site_status("全部结果".into());
-    }
     if p.completed == Some(MobileIntent::FakeIpAdd) {
         view.set_fake_ip_input("".into());
     }

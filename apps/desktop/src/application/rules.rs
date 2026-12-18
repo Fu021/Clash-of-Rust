@@ -95,19 +95,26 @@ pub struct Editor {
 }
 impl Editor {
     fn new(rule: Option<&CustomRule>, position: usize) -> Self {
-        let raw = rule.map_or("DOMAIN,,DIRECT", |r| r.rule.as_str());
+        Self::from_text(
+            rule.map_or("DOMAIN,,DIRECT", |r| r.rule.as_str()),
+            rule.map(|r| r.id.clone()),
+            rule.is_none_or(|r| r.enabled),
+            position,
+        )
+    }
+    fn from_text(raw: &str, id: Option<String>, enabled: bool, position: usize) -> Self {
         let parts = rule_manager::parts(raw).ok();
         let kind = parts.as_ref().map_or("DOMAIN", |p| p.kind).to_owned();
         let mut editor = Self {
             original: Default::default(),
-            id: rule.map(|r| r.id.clone()),
+            id,
             raw: raw.into(),
             text_mode: !TYPES.contains(&kind.as_str()),
             payload: parts.as_ref().map_or("", |p| p.payload).into(),
             policy: parts.as_ref().map_or("DIRECT", |p| p.policy).into(),
             no_resolve: parts.as_ref().is_some_and(|p| p.no_resolve),
             kind,
-            enabled: rule.is_none_or(|r| r.enabled),
+            enabled,
             position: position.to_string(),
             error: String::new(),
         };
@@ -442,10 +449,14 @@ impl App {
             }
             Event::Edit => {
                 state.detail_open = false;
-                if let Some(rule) = state.selected_custom() {
-                    state.editor = Some(Editor::new(
-                        Some(rule),
-                        state.selected_index().unwrap_or(0) + 1,
+                if let Some(index) = state.selected_index() {
+                    let row = &state.rows[index];
+                    // Keep the source rule intact. Only custom rows have an editable ID.
+                    state.editor = Some(Editor::from_text(
+                        &row.raw,
+                        state.selected_custom().map(|rule| rule.id.clone()),
+                        row.enabled,
+                        index + 1,
                     ));
                 }
             }

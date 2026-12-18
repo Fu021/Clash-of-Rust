@@ -289,7 +289,13 @@ impl App {
                 self.log_detail = None;
                 none()
             }
-            Message::ConnectionDetail(id) => self.open_connection_detail(id),
+            Message::ConnectionDetail(id) => {
+                if self.page == Page::Home {
+                    let refresh = self.update(Message::Navigate(Page::Connections));
+                    return Some(Task::batch([refresh, self.open_connection_detail(id)]));
+                }
+                self.open_connection_detail(id)
+            }
             Message::ConnectionResolved(generation, result) => {
                 self.accept_connection_addresses(*generation, result);
                 none()

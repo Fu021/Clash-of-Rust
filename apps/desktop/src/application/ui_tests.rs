@@ -7,7 +7,7 @@ use clash_client_ui::{
 use slint::{ComponentHandle, Model};
 
 #[test]
-fn network_report_is_replaced_and_late_results_cannot_reappear_after_navigation() {
+fn completed_report_survives_navigation_but_cancelled_work_cannot_reappear() {
     let report = || network_tools::Report {
         schema: 1,
         tool: network_tools::Tool::Website,
@@ -41,8 +41,16 @@ fn network_report_is_replaced_and_late_results_cannot_reappear_after_navigation(
     assert_eq!(app.test_results.len(), 9);
     assert_eq!(app.test_results[0], "检查状态 · 完成 · 1 ms");
     assert!(!app.test_results.iter().any(|line| line.contains("旧记录")));
+    let completed = app.test_results.clone();
     let _ = app.update(Message::Navigate(Page::Home));
-    assert!(app.test_results.is_empty());
+    let _ = app.update(Message::Navigate(Page::Tests));
+    assert_eq!(app.test_results, completed);
+    let _ = app.update(Message::ProbeDone(generation, Err("late".into())));
+    assert_eq!(app.test_results, completed);
+    let _ = app.update(Message::Probe(String::new()));
+    let generation = app.network_test_generation;
+    let _ = app.update(Message::Navigate(Page::Home));
+    assert!(!app.probing);
     let _ = app.update(Message::Navigate(Page::Tests));
     let _ = app.update(Message::ProbeDone(generation, Ok(report())));
     assert!(app.test_results.is_empty());
@@ -78,6 +86,7 @@ fn english_network_report_displays_translated_status_and_preserves_raw_evidence(
             detail_english: None,
         }],
     };
+    app.probing = true;
     let _ = app.update(Message::ProbeDone(generation, Ok(report)));
     assert_eq!(app.test_results[0], "Status · Partial · 42 ms");
     assert_eq!(
@@ -112,6 +121,7 @@ fn network_report_follows_language_changes_from_another_client() {
         }],
     };
     let generation = app.network_test_generation;
+    app.probing = true;
     let _ = app.update(Message::ProbeDone(generation, Ok(report)));
     assert_eq!(app.test_results[0], "检查状态 · 部分完成 · 42 ms");
     app.present_slint(&data, &mut models);
@@ -1281,6 +1291,47 @@ fn desktop_rule_handle_edges_lift_the_real_row_and_follow_the_pointer() {
         events.borrow_mut().clear();
     }
     window.hide().unwrap();
+}
+
+#[test]
+fn home_connection_opens_the_selected_preview_in_the_full_list() {
+    let mut app = fixture(Page::Connections);
+    let _ = app.update(Message::Navigate(Page::Home));
+    let _ = app.ui_intent(Intent::ConnectionDetail, "2", "");
+    assert_eq!(app.page, Page::Connections);
+    assert_eq!(app.connection_detail.as_deref(), Some("2"));
+    let _ = app.update(Message::Navigate(Page::Home));
+    assert!(app.connection_detail.is_none());
+}
+
+#[test]
+fn copy_subscription_rule_prefills_a_new_rule_and_preserves_the_original() {
+    let mut app = fixture(Page::Rules);
+    let original = app.rule_state.rows[0].clone();
+    let _ = app.ui_intent(Intent::RuleSelect, &original.id, "detail");
+    let _ = app.ui_intent(Intent::RuleEdit, "", "");
+    let editor = app.rule_state.editor.as_ref().unwrap();
+    assert!(editor.id.is_none());
+    assert_eq!(editor.raw.as_str(), original.raw.as_ref());
+    assert_eq!(editor.position, "1");
+    assert_eq!(editor.enabled, original.enabled);
+    let _ = app.ui_intent(Intent::RuleSave, "", "");
+    assert!(app.rule_state.draft.custom.is_empty());
+    assert!(app.rule_state.editor.is_some());
+    let _ = app.ui_intent(Intent::RuleTextMode, "true", "");
+    let _ = app.ui_intent(Intent::RuleRaw, "DOMAIN,example.org,REJECT", "");
+    let _ = app.ui_intent(Intent::RuleSave, "", "");
+    assert_eq!(app.rule_state.draft.custom.len(), 1);
+    assert_eq!(
+        app.rule_state.draft.custom[0].rule,
+        "DOMAIN,example.org,REJECT"
+    );
+    assert!(
+        app.rule_state
+            .rows
+            .iter()
+            .any(|r| r.id == original.id && r.raw == original.raw)
+    );
 }
 
 #[test]

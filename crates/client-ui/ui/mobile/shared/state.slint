@@ -129,7 +129,8 @@ export global MobileData {
     in-out property <bool> detecting;
     in-out property <float> progress: 1;
     in-out property <string> site-progress;
-    in-out property <string> site-summary;
+    in-out property <[SelectOption]> site-counts;
+    in-out property <[string]> site-categories;
     in-out property <string> claude-status;
     in-out property <string> geo-status;
     in-out property <[string]> probe-results;
@@ -220,6 +221,15 @@ export global MobileView {
     in-out property <length> settings-viewport-height;
     callback leave-document <=> YamlDocument.leave-destination;
     leave-document(destination) => { self.navigate(destination); }
+    public function open-sites(category: string, status: string) {
+        self.category = category;
+        self.site-query = "";
+        self.site-region = "全部地区";
+        self.site-status = status == "" ? "全部结果" : status;
+        self.site-filters = status != "";
+        MobileActions.request(MobileIntent.site-category, category, status);
+        self.detail = 6;
+    }
     callback navigate(int);
     navigate(destination) => {
         if MobileData.profile-busy { return; }

@@ -290,6 +290,12 @@ type DownloadResult = Arc<std::sync::Mutex<Option<Result<update::Downloaded, Str
 #[cfg(target_os = "macos")]
 type FilePickSession = Arc<std::sync::Mutex<Option<clash_of_rust::file_dialog::Session>>>;
 
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum DelayBatch {
+    Group(String),
+    All,
+}
+
 #[derive(Debug, Clone)]
 enum Message {
     Key(desktop_runtime::keyboard::Event),
@@ -408,9 +414,9 @@ enum Message {
     MacTrayPumped(Result<mac_desktop::Events, mac_desktop::DockFailure>),
     ToggleGroup(String),
     GroupPage(String, bool),
-    GroupDelay(String),
-    GroupDelayProgress(u64, String, String, u32),
-    GroupDelayDone(u64, String, Result<BTreeMap<String, u32>, String>),
+    GroupDelay(DelayBatch),
+    GroupDelayProgress(u64, DelayBatch, String, u32),
+    GroupDelayDone(u64, DelayBatch, Result<BTreeMap<String, u32>, String>),
     NodeDelay(String),
     NodeDelayDone(u64, String, Result<u32, String>),
     Tray(tray::Command),
@@ -516,7 +522,7 @@ struct App {
     hidden_ticks: u8,
     group_expansion: BTreeMap<String, bool>,
     group_offsets: BTreeMap<String, usize>,
-    testing_groups: BTreeMap<String, BTreeSet<String>>,
+    testing_groups: BTreeMap<DelayBatch, BTreeSet<String>>,
     testing_nodes: BTreeSet<String>,
     node_delays: BTreeMap<String, u32>,
     node_sort: NodeSort,
@@ -525,7 +531,7 @@ struct App {
     connection_order: RefCell<Option<Vec<usize>>>,
     delay_generation: u64,
     periodic_generation: u64,
-    delay_aborters: BTreeMap<String, AbortHandle>,
+    delay_aborters: BTreeMap<DelayBatch, AbortHandle>,
     node_delay_aborters: BTreeMap<String, AbortHandle>,
     periodic_aborter: Option<AbortHandle>,
     recovery_aborter: Option<AbortHandle>,
@@ -1578,7 +1584,14 @@ impl App {
                 }
             }
             Message::Navigate(page) => {
-                if self.page == Page::Tests && page != Page::Tests {
+                if self.page == Page::Tests
+                    && page != Page::Tests
+                    && (self.probing
+                        || !matches!(
+                            self.network_result,
+                            Some(NetworkResult::Report(_) | NetworkResult::Failed(_))
+                        ))
+                {
                     self.clear_network_test();
                 }
                 if self.page == Page::Home && page != Page::Home && self.overview.busy() {
@@ -1987,7 +2000,7 @@ impl App {
                             && !proxy.all.is_empty()
                     })
                 {
-                    return self.update(Message::GroupDelay(node));
+                    return self.update(Message::GroupDelay(DelayBatch::Group(node)));
                 }
                 let Some(engine) = self.engine.clone() else {
                     return Task::none();
@@ -2057,7 +2070,7 @@ impl App {
                     || self.exiting
                     || self.claude.protection_pending.is_some()
                     || self.testing_groups.contains_key(&group)
-                    || self.is_node_testing_direct(&group)
+                    || matches!(&group, DelayBatch::Group(name) if self.is_node_testing_direct(name))
                 {
                     return Task::none();
                 }
@@ -2067,8 +2080,14 @@ impl App {
                 if !self.admit_manual_delay(true) {
                     return Task::none();
                 }
-                let targets =
-                    clash_of_rust::api::delay_group_targets(&self.snapshot.proxies, &group);
+                let targets = match &group {
+                    DelayBatch::Group(name) => {
+                        clash_of_rust::api::delay_group_targets(&self.snapshot.proxies, name)
+                    }
+                    DelayBatch::All => {
+                        clash_of_rust::api::delay_all_targets(&self.snapshot.proxies)
+                    }
+                };
                 for node in &targets {
                     self.node_delays.remove(node);
                 }
@@ -2087,9 +2106,19 @@ impl App {
                                 clash_client_core::runtime::diagnostics::track(
                                     "delay",
                                     false,
-                                    api.delay_group_with(&group, |name, delay| {
-                                        let _ = tx.send((name.to_owned(), delay));
-                                    }),
+                                    async {
+                                        let progress = |name: &str, delay| {
+                                            let _ = tx.send((name.to_owned(), delay));
+                                        };
+                                        match &group {
+                                            DelayBatch::All => {
+                                                api.delay_all_nodes_with(progress).await
+                                            }
+                                            DelayBatch::Group(name) => {
+                                                api.delay_group_with(name, progress).await
+                                            }
+                                        }
+                                    },
                                 )
                                 .await
                                 .map_err(|e| format!("{e:#}"))
@@ -2151,6 +2180,12 @@ impl App {
                     return Task::none();
                 }
                 self.testing_groups.remove(&group);
+                let group = match group {
+                    DelayBatch::Group(name) => name,
+                    DelayBatch::All => {
+                        messages::delay_all_title(self.presentation_language).to_owned()
+                    }
+                };
                 self.proxy_order.get_mut().clear();
                 match result {
                     Ok(delays) => {
@@ -2979,7 +3014,10 @@ impl App {
                 return task;
             }
             Message::ProbeDone(generation, result) => {
-                if generation != self.network_test_generation || self.page != Page::Tests {
+                if !self.probing
+                    || generation != self.network_test_generation
+                    || self.page != Page::Tests
+                {
                     return Task::none();
                 }
                 self.probing = false;
@@ -4143,17 +4181,21 @@ mod async_state_tests {
         let mut app = app();
         let (old, _) = AbortHandle::new_pair();
         let old_watch = old.clone();
-        app.delay_aborters.insert("group".into(), old);
+        app.delay_aborters
+            .insert(DelayBatch::Group("group".into()), old);
         let obsolete = app.delay_generation;
         app.cancel_delay_checks();
         assert!(old_watch.is_aborted());
         let (new, _) = AbortHandle::new_pair();
-        app.delay_aborters.insert("group".into(), new);
-        app.testing_groups
-            .insert("group".into(), BTreeSet::from(["node".into()]));
+        app.delay_aborters
+            .insert(DelayBatch::Group("group".into()), new);
+        app.testing_groups.insert(
+            DelayBatch::Group("group".into()),
+            BTreeSet::from(["node".into()]),
+        );
         let _ = app.update(Message::GroupDelayProgress(
             obsolete,
-            "group".into(),
+            DelayBatch::Group("group".into()),
             "node".into(),
             999,
         ));
@@ -4161,14 +4203,17 @@ mod async_state_tests {
         assert!(app.node_delays.is_empty());
         let _ = app.update(Message::GroupDelayDone(
             obsolete,
-            "group".into(),
+            DelayBatch::Group("group".into()),
             Ok(BTreeMap::from([("node".into(), 999)])),
         ));
-        assert!(app.testing_groups.contains_key("group"));
+        assert!(
+            app.testing_groups
+                .contains_key(&DelayBatch::Group("group".into()))
+        );
         assert!(app.node_delays.is_empty());
         let _ = app.update(Message::GroupDelayProgress(
             app.delay_generation,
-            "group".into(),
+            DelayBatch::Group("group".into()),
             "node".into(),
             42,
         ));
@@ -4176,7 +4221,7 @@ mod async_state_tests {
         assert_eq!(app.node_delays["node"], 42);
         let _ = app.update(Message::GroupDelayDone(
             app.delay_generation,
-            "group".into(),
+            DelayBatch::Group("group".into()),
             Ok(BTreeMap::from([("node".into(), 42)])),
         ));
         assert!(app.testing_groups.is_empty());
@@ -4198,9 +4243,10 @@ mod async_state_tests {
 
         let generation = app.delay_generation;
         let (handle, _) = AbortHandle::new_pair();
-        app.delay_aborters.insert("Proxy".into(), handle);
+        app.delay_aborters
+            .insert(DelayBatch::Group("Proxy".into()), handle);
         app.testing_groups.insert(
-            "Proxy".into(),
+            DelayBatch::Group("Proxy".into()),
             BTreeSet::from(["fast".into(), "slow".into()]),
         );
         app.node_delays.remove("fast");
@@ -4221,7 +4267,7 @@ mod async_state_tests {
         // Fast finishes first and is displayed immediately while slow keeps spinning.
         let _ = app.update(Message::GroupDelayProgress(
             generation,
-            "Proxy".into(),
+            DelayBatch::Group("Proxy".into()),
             "fast".into(),
             18,
         ));
@@ -4248,7 +4294,7 @@ mod async_state_tests {
         // Failure cleans up any still-pending nodes without writing fake 0 timeouts.
         let _ = app.update(Message::GroupDelayDone(
             generation,
-            "Proxy".into(),
+            DelayBatch::Group("Proxy".into()),
             Err("controller error".into()),
         ));
         assert!(!app.node_testing("slow"));
@@ -4306,7 +4352,7 @@ mod async_state_tests {
 
         for index in 0..MAX_GROUP_DELAYS {
             app.testing_groups
-                .insert(format!("group-{index}"), BTreeSet::new());
+                .insert(DelayBatch::Group(format!("group-{index}")), BTreeSet::new());
         }
         app.notice.clear();
         app.notice_visible = false;
@@ -4341,16 +4387,45 @@ mod async_state_tests {
     }
 
     #[test]
+    fn all_node_progress_and_named_groups_use_distinct_batches() {
+        let mut app = app();
+        let named = DelayBatch::Group("All".to_owned());
+        let (handle, _) = AbortHandle::new_pair();
+        app.delay_aborters.insert(DelayBatch::All, handle);
+        app.testing_groups.insert(named.clone(), BTreeSet::new());
+        app.testing_groups
+            .insert(DelayBatch::All, BTreeSet::from(["node".into()]));
+        let generation = app.delay_generation;
+        assert!(app.node_testing("node"));
+        let _ = app.update(Message::GroupDelayProgress(
+            generation,
+            DelayBatch::All,
+            "node".into(),
+            18,
+        ));
+        assert!(!app.node_testing("node"));
+        assert_eq!(app.node_delays["node"], 18);
+        let _ = app.update(Message::GroupDelayDone(
+            generation,
+            DelayBatch::All,
+            Ok(BTreeMap::from([("node".into(), 18)])),
+        ));
+        assert!(!app.testing_groups.contains_key(&DelayBatch::All));
+        assert!(app.testing_groups.contains_key(&named));
+    }
+
+    #[test]
     fn empty_group_delay_result_does_not_trigger_unreachable_recovery() {
         let mut app = app();
         app.settings.proxy_mode = ProxyMode::System;
         let (handle, _) = AbortHandle::new_pair();
-        app.delay_aborters.insert("OnlyDirect".into(), handle);
+        app.delay_aborters
+            .insert(DelayBatch::Group("OnlyDirect".into()), handle);
         app.testing_groups
-            .insert("OnlyDirect".into(), BTreeSet::new());
+            .insert(DelayBatch::Group("OnlyDirect".into()), BTreeSet::new());
         let _ = app.update(Message::GroupDelayDone(
             app.delay_generation,
-            "OnlyDirect".into(),
+            DelayBatch::Group("OnlyDirect".into()),
             Ok(BTreeMap::new()),
         ));
         assert!(app.recovery_aborter.is_none());

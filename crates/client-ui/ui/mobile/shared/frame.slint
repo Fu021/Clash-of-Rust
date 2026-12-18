@@ -110,7 +110,8 @@ export component MobileFrame inherits Rectangle {
     out property <bool> narrow: root.usable-width < 640px && !root.short;
     property <bool> rules-header-actions: MobileView.page == 4 && !root.detail-page && !root.standalone-detail;
     property <bool> wrap-rules-header-actions: root.rules-header-actions
-        && (root.narrow || header.width < 420 * MobileTypography.font-size(13) / 13);
+        && header.width < (YamlDocument.available && MobileData.global-override-enabled ? 480 : 340)
+            * MobileTypography.font-size(13) / 13 + (MobileData.protection-health > 0 ? 56px : 0px);
     property <bool> expanded: root.usable-width >= 1024px && !root.short;
     property <bool> bottom: root.narrow && MobileView.keyboard-inset == 0px;
     property <length> nav-width: root.narrow ? 0px : root.expanded ? root.sidebar-width : 76px;
@@ -288,7 +289,8 @@ export component MobileFrame inherits Rectangle {
                 }
                 if root.rules-header-actions && !root.wrap-rules-header-actions: RulesHeaderActions { available-width: header.width; }
                 HeaderStatus {
-                    compact: root.allow-compact-status && header.width < 360px * Theme.text-scale;
+                    compact: (root.allow-compact-status && header.width < 360px * Theme.text-scale)
+                        || (root.rules-header-actions && !root.wrap-rules-header-actions && header.width < 420px * Theme.text-scale);
                 }
               }
               if root.wrap-rules-header-actions: RulesHeaderActions { available-width: header.width; }

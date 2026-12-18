@@ -6,7 +6,7 @@ export { DetailItem, FakeIpExclusionItem, NodeItem, NodePair, GroupItem, Profile
 // Presentation values only. Rust owns validation, effects and saved settings.
 export enum Intent {
     navigate, query, dismiss-notice, system-notification, restart-core, mode, proxy-mode,
-    node-sort, toggle-group, group-delay, group-page, select-node, node-delay,
+    node-sort, toggle-group, delay-all, group-delay, group-page, select-node, node-delay,
     list-page, connection-sort, connection-detail, close-connection, close-all,
     profile-name, profile-source, import-profile, pick-file, open-profiles,
     activate-profile, update-profile, delete-profile, edit-profile, add-profile,
@@ -115,6 +115,7 @@ export global UiData {
     in-out property <string> connection-count: "0";
     in-out property <string> upload-total: "0 B";
     in-out property <string> download-total: "0 B";
+    in-out property <bool> delay-busy;
     in-out property <int> node-sort;
     in-out property <[GroupItem]> groups;
     in-out property <[ProfileItem]> profiles;

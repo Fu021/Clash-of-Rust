@@ -1,4 +1,5 @@
 {
+  "delay_all_title": "全部测速",
   "dock_delegate_class_missing": "无法读取 macOS 应用委托类型",
   "dock_delegate_not_ready": "macOS 应用委托尚未就绪",
   "dock_quit_handler_exists": "macOS 应用委托已包含其他退出处理程序",

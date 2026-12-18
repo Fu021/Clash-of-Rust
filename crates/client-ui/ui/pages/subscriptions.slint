@@ -151,8 +151,8 @@ export component SubscriptionsPage inherits PageSurface {
                     text: UiData.profiles-paginated ? @tr("显示全部") : @tr("分页显示");
                     clicked => { UiActions.dispatch(Intent.profile-pagination, UiData.profiles-paginated ? "false" : "true", ""); }
                 }
-                if UiData.profiles-paginated: ActionButton { text: @tr("上一页"); quiet: true; compact: true; enabled: UiData.previous; clicked => { pager.request(-1, "", 0px); } }
-                if UiData.profiles-paginated: ActionButton { text: @tr("下一页"); quiet: true; compact: true; enabled: UiData.next; clicked => { pager.request(1, "", 0px); } }
+                if UiData.profiles-paginated && (UiData.previous || UiData.next): ActionButton { text: @tr("上一页"); quiet: true; compact: true; enabled: UiData.previous; clicked => { pager.request(-1, "", 0px); } }
+                if UiData.profiles-paginated && (UiData.previous || UiData.next): ActionButton { text: @tr("下一页"); quiet: true; compact: true; enabled: UiData.next; clicked => { pager.request(1, "", 0px); } }
             }
         }
 }
