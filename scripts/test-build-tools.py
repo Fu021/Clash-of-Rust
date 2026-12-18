@@ -3496,6 +3496,7 @@ class BuildTests(unittest.TestCase):
                 'application::ui_tests::home_connection_opens_the_selected_preview_in_the_full_list',
                 'application::ui_tests::copy_subscription_rule_prefills_a_new_rule_and_preserves_the_original',
                 'application::async_state_tests::all_node_progress_and_named_groups_use_distinct_batches',
+                'application::async_state_tests::rapid_appearance_style_changes_keep_the_latest_choice_while_busy',
                 'application::ui_tests::network_report_follows_language_changes_from_another_client',
                 'application::ui_tests::network_tools_remain_reachable_after_scrolling_other_pages',
                 'application::ui_tests::remounted_subscription_list_clamps_a_stale_scroll_position',
@@ -3563,6 +3564,8 @@ class BuildTests(unittest.TestCase):
                                 ('clash-client-ui', 'emoji'),
                                 ('clash-client-ui', 'desktop_lists'),
                                 ('clash-desktop-protocol', 'schema'),
+                                ('clash-desktop-protocol', '--lib'),
+                                ('clash-client-core', 'theme-packs'),
                                 ('clash-desktop-ui', '--lib'),
                                 ('clash-client-core', '--lib')):
             self.assertTrue(any(command[command.index('-p')+1] == package and target in command
