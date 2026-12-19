@@ -4,7 +4,7 @@
 
 | 日期 | 结论与主题 | 证据与验证边界 |
 | --- | --- | --- |
-| 2026-12-19 | [openSUSE 兼容输入](../workflows/linux-expansion.md)的 Tumbleweed 固定镜像已撤回。20261204 x64 根文件系统返回 404，20261125 ARM64 manifest 返回 unknown。两架构统一更新到仍可取的 20261216 快照，容器改用固定 manifest，仓库元数据和 qcow2 摘要同步更新。 | 同提交 openSUSE 运行 [50514983176](https://github.com/Fu021/Clash-of-Rust/actions/runs/50514983176) 的首次运行和失败重跑均在容器启动前失败。新的固定输入已通过本地兼容性、文档和 diff 检查，待新提交 CI 与 openSUSE 专项确认。 |
+| 2026-12-19 | [openSUSE 兼容输入](../workflows/linux-expansion.md)的 Tumbleweed 固定镜像已撤回。20261204 x64 根文件系统返回 404，20261125 ARM64 manifest 返回 unknown。两架构统一更新到仍可取的 20261216 快照，容器改用固定 manifest，仓库元数据和 qcow2 摘要同步更新。 | 同提交 openSUSE 运行 [50514983176](https://github.com/Fu021/Clash-of-Rust/actions/runs/50514983176) 的首次运行和失败重跑均在容器启动前失败。更新后主 CI [50517072046](https://github.com/Fu021/Clash-of-Rust/actions/runs/50517072046) 及 openSUSE 专项 [50520338385](https://github.com/Fu021/Clash-of-Rust/actions/runs/50520338385) 全部通过，六个目标均完成基础代理和 TUN 验收。 |
 | 2026-12-19 | [内存基准](ui-and-tests.md#4-slint-界面契约与预览漂移)的两个终端场景等待已删除的订阅工具栏提示，改为检查选中页和当前订阅数据。 | [运行 50505285122](https://github.com/Fu021/Clash-of-Rust/actions/runs/50505285122) 的两个终端帧均已显示正确订阅。回归覆盖新旧导航、空页、错误选项和离线状态，完整采样以修复提交为准。 |
 | 2026-12-19 | [微信域名解析](network-recovery.md#微信域名解析)区分 Fake-IP 虚拟地址与真实 AAAA，沿用原上游和保护路由。同步升级内核和构建依赖，移除锁文件中已撤回的版本。 | mihomo v1.19.34 和 v1.19.35 回环验证普通解析、默认 Fake-IP、双栈地址池，四个后缀及子域均保留 A 且 AAAA 为空。Windows 微信实机及旧端口回收待复测。 |
 | 2026-12-19 | [控制接口](network-recovery.md#长时间运行后的服务不可达)禁用连接复用导致正常轮询反复建连。恢复有界复用，失败退避。桌面[导出诊断](../cli/runtime.md#故障反馈与诊断报告)、日志和地区报告自选位置，重复刷新错误不再清掉回执。 | 本地回环对照中，修复前 40 次读取使用 40 个源端口，修复后 200 次读取共用 1 个。覆盖断连重试、写入不重放、节点链失效、取消和保存失败。Linux 文件门户用隔离替身验证。Windows 旧端口回收和各端原生窗口仍待实机复核。 |
