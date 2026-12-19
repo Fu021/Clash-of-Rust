@@ -36,6 +36,17 @@ def arch_filename(version):
     return f'Clash-of-Rust-{validate_version(version)}-linux-x86_64.pkg.tar.zst'
 
 
+def before_replace_script(package):
+    body = (ROOT/'installer/linux-before-replace.sh').read_text(encoding='utf-8')
+    if package == 'deb':
+        return '#!/bin/sh\ncase "$1" in install|upgrade) ;; *) exit 0 ;; esac\n' + body
+    if package == 'rpm':
+        return '%pre\n' + body.replace('%', '%%')
+    if package == 'arch':
+        return 'pre_upgrade() (\n' + body + ')\n'
+    raise ValueError(package)
+
+
 def first_launch_script(package):
     """Only first installs may request a window. Never fail a package transaction."""
     prefix = {
@@ -76,7 +87,7 @@ def build_rpm(deb, version, output, arch):
             + '\n%description\nNative Rust client for mihomo.\n'
             '%install\nmkdir -p "%{buildroot}"\n'
             f"cp -a '{payload}/.' \"%{{buildroot}}/\"\n"
-            + '\n' + first_launch_script('rpm')
+            + '\n' + before_replace_script('rpm') + '\n' + first_launch_script('rpm')
             + '\n%files\n%defattr(-,root,root,-)\n'
             '/opt/clash-of-rust\n/usr/bin/cor\n/usr/bin/clash-of-rust\n'
             '/usr/share/applications/clash-of-rust.desktop\n'
@@ -100,7 +111,9 @@ def build_arch(deb, version, output, expected_digest):
     with tempfile.TemporaryDirectory(prefix='cor-arch-') as temporary:
         directory = Path(temporary)
         shutil.copyfile(deb, directory/'candidate.deb')
-        (directory/'clash-of-rust.install').write_text(first_launch_script('arch'), encoding='utf-8')
+        shutil.copyfile(ROOT/'installer/linux-before-replace.sh', directory/'linux-before-replace.sh')
+        (directory/'clash-of-rust.install').write_text(
+            before_replace_script('arch') + first_launch_script('arch'), encoding='utf-8')
         recipe = (ROOT/'installer/arch/PKGBUILD').read_text()
         recipe = recipe.replace('@VERSION@', pkgver)
         recipe = recipe.replace('@SHA256@', expected_digest)

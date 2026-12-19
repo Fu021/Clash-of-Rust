@@ -367,8 +367,7 @@ Function .onInit
       SetErrorLevel 2
       Abort
     uninstall_existing:
-      Call ShutdownExisting
-      ; Defer file removal until the user clicks Install in the wizard.
+      ; Close the old version only once the user actually starts installation.
       Goto init_done
   ${EndIf}
   ${If} $UpdateMode == 1
@@ -506,6 +505,8 @@ Function RemoveExisting
 FunctionEnd
 
 Section "Clash of Rust" MainSection
+  Call ShutdownExisting
+  !insertmacro CheckRunning pre_replace_
   ${If} $UpdateMode == 0
     Call RemoveExisting
   ${EndIf}

@@ -9108,6 +9108,9 @@ runpy.run_path(str(script), run_name='__main__')
         for guard in ('IfSilent launch_done', '$UpdateMode == 1', 'HideWindow'):
             self.assertLess(launch.index(guard), launch.index('ExecWait'))
         self.assertEqual(source.count('--launch-after-install'), 1)
+        install = source.split('Section "Clash of Rust" MainSection')[1].split('SectionEnd')[0]
+        self.assertLess(install.index('Call ShutdownExisting'), install.index('Call RemoveExisting'))
+        self.assertLess(install.index('CheckRunning pre_replace_'), install.index('Call RemoveExisting'))
 
     @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux package scripts')
     def test_linux_first_launch_requires_a_local_installing_desktop(self):
@@ -9155,6 +9158,50 @@ runpy.run_path(str(script), run_name='__main__')
                 self.assertEqual(install('deb', 'configure', SUDO_UID='',
                                          SESSION=details.replace(key, value)), [], key)
 
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux package scripts')
+    def test_linux_upgrade_requests_exit_from_installed_gui_only(self):
+        from linux_native_package import before_replace_script
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app = root/'clash-of-rust'
+            app.touch()
+            proc = root/'proc/123'
+            fd = proc/'fd'
+            fd.mkdir(parents=True)
+            lock = root/'gui-session.lock'
+            lock.touch()
+            (fd/'9').symlink_to(lock)
+            nonce = 'a1234567-1234-1234-1234-123456789abc'
+            record = root/'gui-session.json'
+            request = root/'gui-exit'
+            for package in ('deb', 'arch', 'rpm'):
+                script = before_replace_script(package).removeprefix('%pre\n').replace('%%', '%')
+                if package == 'arch':
+                    script += 'pre_upgrade 2 1\n'
+                script = script.replace('/opt/clash-of-rust/', '"$FIXTURE"/').replace('/proc/', '"$FIXTURE"/proc/')
+                script = script.replace('timeout 3 setpriv', '"$FIXTURE/drop"')
+                script = script.replace('sleep 1', ':')
+                (root/'drop').write_text('#!/bin/sh\nshift 4\n"$@" || exit 1\n'
+                                         '[ ! -f "$FIXTURE/gui-exit" ] || unlink "$FIXTURE/proc/123/exe"\n')
+                (root/'drop').chmod(0o755)
+                script = script.replace('stat -c %u', 'echo 1000; :').replace('stat -c %g', 'echo 1000; :')
+                def upgrade():
+                    return subprocess.run(['/bin/sh', '-c', script, 'install', 'upgrade'],
+                                          env=dict(FIXTURE=str(root)), capture_output=True, text=True)
+                (proc/'exe').symlink_to(app)
+                record.write_text('{"pid":999,"nonce":"' + nonce + '"}')
+                self.assertNotEqual(upgrade().returncode, 0)
+                self.assertFalse(request.exists())
+                record.write_text('{"pid":123,"nonce":"' + nonce + '"}')
+                result = upgrade()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(request.read_text(), nonce)
+                request.unlink()
+                (proc/'exe').symlink_to(lock)
+                self.assertEqual(upgrade().returncode, 0)
+                self.assertFalse(request.exists())
+                (proc/'exe').unlink()
+
     @unittest.skipUnless(os.name == 'posix', 'POSIX shell required')
     def test_macos_first_launch_opens_only_a_verified_new_copy(self):
         from macos_package import APP_NAME, INSTALL_COMMAND
@@ -9168,22 +9215,31 @@ runpy.run_path(str(script), run_name='__main__')
             target = apps/APP_NAME
             command = root/'Install and Open.command'
             script = INSTALL_COMMAND.read_text().replace('apps=/Applications', 'apps="$HOME/Applications"')
-            script = script.replace('"/Applications/', '"$HOME/Applications/').replace('$(/usr/bin/id -u)', '1000')
+            script = script.replace('"/Applications/', '"$HOME/system/Applications/').replace('$(/usr/bin/id -u)', '1000')
             script = script.replace('/usr/bin/ditto', '"$HOME/copy"').replace('/usr/bin/open', '"$HOME/launch"')
+            for tool in ('/usr/bin/stat', '/usr/bin/plutil', '/usr/sbin/lsof', '/bin/ps'):
+                script = script.replace(tool, '"$HOME/' + Path(tool).name + '"')
+            script = script.replace('sleep 1', ':')
             command.write_text(script.replace('/usr/bin/codesign', '"$HOME/verify"'))
             for name, body in {
                 'verify': 'echo check >> "$HOME/log"; [ "$FAIL" != check ]',
                 'copy': 'echo copy >> "$HOME/log"; [ "$FAIL" != copy ] && cp -R "$1" "$2"',
-                'launch': 'echo "$1" >> "$HOME/log"; test -f "$1/version"',
+                'launch': 'echo "$1" >> "$HOME/log"; test -f "$1/version" && [ "$FAIL" != open ]',
+                'stat': 'echo 1:1',
+                'ps': 'exit 0',
+                'lsof': 'if [ "$FAIL" = busy ] || [ ! -e "$HOME/gui-exit" ]; then echo 42; fi',
+                'plutil': 'case "$2" in CFBundleIdentifier) echo org.clashofrust.desktop ;; '
+                          'pid) echo 42 ;; nonce) echo a1234567-1234-1234-1234-123456789abc ;; esac',
             }.items():
                 path = root/name
                 path.write_text('#!/bin/sh\n' + body + '\n')
                 path.chmod(0o755)
             for fail, events in [('check', ['check']), ('copy', ['check', 'copy']),
-                                 ('', ['check', 'copy', 'check', str(target)]), ('existing', [])]:
+                                 ('', ['check', 'copy', 'check', str(target)]), ('busy', ['check', 'check', 'copy', 'check']),
+                                 ('open', ['check', 'check', 'copy', 'check', str(target)])]:
                 log = root/'log'
                 log.write_text('')
-                result = subprocess.run(['/bin/sh', command], env=dict(HOME=str(root), FAIL=fail),
+                result = subprocess.run(['/bin/sh', command], env=dict(HOME=str(root), FAIL=fail, CLASH_OF_RUST_DATA_DIR=str(root)),
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode == 0, not fail, result.stderr)
                 self.assertEqual(log.read_text().splitlines(), events)
@@ -9192,7 +9248,12 @@ runpy.run_path(str(script), run_name='__main__')
                     self.assertFalse(target.exists())
                 elif not fail:
                     (source/'version').write_text('replacement')
+                    (root/'gui-session.json').touch()
+            self.assertEqual((root/'gui-exit').read_text(), 'a1234567-1234-1234-1234-123456789abc')
             self.assertEqual((target/'version').read_text(), 'candidate')
+            subprocess.run(['/bin/sh', command], check=True, env=dict(HOME=str(root), FAIL='',
+                           CLASH_OF_RUST_DATA_DIR=str(root)))
+            self.assertEqual((target/'version').read_text(), 'replacement')
 
     def test_disk_image_retries_only_busy_errors_and_bounds_attempts(self):
         import macos_package as mac
@@ -9321,6 +9382,9 @@ runpy.run_path(str(script), run_name='__main__')
                     self.assertEqual(command[:7], [
                         'dpkg-deb', '--build', '--root-owner-group',
                         '--uniform-compression', '-Zxz', '-z9', '-Sextreme'])
+                    preinst = Path(command[-2])/'DEBIAN/preinst'
+                    self.assertTrue(preinst.stat().st_mode & stat.S_IXUSR)
+                    self.assertIn('gui-session.lock', preinst.read_text())
                     postinst = Path(command[-2])/'DEBIAN/postinst'
                     self.assertTrue(postinst.stat().st_mode & stat.S_IXUSR)
                     self.assertIn('systemd-run --user', postinst.read_text())
@@ -10144,6 +10208,9 @@ success="$1"
             def makepkg(command, *, cwd, check, stdout=None):
                 self.assertNotEqual(cwd, build.ROOT)
                 self.assertTrue(check)
+                self.assertIn('AbortOnFail', (cwd/'PKGBUILD').read_text())
+                self.assertEqual((cwd/'linux-before-replace.sh').read_bytes(),
+                                 (build.ROOT/'installer/linux-before-replace.sh').read_bytes())
                 self.assertIn('install=clash-of-rust.install', (cwd/'PKGBUILD').read_text())
                 self.assertIn('post_install()', (cwd/'clash-of-rust.install').read_text())
                 self.assertEqual(build.sha256(cwd/'candidate.deb'), digest)

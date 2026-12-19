@@ -21,4 +21,19 @@ package() {
     [[ $archive =~ ^data\.tar(\.(xz|zst|gz))?$ ]] || return 1
     ar p "$srcdir/candidate.deb" "$archive" | bsdtar -xf - -C "$pkgdir"
     printf 'pacman-release\n' > "$pkgdir/opt/clash-of-rust/package-manager"
+    # pacman logs scriptlet errors. A pre-transaction hook can abort a later upgrade.
+    install -Dm644 "$startdir/linux-before-replace.sh" "$pkgdir/usr/share/clash-of-rust/before-replace.sh"
+    install -dm755 "$pkgdir/usr/share/libalpm/hooks"
+    cat > "$pkgdir/usr/share/libalpm/hooks/clash-of-rust.hook" <<'HOOK'
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = clash-of-rust
+
+[Action]
+Description = Closing the previous Clash of Rust desktop client
+When = PreTransaction
+Exec = /bin/sh /usr/share/clash-of-rust/before-replace.sh
+AbortOnFail
+HOOK
 }
