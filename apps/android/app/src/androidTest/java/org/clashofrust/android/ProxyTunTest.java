@@ -1740,22 +1740,25 @@ public class ProxyTunTest {
         else assertTrue("Slint did not receive application icons", ui.getInt("applications_icons") > 0);
         assertEquals("Saved routing summary is missing", catalog.getString("summary"), ui.getString("applications_saved_summary"));
     }
-    private static void openApplicationRouting() throws Exception {
-        previewNavigate(9);
-        previewSettingsTop();
-        waitForAppWindow();
+    private static void awaitSettledTarget(String name) throws Exception {
         java.util.concurrent.atomic.AtomicReference<String> previous = new java.util.concurrent.atomic.AtomicReference<>();
         java.util.concurrent.atomic.AtomicLong stableSince = new java.util.concurrent.atomic.AtomicLong();
-        await("Application routing entry layout did not settle", () -> {
+        await("Layout did not settle: " + name, () -> {
             JSONObject ui = MainActivity.diagnostics();
-            JSONArray bounds = previewBounds(ui, "preview-application-routing");
+            JSONArray bounds = previewBounds(ui, name);
             if (bounds == null || bounds.length() != 4 || bounds.optDouble(2) <= 0 || bounds.optDouble(3) <= 0) return false;
             String geometry = bounds.toString() + "/" + ui.optDouble("width") + "/" + ui.optDouble("height");
             long now = SystemClock.uptimeMillis();
             if (!geometry.equals(previous.getAndSet(geometry))) stableSince.set(now);
             return now - stableSince.get() >= 250;
         });
-        previewTarget("preview-application-routing");
+    }
+    private static void openApplicationRouting() throws Exception {
+        previewNavigate(9);
+        previewSettingsTop();
+        waitForAppWindow();
+        awaitSettledTarget("preview-application-routing");
+        previewScrollableTarget("preview-application-routing", "preview-content");
         await("Application enumeration did not finish", () -> {
             JSONObject ui = MainActivity.diagnostics();
             return ui.optInt("detail") == 18 && !ui.optBoolean("applications_loading")
@@ -2705,6 +2708,8 @@ public class ProxyTunTest {
         previewTool(5);
         MainActivity activity = resumedActivity();
         assertNotNull(activity);
+        waitForAppWindow();
+        awaitSettledTarget("preview-export-diagnostics");
         previewTarget("preview-export-diagnostics");
         java.lang.reflect.Field pending = MainActivity.class.getDeclaredField("exportContent");
         pending.setAccessible(true);
