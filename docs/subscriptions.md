@@ -68,7 +68,7 @@ append-rules:
 
 ## 自动更新
 
-桌面 GUI、`cor` 后台与 Android 共用 `subscription_update_interval_minutes`，默认 360 分钟，范围 0–10080；0 关闭。桌面和 Android 设置页可修改，CLI 使用 `cor config set subscription_update_interval_minutes 360`。该间隔与节点定时测速独立。
+桌面 GUI、`cor` 后台与 Android 共用 `subscription_update_interval_minutes`，新配置及缺少该字段时默认 60 分钟，范围 0–10080，0 关闭。已保存的间隔保持不变。桌面和 Android 设置页可修改，CLI 使用 `cor config set subscription_update_interval_minutes 60`。该间隔与节点定时测速独立。
 
 桌面调度由当前数据目录的后台所有者执行，GUI 重开或 CLI 附加不会启动第二份任务。Android 调度属于 Activity 创建的移动会话：界面隐藏而会话仍在时可继续检查，Activity 销毁时取消会话并等待其运行时与写入任务退出，再允许新 Activity 打开同一配置。VPN 由独立服务维持，不随界面会话停止；重新打开界面后恢复定时检查，不提供无 Activity 时的独立订阅调度。
 

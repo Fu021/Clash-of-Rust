@@ -160,7 +160,7 @@ mod tests {
     #[test]
     fn update_check_interval_accepts_zero_and_rejects_invalid_patches() {
         let settings = Settings::default();
-        for minutes in [0, 1, 360, 10080] {
+        for minutes in [0, 1, 60, 360, 10080] {
             let next = setting(
                 &settings,
                 "update_check_interval_minutes",
@@ -183,14 +183,14 @@ mod tests {
         ] {
             assert!(setting(&settings, "update_check_interval_minutes", value).is_err());
         }
-        assert_eq!(settings.update_check_interval_minutes, 360);
+        assert_eq!(settings.update_check_interval_minutes, 60);
     }
 
     #[test]
     fn subscription_interval_preserves_preferences_and_rejects_invalid_values() {
         let settings = Settings::default();
-        assert_eq!(settings.subscription_update_interval_minutes, 360);
-        for minutes in [0, 1, 360, 10080] {
+        assert_eq!(settings.subscription_update_interval_minutes, 60);
+        for minutes in [0, 1, 60, 360, 10080] {
             let next = setting(
                 &settings,
                 "subscription_update_interval_minutes",
@@ -208,7 +208,7 @@ mod tests {
             assert!(setting(&settings, "subscription_update_interval_minutes", value).is_err());
         }
         let legacy: Settings = serde_json::from_value(serde_json::json!({})).unwrap();
-        assert_eq!(legacy.subscription_update_interval_minutes, 360);
+        assert_eq!(legacy.subscription_update_interval_minutes, 60);
     }
     #[test]
     fn patches_keep_unrelated_and_protected_settings() {

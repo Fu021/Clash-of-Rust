@@ -12,6 +12,7 @@ export global MobileTypography {
         }
         return sp * 1px * Theme.text-scale;
     }
+    out property <length> control-height: max(48px, self.font-size(15) * 1.5 + 24px);
     // Adjust visual density gently; touch targets remain at least 48 logical px.
     out property <float> density: clamp(Theme.text-scale, 0.85, 1.2);
     out property <length> gap: 12px * self.density;

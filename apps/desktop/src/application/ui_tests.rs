@@ -5745,7 +5745,7 @@ fn update_interval_saves_zero_and_keeps_invalid_or_failed_drafts() {
     failed.notice = Err("设置目录不可写".into());
     let _ = app.update(Message::Finished(Box::new(failed)));
     assert_eq!(app.update_interval_input, "0");
-    assert_eq!(app.settings.update_check_interval_minutes, 360);
+    assert_eq!(app.settings.update_check_interval_minutes, 60);
     assert!(app.notice.contains("设置目录不可写"));
 }
 
@@ -5920,7 +5920,7 @@ fn automatic_update_success_does_not_dismiss_a_newer_unrelated_failure() {
     assert!(app.notice_visible && app.notice.contains("断网"));
 
     app.update_schedule
-        .checked(std::time::Instant::now() - Duration::from_secs(360 * 60));
+        .checked(std::time::Instant::now() - Duration::from_secs(60 * 60));
     let _ = app.auto_check_update();
     let retry = app.updates.check_id;
     app.show_critical("内核故障".into());

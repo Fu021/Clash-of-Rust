@@ -121,6 +121,9 @@ export component MobileFrame inherits Rectangle {
     // adding a second empty strip below it. iOS retains its own safe-area policy.
     property <length> nav-content-height: max(root.tab-height, MobileTypography.font-size(12) * 1.5 + 38px);
     property <length> bottom-height: root.nav-content-height + (root.compact-system-insets ? max(8px, MobileView.safe-bottom) : MobileView.safe-bottom);
+    property <bool> reserve-notice: (MobileView.detail == 2 || MobileView.detail == 3)
+        && MobileView.notice != "" && MobileView.notice-error && !MobileView.notice-modal
+        && body.height >= notice-panel.height + 24px + 176px * MobileTypography.density;
     property <bool> detail-page: MobileView.detail > 0 && !MobileView.modal && !root.standalone-detail;
     property <bool> has-back: root.standalone-detail || (root.detail-page && !root.pane) || ((!root.expanded || root.grouped-tools) && MobileView.page >= 3 && MobileView.page <= 8);
     property <bool> report-detail: MobileView.detail == 1;
@@ -290,6 +293,7 @@ export component MobileFrame inherits Rectangle {
                 if root.rules-header-actions && !root.wrap-rules-header-actions: RulesHeaderActions { available-width: header.width; }
                 HeaderStatus {
                     compact: (root.allow-compact-status && header.width < 360px * Theme.text-scale)
+                        || (root.detail-page && header.width < 320px * Theme.text-scale)
                         || (root.rules-header-actions && !root.wrap-rules-header-actions && header.width < 420px * Theme.text-scale);
                 }
               }
@@ -349,7 +353,11 @@ export component MobileFrame inherits Rectangle {
                         GeometryTarget { key: "preview-content"; bounds: [page-host.absolute-position.x, page-host.absolute-position.y, page-host.width, page-host.height]; }
                         @children
                     }
-                    if root.detail-page && !root.pane: MobileDetails { width: parent.width; height: parent.height; }
+                    if root.detail-page && !root.pane: MobileDetails {
+                        y: 0px; width: parent.width;
+                        // Keep the editor actions reachable above a persistent notice.
+                        height: parent.height - (root.reserve-notice ? notice-panel.height + 24px : 0px);
+                    }
                 }
                 if root.pane: Rectangle { width: 344px;
                     VerticalLayout { spacing: MobileTypography.gap;
@@ -420,13 +428,14 @@ export component MobileFrame inherits Rectangle {
                 }
             }
             notice-panel := MNotice {
-                x: MobileView.safe-left + (root.usable-width - self.width) / 2;
+                x: root.reserve-notice ? body.x + (body.width - self.width) / 2
+                    : MobileView.safe-left + (root.usable-width - self.width) / 2;
                 y: MobileView.notice-modal ? MobileView.safe-top + max(8px, (root.usable-height - self.height) / 2)
-                    : max(MobileView.safe-top + 8px, parent.height - (root.bottom ? root.bottom-height : MobileView.safe-bottom) - self.height - 24px) + (1 - notice-presence.progress) * 8px;
+                    : max(MobileView.safe-top + 8px, parent.height - (root.bottom ? root.bottom-height : MobileView.safe-bottom) - self.height - (root.reserve-notice ? 12px : 24px)) + (1 - notice-presence.progress) * 8px;
                 width: min(600px, root.usable-width - 24px);
                 text: root.notice-text;
                 error: MobileView.notice-error;
-                available-height: root.usable-height * (MobileView.notice-modal ? 0.8 : MobileView.notice-error ? 0.65 : 0.4);
+                available-height: root.usable-height * (MobileView.notice-error ? 0.8 : 0.4);
                 dismissed => { MobileView.notice = ""; }
             }
         }

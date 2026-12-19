@@ -264,7 +264,7 @@ impl Default for Settings {
             text_scale: 100,
             tray_speed: false,
             update_prereleases: false,
-            update_check_interval_minutes: 360,
+            update_check_interval_minutes: 60,
             dns_override: true,
             fake_ip: true,
             fake_ip_exclusions: Vec::new(),
@@ -273,7 +273,7 @@ impl Default for Settings {
             udp: true,
             claude_protection: None,
             delay_interval_minutes: 5,
-            subscription_update_interval_minutes: 360,
+            subscription_update_interval_minutes: 60,
             active_profile: None,
             run_mode: "rule".into(),
             proxy_mode: crate::model::ProxyMode::Off,
@@ -1206,12 +1206,14 @@ mod tests {
     #[test]
     fn update_check_interval_survives_reload_and_legacy_settings_keep_the_default() {
         let legacy: Settings = serde_json::from_str("{}").unwrap();
-        assert_eq!(legacy.update_check_interval_minutes, 360);
+        assert_eq!(legacy.update_check_interval_minutes, 60);
+        assert_eq!(legacy.subscription_update_interval_minutes, 60);
         let root = tempfile::tempdir().unwrap();
         let store = Store::at(root.path().to_owned()).unwrap();
-        for minutes in [0, 1, 360, 10080] {
+        for minutes in [0, 1, 60, 360, 10080] {
             let settings = Settings {
                 update_check_interval_minutes: minutes,
+                subscription_update_interval_minutes: minutes,
                 update_prereleases: true,
                 ..legacy.clone()
             };
@@ -1219,10 +1221,7 @@ mod tests {
             let loaded = store.load_settings().unwrap();
             assert_eq!(loaded.update_check_interval_minutes, minutes);
             assert!(loaded.update_prereleases);
-            assert_eq!(
-                loaded.subscription_update_interval_minutes,
-                legacy.subscription_update_interval_minutes
-            );
+            assert_eq!(loaded.subscription_update_interval_minutes, minutes);
         }
         let invalid = Settings {
             update_check_interval_minutes: 10081,

@@ -1,3 +1,4 @@
+import { AlertMark } from "../../components/warning.slint";
 import { Motion, Entrance, ProgressTrack, BusySpinner, CopyFeedback, NoticeCountdown } from "../../components/motion.slint";
 import { Chevron } from "../../components/controls.slint";
 import { BrandIcon } from "../../components/brand.slint";
@@ -137,7 +138,7 @@ export component MCard inherits Rectangle {
     background: root.selected ? Theme.accent-wash : Theme.panel-fill;
     border-width: 1px; border-color: root.selected ? Theme.accent : Theme.line; border-radius: 18px;
     animate background, border-color { duration: Motion.control; enabled: Motion.active; }
-    if Theme.seasonal && root.height >= 40px: Rectangle {
+    if Theme.seasonal && root.border-width > 0px && root.height >= 40px: Rectangle {
         x: 3px; y: 3px; width: max(0px, parent.width - 6px); height: parent.height - 6px;
         border-radius: max(0px, root.border-radius - 3px); border-width: 1px; border-color: Theme.subtle-line;
     }
@@ -189,7 +190,7 @@ export component MButton inherits Rectangle {
     accessible-action-default => { if root.interactive { root.clicked(); } }
     forward-focus: keys;
     min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-    height: max(48px, label.preferred-height + (root.compact ? 16px : 24px)); vertical-stretch: 0;
+    height: root.compact ? max(48px, label.preferred-height + 16px) : MobileTypography.control-height; vertical-stretch: 0;
     opacity: root.enabled || root.busy || root.spinner ? 1 : 0.5;
     animate opacity { duration: Motion.fast; enabled: Motion.active; }
     surface := Rectangle {
@@ -374,7 +375,7 @@ export component MField inherits Rectangle {
     in property <string> placeholder;
     callback edited(string);
     forward-focus: input;
-    height: max(48px, input.preferred-height + 20px); min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; vertical-stretch: 0;
+    height: max(MobileTypography.control-height, input.preferred-height + 20px); min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; vertical-stretch: 0;
     background: Theme.surface; border-radius: 6px; border-width: 1px;
     border-color: input.has-focus ? Theme.accent : Theme.line;
     animate border-color, background { duration: Motion.fast; enabled: Motion.active; }
@@ -458,7 +459,10 @@ export component MNotice inherits Rectangle {
     property <length> horizontal-padding: (MobileView.notice-modal ? 16px : 12px) * MobileTypography.density;
     property <length> vertical-padding: (root.error ? MobileView.notice-modal ? 14px : 12px : 10px) * MobileTypography.density;
     property <length> gap: 6px * MobileTypography.density;
-    property <length> action-min-width: max(96px, MobileTypography.font-size(13) * 7 + 12px);
+    property <length> action-min-width: max(80px, export-label.preferred-width + 12px, issue-label.preferred-width + 12px, recovery-label.preferred-width + 12px);
+    export-label := MSmall { visible: false; text: @tr("导出诊断"); }
+    issue-label := MSmall { visible: false; text: @tr("新建 Issue"); }
+    recovery-label := MSmall { visible: false; text: !root.has-recovery ? @tr("关闭") : root.can-restart ? @tr("重试启动") : @tr("关闭代理"); }
     property <length> action-space: root.width - 2 * root.horizontal-padding;
     property <int> action-columns: root.action-space >= root.action-count * root.action-min-width + (root.action-count - 1) * root.gap ? root.action-count
         : root.action-space >= 2 * root.action-min-width + root.gap ? 2 : 1;
@@ -473,9 +477,7 @@ export component MNotice inherits Rectangle {
         padding-top: root.vertical-padding; padding-bottom: root.vertical-padding;
         spacing: root.gap; alignment: start;
         if root.error: HorizontalLayout { cross-axis-alignment: center; spacing: 10px;
-            Rectangle { width: 26px; height: 26px; border-radius: 8px; background: Theme.danger-wash;
-                MHeading { text: "!"; width: parent.width; height: parent.height; color: Theme.danger; horizontal-alignment: center; }
-            }
+            AlertMark { critical: MobileView.notice-modal; }
             MHeading { text: MobileView.notice-modal ? @tr("需要处理") : @tr("操作未完成"); font-size: MobileTypography.font-size(MobileView.notice-modal ? 18 : 14); }
         }
         MScroll {
@@ -508,7 +510,8 @@ export component MNotice inherits Rectangle {
                 init => { if index == root.action-count - 1 { root.close-target = self.target; } }
                 x: mod(index, root.action-columns) * (actions.button-width + actions.gap);
                 y: floor(index / root.action-columns) * (actions.row-height + actions.gap);
-                width: actions.button-width; height: actions.row-height;
+                width: index == root.action-count - 1 && mod(index, root.action-columns) == 0 ? actions.width : actions.button-width;
+                height: actions.row-height;
                 modal-control: true; notice-control: true; quiet: true; compact: true;
                 geometry-key: index == 0 ? "preview-notice-export-diagnostics" : index == 2 && root.can-restart ? "notice-retry-core" : "";
                 text: index == root.action-count - 1 ? @tr("关闭") : index == 0 ? @tr("导出诊断") : index == 1 ? @tr("新建 Issue") : root.can-restart ? @tr("重试启动") : @tr("关闭代理");

@@ -1,3 +1,4 @@
+import { InlineWarning } from "../../components/warning.slint";
 import { PageSurface } from "../../components/motion.slint";
 import { Theme } from "../../theme/palette.slint";
 import { MobileTypography } from "../shared/typography.slint";
@@ -122,10 +123,10 @@ export component AndroidApplications inherits PageSurface {
                 }
                 if AndroidData.applications-visibility-limited || (AndroidData.applications-loaded && !AndroidData.applications-query-permission): MCard {
                     vertical-padding: 8px; horizontal-padding: 12px; gap: 4px;
-                    MParagraph { text: !AndroidData.applications-query-permission
+                    InlineWarning { text: !AndroidData.applications-query-permission
                         ? @tr("应用列表权限未生效；可打开应用信息检查权限或设备限制，再返回刷新。")
                         : @tr("系统未返回其他可选应用；可打开应用信息检查设备限制，再返回刷新。");
-                        color: Theme.warning; font-size: MobileTypography.font-size(13);
+                        font-size: MobileTypography.font-size(13);
                     }
                     MButton { text: @tr("应用信息"); compact: true; enabled: !root.protection-locked;
                         clicked => { AndroidActions.request(AndroidIntent.application-permissions, ""); }
@@ -171,15 +172,19 @@ export component AndroidApplications inherits PageSurface {
                     toggled(package) => { AndroidActions.request(AndroidIntent.application-toggle, package); }
                 }
                 }
-                if AndroidData.applications-error != "": MParagraph { text: AndroidData.applications-error; color: Theme.danger; }
-                if AndroidData.applications-error != "": HorizontalLayout { spacing: 6px;
-                    MButton { geometry-key: "preview-applications-retry"; text: @tr("重试"); compact: true;
+                if AndroidData.applications-error != "": InlineWarning { text: AndroidData.applications-error; font-size: MobileTypography.font-size(14); }
+                if AndroidData.applications-error != "": GridLayout { spacing: 6px;
+                    property <bool> stacked: self.width < 290px * Theme.text-scale;
+                    MButton { col: 0; row: 0; colspan: parent.stacked ? 2 : 1; geometry-key: "preview-applications-retry"; text: @tr("重试"); compact: true;
                         busy: AndroidData.applications-loading;
                         enabled: root.observable;
                         clicked => { AndroidActions.request(AndroidIntent.application-refresh, ""); }
                     }
-                    MButton { text: @tr("导出诊断"); compact: true;
+                    MButton { col: parent.stacked ? 0 : 1; row: parent.stacked ? 1 : 0; text: @tr("导出诊断"); compact: true;
                         clicked => { MobileActions.request(MobileIntent.export-diagnostics, AndroidData.applications-error, ""); }
+                    }
+                    MButton { col: parent.stacked ? 1 : 2; row: parent.stacked ? 1 : 0; text: @tr("新建 Issue"); compact: true;
+                        clicked => { MobileActions.request(MobileIntent.report-issue, AndroidData.applications-error, ""); }
                     }
                 }
             }

@@ -1,3 +1,4 @@
+import { AlertMark } from "warning.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/palette.slint";
 import { ActionButton, Field, Caption, Panel, Toggle } from "controls.slint";
@@ -572,6 +573,7 @@ export component YamlDocumentPanel inherits PageSurface {
             if YamlDocument.mode == 1 && (YamlDocument.dirty || YamlDocument.enabled != YamlDocument.saved-enabled): Caption {
                 text: @tr("未应用"); color: Theme.warning; width: self.preferred-width; horizontal-stretch: 0;
             }
+            if YamlDocument.error != "": AlertMark { }
             Rectangle {
                 height: position.preferred-height;
                 min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
@@ -583,7 +585,7 @@ export component YamlDocumentPanel inherits PageSurface {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
                     text: root.status-summary;
                     font-size: Theme.detail-size;
-                    color: YamlDocument.error == "" ? Theme.secondary : Theme.danger;
+                    color: YamlDocument.error == "" ? Theme.secondary : Theme.ink;
                     vertical-alignment: center; overflow: elide;
                 }
             }

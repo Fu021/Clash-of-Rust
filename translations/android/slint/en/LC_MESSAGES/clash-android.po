@@ -1552,3 +1552,21 @@ msgstr "*.example.com is also supported. Separate entries with commas."
 
 msgid "常规"
 msgstr "General"
+
+msgid "主机 / 时间"
+msgstr "Host / Time"
+
+msgid "代理链 / 匹配规则"
+msgstr "Chain / Rule"
+
+msgid "下载 / 累计"
+msgstr "Down / Total"
+
+msgid "上传 / 累计"
+msgstr "Up / Total"
+
+msgid "暂无日志"
+msgstr "No logs yet"
+
+msgid "没有匹配的日志"
+msgstr "No matching logs"

@@ -1,3 +1,4 @@
+import { InlineWarning } from "../components/warning.slint";
 import { Theme } from "../theme/palette.slint";
 import { DiagnosticActions } from "../components/notice.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
@@ -46,7 +47,7 @@ export component FakeIpPage inherits Rectangle {
         VerticalLayout {
             spacing: 4px;
             Caption { text: @tr("也支持 *.example.com，多个用逗号分隔"); wrap: word-wrap; }
-            if UiData.fake-ip-error != "": Caption { text: UiData.fake-ip-error; color: Theme.warning; wrap: word-wrap; }
+            if UiData.fake-ip-error != "": InlineWarning { text: UiData.fake-ip-error; }
             if UiData.fake-ip-error != "": DiagnosticActions { context: UiData.fake-ip-error; }
         }
         PageScroll {

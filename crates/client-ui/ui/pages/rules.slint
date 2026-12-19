@@ -1,3 +1,4 @@
+import { InlineWarning } from "../components/warning.slint";
 import { Motion, PageSurface } from "../components/motion.slint";
 import { PageTurn } from "../components/page-turn.slint";
 import { Theme } from "../theme/palette.slint";
@@ -142,7 +143,7 @@ export component RulesPage inherits PageSurface {
                         }
                         if UiData.rules.length == 0: Caption { text: @tr("没有匹配的规则"); height: Theme.control-height; }
                     }
-                    if UiData.rule-warning != "": ContentPanel { Paragraph { text: UiData.rule-warning; color: Theme.warning; } }
+                    if UiData.rule-warning != "": InlineWarning { text: UiData.rule-warning; }
                 }
             }
             ListReorderPreview {

@@ -66,8 +66,8 @@ export component LogsPage inherits PageSurface {
         spacing: Theme.page-gap;
         HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
             if root.width >= 720px && Theme.text-scale <= 1.1: ChoiceBar {
-                width: 260px; horizontal-stretch: 0; options: [@tr("全部"), @tr("信息"), @tr("警告"), @tr("错误")];
-                selected: UiData.log-level == "INFO" ? 1 : UiData.log-level == "WARN" ? 2 : UiData.log-level == "ERROR" ? 3 : 0;
+                available-width: 260px; horizontal-stretch: 0; options: [@tr("全部"), @tr("信息"), @tr("警告"), @tr("错误")];
+                selected: UiData.log-level == "INFO" ? 1 : UiData.log-level == "WARN" ? 2 : UiData.log-level == "ERROR" ? 3 : UiData.log-level == "全部等级" ? 0 : -1;
                 chosen(index) => { UiActions.dispatch(Intent.log-level, ["全部等级", "INFO", "WARN", "ERROR"][index], ""); }
             }
             Field { placeholder: @tr("搜索日志"); focus-id: "page-search"; text <=> UiData.query; edited(value) => { UiActions.dispatch(Intent.query, value, ""); } }

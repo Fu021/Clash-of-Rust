@@ -1,3 +1,4 @@
+import { AlertMark } from "warning.slint";
 import { Presence, NoticeCountdown } from "motion.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
@@ -58,9 +59,7 @@ export component DesktopNotice inherits Rectangle {
             interactive: true;
             clicked => { if !UiData.notice-error { UiActions.dispatch(Intent.dismiss-notice, "", ""); } }
             if UiData.notice-error: HorizontalLayout { cross-axis-alignment: center; spacing: 10px;
-                Rectangle { width: 26px; height: 26px; border-radius: 8px; background: Theme.danger-wash;
-                    Heading { text: "!"; color: Theme.danger; width: parent.width; height: parent.height; horizontal-alignment: center; }
-                }
+                AlertMark { critical: UiData.notice-modal; }
                 Heading { text: UiData.notice-modal ? @tr("需要处理") : @tr("操作未完成"); font-size: UiData.notice-modal ? 18px * Theme.text-scale : Theme.detail-size; }
             }
             HorizontalLayout { cross-axis-alignment: start; spacing: Theme.content-gap;

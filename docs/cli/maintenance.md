@@ -33,7 +33,7 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 
 `config set` 支持 `mixed_port`、`secret`、`dark`、`theme_mode`、`accent_color`、`text_scale`、`tray_speed`、`update_prereleases`、`update_check_interval_minutes`、`dns_override`、`fake_ip`、`fake_ip_exclusions`、`fake_ip_disabled_defaults`、`ipv6`、`udp`、`delay_interval_minutes`、`subscription_update_interval_minutes`、`node_sort`、`tui_node_sort`、`proxy_groups_paginated`。值先按 JSON 解析，否则视为字符串，例如 `cor config set ipv6 false`、`cor config set theme_mode dark`。`proxy_groups_paginated` 默认为 `false`，桌面与 Android 代理页默认显示全部代理组；设为 `true` 后启用代理组分页（桌面每页八组），不影响组内节点分页或 TUI。控制端口由后台自动选择并处理冲突，不提供手动设置；混合端口仍可修改。枚举取值见 `config get`；模式、订阅、规则、保护必须使用各自命令，不能绕过保护锁定。
 
-`subscription_update_interval_minutes` 为远程订阅自动更新间隔，默认 360，允许 0–10080，0 关闭；不会更新本地 YAML，失败保留原状态，细则见[订阅自动更新](../subscriptions.md)。
+`subscription_update_interval_minutes` 为远程订阅自动更新间隔，默认 60，允许 0–10080，0 关闭；不会更新本地 YAML，失败保留原状态，细则见[订阅自动更新](../subscriptions.md)。
 
 关闭 `dns_override` 会同时关闭 `fake_ip`，运行配置改用 `redir-host`，其他订阅 DNS 字段保留。`fake_ip_exclusions` 是自定义排除项的 JSON 字符串数组，最多 64 项，例如 `cor config set fake_ip_exclusions '["+.example.com"]'`；DNS 覆盖内置兼容项不占自定义额度。`fake_ip_disabled_defaults` 记录被移除的内置项，只接受内置域名，例如 `cor config set fake_ip_disabled_defaults '["+.tailscale.com"]'`；设置为 `[]` 可还原全部内置项，自定义列表保留。这两个数组均保存到设置，重启后继续生效；禁用客户端内置项不会删除订阅自身的同名过滤规则。桌面提供来源标注与一键还原，见[界面说明](../../crates/client-ui/README.md)。
 
@@ -108,7 +108,7 @@ Fedora 和 openSUSE 的 RPM，以及使用旧 `pacman` 标记的 Arch 安装，�
 
 ### 安装结果与更新设置
 
-`cor config set update_check_interval_minutes 0` 关闭自动检查，`cor config set update_check_interval_minutes 360` 恢复默认；允许 0–10080 分钟，与 GUI“计划任务”保存同一设置。具体启动、调度及暂停语义见[自动检查更新](../workflows/versions.md#自动检查更新)。手动 `cor update check` 不受该间隔限制；纯 CLI 后台不额外启动自动检查任务。
+`cor config set update_check_interval_minutes 0` 关闭自动检查，`cor config set update_check_interval_minutes 60` 恢复默认；允许 0–10080 分钟，与 GUI“计划任务”保存同一设置。具体启动、调度及暂停语义见[自动检查更新](../workflows/versions.md#自动检查更新)。手动 `cor update check` 不受该间隔限制；纯 CLI 后台不额外启动自动检查任务。
 
 图形及其他平台的 `update install` 返回“安装助手已启动”只说明已交接，不等于安装完成。使用同一账户及原有 `--data-dir` 参数执行 `cor update status` 查看结果；状态保存在数据目录 `update-install.json`，临时安装目录清理后仍可查询。Linux 终端安装也保存同一记录。安装失败会给出原因，准备或安装中不冒充成功。诊断报告的 `update_installation` 同步保留该结果。
 

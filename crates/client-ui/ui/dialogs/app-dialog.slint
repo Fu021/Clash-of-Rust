@@ -1,3 +1,4 @@
+import { InlineWarning } from "../components/warning.slint";
 import { Motion, Presence } from "../components/motion.slint";
 import { DiagnosticActions } from "../components/notice.slint";
 import { Theme, AccentPalette } from "../theme/palette.slint";
@@ -59,9 +60,9 @@ export component AppDialog inherits Rectangle {
             border-radius: root.drawer ? 0px : 18px;
             drop-shadow-blur: 32px; drop-shadow-offset-y: 8px;
             x: root.drawer ? parent.width - self.width + (1 - presence.progress) * 32px : (parent.width - self.width) / 2;
-            y: root.drawer ? 44px : (parent.height - self.height) / 2 + (1 - presence.progress) * 8px;
+            y: root.drawer ? 44px : max(56px, (parent.height - self.height) / 2) + (1 - presence.progress) * 8px;
             width: min(parent.width - 48px, root.drawer ? max(360px * Theme.text-scale, root.action-width * (root.kind == 10 ? 3 : 2) + Theme.dialog-padding * 2 + Theme.content-gap * 2) : root.kind == 11 || root.kind == 13 ? 700px : 600px);
-            height: root.drawer ? parent.height - 44px : min(parent.height - 48px, content.preferred-height);
+            height: root.drawer ? parent.height - 44px : min(parent.height - 68px, content.preferred-height);
             content := VerticalLayout {
                 padding: Theme.dialog-padding; spacing: Theme.dialog-gap;
                 Heading { text: root.opened ? root.source-title : root.last-title; font-size: 20px * Theme.text-scale; }
@@ -192,7 +193,11 @@ export component AppDialog inherits Rectangle {
                     }
                 }
                 if UiData.modal-error != "": VerticalLayout { spacing: Theme.content-gap;
-                    Paragraph { text: UiData.modal-error; color: Theme.danger; }
+                    PageScroll {
+                        content-key: UiData.modal-error;
+                        height: min(warning.height, root.height * 0.2);
+                        warning := InlineWarning { text: UiData.modal-error; }
+                    }
                     DiagnosticActions { context: UiData.modal-error; }
                 }
                 HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
