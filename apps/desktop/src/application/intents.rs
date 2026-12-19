@@ -255,7 +255,7 @@ impl App {
             Intent::LogLevel => Message::LogLevel(logs::Level::parse(a)),
             Intent::LogDetail => Message::LogDetail(a.into()),
             Intent::ClearLogs => Message::Action(Action::ClearLogs),
-            Intent::ExportLogs => Message::Action(Action::ExportLogs),
+            Intent::ExportLogs => Message::ExportLogs,
             Intent::ExportDiagnostics => Message::ExportDiagnostics(a.into()),
             Intent::TestUrl => Message::TestUrl(a.into()),
             Intent::Probe => Message::Probe(b.into()),

@@ -244,9 +244,27 @@ impl App {
                 self.copy_request = Some(CopyRequest::Text(value.clone()));
                 none()
             }
+            Message::ExportLogs => self.prepare_logs(),
+            Message::ExportCancelled => {
+                self.picking_file = false;
+                self.diagnosing = false;
+                none()
+            }
+            Message::LogsExported(result) => {
+                self.picking_file = false;
+                match result {
+                    Ok(path) => self.show_notice_followup(
+                        messages::action_logs_exported(self.presentation_language, path),
+                        false,
+                    ),
+                    Err(error) => self.show_notice_followup(error.clone(), true),
+                }
+                none()
+            }
             Message::ExportDiagnostics(context) => self.export_diagnostics(context),
             Message::ReportIssue(context) => self.prepare_diagnostics(context, true),
             Message::DiagnosticsExported(result) => {
+                self.picking_file = false;
                 self.diagnosing = false;
                 match result {
                     Ok((path, url)) => {
@@ -448,43 +466,8 @@ impl App {
                 } else {
                     None
                 };
-                #[cfg(target_os = "macos")]
-                let task = {
-                    let theme = self.picking_theme;
-                    runtime::native::call(move |host| match host.pick_file(theme) {
-                        Ok(receiver) => Message::FilePickStarted(
-                            edit,
-                            Arc::new(std::sync::Mutex::new(Some(receiver))),
-                        ),
-                        Err(error) => Message::FilePicked(edit, Err(error)),
-                    })
-                };
-                #[cfg(not(target_os = "macos"))]
-                let task = Task::perform(
-                    clash_of_rust::file_dialog::choose(
-                        self.presentation_language,
-                        self.picking_theme,
-                    ),
-                    move |r| Message::FilePicked(edit, r),
-                );
-                task
-            }
-            #[cfg(target_os = "macos")]
-            Message::FilePickStarted(edit, session) => {
-                let edit = *edit;
-                if let Some(receiver) = session.lock().unwrap().take() {
-                    let language = self.presentation_language;
-                    Task::perform(
-                        async move {
-                            receiver.await.unwrap_or_else(|_| {
-                                Err(clash_of_rust::file_dialog::closed_message(language).into())
-                            })
-                        },
-                        move |result| Message::FilePicked(edit, result),
-                    )
-                } else {
-                    none()
-                }
+                support::pick_file(self.presentation_language, self.picking_theme, None)
+                    .map(move |r| Message::FilePicked(edit, r))
             }
             Message::FilePicked(edit, result) => {
                 self.picking_file = false;

@@ -1149,7 +1149,11 @@ impl native::Host for DesktopHost {
         }
     }
     #[cfg(target_os = "macos")]
-    fn pick_file(&mut self, theme: bool) -> Result<clash_of_rust::file_dialog::Session, String> {
+    fn pick_file(
+        &mut self,
+        theme: bool,
+        save_name: Option<String>,
+    ) -> Result<clash_of_rust::file_dialog::Session, String> {
         let Some(window) = self.window.as_ref().filter(|w| w.closing.is_none()) else {
             return Err("没有可用的界面窗口".into());
         };
@@ -1160,6 +1164,7 @@ impl native::Host for DesktopHost {
         window.send(HostPacket::Command(wire::WindowCommand::PickFile {
             id,
             theme,
+            save_name,
         }));
         Ok(receiver)
     }

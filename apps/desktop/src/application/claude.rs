@@ -669,46 +669,31 @@ impl App {
                 }
             }
             Event::Export => {
-                let Some(engine) = self.engine.clone() else {
+                if self.picking_file || self.exiting {
                     return Task::none();
-                };
+                }
+                self.picking_file = true;
                 let bytes = serde_json::to_vec_pretty(
                     &serde_json::json!({"schema":1,"version":clash_of_rust::VERSION,"reports":self.claude.reports,"configuration_audit":self.claude.audit}),
                 );
-                return Task::perform(
-                    async move {
-                        let bytes = bytes.map_err(|e| e.to_string())?;
-                        let path =
-                            engine
-                                .lock()
-                                .await
-                                .store
-                                .root
-                                .join("diagnostics")
-                                .join(format!(
-                                    "claude-region-{}.json",
-                                    chrono::Utc::now().format("%Y%m%d-%H%M%S")
-                                ));
-                        tokio::task::spawn_blocking(move || {
-                            clash_of_rust::config::atomic_write(&path, &bytes)?;
-                            Ok::<_, anyhow::Error>(format!("报告已导出：{}", path.display()))
-                        })
-                        .await
-                        .map_err(|e| e.to_string())?
-                        .map_err(|e| e.to_string())
-                    },
-                    move |result| wrap(Event::Completed(result)),
+                return support::save_export(
+                    self.presentation_language,
+                    support::Export::Region,
+                    bytes.map_err(|e| e.to_string()),
                 );
             }
-            Event::Completed(result) => match result {
-                Ok(message) => {
-                    self.claude.status = message.into();
-                    self.claude.error = false;
+            Event::Completed(result) => {
+                self.picking_file = false;
+                match result {
+                    Ok(message) => {
+                        self.claude.status = message.into();
+                        self.claude.error = false;
+                    }
+                    Err(message) => {
+                        self.fail_claude_check(message);
+                    }
                 }
-                Err(message) => {
-                    self.fail_claude_check(message);
-                }
-            },
+            }
             Event::Tick => {
                 if self.exiting {
                     self.claude.shutdown();

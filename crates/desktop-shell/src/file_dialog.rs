@@ -11,18 +11,30 @@ pub fn closed_message(language: Language) -> &'static str {
 }
 
 #[cfg(target_os = "macos")]
-pub fn begin(language: Language, theme: bool) -> Result<Session, String> {
+pub fn begin(
+    language: Language,
+    theme: bool,
+    save_name: Option<String>,
+) -> Result<Session, String> {
     use objc2::Message;
-    use objc2_app_kit::{NSApplication, NSModalResponseOK, NSOpenPanel};
+    use objc2_app_kit::{NSApplication, NSModalResponseOK, NSOpenPanel, NSSavePanel};
     use objc2_foundation::{MainThreadMarker, NSString};
     let mtm = MainThreadMarker::new().ok_or(messages::file_dialog_main_thread(language))?;
-    let panel = NSOpenPanel::openPanel(mtm);
-    if theme {
-        panel.setMessage(Some(&NSString::from_str(title(language, true))));
-    }
-    panel.setCanChooseDirectories(false);
-    panel.setCanChooseFiles(true);
-    panel.setAllowsMultipleSelection(false);
+    let panel = if let Some(name) = save_name {
+        let panel = NSSavePanel::savePanel(mtm);
+        panel.setNameFieldStringValue(&NSString::from_str(&name));
+        panel.setCanCreateDirectories(true);
+        panel
+    } else {
+        let panel = NSOpenPanel::openPanel(mtm);
+        if theme {
+            panel.setMessage(Some(&NSString::from_str(title(language, true, false))));
+        }
+        panel.setCanChooseDirectories(false);
+        panel.setCanChooseFiles(true);
+        panel.setAllowsMultipleSelection(false);
+        panel.into_super()
+    };
     let app = NSApplication::sharedApplication(mtm);
     let window = app
         .windows()
@@ -36,8 +48,7 @@ pub fn begin(language: Language, theme: bool) -> Result<Session, String> {
     let block = block2::RcBlock::new(move |response: objc2_app_kit::NSModalResponse| {
         let result = if response == NSModalResponseOK {
             selected_panel
-                .URLs()
-                .firstObject()
+                .URL()
                 .and_then(|url| url.path())
                 .map(|path| Some(PathBuf::from(path.to_string())))
                 .ok_or_else(|| messages::file_dialog_path_unreadable(language).into())
@@ -55,21 +66,29 @@ pub fn begin(language: Language, theme: bool) -> Result<Session, String> {
 }
 
 #[cfg(windows)]
-pub async fn choose(language: Language, theme: bool) -> Result<Option<PathBuf>, String> {
-    tokio::task::spawn_blocking(move || windows_choose(language, theme))
+pub async fn choose(
+    language: Language,
+    theme: bool,
+    save_name: Option<String>,
+) -> Result<Option<PathBuf>, String> {
+    tokio::task::spawn_blocking(move || windows_choose(language, theme, save_name))
         .await
         .map_err(|e| e.to_string())?
 }
 #[cfg(windows)]
-fn windows_choose(language: Language, theme: bool) -> Result<Option<PathBuf>, String> {
+fn windows_choose(
+    language: Language,
+    theme: bool,
+    save_name: Option<String>,
+) -> Result<Option<PathBuf>, String> {
     use windows::Win32::{
         System::Com::{
             CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
             CoTaskMemFree, CoUninitialize,
         },
         UI::Shell::{
-            FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog,
-            SIGDN_FILESYSPATH,
+            FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST,
+            FileOpenDialog, FileSaveDialog, IFileDialog, SIGDN_FILESYSPATH,
         },
     };
     // A new worker thread owns a single STA and balances initialization on all
@@ -87,17 +106,32 @@ fn windows_choose(language: Language, theme: bool) -> Result<Option<PathBuf>, St
             }
         }
         let _com = Com;
-        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
-            .map_err(|e| e.to_string())?;
-        let title: Vec<u16> = title(language, theme)
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
+        use windows::core::HSTRING;
+        let class = if save_name.is_some() {
+            &FileSaveDialog
+        } else {
+            &FileOpenDialog
+        };
+        let dialog: IFileDialog =
+            CoCreateInstance(class, None, CLSCTX_INPROC_SERVER).map_err(|e| e.to_string())?;
         dialog
-            .SetTitle(windows::core::PCWSTR(title.as_ptr()))
+            .SetTitle(&HSTRING::from(title(language, theme, save_name.is_some())))
             .map_err(|e| e.to_string())?;
+        let options = if let Some(name) = save_name {
+            dialog
+                .SetFileName(&HSTRING::from(name.as_str()))
+                .map_err(|e| e.to_string())?;
+            if let Some((_, extension)) = name.rsplit_once('.') {
+                dialog
+                    .SetDefaultExtension(&HSTRING::from(extension))
+                    .map_err(|e| e.to_string())?;
+            }
+            FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT
+        } else {
+            FOS_FILEMUSTEXIST
+        };
         dialog
-            .SetOptions(FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)
+            .SetOptions(options | FOS_FORCEFILESYSTEM)
             .map_err(|e| e.to_string())?;
         if let Err(error) = dialog.Show(None) {
             if error.code().0 as u32 == 0x800704c7 {
@@ -116,8 +150,16 @@ fn windows_choose(language: Language, theme: bool) -> Result<Option<PathBuf>, St
 }
 
 #[cfg(target_os = "linux")]
-pub async fn choose(language: Language, theme: bool) -> Result<Option<PathBuf>, String> {
-    async fn open(language: Language, theme: bool) -> anyhow::Result<Option<PathBuf>> {
+pub async fn choose(
+    language: Language,
+    theme: bool,
+    save_name: Option<String>,
+) -> Result<Option<PathBuf>, String> {
+    async fn open(
+        language: Language,
+        theme: bool,
+        save_name: Option<String>,
+    ) -> anyhow::Result<Option<PathBuf>> {
         use futures_util::StreamExt;
         use zbus::{OwnedObjectPath, OwnedVariant, Proxy, Variant};
         let connection = zbus::Connection::session().await?;
@@ -136,7 +178,7 @@ pub async fn choose(language: Language, theme: bool) -> Result<Option<PathBuf>, 
             "org.freedesktop.portal.Request",
         )
         .await?;
-        // Subscribe before OpenFile: a fast selection/cancel must not be lost.
+        // Subscribe before opening the portal: a fast selection/cancel must not be lost.
         let mut responses = request.receive_signal("Response").await?;
         let chooser = Proxy::new(
             &connection,
@@ -145,13 +187,21 @@ pub async fn choose(language: Language, theme: bool) -> Result<Option<PathBuf>, 
             "org.freedesktop.portal.FileChooser",
         )
         .await?;
-        let options = std::collections::HashMap::from([
-            ("handle_token", Variant::from(token.as_str())),
-            ("multiple", Variant::from(false)),
-            ("directory", Variant::from(false)),
-        ]);
+        let mut options =
+            std::collections::HashMap::from([("handle_token", Variant::from(token.as_str()))]);
+        let method = if let Some(name) = save_name.as_deref() {
+            options.insert("current_name", Variant::from(name));
+            "SaveFile"
+        } else {
+            options.insert("multiple", Variant::from(false));
+            options.insert("directory", Variant::from(false));
+            "OpenFile"
+        };
         let handle: OwnedObjectPath = chooser
-            .call("OpenFile", &("", title(language, theme), options))
+            .call(
+                method,
+                &("", title(language, theme, save_name.is_some()), options),
+            )
             .await?;
         anyhow::ensure!(
             handle.as_str() == path,
@@ -184,13 +234,15 @@ pub async fn choose(language: Language, theme: bool) -> Result<Option<PathBuf>, 
             .map_err(|_| anyhow::anyhow!(messages::file_dialog_requires_local_file(language)))?;
         Ok(Some(path))
     }
-    open(language, theme)
+    open(language, theme, save_name)
         .await
         .map_err(|error| messages::file_dialog_failed(language, format_args!("{error:#}")))
 }
 
-fn title(language: Language, theme: bool) -> &'static str {
-    if theme {
+fn title(language: Language, theme: bool, save: bool) -> &'static str {
+    if save {
+        language.text("另存为", "Save As")
+    } else if theme {
         language.text("选择主题包", "Select theme package")
     } else {
         messages::file_dialog_title(language)

@@ -215,6 +215,13 @@ async fn capture_output(mut reader: impl AsyncRead + Unpin) -> std::io::Result<V
 
 pub use clash_client_core::runtime::snapshot::{Scope, Snapshot};
 
+// Share the root's invalidation on configuration changes, recovery and core restart.
+// A short lifetime also bounds staleness after edits outside the application.
+struct HeaderRoot {
+    name: String,
+    manual_path: Option<(Instant, Vec<String>)>,
+}
+
 pub struct Engine {
     pub store: Store,
     pub settings: Settings,
@@ -243,7 +250,7 @@ pub struct Engine {
     log_pump: Option<JoinHandle<()>>,
     last_totals: Option<(Instant, u64, u64)>,
     version: String,
-    node_root: Mutex<Option<String>>,
+    node_root: Mutex<Option<HeaderRoot>>,
     rule_shortcut_cache: Option<([u8; 32], crate::rule_manager::ShortcutStatus)>,
     protection_guard: Option<crate::claude_check::guard::Guard>,
     // Held for the entire application lifetime; prevents two clients racing on recovery.
@@ -1506,12 +1513,15 @@ impl Engine {
     }
 
     fn default_route(&self) -> Result<String> {
-        if let Some(root) = self.node_root.lock().expect("header route lock").clone() {
-            return Ok(root);
+        if let Some(root) = self.node_root.lock().expect("header route lock").as_ref() {
+            return Ok(root.name.clone());
         }
         let raw = read_runtime_config(&self.store.runtime().join("config.yaml"))?;
         let root = crate::active_route::root(&raw)?;
-        *self.node_root.lock().expect("header route lock") = Some(root.clone());
+        *self.node_root.lock().expect("header route lock") = Some(HeaderRoot {
+            name: root.clone(),
+            manual_path: None,
+        });
         Ok(root)
     }
 
@@ -2376,6 +2386,7 @@ impl Engine {
             self.settings.claude_protection.is_none(),
             "Claude 保护已锁定当前节点，请先关闭保护再切换节点"
         );
+        self.clear_header_path();
         self.api.select(group, node).await
     }
 
@@ -2930,6 +2941,12 @@ impl Engine {
         Ok(path)
     }
 
+    fn clear_header_path(&self) {
+        if let Some(root) = self.node_root.lock().expect("header route lock").as_mut() {
+            root.manual_path = None;
+        }
+    }
+
     async fn current_route(&self, mode: &str, proxies: &Proxies) -> Result<Option<Vec<String>>> {
         if let Some(protection) = &self.settings.claude_protection {
             return Ok(Some(vec![protection.node.clone()]));
@@ -2941,14 +2958,32 @@ impl Engine {
         };
         let mut name = crate::active_route::start(mode, &default).to_owned();
         if !proxies.proxies.is_empty() {
+            self.clear_header_path();
             return Ok(crate::active_route::path_from_snapshot(&name, proxies));
+        }
+        let mut manual = mode == "rule";
+        if manual {
+            let mut cache = self.node_root.lock().expect("header route lock");
+            if let Some(root) = cache.as_mut() {
+                if let Some((at, path)) = &root.manual_path
+                    && at.elapsed() < Duration::from_secs(5)
+                {
+                    return Ok(Some(path.clone()));
+                }
+                root.manual_path = None;
+            }
+        } else {
+            self.clear_header_path();
         }
         let mut visited = std::collections::BTreeSet::new();
         let mut path = Vec::new();
-        for _ in 0..crate::active_route::MAX_DEPTH {
+        loop {
+            if path.len() >= crate::active_route::MAX_DEPTH {
+                return Ok(None);
+            }
             if crate::active_route::terminal(&name) {
                 path.push(name);
-                return Ok(Some(path));
+                break;
             }
             if !visited.insert(name.clone()) {
                 return Ok(None);
@@ -2958,11 +2993,20 @@ impl Engine {
                 return Ok((visited.len() > 1).then_some(path));
             };
             if proxy.now.is_empty() {
-                return Ok(Some(path));
+                manual &= !matches!(
+                    proxy.kind.as_str(),
+                    "Selector" | "URLTest" | "Fallback" | "LoadBalance"
+                );
+                break;
             }
+            // URLTest, Fallback and other automatic groups may change without a user action.
+            manual &= proxy.kind == "Selector";
             name = proxy.now;
         }
-        Ok(None)
+        if manual && let Some(root) = self.node_root.lock().expect("header route lock").as_mut() {
+            root.manual_path = Some((Instant::now(), path.clone()));
+        }
+        Ok(Some(path))
     }
 
     pub async fn poll(&mut self, scope: Scope) -> Result<Snapshot> {
@@ -3393,6 +3437,82 @@ mod startup_tests {
 #[cfg(test)]
 mod memory_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn header_caches_manual_paths_until_selection_or_reload_but_tracks_automatic_groups() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let temp = tempfile::tempdir().unwrap();
+        let mut engine = test_support::fixture(Store {
+            root: temp.path().into(),
+        });
+        let config = engine.store.runtime().join("config.yaml");
+        atomic_write(&config, b"rules: [\"MATCH,Group\"]").unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        engine.settings.controller_port = listener.local_addr().unwrap().port();
+        engine.api = Api::new(&engine.settings).unwrap();
+        let server = tokio::spawn(async move {
+            for (query, body) in [
+                ("GET /proxies/Group ", r#"{"type":"Selector","now":"A"}"#),
+                ("GET /proxies/A ", r#"{"type":"ss"}"#),
+                ("PUT /proxies/Group ", "{}"),
+                (
+                    "GET /proxies/Group ",
+                    r#"{"type":"Selector","now":"DIRECT"}"#,
+                ),
+                ("GET /proxies/Auto ", r#"{"type":"URLTest","now":"DIRECT"}"#),
+                ("GET /proxies/Auto ", r#"{"type":"URLTest","now":"REJECT"}"#),
+            ] {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut bytes = Vec::new();
+                loop {
+                    let mut chunk = [0; 1024];
+                    let n = socket.read(&mut chunk).await.unwrap();
+                    assert_ne!(n, 0);
+                    bytes.extend_from_slice(&chunk[..n]);
+                    if bytes.windows(4).any(|value| value == b"\r\n\r\n")
+                        && (!query.starts_with("PUT") || bytes.ends_with(b"}"))
+                    {
+                        break;
+                    }
+                }
+                assert!(bytes.starts_with(query.as_bytes()));
+                socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+            }
+        });
+        let proxies = Proxies::default();
+        for _ in 0..3 {
+            assert_eq!(
+                engine
+                    .current_route("rule", &proxies)
+                    .await
+                    .unwrap()
+                    .unwrap(),
+                ["Group", "A"]
+            );
+        }
+        engine.select_node("Group", "DIRECT").await.unwrap();
+        assert_eq!(
+            engine
+                .current_route("rule", &proxies)
+                .await
+                .unwrap()
+                .unwrap(),
+            ["Group", "DIRECT"]
+        );
+        atomic_write(&config, b"rules: [\"MATCH,Auto\"]").unwrap();
+        engine.node_root.lock().unwrap().take();
+        for leaf in ["DIRECT", "REJECT"] {
+            assert_eq!(
+                engine
+                    .current_route("rule", &proxies)
+                    .await
+                    .unwrap()
+                    .unwrap(),
+                ["Auto", leaf]
+            );
+        }
+        server.await.unwrap();
+    }
 
     #[test]
     fn startup_waits_for_the_disabled_tun_configuration_after_listeners_bind() {

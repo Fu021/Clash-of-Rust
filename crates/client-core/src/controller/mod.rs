@@ -28,6 +28,14 @@ impl std::fmt::Display for ApiResponseError {
 
 impl std::error::Error for ApiResponseError {}
 
+fn local_address_in_use(error: &anyhow::Error) -> bool {
+    error.chain().any(|source| {
+        source
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::AddrInUse)
+    })
+}
+
 pub fn response_status(error: &anyhow::Error) -> Option<u16> {
     error
         .downcast_ref::<ApiResponseError>()
@@ -837,13 +845,27 @@ impl Api {
         }
         Ok(found)
     }
+    fn controller_client() -> reqwest::ClientBuilder {
+        crate::network::client_builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .connect_timeout(Duration::from_secs(2))
+    }
+
+    fn fresh_client() -> Result<Client> {
+        Ok(Self::controller_client()
+            .pool_max_idle_per_host(0)
+            .build()?)
+    }
+
     pub fn new(settings: &Settings) -> Result<Self> {
         Ok(Self {
-            client: crate::network::client_builder()
-                .no_proxy()
-                .redirect(reqwest::redirect::Policy::none())
-                .pool_max_idle_per_host(0)
-                .connect_timeout(Duration::from_secs(2))
+            // Visible polls issue several sequential GETs each second. Keep the
+            // connection alive across both foreground and five-second tray polls.
+            client: Self::controller_client()
+                .pool_max_idle_per_host(2)
+                .pool_idle_timeout(Duration::from_secs(15))
                 .timeout(Duration::from_secs(8))
                 .build()?,
             base: Url::parse(&format!("http://127.0.0.1:{}/", settings.controller_port))?,
@@ -884,7 +906,14 @@ impl Api {
             Ok(Err(error)) => anyhow::Error::from(error),
             Err(error) => anyhow::Error::from(error),
         };
-        tokio::time::timeout(Duration::from_secs(2), retry.send())
+        // Another connect cannot immediately free a local source port (WSAEADDRINUSE).
+        if local_address_in_use(&first) {
+            return Err(first);
+        }
+        // Never borrow a second stale connection from the same pool. Only
+        // read-only queries reach this path, and the log stream has no body deadline.
+        let fresh = Self::fresh_client()?;
+        tokio::time::timeout(Duration::from_secs(2), fresh.execute(retry.build()?))
             .await
             .context("控制查询重试超时")
             .and_then(|result| result.map_err(anyhow::Error::from))
@@ -1760,11 +1789,7 @@ impl Api {
     pub async fn logs(&self) -> Result<reqwest::Response> {
         let mut url = self.url(&["logs"])?;
         url.query_pairs_mut().append_pair("level", "info");
-        let client = crate::network::client_builder()
-            .no_proxy()
-            .pool_max_idle_per_host(0)
-            .connect_timeout(Duration::from_secs(2))
-            .build()?;
+        let client = Self::fresh_client()?;
         Self::checked(
             self.read_request(client.get(url).bearer_auth(&self.secret))
                 .await?,
@@ -1776,6 +1801,78 @@ impl Api {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn address_conflicts_skip_immediate_reconnect_even_when_wrapped() {
+        use std::io::{Error, ErrorKind};
+        #[cfg(windows)]
+        let in_use = Error::from_raw_os_error(10048);
+        #[cfg(not(windows))]
+        let in_use = Error::from(ErrorKind::AddrInUse);
+        assert!(local_address_in_use(
+            &anyhow::Error::new(in_use).context("connect")
+        ));
+        assert!(!local_address_in_use(
+            &Error::from(ErrorKind::ConnectionReset).into()
+        ));
+        assert!(!local_address_in_use(&anyhow::anyhow!("os error 10048")));
+    }
+
+    #[tokio::test]
+    async fn controller_reuses_one_socket_for_successive_dashboard_polls_and_recovers_after_drop() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = Api::new(&Settings {
+            controller_port: listener.local_addr().unwrap().port(),
+            secret: "dashboard-test".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        let server = tokio::spawn(async move {
+            // One persistent connection for a sequence of polls, then drop it
+            // after receiving the next GET. Only its retry may open another.
+            for count in [41, 1] {
+                let (socket, _) = listener.accept().await.unwrap();
+                let mut socket = BufReader::new(socket);
+                for i in 0..count {
+                    let mut line = String::new();
+                    assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
+                    assert!(line.starts_with("GET "));
+                    let mut auth = false;
+                    loop {
+                        line.clear();
+                        assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
+                        if line == "\r\n" {
+                            break;
+                        }
+                        auth |=
+                            line.eq_ignore_ascii_case("authorization: Bearer dashboard-test\r\n");
+                    }
+                    assert!(auth);
+                    if i == 40 {
+                        break;
+                    }
+                    socket
+                        .get_mut()
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+                        .await
+                        .unwrap();
+                }
+            }
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            for _ in 0..10 {
+                api.get::<Value>("configs").await.unwrap();
+                api.get::<Value>("connections").await.unwrap();
+                api.proxy_selection("group").await.unwrap();
+                api.proxy_selection("node").await.unwrap();
+            }
+            api.get::<Value>("configs").await.unwrap();
+            server.await.unwrap();
+        })
+        .await
+        .unwrap();
+    }
+
     #[tokio::test]
     async fn controller_reads_retry_a_closed_connection_without_replaying_writes() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};

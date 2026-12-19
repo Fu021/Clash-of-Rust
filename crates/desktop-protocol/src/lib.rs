@@ -90,7 +90,7 @@ impl<T: Clone> List<T> {
 }
 include!(concat!(env!("OUT_DIR"), "/contract.rs"));
 
-pub const PROTOCOL: u32 = 29;
+pub const PROTOCOL: u32 = 30;
 pub const LIMIT: usize = 8 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Size {
@@ -133,6 +133,7 @@ pub enum WindowCommand {
     PickFile {
         id: u64,
         theme: bool,
+        save_name: Option<String>,
     },
     Yaml {
         id: i32,
@@ -240,6 +241,31 @@ pub fn read_frame(reader: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn file_picker_round_trip_distinguishes_save_from_import() {
+        for (theme, save_name) in [
+            (false, None),
+            (true, None),
+            (false, Some("诊断 1.json".to_string())),
+        ] {
+            let packet = HostPacket::Command(WindowCommand::PickFile {
+                id: 7,
+                theme,
+                save_name: save_name.clone(),
+            });
+            let HostPacket::Command(WindowCommand::PickFile {
+                id: 7,
+                theme: actual,
+                save_name: name,
+            }) = decode(&encode(&packet).unwrap()).unwrap()
+            else {
+                panic!("wrong picker")
+            };
+            assert_eq!(theme, actual);
+            assert_eq!(save_name, name);
+        }
+    }
+
     #[test]
     fn view_state_round_trip_preserves_page_view_choices() {
         let state = ViewState {

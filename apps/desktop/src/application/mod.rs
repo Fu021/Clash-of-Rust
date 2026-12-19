@@ -287,8 +287,6 @@ impl std::fmt::Debug for CoreHandle {
 
 // The message can be cloned; only one receiver may consume the owned installer.
 type DownloadResult = Arc<std::sync::Mutex<Option<Result<update::Downloaded, String>>>>;
-#[cfg(target_os = "macos")]
-type FilePickSession = Arc<std::sync::Mutex<Option<clash_of_rust::file_dialog::Session>>>;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum DelayBatch {
@@ -313,6 +311,9 @@ enum Message {
     CloseLogDetail,
     ConnectionResolved(u64, Result<String, String>),
     Copy(String),
+    ExportLogs,
+    ExportCancelled,
+    LogsExported(Result<String, String>),
     ExportDiagnostics(String),
     ReportIssue(String),
     DiagnosticsExported(Result<(String, Option<String>), String>),
@@ -329,8 +330,6 @@ enum Message {
     PickTheme,
     FilePicked(bool, Result<Option<std::path::PathBuf>, String>),
     ThemeInstalled(Result<String, String>),
-    #[cfg(target_os = "macos")]
-    FilePickStarted(bool, FilePickSession),
     Claude(claude_view::Event),
     RestartCore,
     CoreReady(Result<CoreHandle, String>),
@@ -566,6 +565,7 @@ struct App {
     privacy_hidden: bool,
     exiting: bool,
     notice: String,
+    refresh_failure: Option<notice::RefreshFailure>,
     notice_followups: Vec<String>,
     error: bool,
     notice_critical: bool,
@@ -782,6 +782,7 @@ impl App {
             geo_status,
             geo_updating: false,
             notice,
+            refresh_failure: None,
             notice_followups: Vec::new(),
             error,
             notice_critical: core_failure.is_some(),
@@ -1173,6 +1174,9 @@ impl App {
             | Message::CloseLogDetail
             | Message::CloseConnectionDetail
             | Message::Copy(_)
+            | Message::ExportLogs
+            | Message::ExportCancelled
+            | Message::LogsExported(_)
             | Message::ExportDiagnostics(_)
             | Message::DiagnosticsExported(_)
             | Message::ReportIssue(_)
@@ -1189,8 +1193,6 @@ impl App {
             | Message::PickTheme
             | Message::FilePicked(..)
             | Message::ThemeInstalled(..) => {}
-            #[cfg(target_os = "macos")]
-            Message::FilePickStarted(..) => {}
             Message::Claude(event) => return self.claude_event(event),
             #[cfg(target_os = "macos")]
             Message::MacTrayPumped(result) => match result {
@@ -2607,6 +2609,13 @@ impl App {
                         return Task::none();
                     }
                 }
+                if self
+                    .refresh_failure
+                    .as_ref()
+                    .is_some_and(|failure| failure.waiting(std::time::Instant::now()))
+                {
+                    return Task::none();
+                }
                 // The console can start a stopped core or change preferences.
                 // A stopped owner returns metadata without querying mihomo.
                 let overview = self.overview_tick();
@@ -2623,6 +2632,12 @@ impl App {
             Message::Finished(reply) => {
                 self.claude.protection_pending = None;
                 let reply = *reply;
+                // Only background refreshes are dispatched without marking the UI as working.
+                let refresh = self.busy && !self.working;
+                let poll_failed = reply.snapshot.is_none();
+                if !poll_failed {
+                    self.refresh_failure = None;
+                }
                 if reply.protection_changed {
                     self.network_watch.invalidate();
                 }
@@ -2932,6 +2947,8 @@ impl App {
                         if !core_failed {
                             if reply.recovery_failed {
                                 self.show_critical(error);
+                            } else if refresh && poll_failed {
+                                self.show_refresh_failure(error);
                             } else {
                                 self.show_notice(error, true);
                             }

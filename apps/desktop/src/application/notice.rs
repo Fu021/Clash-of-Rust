@@ -2,6 +2,18 @@
 use super::*;
 use std::time::Instant;
 
+pub(super) struct RefreshFailure {
+    error: String,
+    delay: Duration,
+    retry_at: Instant,
+}
+
+impl RefreshFailure {
+    pub(super) fn waiting(&self, now: Instant) -> bool {
+        now < self.retry_at
+    }
+}
+
 pub(super) const LIFETIME: Duration = Duration::from_secs(5);
 
 fn append_notice_text(notice: &mut String, text: &str) {
@@ -172,6 +184,24 @@ impl App {
                 self.notice_update_failure = true;
             }
         }
+    }
+
+    pub(super) fn show_refresh_failure(&mut self, error: String) {
+        // A failed poll must not erase a save receipt or reopen a dismissed notice every tick.
+        let previous = self.refresh_failure.take();
+        let delay = previous.as_ref().map_or(Duration::from_secs(2), |last| {
+            (last.delay * 2).min(Duration::from_secs(15))
+        });
+        let repeated = previous.is_some_and(|last| last.error == error);
+        self.refresh_failure = Some(RefreshFailure {
+            error: error.clone(),
+            delay,
+            retry_at: Instant::now() + delay,
+        });
+        if repeated || (self.notice_visible && self.error && self.notice == error) {
+            return;
+        }
+        self.show_notice(error, true);
     }
 
     pub(super) fn show_notice(&mut self, text: String, error: bool) {

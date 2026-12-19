@@ -44,7 +44,6 @@ pub(super) enum Action {
     Close(String),
     CloseAll,
     ClearLogs,
-    ExportLogs,
 }
 
 impl Action {
@@ -67,7 +66,6 @@ impl Action {
                 | Self::RefreshTray
                 | Self::OpenProfiles
                 | Self::ClearLogs
-                | Self::ExportLogs
                 | Self::ClaudeProtection(false)
         )
     }
@@ -498,10 +496,6 @@ pub(super) async fn execute(
                 engine.clear_logs()?;
                 Ok(messages::action_logs_cleared(language).into())
             }
-            Action::ExportLogs => {
-                let path = engine.export_logs()?;
-                Ok(messages::action_logs_exported(language, path.display()))
-            }
         }
     }
     .await;
@@ -592,7 +586,6 @@ mod synchronization_tests {
             Action::Start,
             Action::LoadRules("fixture".into()),
             Action::OpenProfiles,
-            Action::ExportLogs,
             Action::ClearLogs,
             Action::ClaudeProtection(false),
             Action::Appearance(clash_client_core::config::ThemeMode::Dark),

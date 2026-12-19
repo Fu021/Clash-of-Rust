@@ -1,5 +1,99 @@
 use super::*;
 use serde_json::json;
+use std::path::PathBuf;
+
+pub(super) fn pick_file(
+    language: Language,
+    theme: bool,
+    save_name: Option<String>,
+) -> Task<Result<Option<PathBuf>, String>> {
+    #[cfg(target_os = "macos")]
+    {
+        runtime::native::call(move |host| host.pick_file(theme, save_name)).then(move |session| {
+            Task::perform(
+                async move {
+                    session?.await.unwrap_or_else(|_| {
+                        Err(clash_of_rust::file_dialog::closed_message(language).into())
+                    })
+                },
+                std::convert::identity,
+            )
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    Task::perform(
+        clash_of_rust::file_dialog::choose(language, theme, save_name),
+        std::convert::identity,
+    )
+}
+
+#[derive(Clone)]
+pub(super) enum Export {
+    Diagnostics(Option<String>),
+    Logs,
+    Region,
+}
+
+impl Export {
+    fn name(&self) -> String {
+        let (prefix, extension) = match self {
+            Self::Diagnostics(_) => ("cor-diagnose", "json"),
+            Self::Logs => ("logs-export", "txt"),
+            Self::Region => ("claude-region", "json"),
+        };
+        format!(
+            "{prefix}-{}.{extension}",
+            chrono::Utc::now().format("%Y%m%d-%H%M%S%.3f")
+        )
+    }
+
+    fn completed(self, result: Result<String, String>) -> Message {
+        match self {
+            Self::Diagnostics(url) => Message::DiagnosticsExported(result.map(|path| (path, url))),
+            Self::Logs => Message::LogsExported(result),
+            Self::Region => Message::Claude(claude_view::Event::Completed(
+                result.map(|path| format!("报告已导出：{path}")),
+            )),
+        }
+    }
+}
+
+pub(super) fn save_export(
+    language: Language,
+    export: Export,
+    bytes: Result<Vec<u8>, String>,
+) -> Task<Message> {
+    let bytes = match bytes {
+        Ok(bytes) => Arc::new(bytes),
+        Err(error) => return Task::done(export.completed(Err(error))),
+    };
+    pick_file(language, false, Some(export.name()))
+        .then(move |choice| write_export(export.clone(), bytes.clone(), choice))
+}
+
+fn write_export(
+    export: Export,
+    bytes: Arc<Vec<u8>>,
+    choice: Result<Option<PathBuf>, String>,
+) -> Task<Message> {
+    let path = match choice {
+        Ok(Some(path)) => path,
+        Ok(None) => return Task::done(Message::ExportCancelled),
+        Err(error) => return Task::done(export.completed(Err(error))),
+    };
+    Task::perform(
+        async move {
+            tokio::task::spawn_blocking(move || {
+                clash_of_rust::config::atomic_write(&path, &bytes)
+                    .map(|()| path.display().to_string())
+                    .map_err(|e| format!("{e:#}"))
+            })
+            .await
+            .map_err(|e| e.to_string())?
+        },
+        move |result| export.completed(result),
+    )
+}
 
 impl App {
     fn startup_diagnostics(&self) -> serde_json::Value {
@@ -233,11 +327,56 @@ impl App {
         }
     }
 
+    pub(super) fn prepare_logs(&mut self) -> Task<Message> {
+        if self.picking_file || self.exiting {
+            return Task::none();
+        }
+        self.picking_file = true;
+        let engine = self.engine.clone();
+        let language = self.presentation_language;
+        Task::perform(
+            async move {
+                // The background service only supplies a snapshot. It never receives the destination.
+                let read = async {
+                    let engine = engine.ok_or_else(|| {
+                        language
+                            .text("后台尚未就绪", "Backend is not ready")
+                            .to_string()
+                    })?;
+                    let engine = engine.lock().await;
+                    let logs = if let Some(remote) = engine.diagnostic_remote() {
+                        drop(engine);
+                        remote
+                            .request::<Vec<String>>(clash_client_runtime::control::Command::Logs {
+                                clear: false,
+                            })
+                            .await
+                    } else {
+                        engine.log_snapshot()
+                    };
+                    logs.map(|lines| lines.join("\n").into_bytes())
+                        .map_err(|e| format!("{e:#}"))
+                };
+                tokio::time::timeout(Duration::from_secs(5), read)
+                    .await
+                    .map_err(|_| {
+                        language
+                            .text("读取后台日志超过 5 秒", "Timed out reading backend logs")
+                            .to_string()
+                    })?
+            },
+            std::convert::identity,
+        )
+        .then(move |bytes| save_export(language, Export::Logs, bytes))
+    }
+
     pub(super) fn prepare_diagnostics(&mut self, context: &str, reporting: bool) -> Task<Message> {
-        if self.diagnosing {
+        if self.diagnosing || self.picking_file || self.exiting {
             return Task::none();
         }
         self.diagnosing = true;
+        self.picking_file = true;
+        let language = self.presentation_language;
         let engine = self.engine.clone();
         let context = self.diagnostic_context(context);
         Task::perform(
@@ -306,7 +445,7 @@ impl App {
                 };
                 let (paths, (logs, owner)) =
                     tokio::join!(clash_client_core::api::connection_paths(api.as_ref()), read);
-                tokio::task::spawn_blocking(move || -> anyhow::Result<(String, Option<String>)> {
+                tokio::task::spawn_blocking(move || -> anyhow::Result<(Vec<u8>, Option<String>)> {
                     let mut context = context;
                     context["desktop_startup"]["autostart"] = match platform::autostart_enabled() {
                         Ok(enabled) => json!({"state":"collected","enabled":enabled}),
@@ -337,28 +476,73 @@ impl App {
                         helper_log.as_deref(),
                     );
                     report["data"]["host_routes"] = routes;
-                    let path = root.join("diagnostics").join(format!(
-                        "cor-diagnose-{}.json",
-                        chrono::Utc::now().format("%Y%m%d-%H%M%S%.3f")
-                    ));
                     let bytes = serde_json::to_vec_pretty(&report)?;
-                    clash_of_rust::config::atomic_write(&path, &bytes)?;
                     let url =
                         reporting.then(|| clash_client_core::support::issue_draft_url(&report));
-                    Ok((path.display().to_string(), url))
+                    Ok((bytes, url))
                 })
                 .await
                 .map_err(|error| format!("{error:#}"))?
                 .map_err(|error| format!("{error:#}"))
             },
-            Message::DiagnosticsExported,
+            std::convert::identity,
         )
+        .then(move |result| match result {
+            Ok((bytes, url)) => save_export(language, Export::Diagnostics(url), Ok(bytes)),
+            Err(error) => Task::done(Message::DiagnosticsExported(Err(error))),
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn exports_only_write_the_selected_path_and_report_success_after_persisting() {
+        use futures_util::StreamExt;
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = Arc::new(b"fixture".to_vec());
+        let issue = Export::Diagnostics(Some("https://example.test".into()));
+        for export in [issue.clone(), Export::Logs, Export::Region] {
+            let mut cancel = write_export(export.clone(), bytes.clone(), Ok(None));
+            assert!(matches!(
+                cancel.0.next().await,
+                Some(Message::ExportCancelled)
+            ));
+            assert!(cancel.0.next().await.is_none());
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+            let path = dir.path().join(format!("用户 自选 {}", export.name()));
+            let mut task = write_export(export, bytes.clone(), Ok(Some(path.clone())));
+            let message = task.0.next().await.unwrap();
+            assert_eq!(std::fs::read(&path).unwrap(), *bytes);
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+            let expected = path.display().to_string();
+            match message {
+                Message::DiagnosticsExported(Ok((saved, Some(url)))) => {
+                    assert_eq!(saved, expected);
+                    assert_eq!(url, "https://example.test");
+                }
+                Message::LogsExported(Ok(saved)) => assert_eq!(saved, expected),
+                Message::Claude(claude_view::Event::Completed(Ok(saved))) => {
+                    assert!(saved.ends_with(&expected))
+                }
+                other => panic!("unexpected export result {other:?}"),
+            }
+            std::fs::remove_file(path).unwrap();
+        }
+        for choice in [
+            Err("picker unavailable".into()),
+            Ok(Some(dir.path().to_owned())),
+        ] {
+            let mut failed = write_export(issue.clone(), bytes.clone(), choice);
+            assert!(matches!(
+                failed.0.next().await,
+                Some(Message::DiagnosticsExported(Err(_)))
+            ));
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        }
+    }
 
     #[test]
     fn dismissing_a_tray_warning_keeps_the_failure_in_diagnostics() {
