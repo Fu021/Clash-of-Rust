@@ -2475,11 +2475,7 @@ public class ProxyTunTest {
                 MainActivity.diagnostics().getBoolean("application_policies_target_selected"));
             assertEquals(0, MainActivity.diagnostics().getInt("application_policies_selected"));
             if (directory != null) capturePreview(directory, cases, prefix + "-application-policy-editor");
-            await("Application picker control was outside its scroll viewport", () -> {
-                if (tryPreviewTarget("application-policy-application")) return true;
-                previewSwipe(true);
-                return false;
-            });
+            previewScrollableTarget("application-policy-application", "application-policy-scroll");
             await("Application rule picker did not open", () ->
                 MainActivity.diagnostics().optBoolean("application_policies_choosing"));
             if (directory != null) capturePreview(directory, cases, prefix + "-application-policy-picker");
