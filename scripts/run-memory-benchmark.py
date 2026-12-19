@@ -25,6 +25,11 @@ from memory_lifecycle import comparisons, owner_pair, pagination_comparison
 import memory_shards
 
 
+PROFILE_NAME = 'Memory workload'
+# Wait for the selected tab and the loaded fixture. Toolbar actions vary
+# across versions, and inactive tabs still appear in the navigation bar.
+PROFILE_READY = r'(?s)\[[1-8] 订阅\].*?\[当前\] ' + re.escape(PROFILE_NAME) + r'(?=\s|$)'
+
 WORKLOADS = {
     'light': {'nodes': 100, 'groups': 5, 'rules': 1000, 'api_rows': 1000, 'profiles': 16},
     'stress': {'nodes': 2000, 'groups': 40, 'rules': 20000, 'api_rows': 50000, 'profiles': 240},
@@ -125,7 +130,7 @@ def client_fixture(data, workload, rule_overrides=None, pagination=None):
         write_json(data/'window-state.json', {'width': 950, 'height': 700, 'profiles_list': profiles_list})
     write_json(data/'settings.json', settings)
     (data/'profiles'/f'{profile_id}.yaml').write_text(fixture(workload), encoding='utf-8')
-    profiles = [{'id': profile_id, 'name': 'Memory workload', 'updated': 0,
+    profiles = [{'id': profile_id, 'name': PROFILE_NAME, 'updated': 0,
                  'source': str(data/'profiles'/f'{profile_id}.yaml')}]
     if pagination is not None and key == 'profiles_paginated':
         for index in range(1, WORKLOADS[workload]['profiles']):
@@ -626,14 +631,14 @@ def headless_scene(console, resources, benchmark, output, seconds, workload, rul
                         pages += [('settings', terminal.page_key('设置'), '设置 · Enter'),
                                   ('setting-editor', b'/ipv6\r\r', r'设置 · (?:启用 )?IPv6')]
                     if tui_catalog:
-                        pages += [('profiles', b'\x1b'+terminal.page_key('订阅'), '订阅 · Enter'),
+                        pages += [('profiles', b'\x1b'+terminal.page_key('订阅'), PROFILE_READY),
                                   ('shortcuts', b'', '快捷规则 · 当前订阅')]
                     for page, key, ready in pages:
                         if page == 'shortcuts':
                             terminal.open_shortcuts()
                         else:
                             terminal.send(key)
-                        terminal.wait(ready, regex=page == 'setting-editor')
+                        terminal.wait(ready, regex=page in ('setting-editor', 'profiles'))
                         if tui_catalog and page == 'shortcuts':
                             terminal.wait('广告拦截：')
                         name = prefix+'tui-'+page

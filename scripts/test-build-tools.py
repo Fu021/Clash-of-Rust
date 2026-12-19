@@ -4887,6 +4887,15 @@ Private_Clean: 2 kB
             self.assertLess(signed.index(str(helper/'Contents/MacOS/clash-desktop-ui')),signed.index(str(helper)))
             self.assertLess(signed.index(str(helper)),signed.index(str(app)))
 
+    def test_memory_profiles_waits_for_selected_tab_and_loaded_fixture(self):
+        ready = memory_benchmark.PROFILE_READY
+        row = '› [当前] Memory workload · 本地'
+        self.assertRegex('[3 订阅]  4 连接\na 新增订阅 · e 编辑订阅\n/ 搜索：\n' + row, ready)
+        self.assertRegex('[7 订阅]  8 快捷规则\n订阅 · Enter 选择并确认切换\n' + row, ready)
+        self.assertNotRegex('[1 首页]  3 订阅\n' + row, ready)
+        self.assertNotRegex('[3 订阅]\na 新增订阅\n后台未连接；未读取订阅', ready)
+        self.assertNotRegex('[3 订阅]\n[当前] Other\nMemory workload', ready)
+
     def test_memory_scene_rejects_an_early_exit_missing_core_or_gui_in_headless_sample(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary)/'headless.jsonl'
