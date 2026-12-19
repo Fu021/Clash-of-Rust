@@ -78,6 +78,10 @@ def _build_deb(payload, version, arch, work):
     control = root/'DEBIAN'
     control.mkdir()
     control.chmod(0o755)
+    from linux_native_package import first_launch_script
+    postinst = control/'postinst'
+    postinst.write_text(first_launch_script('deb'), encoding='utf-8')
+    postinst.chmod(0o755)
     binaries = ('clash-of-rust', 'clash-desktop-ui', 'cor', 'clash-tun-launcher')
     output = subprocess.check_output(['dpkg-shlibdeps', '-O',
                                       *(f'-e{application / name}' for name in binaries)],

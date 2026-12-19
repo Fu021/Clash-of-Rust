@@ -3889,6 +3889,9 @@ class BuildTests(unittest.TestCase):
                  patch.object(macos, 'gui_smoke') as gui, \
                  patch.object(macos, 'suite', side_effect=lambda name, operation: operation()):
                 root = Path(temporary)
+                command = root/'Install and Open.command'
+                shutil.copyfile(build.ROOT/'installer/install-and-open.command', command)
+                command.chmod(0o755)
                 app = root/APP_NAME
                 for path, metadata in [
                     (app/'Contents/Info.plist', {
@@ -9097,6 +9100,100 @@ runpy.run_path(str(script), run_name='__main__')
                 with self.assertRaises(AssertionError):
                     assets.verify_icons([second, bad])
 
+    def test_windows_installer_launch_is_optional_and_interactive(self):
+        source = (build.ROOT/'installer/clash-of-rust.nsi').read_text(encoding='utf-8')
+        self.assertIn('MUI_FINISHPAGE_RUN_FUNCTION LaunchClient', source)
+        self.assertIn('NSD_SetState} $mui.FinishPage.Run ${BST_CHECKED}', source)
+        launch = source.split('Function LaunchClient\n')[1].split('FunctionEnd')[0]
+        for guard in ('IfSilent launch_done', '$UpdateMode == 1', 'HideWindow'):
+            self.assertLess(launch.index(guard), launch.index('ExecWait'))
+        self.assertEqual(source.count('--launch-after-install'), 1)
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux package scripts')
+    def test_linux_first_launch_requires_a_local_installing_desktop(self):
+        from linux_native_package import first_launch_script
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            record = root/'record'
+            for tool, body in {
+                'loginctl': 'case "$1:$2" in show-user:1000) echo 4 ;; show-session:self) '
+                            '[ -z "$DETACHED" ] && echo "$SESSION" ;; show-session:4) echo "$SESSION" ;; esac',
+                'systemd-run': 'echo "$@" >> "$RECORD"; exit 1',
+            }.items():
+                path = root/tool
+                path.write_text('#!/bin/sh\n' + body + '\n')
+                path.chmod(0o755)
+            details = 'User=1000\nActive=yes\nRemote=no\nClass=user\nLockedHint=no\nType=wayland'
+            def install(package, *args, **changes):
+                record.unlink(missing_ok=True)
+                script = first_launch_script(package).removeprefix('%post\n')
+                if package == 'arch':
+                    self.assertNotIn('post_upgrade', script)
+                    script += 'post_install 1.0\n'
+                script = script.replace('PATH=/usr/bin:/bin', 'PATH="$TOOLS:/usr/bin:/bin"')
+                script = script.replace('-x /usr/bin/', '-x "$TOOLS"/')
+                env = dict(TOOLS=str(root), RECORD=str(record), SUDO_UID='1000', SESSION=details)
+                subprocess.run(['/bin/sh', '-c', script, 'install', *args], env=env | changes, check=True)
+                return record.read_text().splitlines() if record.exists() else []
+            launch = ['--user --machine=1000@.host --quiet --collect --no-block -- /usr/bin/clash-of-rust']
+            self.assertEqual(install('deb', 'configure'), launch)
+            self.assertEqual(install('rpm', '1', SESSION=details.replace('wayland', 'x11')), launch)
+            self.assertEqual(install('arch'), launch)
+            self.assertEqual(install('deb', 'configure', DETACHED='yes'), launch)
+            self.assertEqual(install('deb', 'configure', DETACHED='yes', SUDO_UID=''), [])
+            self.assertEqual(install('deb', 'configure', SESSION=details.replace('wayland', 'tty')), [])
+            self.assertEqual(install('rpm', '2'), [])
+            self.assertEqual(install('deb', 'configure', '0.7.5'), [])
+            self.assertEqual(install('deb', 'abort-upgrade'), [])
+            for changes in [dict(SUDO_UID='0'), dict(SUDO_UID='1001'), dict(CI='true'),
+                            dict(SSH_TTY='/dev/pts/1'), dict(DEBIAN_FRONTEND='noninteractive'),
+                            dict(COR_SKIP_LAUNCH='1'), dict(DPKG_ROOT='/image')]:
+                self.assertEqual(install('deb', 'configure', **changes), [], changes)
+            for key, value in [('Active=yes','Active=no'), ('Remote=no','Remote=yes'),
+                               ('LockedHint=no','LockedHint=yes'), ('Class=user','Class=greeter'),
+                               ('User=1000','User=0'), ('Type=wayland','Type=tty')]:
+                self.assertEqual(install('deb', 'configure', SUDO_UID='',
+                                         SESSION=details.replace(key, value)), [], key)
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX shell required')
+    def test_macos_first_launch_opens_only_a_verified_new_copy(self):
+        from macos_package import APP_NAME, INSTALL_COMMAND
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            apps = root/'Applications'
+            apps.mkdir()
+            source = root/APP_NAME
+            source.mkdir()
+            (source/'version').write_text('candidate')
+            target = apps/APP_NAME
+            command = root/'Install and Open.command'
+            script = INSTALL_COMMAND.read_text().replace('apps=/Applications', 'apps="$HOME/Applications"')
+            script = script.replace('"/Applications/', '"$HOME/Applications/').replace('$(/usr/bin/id -u)', '1000')
+            script = script.replace('/usr/bin/ditto', '"$HOME/copy"').replace('/usr/bin/open', '"$HOME/launch"')
+            command.write_text(script.replace('/usr/bin/codesign', '"$HOME/verify"'))
+            for name, body in {
+                'verify': 'echo check >> "$HOME/log"; [ "$FAIL" != check ]',
+                'copy': 'echo copy >> "$HOME/log"; [ "$FAIL" != copy ] && cp -R "$1" "$2"',
+                'launch': 'echo "$1" >> "$HOME/log"; test -f "$1/version"',
+            }.items():
+                path = root/name
+                path.write_text('#!/bin/sh\n' + body + '\n')
+                path.chmod(0o755)
+            for fail, events in [('check', ['check']), ('copy', ['check', 'copy']),
+                                 ('', ['check', 'copy', 'check', str(target)]), ('existing', [])]:
+                log = root/'log'
+                log.write_text('')
+                result = subprocess.run(['/bin/sh', command], env=dict(HOME=str(root), FAIL=fail),
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, not fail, result.stderr)
+                self.assertEqual(log.read_text().splitlines(), events)
+                self.assertEqual(list(apps.glob('.clash-of-rust.*')), [])
+                if fail in ('check', 'copy'):
+                    self.assertFalse(target.exists())
+                elif not fail:
+                    (source/'version').write_text('replacement')
+            self.assertEqual((target/'version').read_text(), 'candidate')
+
     def test_disk_image_retries_only_busy_errors_and_bounds_attempts(self):
         import macos_package as mac
         busy = subprocess.CompletedProcess([], 1, '', 'hdiutil: create failed - Resource busy\n')
@@ -9132,6 +9229,10 @@ runpy.run_path(str(script), run_name='__main__')
                 def disk_image(arguments, **kwargs):
                     commands.append(arguments)
                     if arguments[0] == 'create':
+                        folder = arguments[arguments.index('-srcfolder')+1]
+                        command = folder/'Install and Open.command'
+                        self.assertEqual(command.read_bytes(), mac.INSTALL_COMMAND.read_bytes())
+                        self.assertTrue(command.stat().st_mode & stat.S_IXUSR)
                         image_format = arguments[arguments.index('-format')+1]
                         if image_format == 'ULMO' and smallest != 'ULMO':
                             raise subprocess.CalledProcessError(1, ['hdiutil', 'create'])
@@ -9220,6 +9321,9 @@ runpy.run_path(str(script), run_name='__main__')
                     self.assertEqual(command[:7], [
                         'dpkg-deb', '--build', '--root-owner-group',
                         '--uniform-compression', '-Zxz', '-z9', '-Sextreme'])
+                    postinst = Path(command[-2])/'DEBIAN/postinst'
+                    self.assertTrue(postinst.stat().st_mode & stat.S_IXUSR)
+                    self.assertIn('systemd-run --user', postinst.read_text())
                     menu = Path(command[-2])/'usr/share/applications/clash-of-rust.desktop'
                     self.assertEqual(menu.read_bytes(), (root/'resources'/desktop_entry).read_bytes())
                     self.assertIn('Comment[zh_CN]=', menu.read_text(encoding='utf-8'))
@@ -10040,6 +10144,8 @@ success="$1"
             def makepkg(command, *, cwd, check, stdout=None):
                 self.assertNotEqual(cwd, build.ROOT)
                 self.assertTrue(check)
+                self.assertIn('install=clash-of-rust.install', (cwd/'PKGBUILD').read_text())
+                self.assertIn('post_install()', (cwd/'clash-of-rust.install').read_text())
                 self.assertEqual(build.sha256(cwd/'candidate.deb'), digest)
                 self.assertIn('pkgver=0.7.3pre.dev.1.tui+and+lists', (cwd/'PKGBUILD').read_text())
                 if command == ['makepkg', '--printsrcinfo']:

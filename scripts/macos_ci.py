@@ -367,8 +367,12 @@ def package_tests(package, manifest, build):
 
 def installed_package_tests(package, manifest, build):
     from ci_test_policy import desktop_ui_tests, extended_tests, proxy_benchmark
-    from macos_package import APP_NAME, BUNDLE_ID, UI_APP, UI_BUNDLE_ID
+    from macos_package import APP_NAME, BUNDLE_ID, INSTALL_COMMAND, UI_APP, UI_BUNDLE_ID
     with mounted(package) as volume:
+        command = volume/'Install and Open.command'
+        if command.is_symlink() or command.read_bytes() != INSTALL_COMMAND.read_bytes() or not os.access(command, os.X_OK):
+            raise ValueError('DMG install command is missing, modified or not executable')
+        run(['/bin/sh', '-n', command])
         app = volume/APP_NAME
         info = plistlib.loads((app/'Contents/Info.plist').read_bytes())
         if (info['CFBundleIdentifier'], info['ClashOfRustVersion'], info['LSMinimumSystemVersion']) != (BUNDLE_ID, manifest['version'], '14.0'):

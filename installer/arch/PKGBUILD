@@ -1,6 +1,7 @@
 pkgname=clash-of-rust
 pkgver=@VERSION@
 pkgrel=1
+install=clash-of-rust.install
 pkgdesc='Native desktop client for mihomo'
 arch=('x86_64')
 url='https://github.com/Fu021/Clash-of-Rust'

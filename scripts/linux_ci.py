@@ -740,6 +740,7 @@ def vm_source_archive(directory, include_frozen_apt=True, include_cosmic_probe=F
     if include_cosmic_probe:
         paths.add('scripts/wayland-window-count.c')
     paths.add('installer/arch/PKGBUILD')
+    paths.add('installer/linux-first-launch.sh')
     snapshot = Path(os.environ.get('BUILD_INPUTS_DIR', 'dependency-snapshot'))
     if not snapshot.is_absolute():
         snapshot = ROOT / snapshot

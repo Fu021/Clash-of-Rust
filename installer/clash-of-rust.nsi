@@ -227,6 +227,12 @@ Function ProbeWritable
 FunctionEnd
 
 Function LaunchClient
+  ; Give the ordinary desktop process the foreground, not the elevated wizard.
+  IfSilent launch_done
+  ${If} $UpdateMode == 1
+    Return
+  ${EndIf}
+  HideWindow
   ClearErrors
   ExecWait '"$INSTDIR\clash-of-rust.exe" --launch-after-install' $ResultCode
   ${If} ${Errors}
@@ -235,9 +241,11 @@ Function LaunchClient
   ${If} $ResultCode != 0
     MessageBox MB_OK|MB_ICONINFORMATION "$(InstallerLaunchFromStart)"
   ${EndIf}
+  launch_done:
 FunctionEnd
 
 Function ShowCliPathOption
+  ${NSD_SetState} $mui.FinishPage.Run ${BST_CHECKED}
   ${NSD_CreateCheckbox} 120u 130u 195u 14u "$(InstallerAddCliPath)"
   Pop $CliPathCheckbox
   SetCtlColors $CliPathCheckbox "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
