@@ -1354,6 +1354,16 @@ mod tests {
         }
         {
             let route = settings.claude_protection.as_ref().unwrap().route.as_str();
+            let filtered: Vec<_> = map["dns"]["nameserver"]
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .map(|server| format!("{}&disable-ipv6=true", server.as_str().unwrap()))
+                .collect();
+            assert_eq!(
+                map["dns"]["nameserver-policy"]["+.weixin.qq.com"],
+                yaml_serde::to_value(filtered).unwrap()
+            );
             let addresses: Vec<std::net::IpAddr> = map["dns"]["nameserver"]
                 .as_sequence()
                 .unwrap()

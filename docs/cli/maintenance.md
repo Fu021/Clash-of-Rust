@@ -37,6 +37,10 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 
 关闭 `dns_override` 会同时关闭 `fake_ip`，运行配置改用 `redir-host`，其他订阅 DNS 字段保留。`fake_ip_exclusions` 是自定义排除项的 JSON 字符串数组，最多 64 项，例如 `cor config set fake_ip_exclusions '["+.example.com"]'`；DNS 覆盖内置兼容项不占自定义额度。`fake_ip_disabled_defaults` 记录被移除的内置项，只接受内置域名，例如 `cor config set fake_ip_disabled_defaults '["+.tailscale.com"]'`；设置为 `[]` 可还原全部内置项，自定义列表保留。这两个数组均保存到设置，重启后继续生效；禁用客户端内置项不会删除订阅自身的同名过滤规则。桌面提供来源标注与一键还原，见[界面说明](../../crates/client-ui/README.md)。
 
+桌面、CLI 和 Android 使用客户端管理的 DNS 且启用 IPv6 时，对 `weixin.qq.com`、`wx.qq.com`、`weixin.com`、`wechat.com` 及其子域过滤 AAAA 应答。此策略按域名生效，其他应用访问同一域名也会受影响。保留原有分流、全局 IPv6 和系统网卡设置。默认 Fake-IP 继续分配虚拟 IPv4；订阅设置了 `fake-ip-range6` 时，对上述域名使用真实地址以避免虚拟 IPv6 抢先应答。
+
+关闭 DNS 覆盖且订阅已提供 DNS 时沿用订阅策略。自定义 hosts、优先命中的域名集合、指定网卡的 DHCP、独立直连解析器、应用自带解析或直接连接 IP 可能绕过过滤。具体边界见[微信域名解析](../agent-failures/network-recovery.md#微信域名解析)。
+
 共享运行配置在订阅未指定 `dns.ipv6-timeout` 时，在 A 查询结束后额外等待慢 AAAA 最多 1000 毫秒；显式值不覆盖，原订阅不变。该等待不保证 IPv6 网络或节点可达，排查和验证边界见[IPv6 节点域名解析](../agent-failures/network-recovery.md#ipv6-节点域名解析)。
 
 检测完成的退出码为 0，可用性与风险应读取报告字段，不能只看退出码。检测报告表示真实观察结果；单项检测失败记为 Failed，不将网络失败当作“可用”。浏览器采样需要用户打开本机入口，在没有真实浏览器的 SSH 会话中不会伪造 WebRTC/指纹结果。报告不读取 Claude 账户 Cookie、令牌或登录内容。项目审计使用 CLI 所在的当前工作目录和终端环境，不套用 GUI/后台启动时的环境。

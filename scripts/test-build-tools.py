@@ -6060,8 +6060,8 @@ runpy.run_path(str(script), run_name='__main__')
     def test_python_baseline_and_audit_are_specific_to_target_platforms(self):
         import dependency_audit
 
-        for system, arch, expected in (('linux', 'arm64', '3.15.2'), ('windows', 'x64', '3.15.2'),
-                                       ('windows', 'arm64', '3.15.2'), ('macos', 'arm64', '3.15.2')):
+        for system, arch, expected in (('linux', 'arm64', '3.15.3'), ('windows', 'x64', '3.15.3'),
+                                       ('windows', 'arm64', '3.15.3'), ('macos', 'arm64', '3.15.3')):
             with self.subTest(system=system, arch=arch), \
                     patch.object(build_inputs, 'host_system', return_value=system), \
                     patch.object(build_inputs, 'host_arch', return_value=arch):

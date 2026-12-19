@@ -13,14 +13,14 @@
     "Swatinem/rust-cache": "v2"
   },
   "tools": {
-    "rust": "1.100.0",
-    "go": "1.27.4",
+    "rust": "1.100.1",
+    "go": "1.27.5",
     "java": "25.0.5+8",
-    "python": "3.15.2",
-    "python_windows": "3.15.2",
-    "python_macos": "3.15.2",
-    "python_windows_arm64": "3.15.2",
-    "gradle": "9.9.2"
+    "python": "3.15.3",
+    "python_windows": "3.15.3",
+    "python_macos": "3.15.3",
+    "python_windows_arm64": "3.15.3",
+    "gradle": "9.9.4"
   },
   "upstream": {
     "android": {
@@ -58,15 +58,15 @@
       }
     },
     "mihomo": {
-      "tag_name": "v1.19.34",
-      "published_at": "2026-11-11T07:01:35Z",
+      "tag_name": "v1.19.35",
+      "published_at": "2026-12-12T09:47:27Z",
       "assets": [
-        {"name": "mihomo-darwin-amd64-compatible-v1.19.34.gz", "size": 22213898, "digest": "sha256:703bceaa494732fa456f47e6ac2f06bf0bc5593d4c927d5f61e10f1a31039c37", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-darwin-amd64-compatible-v1.19.34.gz"},
-        {"name": "mihomo-darwin-arm64-v1.19.34.gz", "size": 20649699, "digest": "sha256:1a7a20eca63fbbaec90137717465bfde488d0db2a3a79b8fadebf9b2545b6e4c", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-darwin-arm64-v1.19.34.gz"},
-        {"name": "mihomo-linux-amd64-compatible-v1.19.34.gz", "size": 22766457, "digest": "sha256:2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-compatible-v1.19.34.gz"},
-        {"name": "mihomo-linux-arm64-v1.19.34.gz", "size": 20684679, "digest": "sha256:daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-arm64-v1.19.34.gz"},
-        {"name": "mihomo-windows-amd64-compatible-v1.19.34.zip", "size": 22417383, "digest": "sha256:cd6738d4648cc1a5f48049a1343b697ab510889d648f045c5c780fc1ab443a79", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-windows-amd64-compatible-v1.19.34.zip"},
-        {"name": "mihomo-windows-arm64-v1.19.34.zip", "size": 20065674, "digest": "sha256:076cb04a21377675bcf009b8d1dd83006ce2464aa537e37bce1faf6d3504f554", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-windows-arm64-v1.19.34.zip"}
+        {"name": "mihomo-darwin-amd64-compatible-v1.19.35.gz", "size": 22234904, "digest": "sha256:59d6ff6d2e9d38ea5716e430edb400c3492eafb4e9e3eda6b3d933dd5f6f6147", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-darwin-amd64-compatible-v1.19.35.gz"},
+        {"name": "mihomo-darwin-arm64-v1.19.35.gz", "size": 20665854, "digest": "sha256:82964a173f0c8741e22cf361dd9b78da1e8840c02ec0a1af6b5aa849a684aed7", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-darwin-arm64-v1.19.35.gz"},
+        {"name": "mihomo-linux-amd64-compatible-v1.19.35.gz", "size": 22782316, "digest": "sha256:798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-compatible-v1.19.35.gz"},
+        {"name": "mihomo-linux-arm64-v1.19.35.gz", "size": 20698645, "digest": "sha256:c905e5b269be631c0b0335ea23e26693d168f01ffc6bedcd818f6e7fa86fcf94", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-arm64-v1.19.35.gz"},
+        {"name": "mihomo-windows-amd64-compatible-v1.19.35.zip", "size": 22436776, "digest": "sha256:ef7dd4dfd66a3c0f89325b6a69a946ca0962f5419c2e35df70d64647cde5dc6a", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-windows-amd64-compatible-v1.19.35.zip"},
+        {"name": "mihomo-windows-arm64-v1.19.35.zip", "size": 20084978, "digest": "sha256:1c97ca17a867bad9a5052cb3a3e2773c7ae6da814acb662c6047549ed7c243d2", "browser_download_url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-windows-arm64-v1.19.35.zip"}
       ]
     },
     "nsis": {
@@ -76,10 +76,10 @@
       "verification_source": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/n/NSIS/NSIS/3.13/NSIS.NSIS.installer.yaml"
     },
     "gradle": {
-      "version": "9.9.2",
-      "url": "https://services.gradle.org/distributions/gradle-9.9.2-bin.zip",
-      "sha256": "971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b",
-      "checksum_url": "https://services.gradle.org/distributions/gradle-9.9.2-bin.zip.sha256"
+      "version": "9.9.4",
+      "url": "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip",
+      "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
+      "checksum_url": "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip.sha256"
     },
     "linux": {
       "version": "20.04",
@@ -87,8 +87,8 @@
       "architectures": {
         "x64": {
           "python": {
-            "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.15.2%2B20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
-            "sha256": "08d4ae9024a7cfbd3b70e559241afa2571cd3208d7bd5f96f88e0080dd4092aa"
+            "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
+            "sha256": "77d546b24ce1aa47a12680ce41ed6daab65f55777fe56de6592a1bab71dbe49f"
           },
           "cloud": {
             "url": "https://cloud-images.ubuntu.com/focal/20250624/focal-server-cloudimg-amd64.img",
@@ -97,8 +97,8 @@
         },
         "arm64": {
           "python": {
-            "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.15.2%2B20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
-            "sha256": "6fc73e8a4c80a65d2a0ed21535c65383f7b9f96bb58a5f40ed035bd7ee318616"
+            "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-aarch64-unknown-linux-gnu-install_only.tar.gz",
+            "sha256": "0d8b85bd41118a9fcb280fd246473671ed0ff97549cdc01908709ccb2f00ba6b"
           },
           "cloud": {
             "url": "https://cloud-images.ubuntu.com/focal/20250624/focal-server-cloudimg-arm64.img",

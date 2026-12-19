@@ -72,3 +72,9 @@
 [不发布打包 40883823532](https://github.com/Fu021/Clash-of-Rust/actions/runs/40883823532) 的 Ubuntu 20.04 ARM64 隔离测试在保护 DNS 返回 SERVFAIL 时记录 IPv6 节点 `no ip address`。上游 [mihomo 解析器](https://github.com/MetaCubeX/mihomo/blob/v1.19.33/dns/resolver.go)在 A 查询结束后默认只等待 AAAA 100 毫秒；慢 AAAA 是与日志吻合的可能原因，并非已证明所有现场超时都由此造成。
 
 共享运行配置在订阅未指定 `dns.ipv6-timeout` 时使用 1000 毫秒，保留显式值和原订阅；正常及保护模式均适用，可能延长慢 AAAA 查询的等待。Linux 隔离上游提供快速空 A 与延迟 350 毫秒的 AAAA，检查实际节点解析和保护 DNS，仍需同提交 CI/安装后结果及各端真实网络验收。
+
+## 微信域名解析
+
+仅凭虚拟网卡的 IPv6 地址和 DIRECT 规则命中，无法确定微信拿到了哪个地址。复测时保持网络、出站及其他规则不变，分别检查 A、AAAA、实际拨号地址族、收发和恢复。无 IPv6 上联的 Windows 现场仍需实测。
+
+[mihomo 的 Fake-IP 中间件](https://github.com/MetaCubeX/mihomo/blob/v1.19.35/dns/middleware.go)先于上游策略应答，缺少 IPv6 地址池时本就不为普通 Fake-IP 域名分配 IPv6。配置该池时使用既有 real-ip 例外，再用[上游查询类型过滤](https://github.com/MetaCubeX/mihomo/blob/v1.19.35/dns/util.go)限制 AAAA。保留自定义解析地址、接口及保护路由，不写入额外的 DIRECT 规则。回归覆盖[四个后缀和近似域名](../../crates/client-core/src/config/wechat.rs)，同时核对不受影响的双栈对照域名。

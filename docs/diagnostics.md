@@ -127,7 +127,7 @@ Linux 的桌面导出及 `cor diagnose`／`--offline` 另保存：
 | `observed_stage`、`traffic` | TCP/UDP 的跟踪器是否已创建，以及当时有无上传和下载字节。只有上传可作为收发卡住的线索，不能据此诊断 TLS、QUIC、服务端超时或确认上传内容已被收到。 |
 | `outbound_dial_failures` | 当前日志缓冲中匹配 TCP/UDP 出站初始化失败格式的行数。同一失败的重复记录或重试均可能增加计数，有些协议的初始握手也在这个阶段。计数独立于活动连接列表，不能对应到某一行连接。未读取日志时记为 `not_sampled`。 |
 
-新增字段只包含分类、计数和链路代号，不含连接 ID、完整域名、IP、节点名或日志正文。故障时先在「连接」详情查看是否有对应请求和实际策略，再及时导出诊断。对比同设备同网络的开关 TUN 或单项 IPv4 出站测试，记录时间和是否能重复出现。Clash of Rust 已默认打开 `tcp-concurrent`；握手竞速解决的是建连阶段。对原本走直连、已确认 IPv4 健康且反复出现 IPv6 握手后卡顿的域名，可试局部 `ipv4-prefer`，仍复现再用 `ipv4`。IPv6 字面地址和 UDP 没有可通用重放的回退路径。协议和字段依据见 [Mihomo 连接跟踪](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/tunnel/statistic/tracker.go)及[RFC 8305](https://www.rfc-editor.org/rfc/rfc8305.html#section-9)。
+新增字段只包含分类、计数和链路代号，不含连接 ID、完整域名、IP、节点名或日志正文。故障时先在「连接」详情查看是否有对应请求和实际策略，再及时导出诊断。对比同设备同网络的开关 TUN 或单项 IPv4 出站测试，记录时间和是否能重复出现。Clash of Rust 已默认打开 `tcp-concurrent`；握手竞速解决的是建连阶段。对原本走直连、已确认 IPv4 健康且反复出现 IPv6 握手后卡顿的域名，可试局部 `ipv4-prefer`，仍复现再用 `ipv4`。IPv6 字面地址和 UDP 没有可通用重放的回退路径。协议和字段依据见 [Mihomo 连接跟踪](https://github.com/MetaCubeX/mihomo/blob/v1.19.35/tunnel/statistic/tracker.go)及[RFC 8305](https://www.rfc-editor.org/rfc/rfc8305.html#section-9)。
 
 ## 测速记录
 
@@ -152,7 +152,7 @@ Linux 的桌面导出及 `cor diagnose`／`--offline` 另保存：
 
 单个请求出错不中断本轮：其余节点照常测完并逐项显示，`controller_connect`、`controller_http`、`controller_response`、`query_failed` 以及普通测速中内核返回的 `node_timeout`（HTTP 504）在本轮末重试一次（单节点测速直接重试一次 `node_timeout`，不阻塞主队列，也不对已双目标确认的全部节点失联复测或 `node_failed` 重试，`attempted` 与对应计数计入重试）。某个探测超过客户端超时而同轮控制接口已应答其他探测时，按该节点 `node_timeout` 计入且不再重试，避免单个卡住的节点拖垮整轮；同轮没有任何应答时仍记 `controller_timeout`；单节点测速改为用 2 秒内的 `version` 查询确认控制接口仍应答。重试后仍有非节点类错误时本轮明确失败，不再用 `unwrap_or(0)` 吞掉错误；不发布不完整的最终结果，自动组的当前节点请求失败时也不记作该组超时，不触发“全部节点不可达”恢复确认，旧测量值也不冒充本次结果。只有收到有效节点失败结果后，才沿用双目标确认与保留接管的策略。成功响应仍保持 CLI 原有的节点到延迟数值映射。
 
-状态分类依据固定依赖 mihomo `v1.19.34` 的 [`getProxyDelay`](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/hub/route/proxies.go) 和 [provider 路由](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/hub/route/provider.go)；后续升级须同时核对这些语义。
+状态分类依据固定依赖 mihomo `v1.19.35` 的 [`getProxyDelay`](https://github.com/MetaCubeX/mihomo/blob/v1.19.35/hub/route/proxies.go) 和 [provider 路由](https://github.com/MetaCubeX/mihomo/blob/v1.19.35/hub/route/provider.go)；后续升级须同时核对这些语义。
 
 ## Android 现场
 
@@ -221,4 +221,4 @@ Android 文档选择、导出和导入失败另外在应用日志中记录 `DOCU
 
 核对错误与采集时间、内核及 VPN 状态。稍后导出的报告不一定保留故障发生时的网络条件；DIRECT 拨号拒绝、IPv4/IPv6 超时不能代替逐节点测速状态和套接字保护结果，`pending` 也不能当作检测失败。
 
-测速路径保留真实错误分类。上游 [`dialer.go`](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/component/dialer/dialer.go) 在安装 `DefaultSocketHook` 后，TCP/UDP 拨号已跳过 `interface-name` 与 `routing-mark`；本应用初始化时就安装该 hook，不能仅凭订阅含桌面网卡字段认定它导致 Android 故障。没有充分证据时不改写订阅或 provider override，也不改变节点协议、DNS、证书验证及出站链。先取得同一次复现的报告，核对阶段、HTTP 分类、VPN 和保护计数，再决定是否需要具体节点协议或 DNS 专项。
+测速路径保留真实错误分类。上游 [`dialer.go`](https://github.com/MetaCubeX/mihomo/blob/v1.19.35/component/dialer/dialer.go) 在安装 `DefaultSocketHook` 后，TCP/UDP 拨号已跳过 `interface-name` 与 `routing-mark`；本应用初始化时就安装该 hook，不能仅凭订阅含桌面网卡字段认定它导致 Android 故障。没有充分证据时不改写订阅或 provider override，也不改变节点协议、DNS、证书验证及出站链。先取得同一次复现的报告，核对阶段、HTTP 分类、VPN 和保护计数，再决定是否需要具体节点协议或 DNS 专项。

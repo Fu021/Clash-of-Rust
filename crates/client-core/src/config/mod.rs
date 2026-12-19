@@ -9,6 +9,7 @@ use std::{
 use yaml_serde::{Mapping, Value};
 
 mod dns;
+mod wechat;
 pub use dns::{DEFAULT_DNS_NAMESERVERS, DEFAULT_FAKE_IP_EXCLUSIONS};
 pub mod documents;
 pub mod ingress;
@@ -897,6 +898,10 @@ pub fn runtime_config_with_override(
         {
             exclusions.push("+.bash.ws");
         }
+        wechat::apply(
+            map["dns"].as_mapping_mut().context("DNS 配置缺失")?,
+            &mut exclusions,
+        );
         let split_exclusions: Vec<_> = settings
             .claude_protection
             .iter()
@@ -1698,6 +1703,17 @@ dns:
                 expected["ipv6-timeout"] = Value::from(dns::DEFAULT_IPV6_TIMEOUT_MS);
                 if dns_override {
                     expected["enhanced-mode"] = Value::from("fake-ip");
+                    if ipv6 {
+                        for domain in [
+                            "+.weixin.qq.com",
+                            "+.wx.qq.com",
+                            "+.weixin.com",
+                            "+.wechat.com",
+                        ] {
+                            expected["nameserver-policy"][domain] =
+                                yaml_serde::to_value(["1.1.1.1#disable-ipv6=true"]).unwrap();
+                        }
+                    }
                     let filters = expected["fake-ip-filter"].as_sequence_mut().unwrap();
                     for domain in DEFAULT_FAKE_IP_EXCLUSIONS {
                         if !filters.contains(&Value::from(*domain)) {
