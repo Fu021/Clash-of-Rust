@@ -69,7 +69,7 @@ component FindingBlock inherits Panel {
     in property <length> detail-touch-height;
     callback show-details();
     min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; vertical-stretch: 0;
-    height: block-content.preferred-height; clip: true;
+    height: block-content.preferred-height; clip-content: true;
     GeometryTarget { key: "claude-card:" + root.section.id; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
     if root.section.block-items > 0: TouchArea {
         mouse-cursor: pointer;
@@ -125,7 +125,7 @@ export component FindingList inherits Panel {
     in property <int> summary-limit: -1;
     min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; vertical-stretch: 0;
     height: rows.preferred-height;
-    clip: true;
+    clip-content: true;
     GeometryTarget { key: "claude-report"; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
     rows := VerticalLayout {
         spacing: 0px;

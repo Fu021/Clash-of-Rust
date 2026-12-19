@@ -51,7 +51,7 @@ export component SeasonalGreeting inherits Rectangle {
                 height: min(root.height - root.safe-top - root.safe-bottom - 24px, layout.preferred-height);
                 border-color: Theme.trim;
                 border-radius: 16px;
-                clip: true;
+                clip-content: true;
                 layout := VerticalLayout { spacing: 0px;
                     PageScroll {
                         preferred-height: content.preferred-height;

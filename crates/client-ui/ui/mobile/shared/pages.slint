@@ -598,7 +598,7 @@ export component MobileConnections inherits PageSurface {
         Panel {
             GeometryTarget { key: "connections-card"; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
             GeometryTarget { key: "connections-list"; bounds: [list.absolute-position.x, list.absolute-position.y, list.width, list.height]; }
-            clip: true;
+            clip-content: true;
             list := ListView { x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
                 content-key: MobileView.query + "/" + MobileView.connection-sort;
                 for index in root.last-list-index + 1: Rectangle {
@@ -913,7 +913,7 @@ export component MobileLogs inherits PageSurface {
     property <bool> short: root.height < 210px * Theme.text-scale;
     VerticalLayout { spacing: MobileTypography.small-gap;
         Panel {
-            clip: true; vertical-stretch: 1;
+            clip-content: true; vertical-stretch: 1;
             list := ListView { content-key: MobileView.query + "/" + MobileView.log-level;
                 x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
                 for index in MobileData.logs.length + 1: Rectangle {

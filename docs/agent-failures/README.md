@@ -5,7 +5,7 @@
 | 任务或症状 | 查阅位置 | 原章节 |
 | --- | --- | --- |
 | 共用脚本、缓存恢复、Rust/Clippy | [构建与缓存](build.md) | 1、2、3 |
-| Slint 契约、预览、列表与草稿 | [界面与交互](ui-and-tests.md) | 4 |
+| Slint 契约、预览、列表、草稿与渲染性能 | [界面与交互](ui-and-tests.md) | 4 |
 | 测试时钟、竞态、fixture 和外部环境 | [测试环境与稳定性](test-environments.md) | 11 |
 | Android 工具链、VPN、DNS、系统 UI | [Android](android.md) | 5、6 |
 | Android 输入法不显示、旧版接口与截图证据 | [输入法兼容性](android-ime.md) | 6 的输入法专题 |

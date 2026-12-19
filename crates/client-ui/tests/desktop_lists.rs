@@ -13,7 +13,7 @@ use std::{
 
 slint::slint! {
     #[edition = "1.19"]
-    import { ActionButton, Field, PageScroll } from "../ui/components/controls.slint";
+    import { ActionButton, Field, PageScroll, Panel } from "../ui/components/controls.slint";
     import { RuleDragHandle } from "../ui/components/rule-drag.slint";
     import { ConnectionsPage } from "../ui/pages/connections.slint";
     import { LogsPage } from "../ui/pages/logs.slint";
@@ -79,6 +79,34 @@ slint::slint! {
             settings := SettingsPage {
                 navigation-request <=> root.navigation-request;
             }
+        }
+    }
+
+    // The production panel next to the built-in shadow it replaces.
+    export component PanelShadowProbe inherits Window {
+        in property <bool> reference;
+        in property <int> palette;
+        in property <length> blur;
+        in property <length> offset;
+        in property <length> radius;
+        property <color> shadow: [#00000008, #00000018, #0219214d, #0219214d][root.palette];
+        property <brush> fill: root.palette == 0 ? #fffdf8 : root.palette == 1 ? #2b2a27
+            : @linear-gradient(180deg, #1c3d49 0%, #132f3b 100%);
+        property <color> edge: [#1a1a1814, #f0efec24, #d6ad7270, #c79b5c][root.palette];
+        background: [#f4f1ea, #1f1e1c, rgb(11, 37, 50), rgb(11, 37, 50)][root.palette];
+        if !root.reference: Panel {
+            x: 48px; y: 40px; width: 220px; height: 120px;
+            background: root.fill; border-color: root.edge; border-radius: root.radius;
+            shadow-blur: root.blur; shadow-offset-y: root.offset; shadow-color: root.shadow;
+            clip-content: true;
+            Rectangle { x: -30px; y: 70px; width: 300px; height: 100px; background: #3b82f6; }
+        }
+        if root.reference: Rectangle {
+            x: 48px; y: 40px; width: 220px; height: 120px;
+            background: root.fill; border-color: root.edge; border-width: 1px; border-radius: root.radius;
+            drop-shadow-blur: root.blur; drop-shadow-offset-y: root.offset; drop-shadow-color: root.shadow;
+            clip: true;
+            Rectangle { x: -30px; y: 70px; width: 300px; height: 100px; background: #3b82f6; }
         }
     }
 
@@ -1282,6 +1310,56 @@ fn desktop_shared_controls_follow_modal_notice_and_focus() {
         .window()
         .dispatch_event(WindowEvent::KeyPressed { text: "x".into() });
     assert_eq!(probe.get_text(), "x");
+    probe.hide().unwrap();
+}
+
+#[test]
+fn panel_shadow_ring_matches_the_built_in_shadow_at_every_scale() {
+    let (adapter, _clock) = headless(320, 220);
+    let probe = PanelShadowProbe::new().unwrap();
+    probe.show().unwrap();
+    // Every panel shadow the app uses, including the dialog and notice overrides.
+    for (blur, offset, radius) in [
+        (6., 1., 12.),
+        (16., 5., 18.),
+        (20., 4., 14.),
+        (32., 8., 18.),
+        (6., 1., 0.),
+    ] {
+        for palette in 0..4 {
+            for scale in [1., 1.25, 1.5, 1.75, 2.] {
+                probe
+                    .window()
+                    .dispatch_event(WindowEvent::ScaleFactorChanged {
+                        scale_factor: scale,
+                    });
+                let (width, height) = ((320. * scale) as usize, (220. * scale) as usize);
+                adapter.set_size(slint::PhysicalSize::new(width as u32, height as u32));
+                probe.set_blur(blur);
+                probe.set_offset(offset);
+                probe.set_radius(radius);
+                probe.set_palette(palette);
+                probe.set_reference(true);
+                let reference = frame(&adapter, width, height);
+                probe.set_reference(false);
+                let ring = frame(&adapter, width, height);
+                let difference = reference
+                    .iter()
+                    .zip(&ring)
+                    .map(|(a, b)| {
+                        a.r.abs_diff(b.r)
+                            .max(a.g.abs_diff(b.g))
+                            .max(a.b.abs_diff(b.b))
+                    })
+                    .max()
+                    .unwrap();
+                assert!(
+                    difference <= 1,
+                    "blur {blur}, palette {palette}, scale {scale}: difference {difference}"
+                );
+            }
+        }
+    }
     probe.hide().unwrap();
 }
 

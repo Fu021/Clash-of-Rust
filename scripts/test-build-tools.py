@@ -3370,6 +3370,37 @@ class BuildTests(unittest.TestCase):
         self.assertIn(ui/'components/controls.slint', desktop & mobile)
         self.assertIn(ui/'models.slint', desktop & mobile)
 
+    def test_panels_set_their_own_shadow_and_clip_properties(self):
+        # Panel draws its shadow from a hidden ring. The built-in properties
+        # would apply to its transparent root and clip or drop that shadow.
+        ui = build.ROOT/'crates/client-ui/ui'
+        sources = {path: path.read_text() for path in ui.rglob('*.slint')}
+        panels = {'Panel'}
+        while True:
+            derived = {name for text in sources.values()
+                       for name, base in re.findall(r'component\s+([\w-]+)\s+inherits\s+([\w-]+)', text)
+                       if base in panels} - panels
+            if not derived:
+                break
+            panels |= derived
+        names = '|'.join(sorted(panels, key=len, reverse=True))
+        element = re.compile(rf'(?<![\w-])(?:{names})\s*\{{')
+        builtin = re.compile(r'(?:^|[;{\s])((?:clip|drop-shadow-[\w-]+)\s*:)')
+        found = []
+        for path, text in sources.items():
+            for match in element.finditer(text):
+                depth, own = 1, []
+                for character in text[match.end():]:
+                    depth += (character == '{') - (character == '}')
+                    if depth == 0:
+                        break
+                    if depth == 1 and character not in '{}':
+                        own.append(character)
+                found += [f'{path.relative_to(ui)}: {name}'
+                          for name in builtin.findall(''.join(own))]
+        self.assertGreater(len(panels), 10)
+        self.assertEqual(found, [])
+
     def test_macos_proxy_investigation_runs_the_actual_child_readiness_regressions(self):
         specification = importlib.util.spec_from_file_location('native_macos_ci', build.ROOT/'scripts/run-ci.py')
         native_ci = importlib.util.module_from_spec(specification)

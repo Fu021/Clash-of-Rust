@@ -58,7 +58,7 @@ export component AppDialog inherits Rectangle {
         dialog := Panel {
             if root.kind == 15: GeometryTarget { key: "rule-details-panel"; bounds: [dialog.absolute-position.x, dialog.absolute-position.y, dialog.width, dialog.height]; }
             border-radius: root.drawer ? 0px : 18px;
-            drop-shadow-blur: 32px; drop-shadow-offset-y: 8px;
+            shadow-blur: 32px; shadow-offset-y: 8px;
             x: root.drawer ? parent.width - self.width + (1 - presence.progress) * 32px : (parent.width - self.width) / 2;
             y: root.drawer ? 44px : max(56px, (parent.height - self.height) / 2) + (1 - presence.progress) * 8px;
             width: min(parent.width - 48px, root.drawer ? max(360px * Theme.text-scale, root.action-width * (root.kind == 10 ? 3 : 2) + Theme.dialog-padding * 2 + Theme.content-gap * 2) : root.kind == 11 || root.kind == 13 ? 700px : 600px);

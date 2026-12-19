@@ -31,8 +31,8 @@ export component HomePage inherits PageSurface {
             Panel {
                 height: composer.preferred-height; border-radius: 18px;
                 border-color: Theme.seasonal ? Theme.trim : Theme.line;
-                drop-shadow-blur: 16px; drop-shadow-offset-y: 5px;
-                clip: Theme.seasonal;
+                shadow-blur: 16px; shadow-offset-y: 5px;
+                clip-content: Theme.seasonal;
                 composer := VerticalLayout { spacing: 0px;
                     Rectangle {
                       height: connection.preferred-height;
