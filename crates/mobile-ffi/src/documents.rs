@@ -82,10 +82,29 @@ impl Session {
         })
     }
 
+    pub(super) fn check_vpn_routes(&self, exclusions: &[String], applying: bool) -> Result<()> {
+        let config = serde_json::json!({"tun": {"route-exclude-address": exclusions}});
+        let status = self.native.request(serde_json::json!({
+            "op": "check-vpn-routes", "config": config.to_string(), "ipv6": self.settings.ipv6,
+        }))?;
+        ensure!(
+            status["invalid"] != true,
+            "路由排除不能覆盖 VPN 的 DNS 地址或产生超过 1024 条路由"
+        );
+        ensure!(
+            !applying || status["disconnect"] != true,
+            "请先断开 VPN，更改路由排除后再连接"
+        );
+        Ok(())
+    }
+
     pub fn check_global_override(&self, change: Change) -> Result<()> {
         self.ensure_storage_ready()?;
         self.settings.require_mutable()?;
         let draft = change.checked(&self.store, self.settings.global_override_enabled)?;
+        if !draft.route_exclusions().is_empty() {
+            self.check_vpn_routes(draft.route_exclusions(), false)?;
+        }
         let profile = self.profile();
         if !profile.is_default() {
             let raw = self.raw()?;

@@ -8,6 +8,7 @@
     <string name="protection_recovery_record_invalid">保护恢复记录缺失或无效。</string>
     <string name="protection_recovery_cleanup_incomplete">保护恢复期间 VPN 清理未完成。</string>
     <string name="protection_recovery_commit_failed">无法提交已校验的保护恢复记录。</string>
+    <string name="vpn_routes_disconnect">请先断开 VPN，更改路由排除后再连接</string>
     <string name="vpn_permission_expired">VPN 授权已失效，请打开应用重新连接</string>
     <string name="vpn_permission_revoked">VPN 授权已被系统撤回</string>
     <string name="vpn_establish_denied">系统拒绝建立 VPN</string>

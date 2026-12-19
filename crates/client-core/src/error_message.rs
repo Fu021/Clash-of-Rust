@@ -146,6 +146,14 @@ fn legacy_message(message: &str, language: Language) -> Option<&'static str> {
         "请输入不超过 512 字节的单行搜索词" => {
             "Enter a single-line search term of at most 512 bytes"
         }
+        "tun.route-exclude-address 必须是列表" => messages::tun_exclusion_list(language),
+        "tun 必须是配置对象" => messages::tun_mapping(language),
+        "请先断开 VPN，更改路由排除后再连接" => {
+            messages::tun_vpn_disconnect(language)
+        }
+        "路由排除不能覆盖 VPN 的 DNS 地址或产生超过 1024 条路由" => {
+            messages::tun_vpn_limit(language)
+        }
         "全局覆写 YAML 格式错误" => "Invalid global override YAML",
         "覆写草稿不是普通文件" => "The override draft is not a regular file",
         "全局覆写不能超过 128 KiB" | "全局覆写不能超过 131072 字节" => {
@@ -754,6 +762,12 @@ pub fn localize(message: &str, language: Language) -> Cow<'_, str> {
             status,
         )
         .into();
+    }
+    if let Some(index) = message
+        .strip_prefix("tun.route-exclude-address 第 ")
+        .and_then(|s| s.strip_suffix(" 项需要 IPv4 或 IPv6 CIDR"))
+    {
+        return messages::tun_exclusion_cidr(language, index).into();
     }
     if let Some(location) = message.strip_prefix("全局覆写 YAML 格式错误 · ") {
         return format!("Invalid global override YAML · {location}").into();

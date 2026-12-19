@@ -257,6 +257,12 @@ pub struct Failure {
 impl Failure {
     pub fn new(operation: Operation, error: &anyhow::Error) -> Self {
         let reason = match error.to_string().as_str() {
+            "请先断开 VPN，更改路由排除后再连接" => {
+                Some("请先断开 VPN，更改路由排除后再连接")
+            }
+            "路由排除不能覆盖 VPN 的 DNS 地址或产生超过 1024 条路由" => {
+                Some("路由排除不能覆盖 VPN 的 DNS 地址或产生超过 1024 条路由")
+            }
             "订阅不存在" => Some("订阅不存在"),
             "无法按已保存设置生成运行 YAML" => Some("无法按已保存设置生成运行 YAML"),
             "无法安全遮盖此 YAML 源码" => Some("无法安全遮盖此 YAML 源码"),

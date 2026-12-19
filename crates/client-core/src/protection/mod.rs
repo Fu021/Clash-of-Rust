@@ -1317,7 +1317,7 @@ mod tests {
             proxy_mode: ProxyMode::System,
             ..Default::default()
         };
-        let raw = "proxies: [{name: 'node,&', type: socks5, server: 127.0.0.1, port: 1080}]\ndns: {enable: false, nameserver: [9.9.9.9], fallback: [8.8.8.8], nameserver-policy: {'+.google.com': 114.114.114.114}, direct-nameserver: [system], fake-ip-filter: ['*.lan']}\ntun: {route-address: [203.0.113.0/24], dns-hijack: []}\nsniffer: {enable: false, force-dns-mapping: true, parse-pure-ip: false, force-domain: ['+.claude.ai'], skip-domain: ['+.*']}\nrules: ['DOMAIN-SUFFIX,claude.ai,DIRECT', 'MATCH,DIRECT']\n";
+        let raw = "proxies: [{name: 'node,&', type: socks5, server: 127.0.0.1, port: 1080}]\ndns: {enable: false, nameserver: [9.9.9.9], fallback: [8.8.8.8], nameserver-policy: {'+.google.com': 114.114.114.114}, direct-nameserver: [system], fake-ip-filter: ['*.lan']}\ntun: {route-address: [203.0.113.0/24], route-exclude-address: [100.64.0.0/10], dns-hijack: []}\nsniffer: {enable: false, force-dns-mapping: true, parse-pure-ip: false, force-domain: ['+.claude.ai'], skip-domain: ['+.*']}\nrules: ['DOMAIN-SUFFIX,claude.ai,DIRECT', 'MATCH,DIRECT']\n";
         let before = crate::config::runtime_config(raw, &settings).unwrap();
         settings.claude_protection = Some(std::sync::Arc::new(Protection::new(
             id,
@@ -1376,6 +1376,7 @@ mod tests {
         assert_eq!(map["dns"]["proxy-server-nameserver"][0], "9.9.9.9#DIRECT");
         assert_eq!(map["tun"]["dns-hijack"].as_sequence().unwrap().len(), 2);
         assert!(map["tun"]["route-address"].is_null());
+        assert!(map["tun"]["route-exclude-address"].is_null());
         assert!(map["dns"]["fallback"].is_null());
         assert!(map["dns"]["direct-nameserver"].is_null());
         assert!(map["dns"]["nameserver-policy"]["+.google.com"].is_null());

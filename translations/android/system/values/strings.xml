@@ -8,6 +8,7 @@
     <string name="protection_recovery_record_invalid">The protection recovery record is missing or invalid.</string>
     <string name="protection_recovery_cleanup_incomplete">VPN cleanup did not complete during protection recovery.</string>
     <string name="protection_recovery_commit_failed">Could not commit the verified protection recovery record.</string>
+    <string name="vpn_routes_disconnect">Disconnect the VPN before changing route exclusions, then reconnect.</string>
     <string name="vpn_permission_expired">VPN authorization expired. Open the app to reconnect.</string>
     <string name="vpn_permission_revoked">VPN authorization was revoked by the system.</string>
     <string name="vpn_establish_denied">The system refused to establish the VPN.</string>

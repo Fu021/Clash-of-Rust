@@ -15,7 +15,29 @@ public final class CoreBridge {
     private static boolean started;
     private static String lastConfig = "";
     private static boolean ipv6Enabled = true;
+    private static String routePlan = "";
+    private static boolean routesInUse;
     private static long generation;
+
+    // TunnelService serializes interface handovers. Pin the plan across establishment,
+    // including the interval before ConnectivityService reports a live VPN.
+    static synchronized String acquireRoutes() {
+        routesInUse = true;
+        return routePlan;
+    }
+    static synchronized void releaseRoutes() {
+        routesInUse = false;
+    }
+    static synchronized boolean canApplyRoutes(String next) {
+        return !routesInUse || routePlan.equals(next);
+    }
+    private static String checkedRoutes(Context context, String raw, boolean ipv6) throws Exception {
+        String next = Mobile.routePlan(raw, ipv6);
+        if (!canApplyRoutes(next)) {
+            throw new IOException(AppLanguage.current(context).getString(R.string.vpn_routes_disconnect));
+        }
+        return next;
+    }
     private CoreBridge() {}
     private static native String nativeColdRuntime(String root, boolean applicationRulesSupported);
     private static native String nativePrepareGeo(String resources, String runtime, boolean allowUpgrade, boolean apply);
@@ -78,7 +100,9 @@ public final class CoreBridge {
         File home = new File(context.getFilesDir(), "client/runtime");
         if (!home.isDirectory() && !home.mkdirs()) throw new IOException(AppLanguage.current(context).getString(R.string.core_directory_failed));
         if (!started) seedGeo(context, home);
+        String next = checkedRoutes(context, raw, ipv6);
         if (started) Mobile.reload(raw); else { Mobile.start(home.toString(), raw); started = true; }
+        routePlan = next;
         generation++;
         lastConfig = raw;
         ipv6Enabled = ipv6;
@@ -90,7 +114,9 @@ public final class CoreBridge {
     }
     public static synchronized void reload(Context context, String raw, boolean ipv6) throws Exception {
         if (!started) throw new IOException(AppLanguage.current(context).getString(R.string.core_not_started));
+        String next = checkedRoutes(context, raw, ipv6);
         Mobile.reload(raw); generation++; lastConfig = raw;
+        routePlan = next;
         ipv6Enabled = ipv6;
     }
     public static synchronized boolean ready() { return started; }

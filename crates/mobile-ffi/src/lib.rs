@@ -670,6 +670,11 @@ impl Session {
             tx.stage(&self.store.root.join("merge.yaml"), change.text.as_bytes())?;
             let id = settings.active_profile.as_deref().context("尚未选择订阅")?;
             let builtin = self.profile_builtin(id);
+            if change.enabled && !config.route_exclusions().is_empty() {
+                self.check_vpn_routes(config.route_exclusions(), !builtin)?;
+            } else if !builtin && self.settings.global_override_enabled {
+                self.check_vpn_routes(&[], true)?;
+            }
             if builtin || (!change.enabled && !self.settings.global_override_enabled) {
                 tx.stage(
                     &self.store.root.join("settings.json"),
@@ -1432,13 +1437,19 @@ fn mobile_runtime_with_override(
     overrides: Option<&core::config::overrides::GlobalOverride>,
 ) -> Result<String> {
     let rules = ProfileRules::for_profile(settings, profile, builtin);
-    android_safe_config(&core::config::runtime_config_with_override(
+    let raw = core::config::runtime_config_with_override(
         source,
         settings,
         Some(&rules),
         builtin,
         overrides,
-    )?)
+    )?;
+    // Only a local, explicitly enabled override can change VpnService routes.
+    let exclusions = overrides
+        .filter(|_| !builtin && settings.claude_protection.is_none())
+        .map(|config| config.route_exclusions())
+        .unwrap_or_default();
+    android_config_with_exclusions(&raw, exclusions)
 }
 
 fn validate_custom_rule_references(runtime: &str, draft: &ProfileRules) -> Result<()> {
@@ -1630,10 +1641,20 @@ pub async fn prepare_protection(
 
 /// OS routing belongs to VpnService, never to subscription YAML or Linux ioctls.
 pub fn android_safe_config(raw: &str) -> Result<String> {
+    android_config_with_exclusions(raw, &[])
+}
+
+fn android_config_with_exclusions(raw: &str, exclusions: &[String]) -> Result<String> {
     let mut value: yaml_serde::Value = yaml_serde::from_str(raw)?;
     let tun = value["tun"].as_mapping_mut().context("TUN 配置无效")?;
     tun.clear();
     tun.insert("enable".into(), false.into());
+    if !exclusions.is_empty() {
+        tun.insert(
+            "route-exclude-address".into(),
+            yaml_serde::to_value(exclusions)?,
+        );
+    }
     // VpnService supplies our TUN address as the system DNS. Disabling the
     // controller's DNS service would leave every VPN client without a resolver.
     // Keep subscription upstreams/policies when the user's DNS override is off.
@@ -1668,6 +1689,11 @@ mod tests {
 
         impl NativeHost for Host {
             fn request(&self, request: Value) -> Result<Value> {
+                if request["op"] == "check-vpn-routes"
+                    && request["config"].as_str().unwrap().contains("192.0.2.0/24")
+                {
+                    return Ok(json!({"disconnect":true}));
+                }
                 if request["op"] == "reload"
                     && self
                         .0
@@ -1702,6 +1728,17 @@ mod tests {
             revision: document.revision.clone(),
             expected_enabled: false,
         };
+
+        let route_change = || core::config::overrides::Change {
+            text: "tun: {route-exclude-address: ['192.0.2.0/24']}".into(),
+            ..change()
+        };
+        session.check_global_override(route_change()).unwrap();
+        let error = session.save_global_override(route_change()).unwrap_err();
+        assert!(error.to_string().contains("断开 VPN"));
+        assert_eq!(std::fs::read(&path).unwrap(), old);
+        assert!(!session.store.root.join("merge.yaml").exists());
+        assert!(!core::profile_transaction::pending(root.path()).unwrap());
 
         host.0.store(1, Ordering::Release);
         let error = session.save_global_override(change()).unwrap_err();
@@ -3839,6 +3876,49 @@ mod tests {
         assert_eq!(session.draft, before);
         session.draft.validate().unwrap();
     }
+    #[test]
+    fn only_local_overrides_can_exclude_vpn_routes() {
+        let id = uuid::Uuid::new_v4().to_string();
+        let mut settings = Settings {
+            active_profile: Some(id.clone()),
+            ..Default::default()
+        };
+        let source = "proxies: [{name: Test, type: socks5, server: 127.0.0.1, port: 1080}]\ntun: {route-exclude-address: ['0.0.0.0/0']}\nrules: ['MATCH,Test']";
+        let overlay = core::config::overrides::GlobalOverride::parse(
+            "tun: {route-exclude-address: ['192.0.2.0/24', '2001:db8::/32']}",
+        )
+        .unwrap();
+        let routes = |settings: &Settings, builtin, enabled: bool| {
+            let raw = mobile_runtime_with_override(
+                source,
+                settings,
+                &id,
+                builtin,
+                enabled.then_some(&overlay),
+            )
+            .unwrap();
+            let config: yaml_serde::Value = yaml_serde::from_str(&raw).unwrap();
+            config["tun"]["route-exclude-address"].clone()
+        };
+        assert!(routes(&settings, false, false).is_null());
+        assert!(routes(&settings, true, true).is_null());
+        assert_eq!(
+            routes(&settings, false, true),
+            yaml_serde::to_value(overlay.route_exclusions()).unwrap()
+        );
+        use crate::core::claude_check::protection::{Previous, Protection};
+        settings.claude_protection = Some(Arc::new(Protection::new(
+            id.clone(),
+            "Test".into(),
+            Previous {
+                mode: settings.run_mode.clone(),
+                proxy_mode: core::model::ProxyMode::Off,
+                selectors: Default::default(),
+            },
+        )));
+        assert!(routes(&settings, false, true).is_null());
+    }
+
     #[test]
     fn mobile_never_inherits_subscription_owned_routes_or_controller() {
         let settings = Settings {

@@ -18,6 +18,7 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
+import org.clashofrust.nativecore.mobile.Mobile;
 
 public final class MainActivity extends NativeActivity {
     static { System.loadLibrary("clash_mobile"); }
@@ -189,6 +190,15 @@ public final class MainActivity extends NativeActivity {
                     CoreBridge.start(this, data.getString("config"), data.getBoolean("ipv6"));
                     if (data.optBoolean("connect_from_tile", true)) runOnUiThread(this::connectFromTile);
                     break;
+                case "check-vpn-routes": {
+                    String plan;
+                    try {
+                        plan = Mobile.routePlan(data.getString("config"), data.getBoolean("ipv6"));
+                    } catch (Exception error) {
+                        return new JSONObject().put("invalid", true).toString();
+                    }
+                    return new JSONObject().put("disconnect", !CoreBridge.canApplyRoutes(plan)).toString();
+                }
                 case "reload": CoreBridge.reload(this, data.getString("config"), data.getBoolean("ipv6")); break;
                 case "finish-protection-recovery": {
                     Boolean desired = data.isNull("desired") ? null : data.getBoolean("desired");
@@ -348,7 +358,7 @@ public final class MainActivity extends NativeActivity {
                         ? new JSONObject().put("state", "not_initialized")
                         : networkOverview.diagnostics())
                     .put("socket_protection", new JSONObject(
-                        org.clashofrust.nativecore.mobile.Mobile.socketDiagnostics()))
+                        Mobile.socketDiagnostics()))
                     .put("vpn", new JSONObject().put("connected", TunnelService.connected())
                         .put("pending", TunnelService.pending()).put("generation", TunnelService.generation())
                         .put("failures", TunnelService.failures()).put("error", TunnelService.error())).toString();

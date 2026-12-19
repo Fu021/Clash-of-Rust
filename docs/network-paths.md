@@ -43,6 +43,12 @@ TLS 握手提前关闭的 `UnexpectedEof` 也属于上述有界重连。[当前 
 
 现有[桌面 CI 回环测速](workflows/ci.md#桌面代理回环测速)可区分 HTTP、CONNECT/TLS、SOCKS 和落盘代价，并对复用客户端的连续下载重复十轮；结果限于 runner 本机，不经过用户节点或公网 CDN，不能代替 Windows/macOS 实机复现。共享源码回归另注入 TLS 握手 EOF、等待响应头超时、持续零碎低速数据及 Geo 响应体截断，核对错误原因保留、低速期限不被零碎数据重置、有界重连、旧文件与暂存清理；可控故障验证不等于已经复现用户的首次触发条件。
 
+## 路由排除与直连
+
+[全局覆写](subscriptions.md#全局-yaml-覆写)的 `tun.route-exclude-address` 按目标 IP 排除 TUN 自动路由。Windows、macOS 和 Linux 交给 mihomo，Android 由 VpnService 设置剩余路由。客户端不会默认排除任何 Tailscale 地址或 UDP 端口。
+
+规则页的 `GEOIP,Private,DIRECT,no-resolve` 只对已进入内核并命中地址库的流量选择直连。排查 Tailscale 时先看连接的实际目标和最终代理链。访问虚拟地址时，目标可能落在 [Private 地址表](https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.list)包含的 `100.64.0.0/10` 内。建立隧道的[外层 UDP](https://tailscale.com/docs/reference/faq/firewall-ports) 可能发往公网对端或 STUN 服务器，排除虚拟网段不会匹配这些目标。
+
 ## 跨用户路由检查
 
 TUN 不按启动账户自动隔离。同一网络命名空间中，是否接管某 UID 取决于路由、UID/mark/接口等条件；[mihomo UID 限制](https://wiki.metacubex.one/config/inbound/tun/#include-uid)可改变范围。另一用户的 TUN 开着，既不能证明本用户已被接管，也不能证明本用户一定绕过。

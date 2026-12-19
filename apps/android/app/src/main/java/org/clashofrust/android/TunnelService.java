@@ -601,11 +601,16 @@ public final class TunnelService extends VpnService {
             CoreBridge.restore(this);
             if (stopping || !startAllowed(this, request)) return;
             if (VpnService.prepare(this) != null) throw new IllegalStateException(AppLanguage.current(this).getString(R.string.vpn_permission_expired));
-            boolean ipv6 = CoreBridge.ipv6();
-            protectedVpn = CoreBridge.vpnProtectedMode(this);
+            boolean ipv6;
+            String plan;
+            synchronized (CoreBridge.class) {
+                ipv6 = CoreBridge.ipv6();
+                protectedVpn = CoreBridge.vpnProtectedMode(this);
+                plan = CoreBridge.acquireRoutes();
+            }
             Builder builder = new Builder().setSession("Clash of Rust").setMtu(1500)
-                .addAddress("198.18.0.1", 30).addRoute("0.0.0.0", 0).addDnsServer("198.18.0.2");
-            if (ipv6) builder.addAddress("fdfe:dcba:9876::1", 126).addRoute("::", 0).addDnsServer("fdfe:dcba:9876::2");
+                .addAddress("198.18.0.1", 30).addDnsServer("198.18.0.2");
+            if (ipv6) builder.addAddress("fdfe:dcba:9876::1", 126).addDnsServer("fdfe:dcba:9876::2");
             // Do not allow IPv6 to escape the VPN when disabled: omitting its family blocks it.
             ApplicationRouting.apply(this, builder, protectedVpn);
             if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false);
@@ -614,7 +619,7 @@ public final class TunnelService extends VpnService {
             // Establish before closing the old interface. Android deactivates
             // the old VPN atomically when the replacement succeeds; closing it
             // first exposes the underlying network during every reconfigure.
-            try (VpnRouting routes=new VpnRouting(this,previous==null ? null : interfaceName,ipv6)) {
+            try (VpnRouting routes=new VpnRouting(this,previous==null ? null : interfaceName,ipv6,builder,plan)) {
                 if (timedRecovery) {
                     if (previous != null && !forwardingHeld) {
                         throw new IOException(AppLanguage.current(this).getString(R.string.protection_unconfirmed));
@@ -748,6 +753,7 @@ public final class TunnelService extends VpnService {
             IncidentNotifications.publish(this, "critical", true);
             disconnect(request, false, false);
         } finally {
+            if (descriptor == null) CoreBridge.releaseRoutes();
             try {
                 if (recoveryProtectorInstalled && !recoveryEstablishClaimed) Mobile.setProtector(null);
             } finally {
@@ -792,6 +798,7 @@ public final class TunnelService extends VpnService {
         if (recovering && !closed) return false;
         cleaned &= closed;
         descriptor = null;
+        CoreBridge.releaseRoutes();
         forwardingHeld = false;
         interfaceName = null;
         connected = false;

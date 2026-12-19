@@ -23,6 +23,7 @@ mod ports;
 pub mod theme_pack;
 pub use ports::reserve_controller;
 mod profile;
+mod tun;
 pub use profile::Profile;
 
 pub const YAML_INDENT: &str = "    ";
