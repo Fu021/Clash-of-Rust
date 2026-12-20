@@ -43,7 +43,7 @@ component RulesHeaderActions inherits HorizontalLayout {
 
 component HeaderStatus inherits HorizontalLayout {
     in property <bool> compact;
-    property <string> core-status: MobileData.core-running ? @tr("● 内核运行中") : @tr("○ 内核未运行");
+    property <string> core-status: "● " + (MobileData.core-running ? @tr("内核运行中") : @tr("内核未启动"));
     horizontal-stretch: 0;
     cross-axis-alignment: center; spacing: 8px;
     if MobileData.protection-health > 0: ProtectionBadge {
@@ -53,7 +53,7 @@ component HeaderStatus inherits HorizontalLayout {
         clicked => { MobileView.navigate(8); }
     }
     MTag {
-        text: root.compact ? (MobileData.core-running ? "●" : "○") : root.core-status;
+        text: root.compact ? "●" : root.core-status;
         accessible-role: text;
         accessible-label: root.core-status;
         tone: MobileData.core-running ? 1 : 4;
@@ -133,7 +133,7 @@ export component MobileFrame inherits Rectangle {
         root.previous-rule-profile = root.rule-profile;
     }
     changed modal-notice => { if self.modal-notice { keys.focus(); } }
-    property <string> detail-title: MobileView.detail == 14 ? "Fake-IP"
+    property <string> detail-title: MobileView.detail == 14 ? @tr("Fake-IP 排除项")
         : MobileView.detail == 15 ? @tr("规则详情")
         : MobileView.detail == 16 ? @tr("检测详情")
         : MobileView.detail == 1 ? ReportText.section-title(MobileView.claude-section)
@@ -203,7 +203,7 @@ export component MobileFrame inherits Rectangle {
                 width: root.nav-width - 4px; height: 112px;
             }
             if Theme.seasonal: Rectangle {
-                x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.trim;
+                x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.line;
                 GeometryTarget { key: "preview-seasonal-divider"; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
             }
             VerticalLayout { x: MobileView.safe-left; y: MobileView.safe-top;
@@ -227,7 +227,7 @@ export component MobileFrame inherits Rectangle {
                     if root.expanded: VerticalLayout { alignment: start; spacing: 4px;
                         for route-id in root.sidebar-pages: VerticalLayout { alignment: start; spacing: 4px;
                             if route-id == 6: MSmall { text: @tr("工具"); height: max(28px, MobileTypography.font-size(12) + 12px); font-size: MobileTypography.font-size(12); color: Theme.chrome-detail; }
-                            MNav { geometry-key: "preview-nav:" + route-id; height: 48px; text: route-id == 6 ? @tr("sidebar" => "网络诊断") : root.titles[route-id]; icon: root.icons[route-id]; selected: MobileView.page == route-id || (route-id == 10 && MobileView.page >= 3 && MobileView.page <= 8);
+                            MNav { geometry-key: "preview-nav:" + route-id; height: 48px; text: route-id == 6 ? @tr("sidebar" => "网络诊断") : root.titles[route-id]; icon: root.icons[route-id]; trailing: route-id == 3 ? MobileData.connection-count : ""; selected: MobileView.page == route-id || (route-id == 10 && MobileView.page >= 3 && MobileView.page <= 8);
                                 clicked => { MobileView.navigate(route-id); }
                             }
                         }
@@ -240,6 +240,7 @@ export component MobileFrame inherits Rectangle {
                     }
                 }
                 if root.expanded: VerticalLayout { vertical-stretch: 0; spacing: 10px;
+                    Rectangle { height: 1px; background: Theme.seasonal ? Theme.trim : Theme.line; }
                     for route-id in root.sidebar-footer-pages: MNav { geometry-key: "preview-nav:" + route-id; height: 48px; text: root.titles[route-id]; icon: root.icons[route-id]; selected: MobileView.page == route-id;
                         clicked => { MobileView.navigate(route-id); }
                     }
@@ -337,7 +338,7 @@ export component MobileFrame inherits Rectangle {
                         clicked => { root.install-update(); }
                     }
                 }
-                if root.update-downloading: MProgress { value: root.update-progress; }
+                if root.update-downloading: MProgress { value: root.update-progress; indeterminate: root.update-progress == 0; }
             }
         }
         body := Rectangle {
@@ -359,9 +360,9 @@ export component MobileFrame inherits Rectangle {
                     VerticalLayout { spacing: MobileTypography.gap;
                         HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
                             MHeading { text: root.detail-title; }
-                            MButton { text: @tr("关闭"); width: max(64px, MobileTypography.font-size(15) * 2 + 16px); horizontal-stretch: 0; clicked => { MobileView.back(); } }
+                            MButton { geometry-key: MobileView.detail == 5 ? "connection-detail-back" : ""; text: @tr("关闭"); width: max(64px, MobileTypography.font-size(15) * 2 + 16px); horizontal-stretch: 0; clicked => { MobileView.back(); } }
                         }
-                        MobileDetails { }
+                        MobileDetails { show-back: false; }
                     }
                 }
             }
@@ -393,6 +394,9 @@ export component MobileFrame inherits Rectangle {
             row-height: max(48px, MobileTypography.font-size(16) * 2);
             editable: !MobileData.working && !MobileData.protected && !MobileData.protection-pending;
             blocked: MobileView.page != 4 || MobileView.detail != 0 || MobileView.modal || MobileView.notice-modal || MobileData.protected || MobileData.protection-pending;
+            hint: MobileData.rule-profile == "" ? @tr("请先选择并载入订阅。")
+                : MobileData.rule-types.length == 0 ? @tr("默认直连配置不支持修改规则。")
+                : @tr("修改保留为草稿，请在规则页应用。");
             toggled(index, value) => { MobileActions.request(MobileIntent.rule-shortcut, "" + index, value ? "true" : "false"); }
         }
         // Last sibling: notifications overlay both page content and modal sheets.

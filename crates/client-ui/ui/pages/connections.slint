@@ -181,6 +181,9 @@ export component ConnectionsPage inherits PageSurface {
                             }
                         }
                     }
+                    if UiData.connections.length == 0: Caption {
+                        text: @tr("没有匹配的连接"); height: 64px; horizontal-alignment: center;
+                    }
                     Rectangle {
                         height: 0px;
                         TouchArea { y: 0px; height: max(0px, scroll.visible-height - scroll.content-y - parent.y); }

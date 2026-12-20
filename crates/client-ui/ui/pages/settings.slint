@@ -1,5 +1,5 @@
 import { PageSurface } from "../components/motion.slint";
-import { Theme } from "../theme/palette.slint";
+import { Theme, AccentPalette } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
 import { PageScroll, Label, Caption, SettingsSection, ListPanel, FormRow, ActionButton, Divider, Field, Select, Toggle } from "../components/controls.slint";
 import { AccentSwatches } from "../components/sections.slint";
@@ -136,7 +136,7 @@ export component SettingsPage inherits PageSurface {
                             }
                         }
                         if !Theme.seasonal: Divider { }
-                        if !Theme.seasonal: FormRow { title: @tr("强调色");
+                        if !Theme.seasonal: FormRow { title: @tr("强调色"); hint: AccentPalette.accent-names[UiData.accent];
                             AccentSwatches { selected: UiData.accent; enabled: !UiData.exiting; chosen(index) => { UiActions.dispatch(Intent.accent-color, "" + index, ""); } }
                         }
                         Divider { }

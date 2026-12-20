@@ -56,7 +56,7 @@ export component AndroidApplicationPolicies inherits PageSurface {
                     MButton { text: @tr("反选结果"); quiet: true; compact: true; enabled: root.editable;
                         clicked => { MobileView.draft-dirty = true; MobileActions.request(MobileIntent.application-policy, "select", "invert"); }
                     }
-                    MButton { text: @tr("清空结果"); quiet: true; compact: true; enabled: root.editable;
+                    MButton { text: @tr("清空选择"); quiet: true; compact: true; enabled: root.editable;
                         clicked => { MobileView.draft-dirty = true; MobileActions.request(MobileIntent.application-policy, "select", "clear"); }
                     }
                 }

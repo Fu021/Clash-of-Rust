@@ -16,7 +16,7 @@ export component MAppIcon inherits Rectangle {
     background: icon-area.pressed ? Theme.accent-wash : icon-area.has-hover ? Theme.inset : transparent;
     animate background { duration: Motion.fast; enabled: Motion.active; }
     accessible-role: button;
-    accessible-label: @tr("发送系统通知");
+    accessible-label: @tr("测试系统通知");
     accessible-action-default => { if !MobileView.modal && !MobileView.notice-modal { MobileActions.request(MobileIntent.system-notification, "", ""); } }
     BrandIcon { width: 28px; height: 28px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
     FocusScope {
@@ -307,6 +307,7 @@ export component MRow inherits Rectangle {
     in property <string> geometry-key;
     GeometryTarget { key: root.geometry-key; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
     in property <string> title;
+    in property <color> title-color: Theme.ink;
     in property <string> subtitle;
     in property <string> value;
     in property <color> value-color: Theme.secondary;
@@ -316,11 +317,23 @@ export component MRow inherits Rectangle {
     in property <bool> expandable;
     in property <bool> expanded;
     in property <bool> interactive: true;
+    property <bool> keyboard-focus;
+    property <bool> can-activate: root.interactive && !MobileView.modal && !MobileView.notice-modal;
     callback clicked();
+    forward-focus: key-scope;
+    accessible-role: button;
+    accessible-label: root.value != "" ? root.title + " · " + root.value : root.title;
+    accessible-enabled: root.can-activate;
+    accessible-action-default => { if root.can-activate { root.clicked(); } }
     vertical-stretch: 0; min-width: 0px; height: max(48px, 52px * MobileTypography.density, content.preferred-height + MobileTypography.gap);
+    border-radius: 8px;
+    border-width: root.can-activate && root.keyboard-focus && key-scope.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    opacity: root.interactive ? 1 : 0.5;
+    animate opacity { duration: Motion.fast; enabled: Motion.active; }
     content := HorizontalLayout { cross-axis-alignment: center; spacing: 10px;
         VerticalLayout { spacing: 6px; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-            MText { text: root.title; }
+            MText { text: root.title; color: root.title-color; }
             if root.subtitle != "": MSmall { text: root.subtitle; wrap: word-wrap; }
         }
         if root.show-swatch: Rectangle { width: 16px; height: 16px; horizontal-stretch: 0; border-radius: 8px; background: root.swatch; }
@@ -334,7 +347,18 @@ export component MRow inherits Rectangle {
             width: 18px; height: 18px; horizontal-stretch: 0; colorize: Theme.secondary;
         }
     }
-    TouchArea { enabled: root.interactive && !MobileView.modal && !MobileView.notice-modal; mouse-cursor: root.interactive ? pointer : default; clicked => { root.clicked(); } }
+    key-scope := FocusScope {
+        enabled: root.can-activate;
+        focus-gained(reason) => { root.keyboard-focus = reason == FocusReason.tab-navigation; }
+        key-pressed(event) => {
+            root.keyboard-focus = true;
+            if event.text == Key.Return || event.text == " " { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    TouchArea { enabled: root.can-activate; mouse-cursor: root.interactive ? pointer : default;
+        clicked => { root.keyboard-focus = false; key-scope.focus(); root.clicked(); }
+    }
 }
 export component MBackButton inherits MButton {
     text: ""; width: 48px; height: 48px; horizontal-stretch: 0;
@@ -351,7 +375,14 @@ export component MSwitch inherits Rectangle {
     in property <string> subtitle;
     in property <bool> checked;
     in property <bool> enabled: true;
+    property <bool> can-toggle: root.enabled && !MobileView.modal && !MobileView.notice-modal;
     callback toggled(bool);
+    forward-focus: switch-focus;
+    accessible-role: checkbox;
+    accessible-label: root.title;
+    accessible-checked: root.checked;
+    accessible-enabled: root.can-toggle;
+    accessible-action-default => { if root.can-toggle { root.toggled(!root.checked); } }
     vertical-stretch: 0; height: max(48px, 52px * MobileTypography.density, content.preferred-height + MobileTypography.gap);
     opacity: root.enabled ? 1 : 0.5;
     animate opacity { duration: Motion.control; enabled: Motion.active; }
@@ -362,7 +393,14 @@ export component MSwitch inherits Rectangle {
             Rectangle { x: root.checked ? 21px : 3px; animate x { duration: Motion.control; easing: ease-out; enabled: Motion.active; } y: 3px; width: 20px; height: 20px; border-radius: 10px; background: #ffffff; }
         }
     }
-    TouchArea { enabled: root.enabled && !MobileView.modal && !MobileView.notice-modal; mouse-cursor: pointer; clicked => { root.toggled(!root.checked); } }
+    switch-focus := FocusScope {
+        enabled: root.can-toggle;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.toggled(!root.checked); return accept; }
+            return reject;
+        }
+    }
+    TouchArea { enabled: root.can-toggle; mouse-cursor: pointer; clicked => { switch-focus.focus(); root.toggled(!root.checked); } }
 }
 export component MField inherits Rectangle {
     in property <string> geometry-key;
@@ -374,9 +412,11 @@ export component MField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     callback edited(string);
+    callback accepted();
     forward-focus: input;
     height: max(MobileTypography.control-height, input.preferred-height + 20px); min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; vertical-stretch: 0;
     background: Theme.surface; border-radius: 6px; border-width: 1px;
+    opacity: root.enabled ? 1 : 0.55;
     border-color: input.has-focus ? Theme.accent : Theme.line;
     animate border-color, background { duration: Motion.fast; enabled: Motion.active; }
     input := ScrollingInput { x: 12px; width: max(0px, parent.width - 24px); height: parent.height;
@@ -385,6 +425,7 @@ export component MField inherits Rectangle {
         text <=> root.text; input-type: root.secret ? InputType.password : InputType.text; font-size: MobileTypography.font-size(16); color: Theme.ink;
         selection-background-color: Theme.primary; selection-foreground-color: #ffffff;
         edited(value) => { root.edited(value); }
+        accepted => { root.accepted(); }
     }
     MSmall { x: 12px; width: parent.width - 24px; height: parent.height;
         text: root.placeholder-visible ? root.placeholder : "";
@@ -515,7 +556,7 @@ export component MNotice inherits Rectangle {
                 modal-control: true; notice-control: true; quiet: true; compact: true;
                 geometry-key: index == 0 ? "preview-notice-export-diagnostics" : index == 2 && root.can-restart ? "notice-retry-core" : "";
                 text: index == root.action-count - 1 ? @tr("关闭") : index == 0 ? @tr("导出诊断") : index == 1 ? @tr("新建 Issue") : root.can-restart ? @tr("重试启动") : @tr("关闭代理");
-                enabled: index != 2 || !root.has-recovery || !MobileData.working;
+                enabled: index == root.action-count - 1 || !MobileData.working;
                 clicked => {
                     if index == root.action-count - 1 { root.dismissed(); }
                     else { MobileActions.request(index == 0 ? MobileIntent.export-diagnostics : index == 1 ? MobileIntent.report-issue : root.can-restart ? MobileIntent.restart-core : MobileIntent.disconnect, index == 2 ? "" : root.text, ""); }
@@ -533,15 +574,23 @@ export component MNav inherits Rectangle {
     GeometryTarget { key: root.geometry-key; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
     in property <string> text;
     in property <image> icon;
+    in property <string> trailing;
     in property <bool> selected;
     in property <bool> stacked;
     in property <bool> pill: true;
+    property <bool> keyboard-focus;
+    property <bool> interactive: !MobileView.modal && !MobileView.notice-modal;
     callback clicked();
+    forward-focus: key-scope;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.interactive;
+    accessible-action-default => { if root.interactive { root.clicked(); } }
     min-height: 48px; border-radius: root.stacked ? 12px : 6px;
     background: Theme.seasonal ? (root.selected ? Theme.chrome-active : area.pressed ? Theme.chrome-hover : transparent)
         : root.selected && !root.stacked ? Theme.inset : area.pressed ? Theme.inset : transparent;
-    border-width: Theme.seasonal && root.selected ? 1px : 0px;
-    border-color: Theme.trim;
+    border-width: root.keyboard-focus && key-scope.has-focus ? 1px : Theme.seasonal && root.selected ? 1px : 0px;
+    border-color: root.keyboard-focus && key-scope.has-focus ? Theme.accent : Theme.trim;
     animate background { duration: Motion.control; enabled: Motion.active; }
     if root.stacked: VerticalLayout { padding-top: 4px; padding-bottom: 4px; spacing: 4px; alignment: center;
         Rectangle { height: 28px;
@@ -559,8 +608,22 @@ export component MNav inherits Rectangle {
     if !root.stacked: HorizontalLayout { padding-left: 14px; padding-right: 12px; spacing: MobileTypography.gap; cross-axis-alignment: center;
         Image { source: root.icon; width: 20px; height: 20px; colorize: Theme.chrome-detail; }
         MText { text: root.text; color: root.selected ? Theme.chrome-ink : Theme.chrome-detail; font-weight: root.selected ? 600 : 400; }
+        if Theme.seasonal && root.selected && root.trailing == "": Path {
+            width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12; fill: #edc480; horizontal-stretch: 0;
+            commands: "M6 0L7.8 3.8 12 4.5 9 7.4 9.7 12 6 9.9 2.3 12 3 7.4 0 4.5 4.2 3.8Z";
+        }
+        if root.trailing != "": MSmall { text: root.trailing; color: Theme.chrome-detail; horizontal-stretch: 0; }
     }
-    area := TouchArea { enabled: !MobileView.modal && !MobileView.notice-modal; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    key-scope := FocusScope {
+        enabled: root.interactive;
+        focus-gained(reason) => { root.keyboard-focus = reason == FocusReason.tab-navigation; }
+        key-pressed(event) => {
+            root.keyboard-focus = true;
+            if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    area := TouchArea { enabled: root.interactive; mouse-cursor: pointer; clicked => { root.keyboard-focus = false; key-scope.focus(); root.clicked(); } }
 }
 
 export component MCopyButton inherits MButton {

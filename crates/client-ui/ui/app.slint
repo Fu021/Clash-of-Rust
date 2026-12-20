@@ -214,7 +214,6 @@ export component AppWindow inherits Window {
                     if UiData.page == 5: ActionButton { text: @tr("导出"); quiet: true; compact: true; enabled: UiData.ready && !UiData.working; clicked => { UiActions.dispatch(Intent.export-logs, "", ""); } }
                     if UiData.page == 5: ActionButton { text: @tr("清空"); quiet: true; compact: true; enabled: UiData.ready && !UiData.working; clicked => { UiActions.dispatch(Intent.clear-logs, "", ""); } }
                     if UiData.page == 7: ActionButton { text: UiData.sites-busy ? @tr("取消") : UiData.sites-started ? @tr("重测") : @tr("一键检测"); compact: true; enabled: UiData.running && !UiData.working; clicked => { UiActions.dispatch(UiData.sites-busy ? Intent.site-cancel : Intent.site-all, "", ""); } }
-                    if UiData.page == 8: ActionButton { text: @tr("导出报告"); quiet: true; compact: true; enabled: UiData.ready; clicked => { UiActions.dispatch(Intent.claude-export, "", ""); } }
                     if UiData.page == 8: ActionButton { text: @tr("补充采样"); quiet: true; compact: true; clicked => { UiActions.dispatch(Intent.claude-guide, "supplement", ""); } }
                     if UiData.protection-health > 0: ProtectionBadge {
                         health: UiData.protection-health;

@@ -1555,3 +1555,85 @@ msgstr "No logs yet"
 
 msgid "没有匹配的日志"
 msgstr "No matching logs"
+
+msgid "+ 新建规则"
+msgstr "+ New rule"
+
+msgid "0 表示关闭"
+msgstr "Use 0 to disable."
+
+msgid "IP 信息与全部检测结果 →"
+msgstr "IP information and all results →"
+
+msgid "↑ 上传速度"
+msgstr "↑ Upload"
+
+msgid "↓ 下载速度"
+msgstr "↓ Download"
+
+msgid "● 修改尚未应用"
+msgstr "● Changes not applied"
+
+msgid "一键检测"
+msgstr "Check all"
+
+msgid "保存并重启内核"
+msgstr "Save and restart core"
+
+msgid "内核未启动"
+msgstr "Core stopped"
+
+msgid "内核运行中"
+msgstr "Core running"
+
+msgid "分钟"
+msgstr "min"
+
+msgid "名称：{}"
+msgstr "Name: {}"
+
+msgid "应用修改"
+msgstr "Apply changes"
+
+msgid "当前版本 {}"
+msgstr "Current version {}"
+
+msgid "搜索域名、IP、规则或代理链"
+msgstr "Search domain, IP, rule, or proxy chain"
+
+msgid "搜索日志"
+msgstr "Search logs"
+
+msgid "搜索规则类型、内容或策略"
+msgstr "Search rule type, value, or policy"
+
+msgid "更新 Geo 数据"
+msgstr "Update Geo data"
+
+msgid "查看分类详情 →"
+msgstr "View category details →"
+
+msgid "测试系统通知"
+msgstr "Send a test notification"
+
+msgid "端口已修改"
+msgstr "Unsaved port changes"
+
+msgid "管理"
+msgstr "Manage"
+
+msgid "请先选择并载入订阅。"
+msgstr "Select and load a subscription."
+
+msgid "选择一个节点"
+msgstr "Choose a node"
+
+msgid "重测"
+msgstr "Check again"
+
+msgid "默认直连配置不支持修改规则。"
+msgstr "The built-in Direct profile has fixed rules."
+
+msgctxt "verb"
+msgid "更新"
+msgstr "Update"

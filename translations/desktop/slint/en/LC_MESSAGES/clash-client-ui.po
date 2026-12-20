@@ -1201,3 +1201,12 @@ msgstr "Test all"
 
 msgid "复制为自定义规则"
 msgstr "Copy as custom rule"
+
+msgid "暂无日志"
+msgstr "No logs yet"
+
+msgid "没有匹配的日志"
+msgstr "No matching logs"
+
+msgid "没有匹配的连接"
+msgstr "No matching connections"

@@ -154,7 +154,7 @@ export global MobileView {
     // 1 risks, 2 rule editor, 3 profile editor, 4 delete, 5 connection,
     // 14 Fake-IP, 15 rule actions, 16 IP result, 17 Android detection options.
     in-out property <int> detail;
-    out property <bool> modal: self.detail == 4 || self.detail == 8 || self.detail == 11 || self.detail == 12 || self.detail == 13 || YamlDocument.confirm-close;
+    out property <bool> modal: self.detail == 4 || self.detail == 8 || self.detail == 12 || self.detail == 13 || YamlDocument.confirm-close;
     in-out property <string> selected-id;
     in-out property <int> connection-detail-request;
     in-out property <string> query;

@@ -13,26 +13,26 @@ component AndroidHelp inherits VerticalLayout {
         vertical-padding: 4px;
         HorizontalLayout { spacing: MobileTypography.gap; cross-axis-alignment: center;
             MText { text: @tr("官网使用指南"); min-width: 0px; wrap: word-wrap; }
-            label := MSmall { visible: false; text: @tr("在浏览器打开"); font-size: MobileTypography.font-size(13); }
             MButton {
-                geometry-key: "settings-open-guide"; text: label.text; compact: true;
-                width: max(88px, label.preferred-width + 24px); horizontal-stretch: 0;
+                geometry-key: "settings-open-guide"; text: @tr("在浏览器打开"); compact: true;
+                width: max(88px, self.natural-width + 16px); horizontal-stretch: 0;
                 clicked => { MobileActions.request(MobileIntent.open-guide, "", ""); }
             }
         }
     }
 }
 
-component AndroidLanguage inherits VerticalLayout {
+component AndroidGeneral inherits VerticalLayout {
     alignment: start; spacing: 10px;
-    MSmall { text: @tr("语言/language"); font-weight: 600; }
+    MSmall { text: @tr("常规"); font-weight: 600; }
     MCard {
+        MText { text: @tr("语言/language"); }
         MSelect {
             geometry-key: "language";
             options: LanguageOptions.tags;
             value: MobileData.language;
             display-value(tag) => { LanguageOptions.label(tag) }
-            enabled: !MobileData.working;
+            enabled: !MobileData.working && !AndroidData.update-busy;
             selected(index, value) => { MobileActions.request(MobileIntent.language, value, ""); }
         }
     }
@@ -43,9 +43,12 @@ component AndroidNetwork inherits VerticalLayout {
     MCard {
         HorizontalLayout { spacing: MobileTypography.gap; cross-axis-alignment: center;
             MText { text: @tr("混合端口"); }
-            MField { width: 96px; horizontal-stretch: 0; text <=> MobileData.mixed-port; enabled: !MobileData.protected && !MobileData.protection-pending; edited(value) => { AndroidData.ports-dirty = true; } }
+            MField { width: 96px; horizontal-stretch: 0; text <=> MobileData.mixed-port; enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending; edited(value) => { AndroidData.ports-dirty = true; } }
         }
-        if AndroidData.ports-dirty: MButton { text: @tr("保存端口"); primary: true; enabled: !MobileData.protected && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.save-ports, MobileData.mixed-port, ""); } }
+        if AndroidData.ports-dirty: VerticalLayout { spacing: MobileTypography.small-gap;
+            MSmall { text: @tr("端口已修改"); }
+            MButton { text: @tr("保存并重启内核"); primary: true; enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.save-ports, MobileData.mixed-port, ""); } }
+        }
         MDivider { }
         NetworkToggles { show-fake-ip-exclusions: true; ipv6-locked: AndroidData.ipv6-locked; }
     }
@@ -72,12 +75,14 @@ component AndroidUpdates inherits VerticalLayout {
     MSmall { text: @tr("更新"); font-weight: 600; }
     MCard {
         CurrentVersion { }
+        MSmall { text: AndroidData.update-status; wrap: word-wrap; }
+        if AndroidData.update-downloading: MProgress { value: AndroidData.update-progress; indeterminate: AndroidData.update-progress == 0; }
+        MButton { text: @tr("检查更新"); busy: AndroidData.update-busy && !AndroidData.update-downloading; enabled: !MobileData.working && !AndroidData.update-busy && !MobileData.protected && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.check-update, "", ""); } }
+        if AndroidData.update-downloading: MButton { text: @tr("取消"); clicked => { MobileActions.request(MobileIntent.cancel-update, "", ""); } }
+        MDivider { }
         MSwitch { title: @tr("包含预发布版本"); checked: MobileData.update-prereleases; enabled: !MobileData.working && !AndroidData.update-busy && !MobileData.protected && !MobileData.protection-pending;
             toggled(value) => { MobileActions.request(MobileIntent.update-prereleases, value ? "true" : "false", ""); }
         }
-        MSmall { text: AndroidData.update-status; wrap: word-wrap; }
-        if AndroidData.update-downloading: MProgress { value: AndroidData.update-progress; indeterminate: AndroidData.update-progress == 0; }
-        MButton { text: @tr("检查更新"); busy: AndroidData.update-busy && !AndroidData.update-downloading; enabled: !AndroidData.update-busy && !MobileData.protected && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.check-update, "", ""); } }
         MDivider { }
         MSmall { text: @tr("安装包"); }
         package-actions := GridLayout { spacing: MobileTypography.small-gap;
@@ -85,7 +90,7 @@ component AndroidUpdates inherits VerticalLayout {
             MButton { col: 0; row: 0; colspan: package-actions.stacked || !AndroidData.update-available ? 2 : 1;
                 text: @tr("查看 Release"); clicked => { MobileActions.request(MobileIntent.open-release, "", ""); }
             }
-            if AndroidData.update-available: MButton { text: @tr("安装更新"); primary: true; enabled: !AndroidData.update-busy && !MobileData.protected && !MobileData.protection-pending;
+            if AndroidData.update-available: MButton { text: @tr("下载安装"); primary: true; enabled: !AndroidData.update-busy && !MobileData.protected && !MobileData.protection-pending;
                 col: package-actions.stacked ? 0 : 1; row: package-actions.stacked ? 1 : 0; colspan: package-actions.stacked ? 2 : 1;
                 clicked => {
                     if MobileData.update-preview {
@@ -95,13 +100,21 @@ component AndroidUpdates inherits VerticalLayout {
                 }
             }
         }
-        if AndroidData.update-downloading: MButton { text: @tr("取消下载"); clicked => { MobileActions.request(MobileIntent.cancel-update, "", ""); } }
         MDivider { }
         GeoSettingsContents { }
     }
 }
 export component AndroidSettings inherits PageSurface {
     property <bool> columns: root.width >= 760px;
+    property <length> section-offset: max(0px, -MobileView.settings-scroll-y) + 1px;
+    property <int> active-section: MobileView.settings-scroll-y < 0px
+        && scroll.content-height > scroll.height
+        && root.section-offset >= scroll.content-height - scroll.height ? 5
+        : schedule.absolute-position.y <= scroll.absolute-position.y + 1px ? 5
+        : updates.absolute-position.y <= scroll.absolute-position.y + 1px ? 4
+        : appearance.absolute-position.y <= scroll.absolute-position.y + 1px ? 3
+        : network.absolute-position.y <= scroll.absolute-position.y + 1px ? 2
+        : vpn.absolute-position.y <= scroll.absolute-position.y + 1px ? 1 : 0;
     function jump(section: int) {
         let top = section == 0 ? help.absolute-position.y
             : section == 1 ? vpn.absolute-position.y
@@ -116,6 +129,7 @@ export component AndroidSettings inherits PageSurface {
             for label[index] in [@tr("常规"), @tr("VPN 与系统"), @tr("网络"), @tr("外观"), @tr("更新"), @tr("计划任务")]: MButton {
                 geometry-key: "settings-section:" + index;
                 text: label; quiet: true; compact: true; width: max(64px, self.natural-width + 12px);
+                selected: root.active-section == index;
                 clicked => { root.jump(index); }
             }
         }
@@ -128,7 +142,7 @@ export component AndroidSettings inherits PageSurface {
                 help := AndroidHelp { }
                 GridLayout { spacing: 20px;
                     VerticalLayout { col: 0; row: 0; width: root.columns ? (root.width - 20px) / 2 : root.width; alignment: start; spacing: 20px;
-                        AndroidLanguage { }
+                        AndroidGeneral { }
                         vpn := AndroidConnection { }
                         network := AndroidNetwork { }
                     }

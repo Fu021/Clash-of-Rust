@@ -165,6 +165,7 @@ slint::slint! {
             MobileData.rule-profiles = [{id: "first-profile", label: "我的订阅"}, {id: "second-profile", label: "我的订阅"}];
             MobileData.rule-profile = "first-profile";
             MobileData.rule-profile-label = "我的订阅";
+            MobileData.rule-types = ["DOMAIN", "DOMAIN-SUFFIX", "MATCH"];
             MobileData.rules = [
                 { id: "first", position: "1", kind: "DOMAIN-SUFFIX", value: "first.test", policy: "DIRECT", source: "自定义", enabled: true },
                 { id: "second", position: "2", kind: "DOMAIN-SUFFIX", value: "second.test", policy: "Proxy", source: "订阅", enabled: true },
@@ -237,10 +238,13 @@ slint::slint! {
 
     export component MobileAccentProbe inherits Window {
         preferred-width: 393px; preferred-height: 852px;
+        min-width: 0px; min-height: 0px;
         in-out property <bool> protected <=> MobileData.protected;
         in-out property <bool> protection-pending <=> MobileData.protection-pending;
-        in-out property <int> detail <=> MobileView.detail;
-        MobileModal { width: parent.width; height: parent.height; }
+        Rectangle {
+            x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px;
+            AppearanceSettings { width: parent.width; }
+        }
     }
 
     export component AppearanceSettingsProbe inherits Window {
@@ -4282,13 +4286,12 @@ fn mobile_accent_picker_remains_usable_while_protected() {
         advance(&clock, Duration::ZERO);
         frame(&adapter, size.width as usize, size.height as usize);
     };
-    probe.set_detail(11);
     for (protected, pending) in [(false, false), (false, true), (true, false), (true, true)] {
         probe.set_protected(protected);
         probe.set_protection_pending(pending);
         events.borrow_mut().clear();
         render();
-        let swatch = targets.borrow()["accent-swatch:2"].clone();
+        let swatch = targets.borrow()["appearance-accent:2"].clone();
         assert!(swatch[2] >= 48. && swatch[3] >= 48.);
         let position = LogicalPosition::new(swatch[0] + swatch[2] / 2., swatch[1] + swatch[3] / 2.);
         probe.window().dispatch_event(WindowEvent::PointerPressed {

@@ -10,7 +10,7 @@ import { Panel } from "../../components/controls.slint";
 import { NetworkTools, NetworkToolMenu, NetworkToolHeading, NetworkToolOptions } from "../../components/network-tools.slint";
 import { MobileTypography } from "typography.slint";
 import { Theme } from "../../theme/palette.slint";
-import { PostalLandscape } from "../../theme/postal.slint";
+import { PostalAirmail, PostalLandscape } from "../../theme/postal.slint";
 import { ConnectionPower } from "../../components/brand.slint";
 import { MobileNetworkInfo, MobileServices } from "overview.slint";
 import { MobileReportBlocks } from "reports.slint";
@@ -58,7 +58,7 @@ component StatusCard inherits MCard {
                 MSmall { text: "· " + MobileData.profile; preferred-width: 0px; }
             }
             Rectangle { height: max(40px, name.preferred-height);
-                name := MHeading { width: parent.width; height: parent.height; text: MobileData.node; font-size: MobileTypography.font-size(26); }
+                name := MHeading { width: parent.width; height: parent.height; text: MobileData.node == "" ? @tr("选择一个节点") : MobileData.node; font-size: MobileTypography.font-size(26); }
                 TouchArea { mouse-cursor: pointer; clicked => { MobileView.navigate(1); } }
             }
             MSmall { text: MobileData.vpn-connected ? @tr("VPN  ·  全局网络接管") : MobileData.vpn-pending ? @tr("等待系统授权") : @tr("系统网络"); }
@@ -85,11 +85,11 @@ component StatusCard inherits MCard {
 }
 component TrafficCard inherits MCard {
     GridLayout { spacing: 16px;
-        for label[index] in [@tr("↓ 下载"), @tr("↑ 上传"), @tr("活跃连接"), @tr("本次下载")]: VerticalLayout {
+        for label[index] in [@tr("↓ 下载速度"), @tr("↑ 上传速度"), @tr("活跃连接"), @tr("本次下载")]: VerticalLayout {
             col: Theme.text-scale > 1.25 ? 0 : mod(index, 2); row: Theme.text-scale > 1.25 ? index : floor(index / 2);
             spacing: 6px; min-width: 0px;
             MSmall { text: label; }
-            MHeading { text: index == 0 ? (MobileData.vpn-connected ? MobileData.download-rate : "0 B/s") : index == 1 ? (MobileData.vpn-connected ? MobileData.upload-rate : "0 B/s") : index == 2 ? (MobileData.core-running ? MobileData.connection-count : "0") : MobileData.download-total;
+            MHeading { text: index == 0 ? (MobileData.vpn-connected ? MobileData.download-rate : "—") : index == 1 ? (MobileData.vpn-connected ? MobileData.upload-rate : "—") : index == 2 ? (MobileData.core-running ? MobileData.connection-count : "0") : MobileData.download-total;
                 font-size: MobileTypography.font-size(20);
             }
             MSmall { text: index == 0 ? @tr("累计 {}", MobileData.download-total) : index == 1 ? @tr("累计 {}", MobileData.upload-total) : index == 2 ? @tr("当前内核连接") : "↑ " + MobileData.upload-total; font-size: MobileTypography.font-size(12); }
@@ -138,34 +138,41 @@ component NodeCard inherits MCard {
     in property <string> group;
     in property <bool> detailed;
     in property <bool> list-view;
+    in property <bool> compact-card;
     callback detail-requested();
     vertical-padding: (root.list-view ? 4px : 8px) * MobileTypography.density;
     horizontal-padding: 10px;
     gap: (root.list-view ? 2px : 4px) * MobileTypography.density;
     border-radius: 10px;
     selected: root.item.selected;
-    interactive: MobileData.core-running && !MobileData.protected && !MobileData.protection-pending;
+    interactive: MobileData.core-running && !MobileData.working && !MobileData.protected && !MobileData.protection-pending;
     clicked => { MobileActions.request(MobileIntent.select-node, root.group, root.item.name); }
     if root.list-view: HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
-        MText { text: root.item.name; font-size: MobileTypography.font-size(14); font-weight: 500; }
-        MButton { text: root.item.delay; compact: true; quiet: true; spinner: root.item.testing; text-color: Theme.tone-color(root.item.tone); width: max(62px, self.natural-width); horizontal-stretch: 0; enabled: MobileData.core-running && !root.item.testing && !MobileData.protection-pending;
+        MText { text: root.item.name; font-size: MobileTypography.font-size(14); font-weight: root.item.selected ? 600 : 500; }
+        MButton { text: root.item.delay; compact: true; quiet: true; spinner: root.item.testing; text-color: Theme.tone-color(root.item.tone); width: max(62px, self.natural-width); horizontal-stretch: 0; enabled: MobileData.core-running && !MobileData.working && !root.item.testing && !MobileData.protection-pending;
             accessible-label: root.item.testing ? @tr("正在测速 {}", root.item.name) : @tr("测速 {}，{}", root.item.name, root.item.delay);
             clicked => { MobileActions.request(MobileIntent.node-delay, root.item.name, ""); }
         }
-        MButton { text: "⋯"; compact: true; quiet: true; width: 48px; horizontal-stretch: 0;
-            accessible-role: button; accessible-label: @tr("节点详情"); clicked => { root.detail-requested(); }
+        MButton { text: root.detailed ? @tr("收起") : @tr("详情"); compact: true; quiet: true; width: max(48px, self.natural-width + 8px); horizontal-stretch: 0;
+            accessible-role: button; accessible-label: root.detailed ? @tr("收起") : @tr("详情"); clicked => { root.detail-requested(); }
         }
     }
     if !root.list-view: VerticalLayout { spacing: 4px * MobileTypography.density;
         HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
-            MText { text: root.item.name; font-size: MobileTypography.font-size(14); font-weight: 500; }
-            MButton { text: "⋯"; compact: true; quiet: true; width: 48px; horizontal-stretch: 0;
-                accessible-role: button; accessible-label: @tr("节点详情"); clicked => { root.detail-requested(); }
+            MText { text: root.item.name; font-size: MobileTypography.font-size(14); font-weight: root.item.selected ? 600 : 500; }
+            if root.compact-card: MButton { text: "⋯"; compact: true; quiet: true; selected: root.detailed; width: 48px; horizontal-stretch: 0;
+                accessible-role: button; accessible-label: root.detailed ? @tr("收起") : @tr("详情"); clicked => { root.detail-requested(); }
             }
         }
         HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
-            MSmall { text: root.item.kind; font-size: MobileTypography.font-size(12); }
-            MButton { text: root.item.delay; compact: true; quiet: true; spinner: root.item.testing; text-color: Theme.tone-color(root.item.tone); width: max(62px, self.natural-width); horizontal-stretch: 0; enabled: MobileData.core-running && !root.item.testing && !MobileData.protection-pending;
+            Rectangle { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; height: max(24px, Theme.seasonal ? 28px : MobileTypography.font-size(12) * 1.5);
+                if !Theme.seasonal: MSmall { x: 0px; y: 0px; width: parent.width; height: parent.height; text: root.item.kind; font-size: MobileTypography.font-size(12); }
+                if Theme.seasonal: MTag { x: 0px; y: (parent.height - self.height) / 2; text: root.item.kind; tone: 4; width-limit: parent.width; }
+            }
+            if !root.compact-card: MButton { text: root.detailed ? @tr("收起") : @tr("详情"); compact: true; quiet: true; width: max(48px, self.natural-width + 8px); horizontal-stretch: 0;
+                accessible-role: button; accessible-label: root.detailed ? @tr("收起") : @tr("详情"); clicked => { root.detail-requested(); }
+            }
+            MButton { text: root.item.delay; compact: true; quiet: true; spinner: root.item.testing; text-color: Theme.tone-color(root.item.tone); width: max(62px, self.natural-width); horizontal-stretch: 0; enabled: MobileData.core-running && !MobileData.working && !root.item.testing && !MobileData.protection-pending;
                 accessible-label: root.item.testing ? @tr("正在测速 {}", root.item.name) : @tr("测速 {}，{}", root.item.name, root.item.delay);
                 clicked => { MobileActions.request(MobileIntent.node-delay, root.item.name, ""); }
             }
@@ -228,7 +235,7 @@ export component MobileProxies inherits PageSurface {
                     full-sort-label := MText { text: parent.value; font-size: MobileTypography.font-size(15); visible: false; }
                     selected(index, value) => { MobileView.node-sort = index; MobileActions.request(MobileIntent.node-sort, "" + index, ""); }
                 }
-                MButton { geometry-key: "preview-measure-all"; text: MobileData.delay-busy ? @tr("测速中…") : @tr("全部测速"); busy: MobileData.delay-busy; width: max(96px, MobileTypography.font-size(15) * 6 + 16px); horizontal-stretch: 0; enabled: MobileData.core-running && !MobileData.delay-busy && !MobileData.protection-pending;
+                MButton { geometry-key: "preview-measure-all"; text: MobileData.delay-busy ? @tr("测速中…") : @tr("全部测速"); busy: MobileData.delay-busy; width: max(96px, MobileTypography.font-size(15) * 6 + 16px); horizontal-stretch: 0; enabled: MobileData.core-running && !MobileData.working && !MobileData.delay-busy && !MobileData.protection-pending;
                     clicked => { MobileActions.request(MobileIntent.delay-all, "", ""); }
                 }
             }
@@ -257,7 +264,7 @@ export component MobileProxies inherits PageSurface {
                     MTag { text: group.current; width-limit: 180px; }
                 }
                 VerticalLayout { col: root.width > 580px && !group-header.narrow ? 2 : 1; row: group-header.narrow ? 1 : 0; alignment: center; horizontal-stretch: 0;
-                    MButton { text: group.testing ? @tr("测速中…") : @tr("组测速"); compact: true; busy: group.testing; width: max(72px, MobileTypography.font-size(13) * 6 + 16px); horizontal-stretch: 0; enabled: MobileData.core-running && !group.testing && !MobileData.protection-pending;
+                    MButton { text: group.testing ? @tr("测速中…") : @tr("组测速"); compact: true; quiet: true; busy: group.testing; width: max(72px, MobileTypography.font-size(13) * 6 + 16px); horizontal-stretch: 0; enabled: MobileData.core-running && !MobileData.working && !group.testing && !MobileData.protection-pending;
                         GeometryTarget { key: "preview-measure-group:" + group.id; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
                         clicked => { MobileActions.request(MobileIntent.group-delay, group.id, ""); }
                     }
@@ -276,6 +283,7 @@ export component MobileProxies inherits PageSurface {
                             min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
                             item: mod(index, 2) == 0 ? group.nodes[floor(index / 2)].left : group.nodes[floor(index / 2)].right;
                             group: group.id; list-view: PageViews.nodes-list;
+                            compact-card: grid.columns > 1 && root.width < 480px * Theme.text-scale;
                             detailed: root.detail-group == group.id && root.detail-node == self.item.name;
                             detail-requested => { root.show-detail(group.id, self.item.name); }
                         }
@@ -338,7 +346,13 @@ export component MobileSubscriptions inherits PageSurface {
             }
         }
         HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
-            MobileToolbarField { description: @tr("粘贴订阅链接"); compact-description: @tr("粘贴链接"); text <=> MobileView.profile-source; enabled: !MobileData.protected && !MobileData.protection-pending; }
+            MobileToolbarField { description: @tr("粘贴订阅链接"); compact-description: @tr("粘贴链接"); text <=> MobileView.profile-source; enabled: !MobileData.protected && !MobileData.protection-pending;
+                accepted => {
+                    if !MobileData.profile-busy && !MobileData.protected && !MobileData.protection-pending {
+                        MobileActions.request(MobileIntent.profile-new, "", ""); MobileView.selected-id = ""; MobileView.profile-name = ""; MobileView.detail = 3;
+                    }
+                }
+            }
             MButton { geometry-key: "profile-add"; text: import-label.text; primary: true; enabled: !MobileData.profile-busy && !MobileData.protected && !MobileData.protection-pending; width: root.action-width; horizontal-stretch: 0;
                 property <[length]> target: [self.absolute-position.x, self.absolute-position.y, self.width, self.height];
                 changed target => { MobileView.profile-add-target = self.target; }
@@ -368,6 +382,7 @@ export component MobileSubscriptions inherits PageSurface {
             min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
             property <bool> detailed: root.expanded-id == profile.id;
             property <bool> mutable: !MobileData.profile-busy && !MobileData.protected && !MobileData.protection-pending;
+            border-color: profile.active ? Theme.accent : Theme.line;
             vertical-padding: (PageViews.profiles-list ? 4px : 10px) * MobileTypography.density;
             gap: (PageViews.profiles-list ? 2px : 4px) * MobileTypography.density;
             HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
@@ -380,7 +395,7 @@ export component MobileSubscriptions inherits PageSurface {
                 MTag { text: profile.local ? @tr("本地") : @tr("订阅"); tone: 4; }
             }
             if !PageViews.profiles-list: VerticalLayout { spacing: 4px * MobileTypography.density;
-                MSmall { text: profile.source; font-size: MobileTypography.font-size(12); }
+                if profile.source != "": MSmall { text: profile.source; font-size: MobileTypography.font-size(12); }
                 MSmall { text: profile.detail; wrap: word-wrap; font-size: MobileTypography.font-size(12); }
             }
             HorizontalLayout {
@@ -395,21 +410,21 @@ export component MobileSubscriptions inherits PageSurface {
             details := Disclosure {
               expanded: card.detailed;
               if details.mounted: VerticalLayout { spacing: MobileTypography.small-gap;
-                MSmall { text: @tr("完整名称：{}", profile.name); wrap: word-wrap; }
-                MSmall { text: profile.detail; wrap: word-wrap; }
+                MSmall { text: @tr("名称：{}", profile.name); wrap: word-wrap; }
                 MSmall { text: @tr("来源：{}", profile.source); wrap: word-wrap; }
+                if PageViews.profiles-list && !profile.local && profile.detail != "": MSmall { text: profile.detail; wrap: word-wrap; }
                 if YamlDocument.available: MButton {
                     text: @tr("订阅源码"); geometry-key: "profile-yaml:" + profile.id; compact: true; quiet: true;
                     clicked => { YamlDocument.open(2, profile.id); }
                 }
                 HorizontalLayout { spacing: MobileTypography.small-gap;
-                    MButton { geometry-key: "profile-update:" + profile.id; text: @tr("更新订阅"); compact: true; quiet: true; enabled: !profile.local && !profile.builtin && card.mutable;
+                    MButton { geometry-key: "profile-update:" + profile.id; text: @tr("verb" => "更新"); compact: true; quiet: true; enabled: !profile.local && !profile.builtin && card.mutable;
                         clicked => { MobileActions.request(MobileIntent.update-profile, profile.id, ""); }
                     }
                     MButton { geometry-key: "profile-edit:" + profile.id; text: @tr("编辑"); compact: true; quiet: true; enabled: !profile.builtin && card.mutable;
                         clicked => { MobileView.selected-id = profile.id; MobileView.profile-name = profile.name; MobileView.profile-source = profile.source; MobileView.detail = 3; }
                     }
-                    MButton { geometry-key: "profile-delete:" + profile.id; text: @tr("删除"); compact: true; danger: !profile.builtin; enabled: !profile.builtin && card.mutable;
+                    MButton { geometry-key: "profile-delete:" + profile.id; text: @tr("删除订阅"); compact: true; quiet: true; danger: !profile.builtin; enabled: !profile.builtin && card.mutable;
                         clicked => { MobileView.selected-id = profile.id; MobileView.profile-name = profile.name; MobileView.profile-active = profile.active; MobileView.detail = 4; } }
                 }
               }
@@ -430,7 +445,7 @@ component ConnectionsToolbar inherits GridLayout {
     padding: 12px;
     MField { col: 0; row: 0;
         GeometryTarget { key: "connections-search"; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
-        placeholder: @tr("搜索域名、IP、规则或线路"); text <=> MobileView.query; edited(value) => { MobileActions.request(MobileIntent.query, "connections", value); }
+        placeholder: @tr("搜索域名、IP、规则或代理链"); text <=> MobileView.query; edited(value) => { MobileActions.request(MobileIntent.query, "connections", value); }
     }
     GridLayout { col: root.wide ? 1 : 0; row: root.wide ? 0 : 1; spacing: MobileTypography.small-gap;
         max-width: root.wide ? 472px * Theme.text-scale : root.width - 24px;
@@ -469,7 +484,7 @@ component ConnectionCloseButton inherits MButton {
 
     geometry-key: "connection-close:" + root.connection-id;
     text: "×"; quiet: true; danger: true; accessible-role: button; accessible-label: @tr("关闭连接");
-    enabled: !MobileData.protected && !MobileData.protection-pending;
+    enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending;
     selected: press.pressed && root.pressed-target != "" && root.pressed-target == root.target;
     function wait-for-stable-target() {
         root.pressed-target = "";
@@ -648,8 +663,9 @@ component RulesToolbar inherits VerticalLayout {
     }
     GridLayout { spacing: MobileTypography.small-gap;
         property <bool> narrow: root.width < 420px || Theme.text-scale > 1.25;
-        MField { enabled: !MobileData.working; col: 0; row: 0; colspan: parent.narrow ? 2 : 1;
-            placeholder: @tr("搜索规则"); text <=> MobileView.query; edited(value) => { MobileActions.request(MobileIntent.query, "rules", value); } }
+        MobileToolbarField { enabled: !MobileData.working; col: 0; row: 0; colspan: parent.narrow ? 2 : 1;
+            description: @tr("搜索规则类型、内容或策略"); compact-description: @tr("搜索规则");
+            text <=> MobileView.query; edited(value) => { MobileActions.request(MobileIntent.query, "rules", value); } }
         MSelect { enabled: !MobileData.working; col: parent.narrow ? 0 : 1; row: parent.narrow ? 1 : 0;
             geometry-key: "rule-source";
             width: parent.narrow ? max(100px, (parent.width - MobileTypography.small-gap) / 2) : 140px; horizontal-stretch: 0;
@@ -657,14 +673,11 @@ component RulesToolbar inherits VerticalLayout {
             display-value(value) => { MobilePageText.label(value) }
             selected(index, value) => { MobileView.rule-source = value; MobileActions.request(MobileIntent.rule-filter, value, ""); }
         }
-        MButton { enabled: !MobileData.protected && !MobileData.protection-pending; col: parent.narrow ? 1 : 2; row: parent.narrow ? 1 : 0;
-            geometry-key: "preview-rule-add"; text: @tr("+ 新建"); primary: true; width: parent.narrow ? max(88px, (parent.width - MobileTypography.small-gap) / 2) : 88px; horizontal-stretch: 0;
+        MButton { enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending && MobileData.rule-types.length > 0; col: parent.narrow ? 1 : 2; row: parent.narrow ? 1 : 0;
+            geometry-key: "preview-rule-add"; text: parent.narrow && root.width < 340px ? @tr("+ 新建") : @tr("+ 新建规则"); primary: true; width: parent.narrow ? max(104px, (parent.width - MobileTypography.small-gap) / 2) : max(108px, self.natural-width + 16px); horizontal-stretch: 0;
             clicked => { MobileView.selected-id = ""; MobileView.rule-kind = "DOMAIN-SUFFIX"; MobileView.rule-policy = "DIRECT"; MobileView.rule-position = "1";
                 MobileView.rule-payload = ""; MobileView.rule-raw = ""; MobileView.rule-text-mode = false; MobileView.rule-no-resolve = false; MobileView.rule-enabled = true; MobileView.draft-dirty = false; MobileView.detail = 2; }
         }
-    }
-    if MobileData.rule-warning != "": InlineWarning {
-        text: MobileData.rule-warning; font-size: MobileTypography.font-size(13);
     }
 }
 export component RulesRow inherits MCard {
@@ -684,7 +697,7 @@ export component RulesRow inherits MCard {
     }
     background: root.selected || area.pressed ? Theme.accent-wash : area.has-hover || keys.has-focus ? Theme.inset : Theme.surface;
     HorizontalLayout { spacing: 4px; cross-axis-alignment: center;
-        MDragHandle { row-height: root.height + 1px; enabled: !MobileData.protected && !MobileData.protection-pending && !root.floating && !MobileData.working;
+        MDragHandle { row-height: root.height + 1px; enabled: !MobileData.protected && !MobileData.protection-pending && !root.floating && !MobileData.working && MobileData.rule-types.length > 0;
             started => { root.select(); MobileView.rule-drag-id = root.item.id; MobileView.rule-drag-target = root.item.id; }
             dragged(delta) => { MobileView.rule-drag-target = MobileData.rules[clamp(root.row-index + delta, 0, MobileData.rules.length - 1)].id; }
             dropped(delta) => {
@@ -740,10 +753,10 @@ component RuleDraftActions inherits MCard {
     vertical-padding: 4px; horizontal-padding: 10px; border-radius: 16px;
     drop-shadow-blur: 16px; drop-shadow-offset-y: 4px;
     HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
-        MSmall { text: "● " + @tr("尚未应用"); color: Theme.warning; }
+        MSmall { text: @tr("● 修改尚未应用"); color: Theme.warning; }
         MButton { text: @tr("放弃"); quiet: true; width: max(76px, MobileTypography.font-size(15) * 4 + 16px); horizontal-stretch: 0;
             enabled: !MobileData.protected && !MobileData.protection-pending && MobileData.rule-dirty && !MobileData.working; clicked => { MobileView.pending-page = -1; MobileView.pending-detail = 0; MobileView.detail = 12; } }
-        MButton { text: @tr("应用"); width: max(76px, MobileTypography.font-size(15) * 4 + 16px); horizontal-stretch: 0;
+        MButton { text: @tr("应用修改"); width: max(92px, MobileTypography.font-size(15) * 5 + 16px); horizontal-stretch: 0;
             primary: true; enabled: !MobileData.protected && !MobileData.protection-pending && MobileData.rule-dirty && !MobileData.working; clicked => { MobileActions.request(MobileIntent.rule-apply, "", ""); } }
     }
 }
@@ -780,10 +793,13 @@ export component MobileRules inherits PageSurface {
                     // Only mount controls near the viewport; the toolbar keeps its input focus.
                     Rectangle {
                         height: root.displayed-rows * root.row-extent - Theme.content-gap + root.card-padding * 2;
-                        background: Theme.surface; border-color: Theme.line;
+                        background: Theme.panel-fill; border-color: Theme.line;
                         border-width: 1px; border-radius: 12px;
                         drop-shadow-blur: 6px; drop-shadow-offset-y: 1px;
                         drop-shadow-color: Theme.dark ? #00000018 : #00000008;
+                        if Theme.seasonal: PostalAirmail {
+                            x: 12px; y: 3px; width: max(0px, parent.width - 24px);
+                        }
                         if MobileData.rules.length == 0: MSmall {
                             width: parent.width; height: parent.height; horizontal-alignment: center;
                             text: @tr("没有匹配的规则");
@@ -797,6 +813,9 @@ export component MobileRules inherits PageSurface {
                                 opacity: gesture.reordering && gesture.drag-index == index ? 0.25 : 1;
                             }
                         }
+                    }
+                    if MobileData.rule-warning != "": InlineWarning {
+                        text: MobileData.rule-warning; font-size: MobileTypography.font-size(13);
                     }
                     if root.paged: MPagination {
                         geometry-key: "rules-pagination"; compact: true; alignment: center;
@@ -822,7 +841,7 @@ export component MobileRules inherits PageSurface {
                     bounds: [gesture.absolute-position.x, gesture.absolute-position.y + gesture.header-height + gesture.scroll-y, gesture.width, gesture.row-height];
                 }
                 x: root.card-padding; y: 0px; height: list.height;
-                enabled: !MobileData.protected && !MobileData.protection-pending && !MobileData.working && !MobileView.modal;
+                enabled: !MobileData.protected && !MobileData.protection-pending && !MobileData.working && MobileData.rule-types.length > 0 && !MobileView.modal;
                 cancel-requested: MobileView.rule-drag-id == "";
                 context: pager.context + "/" + MobileView.detail + "/" + (root.width / 1px) + "/" + Theme.text-scale;
                 row-count: MobileData.rules.length; row-height: root.row-extent;
@@ -859,7 +878,7 @@ component LogsToolbar inherits GridLayout {
             clicked => { MobileView.log-level = ["全部等级", "INFO", "WARN", "ERROR"][index]; MobileActions.request(MobileIntent.log-level, MobileView.log-level, ""); }
         }
     }
-    MField { col: root.shortcuts ? 1 : 0; row: 0; placeholder: @tr("搜索日志内容"); text <=> MobileView.query;
+    MField { col: root.shortcuts ? 1 : 0; row: 0; placeholder: @tr("搜索日志"); text <=> MobileView.query;
         edited(value) => { MobileActions.request(MobileIntent.query, "logs", value); }
     }
     MSelect { col: root.stacked ? 0 : root.shortcuts ? 2 : 1; row: root.stacked ? 1 : 0;
@@ -874,10 +893,10 @@ component LogsToolbar inherits GridLayout {
 component LogActions inherits HorizontalLayout {
     spacing: MobileTypography.small-gap; vertical-stretch: 0;
     if root.width >= 440px * Theme.text-scale: Rectangle { horizontal-stretch: 1; }
-    MButton { text: @tr("导出"); quiet: true; max-width: 112px * Theme.text-scale; clicked => { MobileActions.request(MobileIntent.export-logs, "", ""); } }
+    MButton { text: @tr("导出"); quiet: true; max-width: 112px * Theme.text-scale; enabled: !MobileData.working; clicked => { MobileActions.request(MobileIntent.export-logs, "", ""); } }
     MButton { text: @tr("清空"); quiet: true; max-width: 112px * Theme.text-scale; enabled: !MobileData.working; clicked => { MobileActions.request(MobileIntent.clear-logs, "", ""); } }
     MButton { text: self.width >= full-label.preferred-width + 12px ? @tr("导出诊断") : @tr("诊断");
-        accessible-label: @tr("导出诊断"); max-width: 180px * Theme.text-scale;
+        accessible-label: @tr("导出诊断"); max-width: 180px * Theme.text-scale; enabled: !MobileData.working;
         full-label := MText { visible: false; text: @tr("导出诊断"); font-size: MobileTypography.font-size(15); }
         GeometryTarget { key: "preview-export-diagnostics"; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
         clicked => { MobileActions.request(MobileIntent.export-diagnostics, "", ""); }
@@ -983,7 +1002,9 @@ export component MobileNetwork inherits PageSurface {
         MCard {
             if NetworkTools.needs-target(MobileData.network-tool): MSmall { text: NetworkTools.target-labels[MobileData.network-tool]; }
             HorizontalLayout { spacing: 8px;
-                if NetworkTools.needs-target(MobileData.network-tool): MField { geometry-key: "network-target"; text <=> MobileView.test-url; placeholder: NetworkTools.target-labels[MobileData.network-tool]; enabled: !MobileData.probe-busy; }
+                if NetworkTools.needs-target(MobileData.network-tool): MField { geometry-key: "network-target"; text <=> MobileView.test-url; placeholder: NetworkTools.target-labels[MobileData.network-tool]; enabled: !MobileData.probe-busy;
+                    accepted => { if !MobileData.probe-busy { MobileActions.request(MobileIntent.probe, MobileView.test-url, parameters.encoded); } }
+                }
                 MButton { text: MobileData.probe-busy ? @tr("取消") : @tr("检查"); primary: !MobileData.probe-busy;
                     geometry-key: "network-run";
                     width: max(76px, MobileTypography.font-size(15) * 4 + 16px); horizontal-stretch: 0;
@@ -1029,14 +1050,15 @@ component CategoryCard inherits MCard {
     MText { text: IpStatusText.label(root.item.title); font-weight: 600; font-size: MobileTypography.font-size(15); wrap: word-wrap; height: self.preferred-height; }
     MHeading { text: root.item.count; color: root.item.tone == 2 ? Theme.warning : Theme.accent; font-size: MobileTypography.font-size(24); }
     MSmall { text: root.item.detail; wrap: word-wrap; font-size: MobileTypography.font-size(12); height: self.preferred-height; }
-    MSmall { text: @tr("查看详情 ›"); color: Theme.accent; font-size: MobileTypography.font-size(12); }
+    MSmall { text: @tr("查看分类详情 →"); color: Theme.accent; font-size: MobileTypography.font-size(12); }
     GeometryTarget { key: "ip-category:" + root.item.id; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
 }
 export component MobileIpCheck inherits PageSurface {
     MScroll { VerticalLayout { alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
         HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
             MHeading { text: @tr("检测报告"); }
-            MButton { text: MobileData.detecting ? @tr("取消") : @tr("重新检测"); primary: true; width: max(100px, MobileTypography.font-size(15) * 4 + 16px); horizontal-stretch: 0;
+            MButton { text: MobileData.detecting ? @tr("取消") : MobileData.site-progress != "" ? @tr("重测") : @tr("一键检测"); primary: !MobileData.detecting; width: max(100px, MobileTypography.font-size(15) * 4 + 16px); horizontal-stretch: 0;
+                enabled: MobileData.detecting || (MobileData.core-running && !MobileData.working);
                 clicked => { MobileActions.request(MobileData.detecting ? MobileIntent.site-cancel : MobileIntent.site-start, "", ""); }
             }
         }
@@ -1070,14 +1092,14 @@ export component MobileIpCheck inherits PageSurface {
                 }
             }
         }
-        MButton { text: @tr("IP 信息与全部结果"); clicked => { MobileView.open-sites("all", ""); } }
+        MButton { text: @tr("IP 信息与全部检测结果 →"); clicked => { MobileView.open-sites("all", ""); } }
     } }
 }
 component MobileProtection inherits MCard {
             in property <bool> retry-available;
             selected: MobileData.protected;
             MToolHeading { title: MobileData.protection-supported ? @tr("Claude 保护") : @tr("Claude 保护 · 暂未开放"); icon: @image-url("../../icons/ai.svg");
-            MSwitch { width: 48px; horizontal-stretch: 0; checked: MobileData.protected; enabled: MobileData.protection-supported && !MobileData.protection-pending;
+            MSwitch { width: 48px; horizontal-stretch: 0; checked: MobileData.protected; enabled: MobileData.protection-supported && !MobileData.working && !MobileData.claude-busy && !MobileData.protection-pending && (MobileData.core-running || MobileData.protected);
                 toggled(value) => { if value { MobileView.detail = 8; } else { MobileActions.request(MobileIntent.claude-protection, "false", ""); } }
             }
             }
@@ -1099,13 +1121,15 @@ export component MobileAiCheck inherits PageSurface {
             HorizontalLayout {
                 col: root.compact-actions ? 0 : 1; row: root.compact-actions ? 1 : 0;
                 horizontal-stretch: root.compact-actions ? 1 : 0; spacing: MobileTypography.small-gap;
-                MButton { text: @tr("导出报告"); min-width: root.compact-actions ? 0px : max(100px, MobileTypography.font-size(15) * 4 + 24px); clicked => { MobileActions.request(MobileIntent.export-report, "claude", ""); } }
+                MButton { text: @tr("导出报告"); enabled: !MobileData.working; min-width: root.compact-actions ? 0px : max(100px, MobileTypography.font-size(15) * 4 + 24px); clicked => { MobileActions.request(MobileIntent.export-report, "claude", ""); } }
                 MButton { text: MobileData.claude-busy ? @tr("取消") : @tr("开始检测"); primary: true;
+                    enabled: MobileData.claude-busy || (MobileData.core-running && !MobileData.working);
                     min-width: root.compact-actions ? 0px : max(100px, MobileTypography.font-size(15) * 4 + 24px);
                     clicked => { MobileActions.request(MobileData.claude-busy ? MobileIntent.claude-cancel : MobileIntent.claude-start, "", ""); }
                 }
             }
         }
+        if MobileData.claude-busy: MProgress { indeterminate: true; }
         MSmall { text: MobileData.claude-status; wrap: word-wrap; }
         if MobileData.claude-browser-status != "": VerticalLayout {
             spacing: MobileTypography.small-gap;
@@ -1129,6 +1153,7 @@ export component MobileAiCheck inherits PageSurface {
     } }
 }
 export component MobileTools inherits PageSurface {
+    in property <bool> protection-retry;
     MScroll { VerticalLayout { alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
         MSmall { text: @tr("流量与规则"); font-weight: 600; }
         MCard { vertical-padding: 4px; gap: 0px;
@@ -1160,6 +1185,6 @@ export component MobileTools inherits PageSurface {
                 }
             }
         }
-        MobileProtection { }
+        MobileProtection { retry-available: root.protection-retry; }
     } }
 }

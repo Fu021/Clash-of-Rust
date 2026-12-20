@@ -114,7 +114,7 @@ export component AppDialog inherits Rectangle {
                                     Caption { text: @tr("类型"); width: 80px; }
                                     Select { geometry-key: "rule-kind"; modal-control: true; value: UiData.rule-kind; options: UiData.rule-types; selected(index, value) => { UiActions.dispatch(Intent.rule-kind, value, ""); } }
                                 }
-                                HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
+                                if UiData.rule-kind != "MATCH": HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                                     Caption { text: @tr("匹配内容"); width: 80px; }
                                     Field { modal-control: true; accepted => { if UiData.modal-can-accept && !UiData.working && !UiData.exiting { UiActions.dispatch(Intent.confirm, "", ""); } } focus-id: "rule-payload"; text <=> UiData.rule-payload; edited(value) => { UiActions.dispatch(Intent.rule-payload, value, ""); } }
                                 }

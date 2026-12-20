@@ -1,7 +1,7 @@
 import { InlineWarning } from "../../components/warning.slint";
 import { Motion, PageSurface, Presence } from "../../components/motion.slint";
 import { MobileTypography } from "typography.slint";
-import { Theme, AccentPalette } from "../../theme/palette.slint";
+import { Theme } from "../../theme/palette.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent, ConnectionDetailSnapshot, ConnectionDetailStatus } from "state.slint";
 import { DetailItem } from "../../models.slint";
 import { GeometryTarget } from "../../components/geometry.slint";
@@ -15,6 +15,7 @@ export component MobileConnectionDetails inherits VerticalLayout {
     in property <int> request;
     in property <ConnectionDetailSnapshot> snapshot;
     in property <bool> close-supported;
+    in property <bool> show-back: true;
     property <bool> narrow: root.width < 460px * Theme.text-scale;
     property <ConnectionDetailStatus> status:
         root.selected-id != "" && root.snapshot.id == root.selected-id && root.snapshot.request == root.request
@@ -58,14 +59,14 @@ export component MobileConnectionDetails inherits VerticalLayout {
             enabled: root.available;
         }
         if root.close-supported: MButton {
-            col: root.narrow ? 0 : 1; row: root.narrow ? 1 : 0; colspan: root.narrow ? 2 : 1;
+            col: root.narrow && root.show-back ? 0 : 1; row: root.narrow && root.show-back ? 1 : 0; colspan: root.narrow && root.show-back ? 2 : 1;
             geometry-key: "connection-detail-disconnect"; text: @tr("关闭连接"); danger: true;
             enabled: root.available && !MobileData.working && !MobileData.protected && !MobileData.protection-pending;
             clicked => { MobileActions.request(MobileIntent.close-connection, root.snapshot.id, ""); }
         }
-        MButton {
+        if root.show-back: MButton {
             col: root.narrow || !root.close-supported ? 1 : 2; row: 0;
-            geometry-key: "connection-detail-back"; text: @tr("返回"); clicked => { MobileView.back(); }
+            geometry-key: "connection-detail-back"; text: @tr("关闭"); clicked => { MobileView.back(); }
         }
     }
 }
@@ -88,6 +89,7 @@ component MobileEditorActions inherits HorizontalLayout {
 }
 
 export component MobileDetails inherits PageSurface {
+    in property <bool> show-back: true;
     motion-enabled: Motion.layout-active;
     motion-revision: MobileView.detail;
     property <[DetailItem]> legacy-rows: MobileData.connection-details;
@@ -105,6 +107,7 @@ export component MobileDetails inherits PageSurface {
         width: parent.width; height: parent.height;
         selected-id: MobileView.selected-id; request: MobileView.connection-detail-request;
         close-supported: MobileData.connection-detail-snapshots;
+        show-back: root.show-back;
         snapshot: MobileData.connection-detail-snapshots ? MobileData.connection-detail
             : { id: root.legacy-identity.value, request: self.request,
                 status: root.legacy-matches ? ConnectionDetailStatus.available : ConnectionDetailStatus.unavailable,
@@ -233,13 +236,23 @@ export component MobileDetails inherits PageSurface {
         } }
         if MobileView.detail == 10: HorizontalLayout { spacing: MobileTypography.small-gap;
             MCopyButton { label: @tr("复制全文"); value: MobileView.log-message; }
-            MButton { text: @tr("关闭"); clicked => { MobileView.back(); } }
+            if root.show-back: MButton { text: @tr("关闭"); clicked => { MobileView.back(); } }
         }
         if !root.scrolling-editor-actions && (MobileView.detail == 2 || MobileView.detail == 3): MobileEditorActions { rule-line: root.rule-line; }
-        if MobileView.detail == 16: HorizontalLayout { spacing: MobileTypography.small-gap;
-            MButton { text: @tr("返回结果"); clicked => { MobileView.detail = 6; } }
-            MButton { text: @tr("重测此项"); primary: true; enabled: !MobileData.detecting;
+        if MobileView.detail == 16: GridLayout { spacing: MobileTypography.small-gap;
+            property <bool> compact: root.width < 360px * Theme.text-scale;
+            MCopyButton {
+                col: 0; row: 0; geometry-key: "site-detail-copy";
+                label: @tr("复制详情"); value: "site:" + MobileView.site-selected;
+                enabled: MobileData.site-details.length > 0;
+            }
+            MButton {
+                col: 1; row: 0; text: @tr("重测此项"); primary: true; enabled: MobileData.core-running && !MobileData.working && !MobileData.detecting;
                 clicked => { MobileActions.request(MobileIntent.site-probe, MobileView.site-selected, ""); }
+            }
+            if root.show-back: MButton {
+                col: parent.compact ? 0 : 2; row: parent.compact ? 1 : 0; colspan: parent.compact ? 2 : 1;
+                text: @tr("返回结果"); clicked => { MobileView.detail = 6; }
             }
         }
     }
@@ -288,8 +301,8 @@ export component MobileModal inherits Rectangle {
                     content-key: "" + root.kind;
                     width: parent.width; height: parent.height;
                 content := VerticalLayout { alignment: start; spacing: MobileTypography.padding; padding: 24px;
-                    MHeading { text: root.kind == 20 ? YamlDocument.discard-title() : root.kind == 4 ? @tr("删除此订阅？") : root.kind == 8 ? @tr("开启 Claude 保护？") : root.kind == 12 ? @tr("放弃未保存的修改？") : root.kind == 13 ? @tr("安装预发布版 {}？", MobileData.update-version) : @tr("强调色"); }
-                    if root.kind != 11: MParagraph {
+                    MHeading { text: root.kind == 20 ? YamlDocument.discard-title() : root.kind == 4 ? @tr("删除此订阅？") : root.kind == 8 ? @tr("开启 Claude 保护？") : root.kind == 12 ? @tr("放弃未保存的修改？") : @tr("安装预发布版 {}？", MobileData.update-version); }
+                    MParagraph {
                         text: root.kind == 4 ? @tr("将删除“{}”及其配置文件。", MobileView.profile-name)
                                 + (MobileView.profile-active ? @tr("此订阅正在使用，将先切换到默认直连；新连接将不再通过此订阅。") : "")
                                 + @tr("此操作无法撤销。")
@@ -301,16 +314,7 @@ export component MobileModal inherits Rectangle {
                         text: @tr("安装预发布版后，无法保证在保留数据的情况下恢复正式版；回退可能需要先备份配置，再卸载重装。");
                         font-size: MobileTypography.font-size(14);
                     }
-                    if root.kind == 11: VerticalLayout { spacing: MobileTypography.small-gap;
-                        for row in [0, 1, 2]: HorizontalLayout { spacing: MobileTypography.small-gap;
-                            for column in [0, 1]: MButton { modal-control: true; text: AccentPalette.accent-names[row * 2 + column]; selected: Theme.accent-index == row * 2 + column;
-                                geometry-key: "accent-swatch:" + (row * 2 + column);
-                                show-swatch: true; swatch: Theme.dark ? AccentPalette.dark-colors[row * 2 + column] : AccentPalette.accent-colors[row * 2 + column];
-                                clicked => { Theme.accent-index = row * 2 + column; MobileActions.request(MobileIntent.accent, "" + Theme.accent-index, ""); }
-                            }
-                        }
-                    }
-                    if root.kind != 11: MButton {
+                    MButton {
                         geometry-key: root.kind == 20 ? "yaml-discard-confirm" : root.kind == 12 ? "preview-discard" : "mobile-modal-confirm";
                         modal-control: true; primary: root.kind == 8 || root.kind == 13; danger: root.kind == 4 || root.kind == 12 || root.kind == 20;
                         enabled: root.kind == 20 ? YamlDocument.confirm-close : !MobileData.profile-busy && !MobileData.protected && !MobileData.protection-pending && (root.kind != 8 || root.seconds == 0) && (root.kind != 13 || MobileData.update-confirm-wait == 0);
@@ -337,7 +341,7 @@ export component MobileModal inherits Rectangle {
                             }
                         }
                     }
-                    MButton { geometry-key: "mobile-modal-cancel"; modal-control: true; text: root.kind == 11 ? @tr("完成") : root.kind == 12 || root.kind == 20 ? @tr("继续编辑") : @tr("取消");
+                    MButton { geometry-key: "mobile-modal-cancel"; modal-control: true; text: root.kind == 12 || root.kind == 20 ? @tr("继续编辑") : @tr("取消");
                         clicked => {
                             if root.kind == 20 { YamlDocument.continue-editing(); }
                             else {

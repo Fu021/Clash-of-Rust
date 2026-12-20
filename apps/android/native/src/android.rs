@@ -3839,6 +3839,45 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                     })
                     .collect::<Vec<_>>()
                     .join("\n")
+            } else if let Some(id) = a.strip_prefix("site:") {
+                let rows = core::ip_check::services()
+                    .iter()
+                    .enumerate()
+                    .find(|(_, service)| service.id == id)
+                    .map(|(index, service)| {
+                        let slot = state.ip_results.get(index).and_then(Option::as_ref);
+                        let status = core::ip_report::Status::of(slot);
+                        let (value, country) = match slot {
+                            Some(Ok(result)) => (
+                                if result.authentication_check_skipped {
+                                    status.label_in(language)
+                                } else {
+                                    status.summary_in(&result.summary, language)
+                                }
+                                .to_owned(),
+                                result.country.clone(),
+                            ),
+                            Some(Err(_)) => (
+                                language.text("检测失败", "Check failed").into(),
+                                String::new(),
+                            ),
+                            None => (
+                                language.text("尚未检测", "Not checked").into(),
+                                String::new(),
+                            ),
+                        };
+                        site_report::detail_rows(service, slot, &value, &country, language)
+                    })
+                    .filter(|rows| !rows.is_empty())
+                    .context(
+                        language.text("检测详情暂不可用。", "Check details are unavailable."),
+                    )?;
+                rows.into_iter()
+                    .map(|(label, value)| {
+                        format!("{label}: {}", if value.is_empty() { "—" } else { &value })
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
             } else {
                 a
             };
@@ -4492,6 +4531,7 @@ struct Projection {
     policies: Vec<String>,
     shortcuts: [bool; 5],
     shortcut_available: [bool; 5],
+    rule_editable: bool,
     dirty: bool,
     rule_warning: String,
     logs: Vec<(String, String)>,
@@ -5168,6 +5208,7 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
         shortcut_available: std::array::from_fn(|index| {
             document.is_some_and(|doc| !doc.builtin && !doc.included[index])
         }),
+        rule_editable: document.is_some_and(|doc| !doc.builtin),
         dirty: s.draft != *saved,
         rule_warning: list_presentation::rule_warning(&state.rule_warnings, language),
         logs: if state.page == 5 {
@@ -5346,12 +5387,16 @@ fn apply(ui: &AndroidWindow, p: Projection) {
     ));
     data.set_rule_types(stable(
         data.get_rule_types(),
-        rows(
-            rule_manager::FORM_TYPES
-                .iter()
-                .map(|s| (*s).into())
-                .collect(),
-        ),
+        if p.rule_editable {
+            rows(
+                rule_manager::FORM_TYPES
+                    .iter()
+                    .map(|s| (*s).into())
+                    .collect(),
+            )
+        } else {
+            rows(Vec::new())
+        },
     ));
     data.set_fake_ip_removed_defaults(p.settings.fake_ip_disabled_defaults.len() as i32);
     data.set_fake_ip_exclusions(stable(

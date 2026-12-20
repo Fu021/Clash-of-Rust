@@ -81,6 +81,10 @@ export component LogsPage inherits PageSurface {
                 VerticalLayout {
                     alignment: start; padding-top: 6px; padding-bottom: 6px; spacing: 0px;
                     for entry[index] in UiData.logs: LogSlot { entry: entry; row-index: index; }
+                    if UiData.logs.length == 0: Caption {
+                        text: UiData.query == "" && UiData.log-level == "全部等级" ? @tr("暂无日志") : @tr("没有匹配的日志");
+                        height: 64px; horizontal-alignment: center;
+                    }
                 }
             }
         }
