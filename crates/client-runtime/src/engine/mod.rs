@@ -697,6 +697,7 @@ impl Engine {
         drop(controller);
         drop(direct);
         trace.stage("launch_core");
+        diagnostics::core_event("start_requested", "engine.start", json!({}));
         let mut child = self
             .command()?
             .arg("-d")
@@ -707,6 +708,9 @@ impl Engine {
             .stderr(std::process::Stdio::piped())
             .spawn()
             .with_context(|| format!("无法启动内核程序：{}", self.resources.display()))?;
+        if let Some(pid) = child.id() {
+            diagnostics::core_started(pid, "engine.start");
+        }
         let startup_exit_detail: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         if let Some(stdout) = child.stdout.take() {
             let logs = self.logs.clone();
@@ -924,6 +928,8 @@ impl Engine {
         self.external_logs_until = None;
         self.set_logs(false);
         if let Some(mut child) = self.child.take() {
+            let pid = child.id();
+            diagnostics::core_event("stop_requested", "engine.stop", json!({"pid":pid}));
             if child.try_wait()?.is_none() {
                 #[cfg(target_os = "macos")]
                 if let Some(pid) = child.id() {
@@ -942,6 +948,11 @@ impl Engine {
                 child.kill().await?;
             }
             let status = child.wait().await?;
+            diagnostics::core_event(
+                "stopped",
+                "engine.stop",
+                json!({"pid":pid,"code":status.code()}),
+            );
             diagnostics::record_exit(
                 json!({"kind":"requested","started_at":self.launched_at.take(),"code":status.code()}),
             );
@@ -1728,6 +1739,11 @@ impl Engine {
         transaction.prepare()?;
         let changed = async {
             if let Some(next) = &next {
+                diagnostics::core_event(
+                    "reload_requested",
+                    "profile_update",
+                    json!({"active":active}),
+                );
                 self.api
                     .reload(next)
                     .await
@@ -1742,6 +1758,11 @@ impl Engine {
         }
         .await;
         if let Err((stage, error)) = changed {
+            diagnostics::core_event(
+                "reload_failed",
+                "profile_update",
+                json!({"active":active,"stage":format!("{stage:?}")}),
+            );
             // Always attempt both recoveries, even if the controller is unreachable.
             let runtime = if let Some(previous) = previous {
                 async {
@@ -1759,6 +1780,13 @@ impl Engine {
                 return Err(recovery.with_failure(stage, &error));
             }
             return Err(error.context(stage).context(recovery));
+        }
+        if next.is_some() {
+            diagnostics::core_event(
+                "reload_succeeded",
+                "profile_update",
+                json!({"active":active}),
+            );
         }
         if active {
             self.node_root.lock().expect("header route lock").take();
@@ -2147,8 +2175,18 @@ impl Engine {
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         let _ = protected;
         self.proxy_mode(ProxyMode::Off).await?;
+        diagnostics::core_event(
+            "reload_requested",
+            "protection",
+            json!({"protected":protected}),
+        );
         self.api.reload(payload).await?;
         self.healthy().await?;
+        diagnostics::core_event(
+            "reload_succeeded",
+            "protection",
+            json!({"protected":protected}),
+        );
         for (group, node) in &state.selectors {
             self.api.select(group, node).await?;
         }
@@ -3057,7 +3095,8 @@ impl Engine {
                 "code":status.code(),"signal":signal,"network_restore":match &restore{
                     Ok(true)=>"restored",Ok(false)=>"unchanged",Err(_)=>"failed"
                 },"restore_cause":restore.as_ref().err().map(diagnostics::cause),
-                "recent_errors":diagnostics::error_tail(lines.iter().map(String::as_str))}),
+                "recent_errors":diagnostics::error_tail(lines.iter().map(String::as_str)),
+                "recent_log_events":diagnostics::log_events(lines.iter().map(String::as_str))}),
             );
             if atomic_write(
                 &self.store.root.join("core-exit.json"),

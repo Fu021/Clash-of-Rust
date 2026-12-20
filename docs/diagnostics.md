@@ -71,8 +71,9 @@ Windows CI 的[旧/新安装器对照](workflows/install-validation.md#平台范
 `data.runtime_diagnostics` 来自当前进程，CLI 在线保存时取后台快照。桌面附加到独立后台时，后台快照另见 `data.context.backend_diagnostics`。旧后台不支持该查询时仍可读取日志。
 
 - `log_stream` 记录控制器日志流连接、最近接收与失败时间、失败阶段、重连次数。主动停止采集不算断流。`dropped_count` 统计丢弃的帧和队列消息，`truncated_count` 统计截短的消息，`evicted_count` 统计缓冲淘汰。桌面另记标准输出和错误输出的读取异常。
-- `tasks` 按订阅、Geo、测速、检查更新各保留最近 6 次任务。包含触发方式、开始时间、耗时、阶段和结果，按实际路径补充重试数、错误分类和恢复结果。测速任务完成时，节点结果另见[测速记录](#测速记录)。`active` 为采样时正在执行的任务，`client_events` 保留最近 32 条桌面启动、停止、配置和失败事件。进程退出后这些内存记录会丢失。
-- `last_exit` 记录最近观察到的内核退出。桌面还将最近一次运行中意外退出写入 `core-exit.json`，离线导出见 `data.local_evidence.last_unexpected_exit`。对照启动和观察时间、退出码、Unix 信号、当时任务及网络恢复结果。最近 8 条错误只保存类别，不落盘原始日志。
+- `tasks` 按订阅、Geo、测速、检查更新各保留最近 6 次任务。包含触发方式、开始时间、耗时、阶段和结果，按实际路径补充重试数、错误分类和恢复结果。测速任务完成时，节点结果另见[测速记录](#测速记录)。`active` 为采样时正在执行的任务名称，`active_tasks` 另保留这些任务的编号、触发方式、开始时间和当前阶段。`client_events` 保留最近 32 条桌面启动、停止、配置和失败事件。进程退出后这些内存记录会丢失。
+- `core_pid` 是采样时内核进程的 PID，`core_lifecycle` 保留最近 48 条有界生命周期事件，包括启动、停止请求、配置重载请求及其结果、触发来源和安全的数字状态。它用于区分应用主动停止、订阅/保护配置重载和内核自行退出，不能把时间相近的事件单独当作因果证据。
+- `last_exit` 记录最近观察到的内核退出。桌面还将最近一次运行中意外退出写入 `core-exit.json`，离线导出见 `data.local_evidence.last_unexpected_exit`。对照启动和观察时间、退出码、Unix 信号、PID、生命周期事件、当时任务及网络恢复结果。`recent_log_events` 只保存退出前日志的固定分类，例如 `mihomo_shutdown`、`panic`、`segfault`、`out_of_memory`、`fatal` 和 `error`，最近 8 条错误仍只保存类别，不落盘原始日志。
 
 ## 内核启动与 macOS 网络助手
 

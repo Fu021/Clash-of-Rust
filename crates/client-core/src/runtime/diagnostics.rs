@@ -50,9 +50,12 @@ struct Evidence {
     stream: Stream,
     history: BTreeMap<&'static str, VecDeque<Value>>,
     active: BTreeMap<u64, &'static str>,
+    active_details: BTreeMap<u64, Value>,
     sequence: u64,
     exit: Option<Value>,
     client_events: VecDeque<Value>,
+    core_pid: Option<u32>,
+    core_lifecycle: VecDeque<Value>,
 }
 static EVIDENCE: LazyLock<Mutex<Evidence>> = LazyLock::new(Default::default);
 fn evidence() -> std::sync::MutexGuard<'static, Evidence> {
@@ -81,7 +84,11 @@ pub(super) fn client_event(body: &str) {
 }
 pub fn snapshot() -> Value {
     let data = evidence();
-    json!({"client_events":data.client_events,"log_stream":data.stream,"tasks":data.history,"active":data.active.values().collect::<Vec<_>>(),"last_exit":data.exit})
+    json!({"client_events":data.client_events,"log_stream":data.stream,"tasks":data.history,
+        "active":data.active.values().collect::<Vec<_>>(),
+        "active_tasks":data.active_details.values().collect::<Vec<_>>(),
+        "core_pid":data.core_pid,"core_lifecycle":data.core_lifecycle,
+        "last_exit":data.exit})
 }
 pub fn error_tail<'a>(lines: impl DoubleEndedIterator<Item = &'a str>) -> Vec<&'static str> {
     // Persist categories only. The live log may contain credentials or provider text.
@@ -120,11 +127,85 @@ pub fn error_tail<'a>(lines: impl DoubleEndedIterator<Item = &'a str>) -> Vec<&'
     codes.reverse();
     codes
 }
+
+/// Record a bounded, redaction-free core lifecycle event. Callers must only pass
+/// fixed source and detail values so this remains safe to attach to bug reports.
+pub fn core_event(kind: &'static str, source: &'static str, details: Value) {
+    let mut data = evidence();
+    let mut event = json!({"time":timestamp(),"kind":kind,"source":source});
+    if let (Some(target), Value::Object(details)) = (event.as_object_mut(), details) {
+        for (key, value) in details {
+            target.insert(key, value);
+        }
+    }
+    if data.core_lifecycle.len() >= 48 {
+        data.core_lifecycle.pop_front();
+    }
+    data.core_lifecycle.push_back(event);
+}
+
+pub fn core_started(pid: u32, source: &'static str) {
+    {
+        evidence().core_pid = Some(pid);
+    }
+    core_event("started", source, json!({"pid":pid}));
+}
+
+pub fn log_events<'a>(lines: impl DoubleEndedIterator<Item = &'a str>) -> Vec<Value> {
+    let mut events = lines
+        .rev()
+        .filter_map(|line| {
+            let lower = line.to_ascii_lowercase();
+            let kind = if lower.contains("mihomo shutting down") {
+                "mihomo_shutdown"
+            } else if lower.contains("panic") {
+                "panic"
+            } else if lower.contains("segmentation fault") || lower.contains("segfault") {
+                "segfault"
+            } else if lower.contains("out of memory") || lower.contains("oom") {
+                "out_of_memory"
+            } else if lower.contains("level=fatal") || lower.contains("fatal") {
+                "fatal"
+            } else if lower.contains("level=error") || lower.contains("[error]") {
+                "error"
+            } else if lower.contains("level=warning") || lower.contains("warning") {
+                "warning"
+            } else {
+                return None;
+            };
+            let timestamp = line
+                .strip_prefix("time=\"")
+                .and_then(|value| value.split_once('"'))
+                .map(|(value, _)| value);
+            Some(json!({"kind":kind,"at":timestamp}))
+        })
+        .take(12)
+        .collect::<Vec<_>>();
+    events.reverse();
+    events
+}
+
 pub fn record_exit(mut record: Value) -> Value {
     let mut data = evidence();
     record["observed_at"] = json!(timestamp());
     record["active"] = json!(data.active.values().collect::<Vec<_>>());
+    record["active_tasks"] = json!(data.active_details.values().collect::<Vec<_>>());
+    record["core_pid"] = json!(data.core_pid);
+    record["core_lifecycle"] = json!(data.core_lifecycle);
+    let pid = data.core_pid;
+    let code = record["code"].clone();
+    let signal = record["signal"].clone();
+    let source = (record["kind"].as_str() == Some("requested"))
+        .then_some("engine.stop")
+        .unwrap_or("engine.poll");
     data.exit = Some(record.clone());
+    data.core_pid = None;
+    drop(data);
+    core_event(
+        "exit_observed",
+        source,
+        json!({"pid":pid,"code":code,"signal":signal}),
+    );
     record
 }
 
@@ -168,6 +249,11 @@ impl Task {
         data.sequence += 1;
         let id = data.sequence;
         data.active.insert(id, kind);
+        data.active_details.insert(
+            id,
+            json!({"id":id,"kind":kind,"started_at":timestamp(),
+                "trigger":if scheduled{"scheduled"}else{"manual"}}),
+        );
         Self {
             kind,
             id,
@@ -196,6 +282,9 @@ impl Task {
     }
     pub fn stage(&mut self, stage: &'static str) {
         self.row["stage"] = json!(stage);
+        if let Some(active) = evidence().active_details.get_mut(&self.id) {
+            active["stage"] = json!(stage);
+        }
     }
     pub fn finish(mut self, outcome: &'static str) {
         self.row["outcome"] = json!(outcome);
@@ -224,6 +313,7 @@ impl Drop for Task {
         self.row["elapsed_ms"] = json!(self.started.elapsed().as_millis());
         let mut data = evidence();
         data.active.remove(&self.id);
+        data.active_details.remove(&self.id);
         let rows = data.history.entry(self.kind).or_default();
         if rows.len() >= 6 {
             rows.pop_front();
@@ -286,6 +376,24 @@ mod tests {
         let cause = cause(&anyhow::anyhow!("订阅服务器返回 HTTP 403 private"));
         assert_eq!(cause["http_status"], 403);
         assert!(!cause.to_string().contains("private"));
+    }
+
+    #[test]
+    fn log_events_keep_only_bounded_safe_categories() {
+        let events = log_events(
+            [
+                "time=\"2026-12-20T22:09:42+08:00\" level=warning msg=\"Mihomo shutting down\"",
+                "time=\"2026-12-20T22:09:43+08:00\" level=error msg=\"secret-token\"",
+            ]
+            .into_iter(),
+        );
+        assert_eq!(events[0]["kind"], "mihomo_shutdown");
+        assert_eq!(events[1]["kind"], "error");
+        assert!(
+            !serde_json::to_string(&events)
+                .unwrap()
+                .contains("secret-token")
+        );
     }
 
     #[tokio::test]
