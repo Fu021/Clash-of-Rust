@@ -106,7 +106,11 @@ export component ProxiesPage inherits PageSurface {
             list := ListView {
                 content-key: UiData.page-offset + "/" + UiData.query + "/" + UiData.node-sort + "/" + (UiData.groups-paginated ? "paged" : "all");
                 content-y <=> UiData.scroll-proxies;
-                for group in UiData.groups: VerticalLayout {
+                for group in UiData.groups: Rectangle {
+                height: group-row.preferred-height;
+                preferred-height: group-row.preferred-height;
+                group-row := VerticalLayout {
+                x: 0px; y: list.snap-offset; width: parent.width; height: self.preferred-height;
                 padding-bottom: Theme.page-gap;
                 group-card := ContentPanel {
                 property <[NodePair]> closing-nodes;
@@ -175,6 +179,7 @@ export component ProxiesPage inherits PageSurface {
                     }
                 }
             }
+                }
                 }
             }
             if UiData.groups.length == 0: ContentPanel { Caption { text: UiData.running ? @tr("当前配置没有匹配的代理组") : @tr("内核启动后显示代理组"); } }

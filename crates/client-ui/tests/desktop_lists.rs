@@ -14,6 +14,7 @@ use std::{
 slint::slint! {
     #[edition = "1.19"]
     import { ActionButton, Field, PageScroll, Panel } from "../ui/components/controls.slint";
+    import { ListView } from "../ui/components/page-list.slint";
     import { RuleDragHandle } from "../ui/components/rule-drag.slint";
     import { ConnectionsPage } from "../ui/pages/connections.slint";
     import { LogsPage } from "../ui/pages/logs.slint";
@@ -113,17 +114,35 @@ slint::slint! {
     export component DesktopScrollProbe inherits Window {
         preferred-width: 500px; preferred-height: 240px;
         in property <int> rows: 20;
-        out property <length> offset <=> list.content-y;
+        in-out property <length> offset <=> list.content-y;
+        out property <length> rendered-offset: list.rendered-y;
+        out property <length> first-row-y: body.absolute-position.y;
         out property <length> extent: list.content-height;
         list := PageScroll {
             width: parent.width; height: parent.height;
-            VerticalLayout {
+            body := VerticalLayout {
                 alignment: start; spacing: 0px;
                 if root.rows > 0: VerticalLayout {
                     spacing: 0px;
                     for index in root.rows: Rectangle { height: 48px; }
                 }
                 Rectangle { height: 40px; }
+            }
+        }
+    }
+
+    export component DesktopListScrollProbe inherits Window {
+        preferred-width: 500px; preferred-height: 240px;
+        in property <int> rows: 20;
+        in-out property <length> offset <=> list.content-y;
+        out property <length> rendered-offset: list.rendered-y;
+        out property <length> snap-offset: list.snap-offset;
+        list := ListView {
+            width: parent.width; height: parent.height;
+            for index in root.rows: Rectangle {
+                height: 48px;
+                preferred-height: 48px;
+                Rectangle { x: 0px; y: list.snap-offset; width: parent.width; height: 48px; }
             }
         }
     }
@@ -1427,29 +1446,162 @@ fn desktop_mouse_wheel_scrolls_without_a_settle_animation() {
 
 #[test]
 fn desktop_slow_scroll_stays_on_the_physical_pixel_grid() {
-    let (adapter, _clock) = headless(500, 240);
-    let desktop = DesktopScrollProbe::new().unwrap();
-    desktop.global::<UiGeometry>().set_device_scale_factor(2.0);
-    desktop.show().unwrap();
-    frame(&adapter, 500, 240);
+    use i_slint_core::{
+        input::{BackendMouseEvent, TouchPhase},
+        lengths::LogicalPoint,
+    };
 
-    for _ in 0..6 {
+    let (adapter, clock) = headless(500, 240);
+    let desktop = DesktopScrollProbe::new().unwrap();
+    desktop.show().unwrap();
+
+    let wheel_moved = |window: &slint::Window, delta_y: f32| {
+        window.dispatch_event(WindowEvent::internal(BackendMouseEvent::Wheel {
+            position: LogicalPoint::new(100., 100.),
+            delta_x: 0.,
+            delta_y,
+            phase: TouchPhase::Moved,
+        }));
+    };
+
+    for scale in [1.25_f32, 1.5, 1.75, 2.0] {
         desktop
             .window()
-            .dispatch_event(WindowEvent::PointerScrolled {
-                position: LogicalPosition::new(100., 100.),
-                delta_x: 0.,
-                delta_y: -0.1,
+            .dispatch_event(WindowEvent::ScaleFactorChanged {
+                scale_factor: scale,
             });
-        let physical_offset = desktop.get_offset() * 2.0;
+        let width = (500. * scale).round() as usize;
+        let height = (240. * scale).round() as usize;
+        adapter.set_size(slint::PhysicalSize::new(width as u32, height as u32));
+        desktop
+            .global::<UiGeometry>()
+            .set_device_scale_factor(scale);
+        desktop.set_offset(0.0);
+        frame(&adapter, width, height);
+
+        // Small step scrolling must preserve sub-pixel scroll offset while keeping
+        // the rendered content strictly aligned to the physical pixel grid.
+        for step in 1..=8 {
+            desktop
+                .window()
+                .dispatch_event(WindowEvent::PointerScrolled {
+                    position: LogicalPosition::new(100., 100.),
+                    delta_x: 0.,
+                    delta_y: -0.1,
+                });
+            frame(&adapter, width, height);
+            let expected_offset = -0.1 * step as f32;
+            assert!(
+                (desktop.get_offset() - expected_offset).abs() < 0.001,
+                "scale {scale} step {step}: offset {} != {expected_offset}",
+                desktop.get_offset()
+            );
+            let physical_rendered = desktop.get_rendered_offset() * scale;
+            assert!(
+                (physical_rendered - physical_rendered.round()).abs() < 0.002,
+                "scale {scale} step {step}: rendered physical offset is {physical_rendered}"
+            );
+            let physical_row = desktop.get_first_row_y() * scale;
+            assert!(
+                (physical_row - physical_row.round()).abs() < 0.002,
+                "scale {scale} step {step}: first-row physical y is {physical_row}"
+            );
+        }
+
+        // Real desktop mouse wheel events (TouchPhase::Moved) run Slint's 180ms
+        // wheel_simulation animation; snapping must never overwrite content-y or
+        // cancel the running animation while every rendered frame stays on grid.
+        desktop.set_offset(0.0);
+        frame(&adapter, width, height);
+        wheel_moved(desktop.window(), -30.);
+        let mut previous = desktop.get_offset();
+        let mut moved_mid_animation = false;
+        for tick in 0..20 {
+            advance(&clock, Duration::from_millis(16));
+            frame(&adapter, width, height);
+            let current = desktop.get_offset();
+            assert!(
+                current <= previous + 0.001,
+                "scale {scale} tick {tick}: wheel animation bounced from {previous} to {current}"
+            );
+            if current < -1.0 && current > -29.0 {
+                moved_mid_animation = true;
+            }
+            let physical_row = desktop.get_first_row_y() * scale;
+            assert!(
+                (physical_row - physical_row.round()).abs() < 0.002,
+                "scale {scale} tick {tick}: animated physical y is {physical_row}"
+            );
+            previous = current;
+        }
         assert!(
-            (physical_offset - physical_offset.round()).abs() < 0.001,
-            "physical offset is {physical_offset}"
+            moved_mid_animation,
+            "scale {scale}: wheel animation should progress across frames"
+        );
+        assert!(
+            (desktop.get_offset() - (-30.0)).abs() < 0.05,
+            "scale {scale}: wheel animation stalled at {} instead of -30.0",
+            desktop.get_offset()
+        );
+
+        // A second slow notch mid-animation must accumulate and complete cleanly.
+        wheel_moved(desktop.window(), -25.);
+        advance(&clock, Duration::from_millis(48));
+        frame(&adapter, width, height);
+        wheel_moved(desktop.window(), -25.);
+        for _ in 0..20 {
+            advance(&clock, Duration::from_millis(16));
+            frame(&adapter, width, height);
+            let physical_row = desktop.get_first_row_y() * scale;
+            assert!(
+                (physical_row - physical_row.round()).abs() < 0.002,
+                "scale {scale}: chained animated physical y is {physical_row}"
+            );
+        }
+        assert!(
+            (desktop.get_offset() - (-80.0)).abs() < 0.1,
+            "scale {scale}: chained wheel animation stalled at {} instead of -80.0",
+            desktop.get_offset()
         );
     }
-    assert!(desktop.get_offset() < 0.0);
-    desktop.global::<UiGeometry>().set_device_scale_factor(1.0);
+
     desktop.hide().unwrap();
+
+    // Virtual ListView must also complete its wheel animation without interruption.
+    let list_probe = DesktopListScrollProbe::new().unwrap();
+    list_probe.show().unwrap();
+    let scale = 1.25_f32;
+    let width = (500. * scale).round() as usize;
+    let height = (240. * scale).round() as usize;
+    list_probe
+        .window()
+        .dispatch_event(WindowEvent::ScaleFactorChanged {
+            scale_factor: scale,
+        });
+    adapter.set_size(slint::PhysicalSize::new(width as u32, height as u32));
+    list_probe
+        .global::<UiGeometry>()
+        .set_device_scale_factor(scale);
+    frame(&adapter, width, height);
+    wheel_moved(list_probe.window(), -60.);
+    for _ in 0..20 {
+        advance(&clock, Duration::from_millis(16));
+        frame(&adapter, width, height);
+        let physical_rendered = list_probe.get_rendered_offset() * scale;
+        assert!(
+            (physical_rendered - physical_rendered.round()).abs() < 0.002,
+            "ListView physical rendered offset is {physical_rendered}"
+        );
+    }
+    assert!(
+        (list_probe.get_offset() - (-60.0)).abs() < 0.1,
+        "ListView wheel animation stalled at {} instead of -60.0",
+        list_probe.get_offset()
+    );
+    list_probe
+        .global::<UiGeometry>()
+        .set_device_scale_factor(1.0);
+    list_probe.hide().unwrap();
 }
 
 #[test]

@@ -104,8 +104,8 @@
 
 - **症状**：Windows 11 26H2 用户运行 0.7.5，约 2 倍缩放下设置和代理页滚动不流畅。Slint 1.19 把每格滚轮做成短动画，帧耗时长时动画只剩几帧。
 - **根因与修复**：桌面使用软件渲染器，滚动时重绘整个视口。阴影在源图形内部同样逐像素混合，被不透明面板盖住的部分照样计算；节点卡片模糊为 0 的阴影也画满整卡。`Panel` 改由内缩的投影环投射阴影：环宽覆盖 3σ 截断的高斯与偏移，`drop-shadow-spread` 补回内缩，外侧像素与原阴影一致，环内覆盖率相抵后被跳过；模糊与偏移均为 0 时不投影。`Panel` 根是透明容器，调用处使用 `shadow-*` 与 `clip-content`；内建 `drop-shadow-*` 和 `clip` 会作用于根并裁掉阴影。
-- **滚轮调度修复**：Slint 1.19.1 对无阶段滚轮事件默认使用 180ms 的固定动画。软件渲染器在高缩放下持续为这段动画重绘，慢滚时就会出现与录屏相同的分段跳动。录屏逐帧复核还发现，`content-y` 落在物理像素之间时，软件渲染器会把文字基线交替取整，造成文字微妙上下震动。`PageScroll` 和虚拟 `ListView` 现在读取窗口实际缩放比例，把滚动位置对齐到物理像素网格，同时保留未对齐残差，避免小幅触控板输入被吞掉。早期直接滚轮覆盖层会挡住页面按钮，已撤回，拖拽、触控、分页和按钮继续走原有事件路径。
-- **新增证据**：`desktop_lists` 增至 18 项，新增慢速小步滚动在 2 倍缩放下保持物理像素对齐的回归，完整桌面 UI 回归 18/18 通过，Slint 组件检查和设置、代理、订阅桌面及 Android 预览通过。该修复仍未替代 Windows 200% 实机慢滚和 winit/GDI 提交复测，发布结论需保留这一边界。
+- **滚轮动画与物理像素对齐修复**：旧修复在 `changed content-y` 中直接回写 `self.content-y` 做网格对齐，且桌面宿主只在窗口 `show()` 前读过一次 `scale_factor()`（原生窗口尚未就绪时恒为 `1.0`），同时 `ListView` 的 `changed content-height/bottom` 无条件回写 `self.content-y`。实机 125% 缩放录屏暴露两个叠加缺陷：一是 `device-scale-factor` 停在 `1.0`，按 `1px` 对齐落在 `1.25` 物理像素上，字形与边框仍交替错位；二是 Windows `winit` 滚轮发 `TouchPhase::Moved` 走 Slint 180ms `wheel_simulation` 动画，`changed content-y` / `changed content-height` 的强写会在首帧直接覆盖并摧毁动画绑定却保留 `running_animation` 残余距离，造成慢滚停顿、抽搐和突跳（旧测试只发了无动画的 `WindowEvent::PointerScrolled` 而漏测）。现改为：宿主在首绘、缩放、移动、尺寸变化、聚焦及窗口打开后同步真实 `device-scale-factor`；`PageScroll` 与 `ListView` 仅在越界时 clamp `content-y`，绝不打断滚动动画，改为通过声明式 `rendered-y - content-y` 补偿内容绘制偏移（`ListView` 由行容器承接 `snap-offset`），使每一帧绘制都在精确整数物理像素网格上刚体平移。
+- **新增证据**：`desktop_lists` 回归扩展覆盖 1.25x / 1.5x / 1.75x / 2.0x 四种缩放比例，包含极小步长滚动与 `MouseEvent::Wheel { phase: TouchPhase::Moved }` 真实动画路径（含连续两格慢滚叠加及 `ListView` 虚拟列表动画），逐帧断言动画平滑到达目标且子项实际渲染坐标落在整数物理像素网格。软件窗口回归仍不替代 Windows 125% / 200% 实机滚轮与触控板复测，交付结论保留此边界。
 
 ### X11 交互缩放
 

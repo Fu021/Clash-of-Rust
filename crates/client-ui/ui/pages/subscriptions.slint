@@ -129,16 +129,21 @@ export component SubscriptionsPage inherits PageSurface {
                 content-key: UiData.page-offset + "/" + UiData.query + "/" + (UiData.profiles-paginated ? "paged" : "all");
                 content-y <=> UiData.scroll-profiles;
                 property <int> columns: PageViews.profiles-list ? 1 : max(1, floor((self.visible-width + Theme.page-gap) / (288px * Theme.text-scale + Theme.page-gap)));
-                for row in ceil(UiData.profiles.length / grid.columns): HorizontalLayout {
-                    spacing: Theme.page-gap; cross-axis-alignment: start;
-                    padding-bottom: Theme.page-gap;
-                    for column in grid.columns: VerticalLayout {
-                        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; alignment: start;
-                        if row * grid.columns + column < UiData.profiles.length: ProfileCard {
-                            list-view: PageViews.profiles-list;
-                            profile: UiData.profiles[row * grid.columns + column];
-                            expanded: root.expanded-id == self.profile.id;
-                            details => { root.expanded-id = root.expanded-id == self.profile.id ? "" : self.profile.id; }
+                for row in ceil(UiData.profiles.length / grid.columns): Rectangle {
+                    height: profile-row.preferred-height;
+                    preferred-height: profile-row.preferred-height;
+                    profile-row := HorizontalLayout {
+                        x: 0px; y: grid.snap-offset; width: parent.width; height: self.preferred-height;
+                        spacing: Theme.page-gap; cross-axis-alignment: start;
+                        padding-bottom: Theme.page-gap;
+                        for column in grid.columns: VerticalLayout {
+                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; alignment: start;
+                            if row * grid.columns + column < UiData.profiles.length: ProfileCard {
+                                list-view: PageViews.profiles-list;
+                                profile: UiData.profiles[row * grid.columns + column];
+                                expanded: root.expanded-id == self.profile.id;
+                                details => { root.expanded-id = root.expanded-id == self.profile.id ? "" : self.profile.id; }
+                            }
                         }
                     }
                 }

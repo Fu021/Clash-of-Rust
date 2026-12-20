@@ -17,38 +17,35 @@ export component PageScroll inherits Flickable {
     content-height: max(self.height, content.preferred-height);
     interactive: true;
     property <length> bottom: min(0px, self.visible-height - self.content-height);
-    property <length> pixel-step: 1px / max(1.0, UiGeometry.device-scale-factor);
-    property <length> unaligned-y: self.content-y;
-    property <length> grid-y: self.content-y;
-    property <bool> applying-grid: false;
-    changed content-key => { self.unaligned-y = 0px; self.grid-y = 0px; self.content-y = 0px; }
-    changed bottom => { self.content-y = clamp(self.content-y, self.bottom, 0px); }
-    changed content-y => {
+    property <float> pixel-scale: max(1.0, UiGeometry.device-scale-factor);
+    out property <length> rendered-y: clamp(
+        round(self.content-y / 1px * self.pixel-scale) * 1px / self.pixel-scale,
+        self.bottom,
+        0px,
+    );
+    changed content-key => { self.content-y = 0px; }
+    changed bottom => {
         if self.content-y < self.bottom || self.content-y > 0px {
             self.content-y = clamp(self.content-y, self.bottom, 0px);
         }
-        if !self.applying-grid {
-            self.unaligned-y = clamp(self.unaligned-y + self.content-y - self.grid-y, self.bottom, 0px);
-            let aligned-y = clamp(
-                round(self.unaligned-y / self.pixel-step) * self.pixel-step,
-                self.bottom,
-                0px,
-            );
-            self.applying-grid = true;
-            self.content-y = aligned-y;
-            self.applying-grid = false;
-            self.grid-y = aligned-y;
-        } else {
-            self.grid-y = self.content-y;
+    }
+    changed content-y => {
+        if self.content-y < self.bottom || self.content-y > 0px {
+            self.content-y = clamp(self.content-y, self.bottom, 0px);
         }
     }
     Timer {
         interval: 1ms;
         running: root.visible-height > 0px;
-        triggered => { self.stop(); root.content-y = clamp(root.content-y, root.bottom, 0px); }
+        triggered => {
+            self.stop();
+            if root.content-y < root.bottom || root.content-y > 0px {
+                root.content-y = clamp(root.content-y, root.bottom, 0px);
+            }
+        }
     }
     content := VerticalLayout {
-        x: 0px; y: 0px; width: root.width; height: self.preferred-height;
+        x: 0px; y: root.rendered-y - root.content-y; width: root.width; height: self.preferred-height;
         vertical-stretch: 0; alignment: start; spacing: 0px;
         @children
     }

@@ -4,10 +4,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from build_support import ROOT, file_version, host_arch, run, sha256, validate_resources, write_json
 
 
@@ -309,6 +312,203 @@ def _verify_deferred_update(package, installed):
         assert {name: sha256(installed/name) for name in original} == original
 
 
+def _write_bgra_png(path, width, height, bgra):
+    """Write a top-down BGRA frame as a standard RGB PNG without third-party packages."""
+    raw = bytearray()
+    stride = width * 4
+    for y in range(height):
+        raw.append(0)
+        row = bgra[y * stride:(y + 1) * stride]
+        for i in range(0, stride, 4):
+            raw.extend((row[i + 2], row[i + 1], row[i]))
+
+    def chunk(tag, payload):
+        return (
+            struct.pack('>I', len(payload))
+            + tag
+            + payload
+            + struct.pack('>I', zlib.crc32(tag + payload) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)
+    data = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', zlib.compress(bytes(raw), 6)) + chunk(b'IEND', b'')
+    path.write_bytes(data)
+
+
+def _capture_gui_scroll(hwnd, user32, output_dir):
+    """Exercise slow wheel scrolling on the live Windows GUI and record a review video."""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    gdi32 = c.WinDLL('gdi32', use_last_error=True)
+    user32.GetWindowDC.argtypes = [w.HWND]
+    user32.GetWindowDC.restype = w.HDC
+    user32.ReleaseDC.argtypes = [w.HWND, w.HDC]
+    user32.ReleaseDC.restype = c.c_int
+    user32.GetClientRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
+    user32.GetClientRect.restype = w.BOOL
+    user32.ClientToScreen.argtypes = [w.HWND, c.POINTER(w.POINT)]
+    user32.ClientToScreen.restype = w.BOOL
+    user32.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+    user32.PostMessageW.restype = w.BOOL
+    user32.PrintWindow.argtypes = [w.HWND, w.HDC, w.UINT]
+    user32.PrintWindow.restype = w.BOOL
+    gdi32.CreateCompatibleDC.argtypes = [w.HDC]
+    gdi32.CreateCompatibleDC.restype = w.HDC
+    gdi32.CreateCompatibleBitmap.argtypes = [w.HDC, c.c_int, c.c_int]
+    gdi32.CreateCompatibleBitmap.restype = w.HBITMAP
+    gdi32.SelectObject.argtypes = [w.HDC, w.HGDIOBJ]
+    gdi32.SelectObject.restype = w.HGDIOBJ
+    gdi32.DeleteObject.argtypes = [w.HGDIOBJ]
+    gdi32.DeleteDC.argtypes = [w.HDC]
+
+    class BITMAPINFOHEADER(c.Structure):
+        _fields_ = [
+            ('biSize', w.DWORD), ('biWidth', w.LONG), ('biHeight', w.LONG),
+            ('biPlanes', w.WORD), ('biBitCount', w.WORD), ('biCompression', w.DWORD),
+            ('biSizeImage', w.DWORD), ('biXPelsPerMeter', w.LONG), ('biYPelsPerMeter', w.LONG),
+            ('biClrUsed', w.DWORD), ('biClrImportant', w.DWORD),
+        ]
+
+    gdi32.GetDIBits.argtypes = [
+        w.HDC, w.HBITMAP, w.UINT, w.UINT, c.c_void_p, c.POINTER(BITMAPINFOHEADER), w.UINT,
+    ]
+    gdi32.GetDIBits.restype = c.c_int
+
+    dpi = 96
+    try:
+        user32.GetDpiForWindow.argtypes = [w.HWND]
+        user32.GetDpiForWindow.restype = w.UINT
+        dpi = int(user32.GetDpiForWindow(hwnd)) or 96
+    except Exception:
+        pass
+    scale = dpi / 96.0
+
+    wrect, crect = w.RECT(), w.RECT()
+    if not user32.GetWindowRect(hwnd, c.byref(wrect)) or not user32.GetClientRect(hwnd, c.byref(crect)):
+        return {'status': 'skipped', 'reason': 'window rect unavailable'}
+    width = int(wrect.right - wrect.left)
+    height = int(wrect.bottom - wrect.top)
+    client_w = int(crect.right - crect.left)
+    client_h = int(crect.bottom - crect.top)
+    if width <= 0 or height <= 0 or client_w <= 0 or client_h <= 0:
+        return {'status': 'skipped', 'reason': 'empty window bounds'}
+
+    # Switch to the Settings page (bottom of the left sidebar, above version label).
+    nav_x = max(16, min(client_w - 16, int(88 * scale)))
+    nav_y = max(40, client_h - int(62 * scale))
+    nav_lparam = ((nav_y & 0xFFFF) << 16) | (nav_x & 0xFFFF)
+    user32.PostMessageW(hwnd, 0x0200, 0, nav_lparam)  # WM_MOUSEMOVE
+    time.sleep(0.05)
+    user32.PostMessageW(hwnd, 0x0201, 1, nav_lparam)  # WM_LBUTTONDOWN
+    time.sleep(0.05)
+    user32.PostMessageW(hwnd, 0x0202, 0, nav_lparam)  # WM_LBUTTONUP
+    time.sleep(0.6)
+
+    # Park cursor in the Settings scroll body and compute screen coords for WM_MOUSEWHEEL.
+    body_x = int(client_w * 0.62)
+    body_y = int(client_h * 0.52)
+    user32.PostMessageW(hwnd, 0x0200, 0, ((body_y & 0xFFFF) << 16) | (body_x & 0xFFFF))
+    screen_pt = w.POINT(body_x, body_y)
+    user32.ClientToScreen(hwnd, c.byref(screen_pt))
+    wheel_lparam = ((int(screen_pt.y) & 0xFFFF) << 16) | (int(screen_pt.x) & 0xFFFF)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    video_path = output_dir / 'windows-scroll.mp4'
+    ffmpeg = shutil.which('ffmpeg')
+    encoder = None
+    if ffmpeg:
+        encoder = subprocess.Popen(
+            [
+                ffmpeg, '-y', '-loglevel', 'error',
+                '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{width}x{height}', '-r', '25',
+                '-i', '-',
+                '-vf', 'crop=trunc(iw/2)*2:trunc(ih/2)*2',
+                '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart',
+                str(video_path),
+            ],
+            stdin=subprocess.PIPE,
+        )
+
+    win_dc = user32.GetWindowDC(hwnd)
+    if not win_dc:
+        if encoder:
+            encoder.kill()
+        return {'status': 'skipped', 'reason': 'GetWindowDC failed'}
+    mem_dc = gdi32.CreateCompatibleDC(win_dc)
+    bitmap = gdi32.CreateCompatibleBitmap(win_dc, width, height)
+    old_obj = gdi32.SelectObject(mem_dc, bitmap)
+    bmi = BITMAPINFOHEADER()
+    bmi.biSize = c.sizeof(BITMAPINFOHEADER)
+    bmi.biWidth = width
+    bmi.biHeight = -height
+    bmi.biPlanes = 1
+    bmi.biBitCount = 32
+    bmi.biCompression = 0  # BI_RGB
+    buf = (c.c_ubyte * (width * height * 4))()
+
+    down_frames = {8, 17, 26, 35, 44, 53, 62, 71}
+    up_frames = {86, 95, 104, 113}
+    key_frames = {0: 'frame-start.png', 48: 'frame-mid-scroll.png', 120: 'frame-end.png'}
+    captured_keys = {}
+    total_frames = 128
+    changed_frames = 0
+    previous_digest = None
+    saved_keys = []
+    start = time.monotonic()
+
+    try:
+        for index in range(total_frames):
+            if index in down_frames:
+                user32.PostMessageW(hwnd, 0x020A, ((-120) & 0xFFFF) << 16, wheel_lparam)
+            elif index in up_frames:
+                user32.PostMessageW(hwnd, 0x020A, (120 & 0xFFFF) << 16, wheel_lparam)
+            if not user32.PrintWindow(hwnd, mem_dc, 2):
+                user32.PrintWindow(hwnd, mem_dc, 0)
+            gdi32.GetDIBits(mem_dc, bitmap, 0, height, buf, c.byref(bmi), 0)
+            frame_bytes = bytes(buf)
+            digest = zlib.crc32(frame_bytes)
+            if previous_digest is not None and digest != previous_digest:
+                changed_frames += 1
+            previous_digest = digest
+            if encoder and encoder.stdin:
+                encoder.stdin.write(frame_bytes)
+            if index in key_frames:
+                captured_keys[key_frames[index]] = frame_bytes
+            target_time = start + (index + 1) * 0.04
+            remaining = target_time - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
+    finally:
+        gdi32.SelectObject(mem_dc, old_obj)
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(mem_dc)
+        user32.ReleaseDC(hwnd, win_dc)
+        encoder_rc = None
+        if encoder:
+            if encoder.stdin:
+                encoder.stdin.close()
+            encoder_rc = encoder.wait(timeout=30)
+
+    for name, frame_bytes in captured_keys.items():
+        key_path = output_dir / name
+        _write_bgra_png(key_path, width, height, frame_bytes)
+        saved_keys.append(name)
+
+    return {
+        'status': 'captured',
+        'dpi': dpi,
+        'scale': scale,
+        'width': width,
+        'height': height,
+        'frames': total_frames,
+        'changed_frames': changed_frames,
+        'video': video_path.name if video_path.is_file() and video_path.stat().st_size > 0 else None,
+        'encoder_rc': encoder_rc,
+        'key_frames': saved_keys,
+    }
+
+
 def installed_gui_smoke(installed, root):
     """Check the installed window and shared CLI with a non-admin token."""
     import ctypes as c
@@ -405,9 +605,15 @@ def installed_gui_smoke(installed, root):
                 if time.monotonic() >= deadline:
                     raise RuntimeError('Window restore lost the GUI-owned CLI/core state')
                 time.sleep(.25)
+            scroll_capture = None
+            try:
+                scroll_capture = _capture_gui_scroll(hwnd, user32, ROOT/'target/windows-gui-scroll')
+            except Exception as exc:
+                scroll_capture = {'status': 'failed', 'error': str(exc)}
             write_json(ROOT/'target/windows-gui-report.json',
                        {'status': 'passed', 'ordinary_user': True, 'visible_window': True,
                         'window_restore': True, 'shared_cli_mode': True,
+                        'scroll_capture': scroll_capture,
                         'user_storage': ['settings', 'subscription', 'log_export', 'diagnostics']})
         finally:
             try:
@@ -422,7 +628,7 @@ def installed_gui_smoke(installed, root):
 
 
 def _verify_installed_package(package, binary, root, installed, smoke):
-    from ci_test_policy import extended_tests
+    from ci_test_policy import desktop_ui_tests, extended_tests
     import winreg
     if os.environ.get('GITHUB_ACTIONS') != 'true':
         raise RuntimeError('Production package tests require a disposable Actions runner')
@@ -467,7 +673,7 @@ def _verify_installed_package(package, binary, root, installed, smoke):
         run(['sc.exe', 'query', 'ClashOfRust.Network'])
         user_file = installed/'unrelated-user-file.txt'
         user_file.write_text('Preserve this unrelated file', encoding='utf-8')
-        if extended_tests():
+        if extended_tests() or desktop_ui_tests():
             installed_gui_smoke(installed, root)
         from ci_test_policy import update_tests
         if update_tests():

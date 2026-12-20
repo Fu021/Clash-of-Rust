@@ -338,6 +338,22 @@ fn appearance(frame: &wire::Frame, window: &AppWindow, root: Option<&std::path::
     theme.set_seasonal_unlocked(frame.seasonal_unlocked);
     theme.set_seasonal_choice(frame.seasonal_choice);
 }
+fn sync_scale(window: &AppWindow, explicit: Option<f64>) {
+    let scale = explicit
+        .map(|value| value as f32)
+        .or_else(|| {
+            window
+                .window()
+                .with_winit_window(|native| native.scale_factor() as f32)
+        })
+        .unwrap_or_else(|| window.window().scale_factor());
+    if scale.is_finite() && scale > 0.0 {
+        let geometry = window.global::<UiGeometry>();
+        if (geometry.get_device_scale_factor() - scale).abs() > f32::EPSILON {
+            geometry.set_device_scale_factor(scale);
+        }
+    }
+}
 pub fn run() -> anyhow::Result<()> {
     anyhow::ensure!(
         std::env::args_os().any(|a| a == "--desktop-renderer"),
@@ -402,9 +418,7 @@ pub fn run() -> anyhow::Result<()> {
         }
     });
     let window = AppWindow::new()?;
-    window
-        .global::<UiGeometry>()
-        .set_device_scale_factor(window.window().scale_factor());
+    sync_scale(&window, None);
     bind_yaml(&window, &output);
     let language = Language::from_tag(&language).unwrap_or(Language::English);
     slint::select_bundled_translation(language.slint_tag())?;
@@ -497,6 +511,7 @@ pub fn run() -> anyhow::Result<()> {
                 WindowEvent::RedrawRequested => {
                     if first_draw {
                         first_draw = false;
+                        sync_scale(&window, None);
                         if let Some(theme) =
                             native_window.with_winit_window(|w| w.theme()).flatten()
                         {
@@ -526,6 +541,7 @@ pub fn run() -> anyhow::Result<()> {
                     repaint_state.before_draw(native_window);
                 }
                 WindowEvent::Resized(size) => {
+                    sync_scale(&window, None);
                     let s = size.to_logical::<f32>(f64::from(native_window.scale_factor()));
                     repaint::resized(native_window, s.width, s.height);
                     let weak = window.as_weak();
@@ -540,15 +556,17 @@ pub fn run() -> anyhow::Result<()> {
                         },
                     );
                 }
-                WindowEvent::Moved(_) | WindowEvent::ThemeChanged(_) => geometry(&native, &window),
-                WindowEvent::ScaleFactorChanged { .. } => {
-                    window
-                        .global::<UiGeometry>()
-                        .set_device_scale_factor(native_window.scale_factor());
+                WindowEvent::Moved(_) | WindowEvent::ThemeChanged(_) => {
+                    sync_scale(&window, None);
+                    geometry(&native, &window);
+                }
+                WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                    sync_scale(&window, Some(*scale_factor));
                     geometry(&native, &window);
                     send(&native, UiEvent::Rescaled);
                 }
                 WindowEvent::Focused(true) => {
+                    sync_scale(&window, None);
                     crate::motion::refresh(&window);
                     repaint::invalidate(native_window);
                     send(&native, UiEvent::Focused);
@@ -699,6 +717,7 @@ pub fn run() -> anyhow::Result<()> {
         if let Some(state) = &initial_view {
             view_state::restore(state, &window);
         }
+        sync_scale(&window, None);
         // The host must not resize/focus a window using provisional metrics
         // from before its native handle and DPI have been initialized.
         send(
