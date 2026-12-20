@@ -1,4 +1,5 @@
 import { ListView as SlintListView } from "std-widgets.slint";
+import { UiGeometry } from "geometry.slint";
 
 export component ListView inherits SlintListView {
     in property <string> content-key;
@@ -6,13 +7,31 @@ export component ListView inherits SlintListView {
     content-width: self.visible-width;
     horizontal-scrollbar-policy: always-off;
     out property <length> bottom: min(0px, self.visible-height - self.content-height);
-    changed content-key => { self.content-y = 0px; }
+    property <length> pixel-step: 1px / max(1.0, UiGeometry.device-scale-factor);
+    property <length> unaligned-y: self.content-y;
+    property <length> grid-y: self.content-y;
+    property <bool> applying-grid: false;
+    changed content-key => { self.unaligned-y = 0px; self.grid-y = 0px; self.content-y = 0px; }
     changed bottom => { self.content-y = clamp(self.content-y, self.bottom, 0px); }
     changed visible-height => { self.content-y = clamp(self.content-y, self.bottom, 0px); }
     changed content-height => { self.content-y = clamp(self.content-y, self.bottom, 0px); }
     changed content-y => {
         if self.content-y < self.bottom || self.content-y > 0px {
             self.content-y = clamp(self.content-y, self.bottom, 0px);
+        }
+        if !self.applying-grid {
+            self.unaligned-y = clamp(self.unaligned-y + self.content-y - self.grid-y, self.bottom, 0px);
+            let aligned-y = clamp(
+                round(self.unaligned-y / self.pixel-step) * self.pixel-step,
+                self.bottom,
+                0px,
+            );
+            self.applying-grid = true;
+            self.content-y = aligned-y;
+            self.applying-grid = false;
+            self.grid-y = aligned-y;
+        } else {
+            self.grid-y = self.content-y;
         }
     }
 }

@@ -1426,6 +1426,33 @@ fn desktop_mouse_wheel_scrolls_without_a_settle_animation() {
 }
 
 #[test]
+fn desktop_slow_scroll_stays_on_the_physical_pixel_grid() {
+    let (adapter, _clock) = headless(500, 240);
+    let desktop = DesktopScrollProbe::new().unwrap();
+    desktop.global::<UiGeometry>().set_device_scale_factor(2.0);
+    desktop.show().unwrap();
+    frame(&adapter, 500, 240);
+
+    for _ in 0..6 {
+        desktop
+            .window()
+            .dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(100., 100.),
+                delta_x: 0.,
+                delta_y: -0.1,
+            });
+        let physical_offset = desktop.get_offset() * 2.0;
+        assert!(
+            (physical_offset - physical_offset.round()).abs() < 0.001,
+            "physical offset is {physical_offset}"
+        );
+    }
+    assert!(desktop.get_offset() < 0.0);
+    desktop.global::<UiGeometry>().set_device_scale_factor(1.0);
+    desktop.hide().unwrap();
+}
+
+#[test]
 fn settings_navigation_tracks_scroll_and_preserves_drafts() {
     let (adapter, clock) = headless(740, 360);
     let settings = SettingsScrollProbe::new().unwrap();

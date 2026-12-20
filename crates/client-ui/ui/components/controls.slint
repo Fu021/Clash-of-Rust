@@ -5,25 +5,6 @@ import { ControlAccess } from "control-access.slint";
 import { GeometryTarget, UiGeometry } from "geometry.slint";
 import { ScrollingInput } from "scrolling-input.slint";
 
-// Slint animates every mouse-wheel step for 180ms. That animation keeps the
-// software renderer busy between wheel events, which is especially visible at
-// high Windows scale factors. Apply the wheel delta directly while leaving
-// Flickable's drag and touch handling untouched.
-export component DirectWheelScroll inherits TouchArea {
-    in-out property <length> content-y;
-    in property <length> bottom;
-    in property <length> content-height;
-    in property <length> viewport-height;
-
-    scroll-event(event) => {
-        if event.delta-y != 0 && root.content-height > root.viewport-height {
-            root.content-y = clamp(root.content-y + event.delta-y, root.bottom, 0px);
-            return accept;
-        }
-        reject
-    }
-}
-
 // Reset on navigation, not on each model refresh. Clamp after content shrinks
 // (including a shorter detail) so a previous offset cannot hide the new body.
 export component PageScroll inherits Flickable {
@@ -36,24 +17,35 @@ export component PageScroll inherits Flickable {
     content-height: max(self.height, content.preferred-height);
     interactive: true;
     property <length> bottom: min(0px, self.visible-height - self.content-height);
-    changed content-key => { self.content-y = 0px; }
+    property <length> pixel-step: 1px / max(1.0, UiGeometry.device-scale-factor);
+    property <length> unaligned-y: self.content-y;
+    property <length> grid-y: self.content-y;
+    property <bool> applying-grid: false;
+    changed content-key => { self.unaligned-y = 0px; self.grid-y = 0px; self.content-y = 0px; }
     changed bottom => { self.content-y = clamp(self.content-y, self.bottom, 0px); }
     changed content-y => {
         if self.content-y < self.bottom || self.content-y > 0px {
             self.content-y = clamp(self.content-y, self.bottom, 0px);
+        }
+        if !self.applying-grid {
+            self.unaligned-y = clamp(self.unaligned-y + self.content-y - self.grid-y, self.bottom, 0px);
+            let aligned-y = clamp(
+                round(self.unaligned-y / self.pixel-step) * self.pixel-step,
+                self.bottom,
+                0px,
+            );
+            self.applying-grid = true;
+            self.content-y = aligned-y;
+            self.applying-grid = false;
+            self.grid-y = aligned-y;
+        } else {
+            self.grid-y = self.content-y;
         }
     }
     Timer {
         interval: 1ms;
         running: root.visible-height > 0px;
         triggered => { self.stop(); root.content-y = clamp(root.content-y, root.bottom, 0px); }
-    }
-    DirectWheelScroll {
-        width: root.width; height: root.height;
-        content-y <=> root.content-y;
-        bottom: root.bottom;
-        content-height: root.content-height;
-        viewport-height: root.visible-height;
     }
     content := VerticalLayout {
         x: 0px; y: 0px; width: root.width; height: self.preferred-height;

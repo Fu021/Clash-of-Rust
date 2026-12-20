@@ -3,8 +3,8 @@ use crate::{activation, apply, apply_if_current, intent, repaint, view_state};
 use clash_client_core as yaml_core;
 use clash_client_core::config::{Language, LanguagePreference};
 use clash_client_ui::{
-    AppWindow, Motion, Theme, ThemePackPalette, UiActions, UiData, YamlDocument, YamlHighlight,
-    models::ViewModels,
+    AppWindow, Motion, Theme, ThemePackPalette, UiActions, UiData, UiGeometry, YamlDocument,
+    YamlHighlight, models::ViewModels,
 };
 use clash_desktop_protocol::{self as wire, HostPacket, UiEvent, WindowCommand};
 use slint::{
@@ -403,6 +403,9 @@ pub fn run() -> anyhow::Result<()> {
         }
     });
     let window = AppWindow::new()?;
+    window
+        .global::<UiGeometry>()
+        .set_device_scale_factor(window.window().scale_factor());
     bind_yaml(&window, &output);
     let language = Language::from_tag(&language).unwrap_or(Language::English);
     slint::select_bundled_translation(language.slint_tag())?;
@@ -540,6 +543,9 @@ pub fn run() -> anyhow::Result<()> {
                 }
                 WindowEvent::Moved(_) | WindowEvent::ThemeChanged(_) => geometry(&native, &window),
                 WindowEvent::ScaleFactorChanged { .. } => {
+                    window
+                        .global::<UiGeometry>()
+                        .set_device_scale_factor(native_window.scale_factor());
                     geometry(&native, &window);
                     send(&native, UiEvent::Rescaled);
                 }

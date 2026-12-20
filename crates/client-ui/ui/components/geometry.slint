@@ -1,6 +1,10 @@
 export global UiGeometry {
     in-out property <bool> enabled: false;
     in-out property <int> revision: 0;
+    // The renderer rounds glyph baselines in physical pixels. Scroll positions
+    // must use the same grid to avoid alternating text rasterization on slow
+    // high-DPI scrolling.
+    in-out property <float> device-scale-factor: 1.0;
     callback measured(string, [length]);
 }
 
