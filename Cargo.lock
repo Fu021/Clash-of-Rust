@@ -773,7 +773,7 @@ dependencies = [
 
 [[package]]
 name = "clash-client-ui"
-version = "0.7.6-dev.8.network"
+version = "0.7.6-dev.9.scroll-fix"
 dependencies = [
  "i-slint-core",
  "slint",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "clash-of-rust"
-version = "0.7.6-dev.8.network"
+version = "0.7.6-dev.9.scroll-fix"
 dependencies = [
  "anyhow",
  "arboard",
