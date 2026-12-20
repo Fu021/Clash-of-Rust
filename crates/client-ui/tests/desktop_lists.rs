@@ -1407,6 +1407,25 @@ fn desktop_scroll_clamps_after_content_and_viewport_changes() {
 }
 
 #[test]
+fn desktop_mouse_wheel_scrolls_without_a_settle_animation() {
+    let (adapter, _clock) = headless(500, 240);
+    let desktop = DesktopScrollProbe::new().unwrap();
+    desktop.show().unwrap();
+    frame(&adapter, 500, 240);
+
+    desktop
+        .window()
+        .dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(100., 100.),
+            delta_x: 0.,
+            delta_y: -120.,
+        });
+
+    assert_eq!(desktop.get_offset(), -120.);
+    desktop.hide().unwrap();
+}
+
+#[test]
 fn settings_navigation_tracks_scroll_and_preserves_drafts() {
     let (adapter, clock) = headless(740, 360);
     let settings = SettingsScrollProbe::new().unwrap();

@@ -1,7 +1,7 @@
 import { PageSurface, Disclosure, Motion } from "../components/motion.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent, ProfileItem } from "../state.slint";
-import { Label, Caption, ContentPanel, ActionButton, Badge, Field } from "../components/controls.slint";
+import { Label, Caption, ContentPanel, ActionButton, Badge, Field, DirectWheelScroll } from "../components/controls.slint";
 import { ListView } from "../components/page-list.slint";
 import { PageTurn } from "../components/page-turn.slint";
 import { GeometryTarget } from "../components/geometry.slint";
@@ -110,6 +110,15 @@ export component SubscriptionsPage inherits PageSurface {
     motion-revision: PageViews.profiles-list ? 1 : 0;
     motion-enabled: Motion.layout-active;
     property <string> expanded-id;
+    DirectWheelScroll {
+        x: grid.absolute-position.x - root.absolute-position.x;
+        y: grid.absolute-position.y - root.absolute-position.y;
+        width: grid.width; height: grid.height;
+        content-y <=> grid.content-y;
+        bottom: grid.bottom;
+        content-height: grid.content-height;
+        viewport-height: grid.visible-height;
+    }
         VerticalLayout {
             spacing: Theme.page-gap;
             HorizontalLayout { spacing: Theme.content-gap; cross-axis-alignment: center;

@@ -6,7 +6,7 @@ import { UiData, UiActions, Intent, NodeItem, NodePair } from "../state.slint";
 import { CardGrid } from "../components/card-grid.slint";
 import { PageViews, ViewToggle } from "../components/view-toggle.slint";
 import { GeometryTarget, UiGeometry } from "../components/geometry.slint";
-import { Label, Caption, Heading, Chevron, ContentPanel, ActionButton, Badge, Field, Select } from "../components/controls.slint";
+import { Label, Caption, Heading, Chevron, ContentPanel, ActionButton, Badge, Field, Select, DirectWheelScroll } from "../components/controls.slint";
 
 component NodeCard inherits ContentPanel {
     postal-ticket: true;
@@ -89,6 +89,15 @@ export component ProxiesPage inherits PageSurface {
                 UiActions.dispatch(Intent.group-page, group-id, direction > 0 ? "true" : "false");
             }
         }
+    }
+    DirectWheelScroll {
+        x: list.absolute-position.x - root.absolute-position.x;
+        y: list.absolute-position.y - root.absolute-position.y;
+        width: list.width; height: list.height;
+        content-y <=> list.content-y;
+        bottom: list.bottom;
+        content-height: list.content-height;
+        viewport-height: list.visible-height;
     }
     VerticalLayout {
             spacing: Theme.page-gap;

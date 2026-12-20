@@ -5,6 +5,25 @@ import { ControlAccess } from "control-access.slint";
 import { GeometryTarget, UiGeometry } from "geometry.slint";
 import { ScrollingInput } from "scrolling-input.slint";
 
+// Slint animates every mouse-wheel step for 180ms. That animation keeps the
+// software renderer busy between wheel events, which is especially visible at
+// high Windows scale factors. Apply the wheel delta directly while leaving
+// Flickable's drag and touch handling untouched.
+export component DirectWheelScroll inherits TouchArea {
+    in-out property <length> content-y;
+    in property <length> bottom;
+    in property <length> content-height;
+    in property <length> viewport-height;
+
+    scroll-event(event) => {
+        if event.delta-y != 0 && root.content-height > root.viewport-height {
+            root.content-y = clamp(root.content-y + event.delta-y, root.bottom, 0px);
+            return accept;
+        }
+        reject
+    }
+}
+
 // Reset on navigation, not on each model refresh. Clamp after content shrinks
 // (including a shorter detail) so a previous offset cannot hide the new body.
 export component PageScroll inherits Flickable {
@@ -28,6 +47,13 @@ export component PageScroll inherits Flickable {
         interval: 1ms;
         running: root.visible-height > 0px;
         triggered => { self.stop(); root.content-y = clamp(root.content-y, root.bottom, 0px); }
+    }
+    DirectWheelScroll {
+        width: root.width; height: root.height;
+        content-y <=> root.content-y;
+        bottom: root.bottom;
+        content-height: root.content-height;
+        viewport-height: root.visible-height;
     }
     content := VerticalLayout {
         x: 0px; y: 0px; width: root.width; height: self.preferred-height;
