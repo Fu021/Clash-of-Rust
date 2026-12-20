@@ -195,9 +195,11 @@ pub fn record_exit(mut record: Value) -> Value {
     let pid = data.core_pid;
     let code = record["code"].clone();
     let signal = record["signal"].clone();
-    let source = (record["kind"].as_str() == Some("requested"))
-        .then_some("engine.stop")
-        .unwrap_or("engine.poll");
+    let source = if record["kind"].as_str() == Some("requested") {
+        "engine.stop"
+    } else {
+        "engine.poll"
+    };
     data.exit = Some(record.clone());
     data.core_pid = None;
     drop(data);
