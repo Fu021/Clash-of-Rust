@@ -1931,7 +1931,7 @@ public class ProxyTunTest {
             await("Theme did not load after import", () -> {
                 JSONObject ui = MainActivity.diagnostics();
                 return ui.optBoolean("theme_pack_installed") && ui.optBoolean("seasonal")
-                    && ui.optBoolean("dark") && !ui.optBoolean("seasonal_greeting_open");
+                    && ui.optBoolean("dark");
             });
             assertArrayEquals(expected, Files.readAllBytes(installed.toPath()));
             previewScrollableTarget("theme-choice:1", "preview-content");
@@ -2002,8 +2002,7 @@ public class ProxyTunTest {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         persistNetworkProfile(context);
         JSONObject settings = seasonalSettings().put("language", language).put("proxy_mode", "off")
-            .put("global_override_enabled", true).put("appearance_style", "christmas")
-            .put("hide_seasonal_greeting", false);
+            .put("global_override_enabled", true).put("appearance_style", "christmas");
         Files.write(seasonalFile("settings.json").toPath(), settings.toString().getBytes(StandardCharsets.UTF_8));
         Files.write(seasonalFile("merge.yaml").toPath(), "# COR: NORTH-POLE\n{}\n".getBytes(StandardCharsets.UTF_8));
     }
@@ -2018,29 +2017,8 @@ public class ProxyTunTest {
         dismissErrorDialogIfPresent(false);
         await("Seasonal preview did not unlock", () -> {
             JSONObject ui = MainActivity.diagnostics();
-            return ui.optBoolean("seasonal") && ui.optBoolean("seasonal_unlocked")
-                && ui.optBoolean("seasonal_greeting_open");
+            return ui.optBoolean("seasonal") && ui.optBoolean("seasonal_unlocked");
         });
-    }
-
-    private static void seasonalVisit(String path, boolean optOut) throws Exception {
-        IntentFilter filter = new IntentFilter(Intent.ACTION_VIEW);
-        filter.addDataScheme("https");
-        filter.addDataAuthority("cor.fu021.uk", null);
-        filter.addDataPath(path, android.os.PatternMatcher.PATTERN_LITERAL);
-        android.app.Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-        android.app.Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(filter, null, true);
-        try {
-            if (optOut) previewTarget("seasonal-greeting-opt-out");
-            previewTarget("seasonal-greeting-website");
-            await("The website button did not request the correct localized URL", () -> monitor.getHits() == 1);
-            await("The seasonal greeting did not close",
-                () -> !MainActivity.diagnostics().optBoolean("seasonal_greeting_open", true));
-            if (optOut) await("The greeting preference was not saved",
-                () -> seasonalSettings().optBoolean("hide_seasonal_greeting"));
-        } finally {
-            instrumentation.removeMonitor(monitor);
-        }
     }
 
     private static void assertSeasonalTabletInsets() throws Exception {
@@ -2065,10 +2043,9 @@ public class ProxyTunTest {
                 <= ui.getDouble("height") - ui.getDouble("safe_bottom") + 1);
     }
 
-    @Test public void seasonalPreviewStylesAndEnglishWebsite() throws Exception {
+    @Test public void seasonalPreviewStylesAndTabletInsets() throws Exception {
         prepareSeasonalProfile("en");
         startSeasonalActivity();
-        seasonalVisit("/en/", false);
         previewNavigate(9);
         openThemeManager();
         for (int choice : new int[]{1, 0, 3}) {
@@ -2107,31 +2084,6 @@ public class ProxyTunTest {
             shell("wm density reset");
             automation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE);
         }
-    }
-
-    @Test public void seasonalChineseWebsiteAndOptOut() throws Exception {
-        prepareSeasonalProfile("zh-CN");
-        startSeasonalActivity();
-        seasonalVisit("/", true);
-        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        Files.write(new File(context.getCacheDir(), "seasonal-test-pid").toPath(),
-            Integer.toString(android.os.Process.myPid()).getBytes(StandardCharsets.UTF_8));
-    }
-
-    @Test public void seasonalOptOutSurvivesProcessRestart() throws Exception {
-        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        assertFalse("The opt-out must be tested after process restart", CoreBridge.ready());
-        int previous = Integer.parseInt(new String(Files.readAllBytes(
-            new File(context.getCacheDir(), "seasonal-test-pid").toPath()), StandardCharsets.UTF_8));
-        assertNotEquals("The application process must change", previous, android.os.Process.myPid());
-        assertTrue("The persisted opt-out is missing", seasonalSettings().getBoolean("hide_seasonal_greeting"));
-        context.startActivity(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        await("Restarted seasonal UI did not load", () -> MainActivity.diagnostics().optBoolean("live")
-            && MainActivity.diagnostics().optBoolean("core_running")
-            && MainActivity.diagnostics().optBoolean("seasonal"));
-        waitForAppWindow();
-        assertFalse("A permanently dismissed greeting reopened",
-            MainActivity.diagnostics().optBoolean("seasonal_greeting_open", true));
     }
 
     @Test public void androidUiPreviewCapturesPagesAndApplications() throws Exception {

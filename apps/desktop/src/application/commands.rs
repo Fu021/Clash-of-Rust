@@ -10,7 +10,6 @@ pub(super) enum Action {
     LoadRules(String),
     Appearance(ThemeMode),
     ThemeChoice(clash_client_core::config::appearance::ThemeChoice),
-    HideSeasonalGreeting,
     Accent(AccentColor),
     TextScale(u16),
     TraySpeed(bool),
@@ -54,7 +53,6 @@ impl Action {
                 | Self::Start
                 | Self::Appearance(_)
                 | Self::ThemeChoice(_)
-                | Self::HideSeasonalGreeting
                 | Self::Accent(_)
                 | Self::TextScale(_)
                 | Self::TraySpeed(_)
@@ -263,14 +261,6 @@ pub(super) async fn execute(
                 choice.apply(&mut settings);
                 engine.save_settings(settings).await?;
                 Ok(messages::action_appearance_saved(language).into())
-            }
-            Action::HideSeasonalGreeting => {
-                let settings = Settings {
-                    hide_seasonal_greeting: true,
-                    ..engine.settings.clone()
-                };
-                engine.save_settings(settings).await?;
-                Ok(String::new())
             }
             Action::Accent(accent_color) => {
                 let settings = Settings {

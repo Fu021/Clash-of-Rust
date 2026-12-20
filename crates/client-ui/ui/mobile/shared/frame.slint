@@ -9,7 +9,6 @@ import { MobileDetails, MobileModal } from "details.slint";
 import { ProtectionBadge, ProtectionAlert } from "../../components/protection-status.slint";
 import { Wordmark, ConnectionPower } from "../../components/brand.slint";
 import { RuleShortcutsDialog } from "../../components/rule-shortcuts.slint";
-import { SeasonalGreeting } from "../../components/seasonal-greeting.slint";
 import { GeometryTarget } from "../../components/geometry.slint";
 import { ReportText } from "../../components/report.slint";
 import { IpStatusText } from "../../components/ip-status.slint";
@@ -72,8 +71,6 @@ export component MobileFrame inherits Rectangle {
     }
     forward-focus: keys;
     out property <[length]> notice-close-target: notice-panel.close-target;
-    out property <bool> seasonal-greeting-open: greeting.opened;
-    public function dismiss-seasonal-greeting() { greeting.finish(false); }
     MotionScope { }
     notice-presence := Presence { open: MobileView.notice != ""; }
     property <string> notice-source: MobileView.notice;
@@ -159,7 +156,6 @@ export component MobileFrame inherits Rectangle {
     keys := FocusScope {
         width: parent.width; height: parent.height;
         capture-key-pressed(event) => {
-            if greeting.opened { return reject; }
             if MobileView.shortcuts-open && (event.text == Key.Escape || event.text == Key.Back) {
                 MobileView.shortcuts-open = false;
                 return accept;
@@ -398,14 +394,6 @@ export component MobileFrame inherits Rectangle {
             editable: !MobileData.working && !MobileData.protected && !MobileData.protection-pending;
             blocked: MobileView.page != 4 || MobileView.detail != 0 || MobileView.modal || MobileView.notice-modal || MobileData.protected || MobileData.protection-pending;
             toggled(index, value) => { MobileActions.request(MobileIntent.rule-shortcut, "" + index, value ? "true" : "false"); }
-        }
-        greeting := SeasonalGreeting {
-            blocked: MobileView.modal || MobileView.notice-modal || MobileView.shortcuts-open
-                || root.detail-page || root.standalone-detail || MobileView.keyboard-inset > 0px;
-            safe-top: MobileView.safe-top; safe-bottom: MobileView.safe-bottom;
-            safe-left: MobileView.safe-left; safe-right: MobileView.safe-right;
-            dismissed(hide-future) => { if hide-future { MobileActions.request(MobileIntent.hide-seasonal-greeting, "", ""); } }
-            visit-website => { MobileActions.request(MobileIntent.open-website, "", ""); }
         }
         // Last sibling: notifications overlay both page content and modal sheets.
         Rectangle {

@@ -450,11 +450,6 @@ impl App {
             set_theme_pack_enabled,
             !self.settings.theme_pack_disabled
         );
-        set!(
-            get_hide_seasonal_greeting,
-            set_hide_seasonal_greeting,
-            self.settings.hide_seasonal_greeting || self.seasonal_greeting_seen
-        );
         set!(get_seasonal, set_seasonal, style.christmas);
         set!(get_seasonal_unlocked, set_seasonal_unlocked, style.unlocked);
         set!(

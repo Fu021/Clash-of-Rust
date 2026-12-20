@@ -34,7 +34,6 @@ fn allowed(intent: MobileIntent, value: &str) -> bool {
             | MobileIntent::ImportTheme
             | MobileIntent::RemoveTheme
             | MobileIntent::ExportThemePrompt
-            | MobileIntent::HideSeasonalGreeting
             | MobileIntent::Accent
             | MobileIntent::TextScale
             | MobileIntent::Language
@@ -86,7 +85,6 @@ fn allowed(intent: MobileIntent, value: &str) -> bool {
             | MobileIntent::CancelUpdate
             | MobileIntent::OpenRelease
             | MobileIntent::OpenGuide
-            | MobileIntent::OpenWebsite
     ) || (intent == MobileIntent::ClaudeProtection && value == "false")
         || (intent == MobileIntent::ApplicationPolicy
             && matches!(

@@ -18,7 +18,6 @@ import { BrandIcon, Wordmark, ConnectionPower } from "components/brand.slint";
 import { WindowControl } from "components/window-control.slint";
 import { GeometryTarget } from "components/geometry.slint";
 import { RuleShortcutsDialog } from "components/rule-shortcuts.slint";
-import { SeasonalGreeting } from "components/seasonal-greeting.slint";
 import { ProtectionBadge, ProtectionAlert } from "components/protection-status.slint";
 import { HomePage } from "pages/home.slint";
 import { ProxiesPage } from "pages/proxies.slint";
@@ -404,12 +403,6 @@ export component AppWindow inherits Window {
             : UiData.rule-types.length == 0 ? @tr("默认直连配置不支持修改规则。")
             : @tr("修改保留为草稿，请在规则页应用。");
         toggled(index, value) => { UiActions.dispatch(Intent.rule-toggle, "" + index, value ? "true" : "false"); }
-    }
-    SeasonalGreeting {
-        blocked: !UiData.ready || UiData.exiting || UiData.modal != 0 || UiData.notice-modal
-            || root.rule-shortcuts-open || root.theme-manager-open || YamlDocument.mode != 0;
-        dismissed(hide-future) => { UiActions.dispatch(Intent.dismiss-seasonal-greeting, hide-future ? "true" : "false", ""); }
-        visit-website => { UiActions.dispatch(Intent.open-website, "", ""); }
     }
     }
 }

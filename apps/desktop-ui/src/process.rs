@@ -328,7 +328,6 @@ fn appearance(frame: &wire::Frame, window: &AppWindow, root: Option<&std::path::
     theme.set_system_dark(frame.dark);
     theme.set_accent_index(frame.accent);
     theme.set_text_scale(frame.text_scale as f32 / 100.);
-    theme.set_hide_seasonal_greeting(frame.hide_seasonal_greeting);
     theme_pack::apply(
         &theme,
         root,

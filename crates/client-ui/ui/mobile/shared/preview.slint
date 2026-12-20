@@ -16,7 +16,6 @@ export component MobilePreviewSurface inherits Rectangle {
     changed preview-motion => { Motion.enabled = root.preview-motion; }
     init => {
         Motion.enabled = root.preview-motion;
-        Theme.hide-seasonal-greeting = !root.preview-greeting;
     }
     background: Theme.canvas;
     in-out property <int> preview-page <=> MobileView.page;
@@ -29,8 +28,6 @@ export component MobilePreviewSurface inherits Rectangle {
     in-out property <int> preview-seasonal-choice <=> Theme.seasonal-choice;
     changed preview-seasonal => { Theme.seasonal = self.preview-seasonal; }
     changed preview-seasonal-unlocked => { Theme.seasonal-unlocked = self.preview-seasonal-unlocked; }
-    in-out property <bool> preview-greeting;
-    changed preview-greeting => { Theme.hide-seasonal-greeting = !self.preview-greeting; }
     in-out property <bool> preview-connected <=> MobileData.vpn-connected;
     in-out property <bool> preview-core-running <=> MobileData.core-running;
     in-out property <length> inset-top <=> MobileView.safe-top;

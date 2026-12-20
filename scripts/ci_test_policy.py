@@ -20,9 +20,7 @@ def extended_tests():
 
 def android_cases():
     seasonal = ('themePackageImportAndFailure', 'themePackageReopenExportAndRemove',
-                'seasonalPreviewStylesAndEnglishWebsite',
-                'seasonalChineseWebsiteAndOptOut',
-                'seasonalOptOutSurvivesProcessRestart') if mobile_ui_tests() else ()
+                'seasonalPreviewStylesAndTabletInsets') if mobile_ui_tests() else ()
     if extended_tests():
         return ('localProxyAndRealTunCarryTrafficAndDisconnectCleanly',
                 'applicationRoutingPersistsAndKeepsOtherAppsOnline',

@@ -205,8 +205,6 @@ pub struct Settings {
     pub appearance_style: appearance::Style,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub theme_pack_disabled: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub hide_seasonal_greeting: bool,
     pub language: LanguagePreference,
     pub accent_color: AccentColor,
     pub text_scale: u16,
@@ -260,7 +258,6 @@ impl Default for Settings {
             theme_mode: None,
             appearance_style: appearance::Style::Automatic,
             theme_pack_disabled: false,
-            hide_seasonal_greeting: false,
             language: LanguagePreference::default(),
             accent_color: AccentColor::default(),
             text_scale: 100,
@@ -298,7 +295,6 @@ impl Settings {
         proposed.theme_mode = self.theme_mode;
         proposed.appearance_style = self.appearance_style;
         proposed.theme_pack_disabled = self.theme_pack_disabled;
-        proposed.hide_seasonal_greeting = self.hide_seasonal_greeting;
         proposed.language = self.language;
         proposed.accent_color = self.accent_color;
         proposed.text_scale = self.text_scale;

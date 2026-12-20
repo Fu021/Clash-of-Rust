@@ -11,7 +11,6 @@ fn allowed_during_protection(intent: Intent, value: &str) -> bool {
             | Intent::ImportTheme
             | Intent::RemoveTheme
             | Intent::ExportThemePrompt
-            | Intent::DismissSeasonalGreeting
             | Intent::AccentPicker
             | Intent::AccentColor
             | Intent::TextScale
@@ -82,7 +81,6 @@ fn allowed_during_protection(intent: Intent, value: &str) -> bool {
             | Intent::CancelUpdate
             | Intent::OpenRelease
             | Intent::OpenGuide
-            | Intent::OpenWebsite
             | Intent::OverviewRefresh
             | Intent::OverviewPrivacy
     ) || (intent == Intent::ClaudeProtection && value == "false")
@@ -333,13 +331,6 @@ impl App {
                 }
                 return Task::none();
             }
-            Intent::DismissSeasonalGreeting => {
-                self.seasonal_greeting_seen = true;
-                if a == "true" {
-                    return self.dispatch(Action::HideSeasonalGreeting);
-                }
-                return Task::none();
-            }
             Intent::TextScale => Message::TextScale(a.trim_end_matches('%').parse().unwrap_or(100)),
             Intent::AccentPicker => Message::AccentDialog(true),
             Intent::AccentColor => {
@@ -388,7 +379,6 @@ impl App {
             Intent::CancelUpdate => Message::CancelUpdateDownload,
             Intent::OpenRelease => Message::OpenRelease,
             Intent::OpenGuide => Message::OpenGuide,
-            Intent::OpenWebsite => Message::OpenWebsite,
             Intent::ReportIssue => Message::ReportIssue(a.into()),
             Intent::Copy => Message::Copy(a.into()),
             Intent::Quit => return self.request_exit(),

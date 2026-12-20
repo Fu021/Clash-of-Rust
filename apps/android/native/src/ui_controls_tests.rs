@@ -147,68 +147,16 @@ impl AndroidControls {
 }
 
 #[test]
-fn seasonal_greeting_respects_opt_out_and_opens_the_website_once() {
-    let controls = AndroidControls::new(0);
-    let theme = controls.window.global::<Theme>();
-    theme.set_hide_seasonal_greeting(true);
-    theme.set_seasonal(true);
-    controls.render();
-    assert!(
-        !controls
-            .targets
-            .borrow()
-            .contains_key("seasonal-greeting-website")
-    );
-
-    theme.set_hide_seasonal_greeting(false);
-    controls.render();
-    controls.requests.borrow_mut().clear();
-    controls.click("seasonal-greeting-opt-out", None);
-    assert!(controls.requests.borrow().is_empty());
-    controls.click("seasonal-greeting-website", None);
-    let intents: Vec<_> = controls
-        .requests
-        .borrow()
-        .iter()
-        .map(|request| request.0)
-        .collect();
-    assert_eq!(
-        intents,
-        [
-            MobileIntent::HideSeasonalGreeting,
-            MobileIntent::OpenWebsite
-        ]
-    );
-    theme.set_seasonal(false);
-    theme.set_seasonal(true);
-    controls.render();
-    assert!(
-        !controls
-            .targets
-            .borrow()
-            .contains_key("seasonal-greeting-website")
-    );
-}
-
-#[test]
-fn android_back_closes_the_seasonal_greeting_before_navigating() {
+fn seasonal_theme_does_not_open_a_greeting_or_block_android_back() {
     let controls = AndroidControls::new(1);
     controls.window.global::<Theme>().set_seasonal(true);
     controls.render();
     assert!(
-        controls
-            .targets
-            .borrow()
-            .contains_key("seasonal-greeting-close")
-    );
-    controls.window.invoke_native_back();
-    controls.render();
-    assert_eq!(controls.window.get_current_page(), 1);
-    assert!(
         !controls
             .targets
             .borrow()
-            .contains_key("seasonal-greeting-close")
+            .keys()
+            .any(|key| key.starts_with("seasonal-greeting-"))
     );
     controls.window.invoke_native_back();
     assert_eq!(controls.window.get_current_page(), 0);

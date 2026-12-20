@@ -31,7 +31,7 @@ export enum Intent {
     check-update, install-update, cancel-update, open-release, update-prereleases, open-guide,
     confirm, cancel-confirm, close-detail, copy, escape, focus-search, quit, rule-drop,
     overview-refresh, overview-privacy, group-pagination, profile-pagination,
-    dismiss-seasonal-greeting, open-website, import-theme, remove-theme, export-theme-prompt,
+    import-theme, remove-theme, export-theme-prompt,
 }
 export struct Choice { id: string, label: string }
 
@@ -192,7 +192,6 @@ export global UiData {
     in-out property <bool> seasonal;
     in-out property <bool> seasonal-unlocked;
     in-out property <int> seasonal-choice;
-    in-out property <bool> hide-seasonal-greeting;
     in-out property <string> language: "system";
     in-out property <int> text-scale: 100;
     in-out property <bool> dark;

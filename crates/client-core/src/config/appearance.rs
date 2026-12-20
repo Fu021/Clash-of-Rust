@@ -246,10 +246,10 @@ mod tests {
         );
         value["appearance_style"] = serde_json::json!("christmas");
         assert!(value.get("hide_seasonal_greeting").is_none());
-        value["hide_seasonal_greeting"] = serde_json::json!(true);
-        let saved: Settings = serde_json::from_value(value.clone()).unwrap();
+        let mut legacy = value.clone();
+        legacy["hide_seasonal_greeting"] = serde_json::json!(true);
+        let saved: Settings = serde_json::from_value(legacy).unwrap();
         assert_eq!(saved.appearance_style, Style::Christmas);
-        assert!(saved.hide_seasonal_greeting);
         assert!(settings.presentation_change_only(&saved));
         assert_eq!(serde_json::to_value(saved).unwrap(), value);
     }

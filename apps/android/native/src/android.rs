@@ -494,7 +494,6 @@ fn run(app: slint::android::AndroidApp) -> Result<()> {
         if !(key.starts_with("preview-")
             || key.starts_with("application-polic")
             || key.starts_with("theme-choice:")
-            || key.starts_with("seasonal-greeting-")
             || matches!(
                 key.as_str(),
                 "nodes-view"
@@ -1685,7 +1684,6 @@ async fn run_loop(
                                 | MobileIntent::GroupExpansion | MobileIntent::GroupPage | MobileIntent::GroupPagination
                                 | MobileIntent::ProfilePage | MobileIntent::ProfilePagination
                                 | MobileIntent::Appearance | MobileIntent::AppearanceStyle | MobileIntent::ThemeChoice | MobileIntent::Accent | MobileIntent::TextScale
-                                | MobileIntent::HideSeasonalGreeting | MobileIntent::OpenWebsite
                                 | MobileIntent::ImportTheme | MobileIntent::RemoveTheme | MobileIntent::ExportThemePrompt
                                 | MobileIntent::Language) {
                                 if let Some(job) = refresh_job.take() { job.abort(); }
@@ -4056,10 +4054,9 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 .text("Fake-IP 排除项已保存", "Fake-IP exclusions saved")
                 .into();
         }
-        MobileIntent::OpenGuide | MobileIntent::OpenRelease | MobileIntent::OpenWebsite => {
+        MobileIntent::OpenGuide | MobileIntent::OpenRelease => {
             let url = match intent {
                 MobileIntent::OpenGuide => core::support::gui_guide_url(language),
-                MobileIntent::OpenWebsite => core::support::website_url(language),
                 _ => "https://github.com/Fu021/Clash-of-Rust/releases",
             };
             session
@@ -4100,11 +4097,6 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
             }
         }
         MobileIntent::TextScale => {} // Android font sizes belong to the OS.
-        MobileIntent::HideSeasonalGreeting => {
-            let mut next = session.settings.clone();
-            next.hide_seasonal_greeting = true;
-            session.save_preferences(next)?;
-        }
         MobileIntent::Appearance
         | MobileIntent::AppearanceStyle
         | MobileIntent::ThemeChoice
@@ -6015,7 +6007,6 @@ fn apply(ui: &AndroidWindow, p: Projection) {
         typography.set_system_fonts(false);
     }
     theme.set_accent_index(accent_index(p.settings.accent_color));
-    theme.set_hide_seasonal_greeting(p.settings.hide_seasonal_greeting);
     theme_pack::apply(
         &theme,
         Some(&p.data_root),
@@ -6066,8 +6057,7 @@ fn presentation_snapshot(ui: &AndroidWindow) -> Value {
         "seasonal_unlocked": theme.get_seasonal_unlocked(),
         "seasonal_choice": theme.get_seasonal_choice(),
         "theme_pack_installed": theme.get_pack_revision() != 0,
-        "theme_pack_active": theme.get_pack_active(),
-        "seasonal_greeting_open": ui.get_seasonal_greeting_open()
+        "theme_pack_active": theme.get_pack_active()
     });
     let targets = json!({
             "notice_close_target":ui.get_notice_close_target().iter().collect::<Vec<_>>(),

@@ -405,7 +405,6 @@ enum Message {
     UpdateHandoff(Result<update::InstallSession, String>),
     OpenRelease,
     OpenGuide,
-    OpenWebsite,
     ExternalPageOpened(&'static str, Result<(), String>),
     Tick,
     HostRoutes(u64, serde_json::Value),
@@ -576,7 +575,6 @@ struct App {
     update_check_notice_revision: Option<u64>,
     pending_update_failure: Option<String>,
     installation_root: Option<std::path::PathBuf>,
-    seasonal_greeting_seen: bool,
     installation_notice: Option<(std::path::PathBuf, update::InstallationStatus)>,
     core_failure: Option<String>,
     notice_visible: bool,
@@ -793,7 +791,6 @@ impl App {
             update_check_notice_revision: None,
             pending_update_failure: None,
             installation_root: None,
-            seasonal_greeting_seen: false,
             installation_notice: None,
             core_failure,
             notice_visible: error,
@@ -1548,19 +1545,13 @@ impl App {
                     Err(reason) => self.fail_update(reason),
                 }
             }
-            Message::OpenGuide | Message::OpenRelease | Message::OpenWebsite => {
+            Message::OpenGuide | Message::OpenRelease => {
                 let (url, failure) = match message {
                     Message::OpenGuide => (
                         clash_client_core::support::gui_guide_url(self.presentation_language)
                             .to_owned(),
                         self.presentation_language
                             .text("无法打开官网使用指南", "Could not open the user guide"),
-                    ),
-                    Message::OpenWebsite => (
-                        clash_client_core::support::website_url(self.presentation_language)
-                            .to_owned(),
-                        self.presentation_language
-                            .text("无法打开官网", "Could not open the website"),
                     ),
                     _ => (
                         self.updates.available.as_ref().map_or_else(
