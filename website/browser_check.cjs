@@ -444,7 +444,9 @@ async function checkBenchmarkDetails(origin) {
             `Benchmark opening motion: ${route} ${width} ${reducedMotion}`);
           await page.waitForFunction(() => !document.querySelector(".benchmark-details").getAnimations({ subtree: true }).length);
           assert.equal(await body.isVisible(), true);
-          assert.equal(await body.locator("a").isVisible(), true);
+          const links = await body.locator("a").all();
+          assert.ok(links.length > 0);
+          for (const link of links) assert.equal(await link.isVisible(), true);
           assert.ok(await details.evaluate(element => element.getBoundingClientRect().height) > closed);
           const spacing = await page.evaluate(() => {
             const memory = document.querySelector("#memory");
@@ -881,7 +883,9 @@ async function run() {
       await page.goto(origin + language + "/", { waitUntil: "load", timeout: 20000 });
       const summary = page.locator(".benchmark-details summary");
       await summary.click();
-      assert.equal(await page.locator(".benchmark-body a").isVisible(), true);
+      const benchmarkLinks = await page.locator(".benchmark-body a").all();
+      assert.ok(benchmarkLinks.length > 0);
+      for (const link of benchmarkLinks) assert.equal(await link.isVisible(), true);
       await summary.press("Space");
       assert.equal(await page.locator(".benchmark-body").isVisible(), false);
       for (const name of ["start", "guide", "tui", "cli"]) {
