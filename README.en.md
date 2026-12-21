@@ -117,7 +117,21 @@ Other pages and quick-rule scenarios follow.
 | Back to the home screen after searching | 63.10 | 53.57 | 107.16 |
 | Home screen with all five quick rules enabled | 60.75 | 50.99 | 121.57 |
 
-RSS counts shared pages in full. PSS counts a proportional share. These are short Linux measurements. Actual usage varies with device, configuration and traffic. [Raw 0.7.6 benchmark results](https://github.com/Fu021/Clash-of-Rust/actions/runs/50785949156).
+### Hardware Acceleration Enabled (Optional)
+
+Desktop Settings → Appearance includes an optional Hardware acceleration toggle (off by default) that applies only to the separate `clash-desktop-ui` window process. The background host and core do not load GPU libraries; closing the window exits the UI process and releases both graphics RAM and VRAM. The table below combines the same **0.7.6** headless CI benchmark (Ubuntu 22.04 x64 Xvfb with no physical GPU, so visible windows run on Mesa `llvmpipe` software OpenGL with higher CPU memory and no DRM VRAM reading) and a physical-GPU check on Ubuntu 24.04 with Intel integrated graphics (same machine with hardware acceleration off measured 55.05 MiB client PSS at default window size, including 31.16 MiB for `clash-desktop-ui`), in MiB:
+
+| Scenario | Environment | Client RSS | Client PSS | UI process PSS | GPU VRAM (DRM) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Started directly to tray (no window) | 0.7.6 CI (Xvfb) | 23.96 | 18.80 | — | — |
+| GUI closed, tray still running | 0.7.6 CI (Xvfb) | 25.41 | 20.45 | — | — |
+| GUI closed after 20 reopen cycles | 0.7.6 CI (Xvfb) | 26.55 | 21.58 | — | — |
+| GUI home screen (Mesa llvmpipe) | 0.7.6 CI (no GPU) | 205.87 | 173.90 | 152.75 | — |
+| Node search (Mesa llvmpipe) | 0.7.6 CI (no GPU) | 213.03 | 180.84 | 159.78 | — |
+| GUI default window | Ubuntu 24.04 Intel iGPU | 147.79 | 87.71 | 63.82 | 45.91 |
+| GUI maximized Logs scrolling | Ubuntu 24.04 Intel iGPU | 161.06 | 100.50 | 76.63 | 102.68 |
+
+RSS counts shared pages in full. PSS counts a proportional share. These are short Linux measurements. Actual usage varies with device, GPU driver, configuration and traffic. [Raw 0.7.6 benchmark results](https://github.com/Fu021/Clash-of-Rust/actions/runs/50785949156).
 
 ## Building and Packaging
 
