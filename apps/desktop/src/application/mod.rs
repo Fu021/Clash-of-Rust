@@ -300,6 +300,7 @@ enum Message {
     SystemTheme(desktop_runtime::theme::Mode),
     Appearance(ThemeMode),
     TextScale(u16),
+    HardwareAcceleration(bool),
     TraySpeed(bool),
     Confirm,
     Noop,
@@ -1161,6 +1162,7 @@ impl App {
             | Message::SystemTheme(_)
             | Message::Appearance(_)
             | Message::TextScale(_)
+            | Message::HardwareAcceleration(_)
             | Message::TraySpeed(_)
             | Message::Confirm
             | Message::CancelConfirm

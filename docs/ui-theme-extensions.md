@@ -6,7 +6,7 @@
 
 ## 当前架构
 
-- 桌面和 Android 固定使用 Slint 1.19.1。桌面用 Winit 和软件渲染器，Android 用本地兼容补丁维护的 Activity 后端和 Skia OpenGL。两端分别在构建时编译 Slint 入口，产品依赖未包含运行时解释器。见[版本声明](../Cargo.toml)、[Android 依赖](../apps/android/native/Cargo.toml)、[桌面构建](../crates/client-ui/build.rs)和 [Android 构建](../apps/android/native/build.rs)。
+- 桌面和 Android 固定使用 Slint 1.19.1。桌面窗口子进程（`clash-desktop-ui`）使用 Winit 后端，默认采用软件渲染器并在设置中提供可选的 FemtoVG GPU 硬件加速（驱动不支持或初始化失败时自动回退软件渲染）；常驻宿主进程不链接 GPU 渲染器。Android 用本地兼容补丁维护的 Activity 后端和 Skia OpenGL。两端分别在构建时编译 Slint 入口，产品依赖未包含运行时解释器。见[版本声明](../Cargo.toml)、[桌面界面依赖](../apps/desktop-ui/Cargo.toml)、[Android 依赖](../apps/android/native/Cargo.toml)、[桌面构建](../crates/client-ui/build.rs)和 [Android 构建](../apps/android/native/build.rs)。
 - 两端共用 [`Theme` 和 `AccentPalette`](../crates/client-ui/ui/theme/palette.slint)中的背景、卡片、边框、文字、强调色、状态色和字号。图标多为随包 SVG，经 `colorize` 适配当前主题。布局、图标资源选择及少量直接指定的颜色仍分布在控件中，换主题时需复核这些位置。
 - [设置](../crates/client-core/src/config/mod.rs)保存跟随系统、浅色或深色，以及独立的强调色和字号。原有配置通过 `theme_mode: None` 保留旧深浅偏好。桌面[宿主](../apps/desktop/src/application/presentation.rs)与[窗口进程](../apps/desktop-ui/src/process.rs)通过界面快照同步外观，Android 由[原生宿主](../apps/android/native/src/android.rs)更新共用 `Theme`。新选项可沿用各端外观保存入口。首期范围为桌面 GUI 和 Android，TUI 是否复用色板可独立决定，CLI 保持现有输出语义。
 

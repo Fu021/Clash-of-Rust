@@ -1210,3 +1210,9 @@ msgstr "No matching logs"
 
 msgid "没有匹配的连接"
 msgstr "No matching connections"
+
+msgid "硬件加速"
+msgstr "Hardware acceleration"
+
+msgid "使用 GPU 渲染以提升高刷屏滚动流畅度，驱动不兼容时自动回退软件渲染"
+msgstr "Use GPU rendering for smoother high-refresh scrolling; falls back to software rendering if unsupported"

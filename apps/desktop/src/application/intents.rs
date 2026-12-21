@@ -14,6 +14,7 @@ fn allowed_during_protection(intent: Intent, value: &str) -> bool {
             | Intent::AccentPicker
             | Intent::AccentColor
             | Intent::TextScale
+            | Intent::HardwareAcceleration
             | Intent::TraySpeed
             | Intent::Language
             | Intent::NodeSort
@@ -332,6 +333,7 @@ impl App {
                 return Task::none();
             }
             Intent::TextScale => Message::TextScale(a.trim_end_matches('%').parse().unwrap_or(100)),
+            Intent::HardwareAcceleration => Message::HardwareAcceleration(boolean(a)),
             Intent::AccentPicker => Message::AccentDialog(true),
             Intent::AccentColor => {
                 let Some(color) = a

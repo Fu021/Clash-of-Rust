@@ -368,6 +368,7 @@ pub fn run() -> anyhow::Result<()> {
         id: _,
         size,
         visible,
+        hardware_acceleration,
         view,
         frame,
         view_ready,
@@ -381,9 +382,14 @@ pub fn run() -> anyhow::Result<()> {
     );
     #[cfg(windows)]
     clash_desktop_shell::platform::notification::prepare_process()?;
+    let renderer_name = if hardware_acceleration {
+        "femtovg"
+    } else {
+        "software"
+    };
     let selector = slint::BackendSelector::new()
         .backend_name("winit".into())
-        .renderer_name("software".into());
+        .renderer_name(renderer_name.into());
     #[cfg(target_os = "macos")]
     let selector = {
         use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
@@ -394,16 +400,22 @@ pub fn run() -> anyhow::Result<()> {
             .with_default_menu(false);
         selector.with_winit_event_loop_builder(builder)
     };
-    selector.select().map_err(|error| {
-        anyhow::anyhow!(
+    if let Err(error) = selector.select() {
+        if hardware_acceleration {
+            if let Ok(bytes) = wire::encode(&UiEvent::RendererUnavailable(error.to_string())) {
+                let _ = wire::write_frame(&mut io::stdout(), &bytes);
+            }
+            return Ok(());
+        }
+        anyhow::bail!(
             "无法初始化桌面图形服务：{error}；纯命令行或 SSH 会话请使用 cor start，不要启动桌面主程序"
-        )
-    })?;
+        );
+    }
     clash_client_ui::fonts::register_emoji()?;
     #[cfg(target_os = "linux")]
     slint::set_xdg_app_id("clash-of-rust")?;
     let (output, events) = mpsc::channel::<UiEvent>();
-    std::thread::spawn(move || {
+    let writer = std::thread::spawn(move || {
         let mut stdout = io::stdout();
         while let Ok(event) = events.recv() {
             let bytes = match wire::encode(&event) {
@@ -417,7 +429,18 @@ pub fn run() -> anyhow::Result<()> {
             }
         }
     });
-    let window = AppWindow::new()?;
+    let window = match AppWindow::new() {
+        Ok(window) => window,
+        Err(error) => {
+            if hardware_acceleration {
+                send(&output, UiEvent::RendererUnavailable(error.to_string()));
+                drop(output);
+                let _ = writer.join();
+                return Ok(());
+            }
+            return Err(error.into());
+        }
+    };
     sync_scale(&window, None);
     bind_yaml(&window, &output);
     let language = Language::from_tag(&language).unwrap_or(Language::English);
@@ -710,7 +733,11 @@ pub fn run() -> anyhow::Result<()> {
             return;
         };
         if visible && let Err(error) = activation::show(&window).await {
-            send(&opened, UiEvent::Error(format!("无法显示窗口：{error}")));
+            if hardware_acceleration {
+                send(&opened, UiEvent::RendererUnavailable(error.to_string()));
+            } else {
+                send(&opened, UiEvent::Error(format!("无法显示窗口：{error}")));
+            }
             let _ = slint::quit_event_loop();
             return;
         }
@@ -761,6 +788,8 @@ pub fn run() -> anyhow::Result<()> {
     FRONTEND.with(|slot| {
         slot.borrow_mut().take();
     });
+    drop(output);
+    let _ = writer.join();
     result?;
     Ok(())
 }

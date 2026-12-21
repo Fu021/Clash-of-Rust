@@ -9,7 +9,7 @@ clash-client-ui = { path = "../../crates/client-ui" }
 clash-client-core = { path = "../../crates/client-core", features = ["theme-packs"] }
 clash-desktop-protocol = { path = "../../crates/desktop-protocol" }
 clash-desktop-shell = { path = "../../crates/desktop-shell" }
-slint.workspace = true
+slint = { workspace = true, features = ["renderer-femtovg"] }
 serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true

@@ -471,6 +471,11 @@ impl App {
             set_text_scale,
             i32::from(self.settings.text_scale)
         );
+        set!(
+            get_hardware_acceleration,
+            set_hardware_acceleration,
+            self.settings.hardware_acceleration
+        );
         set!(get_autostart, set_autostart, self.autostart);
         set!(get_tray_speed, set_tray_speed, self.settings.tray_speed);
         text!(get_language, set_language, self.settings.language.tag());

@@ -666,7 +666,7 @@ dependencies = [
 
 [[package]]
 name = "clash-android"
-version = "0.7.6-dev.10.scroll-grid"
+version = "0.7.6-dev.11.hw-accel"
 dependencies = [
  "android_logger",
  "anyhow",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "clash-cli"
-version = "0.7.6-dev.10.scroll-grid"
+version = "0.7.6-dev.11.hw-accel"
 dependencies = [
  "anyhow",
  "base64",
@@ -708,7 +708,7 @@ dependencies = [
 
 [[package]]
 name = "clash-client-core"
-version = "0.7.6-dev.10.scroll-grid"
+version = "0.7.6-dev.11.hw-accel"
 dependencies = [
  "anyhow",
  "base64",
@@ -741,7 +741,7 @@ dependencies = [
 
 [[package]]
 name = "clash-client-runtime"
-version = "0.7.6-dev.10.scroll-grid"
+version = "0.7.6-dev.11.hw-accel"
 dependencies = [
  "anyhow",
  "base64",
@@ -773,7 +773,7 @@ dependencies = [
 
 [[package]]
 name = "clash-client-ui"
-version = "0.7.6-dev.10.scroll-grid"
+version = "0.7.6-dev.11.hw-accel"
 dependencies = [
  "i-slint-core",
  "slint",
@@ -782,7 +782,7 @@ dependencies = [
 
 [[package]]
 name = "clash-desktop-protocol"
-version = "0.7.6-dev.10.scroll-grid"
+version = "0.7.6-dev.11.hw-accel"
 dependencies = [
  "postcard",
  "serde",
@@ -790,7 +790,7 @@ dependencies = [
 
 [[package]]
 name = "clash-desktop-shell"
-version = "0.7.6-dev.10.scroll-grid"
+version = "0.7.6-dev.11.hw-accel"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "clash-desktop-ui"
-version = "0.7.6-dev.10.scroll-grid"
+version = "0.7.6-dev.11.hw-accel"
 dependencies = [
  "anyhow",
  "clash-client-core",
@@ -833,7 +833,7 @@ dependencies = [
 
 [[package]]
 name = "clash-mobile-runtime"
-version = "0.7.6-dev.10.scroll-grid"
+version = "0.7.6-dev.11.hw-accel"
 dependencies = [
  "anyhow",
  "clash-client-core",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "clash-of-rust"
-version = "0.7.6-dev.10.scroll-grid"
+version = "0.7.6-dev.11.hw-accel"
 dependencies = [
  "anyhow",
  "arboard",
@@ -1482,6 +1482,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtovg"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdd6dfbb6f827356c8a284b9b7ab83828d6d630fe5457aa59f56092ee49f407a"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytemuck",
+ "cfg_aliases",
+ "fnv",
+ "glow",
+ "imgref",
+ "itertools",
+ "log",
+ "rgb",
+ "slotmap",
+ "swash",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "field-offset"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1533,6 +1554,12 @@ name = "float-cmp"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
+
+[[package]]
+name = "fnv"
+version = "1.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
 name = "foldhash"
@@ -2114,6 +2141,7 @@ dependencies = [
  "glutin",
  "i-slint-common",
  "i-slint-core",
+ "i-slint-renderer-femtovg",
  "i-slint-renderer-skia",
  "i-slint-renderer-software",
  "input",
@@ -2140,6 +2168,7 @@ dependencies = [
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",
+ "i-slint-renderer-femtovg",
  "i-slint-renderer-skia",
 ]
 
@@ -2172,6 +2201,7 @@ dependencies = [
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",
+ "i-slint-renderer-femtovg",
  "i-slint-renderer-skia",
  "i-slint-renderer-software",
  "imgref",
@@ -2319,6 +2349,26 @@ dependencies = [
  "quote",
  "serde_json",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "i-slint-renderer-femtovg"
+version = "1.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f4efddbd0a02cc8f0ea1b9bb308e3ec7fe2feefdcf1bc43fb17d450e8285573"
+dependencies = [
+ "const-field-offset",
+ "femtovg",
+ "glow",
+ "i-slint-common",
+ "i-slint-core",
+ "i-slint-core-macros",
+ "imgref",
+ "lyon_path",
+ "pin-weak",
+ "rgb",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -4795,6 +4845,7 @@ dependencies = [
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",
+ "i-slint-renderer-femtovg",
  "i-slint-renderer-skia",
  "i-slint-renderer-software",
  "once_cell",

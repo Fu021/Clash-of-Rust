@@ -340,6 +340,13 @@ def _capture_gui_scroll(hwnd, user32, output_dir):
     import ctypes as c
     from ctypes import wintypes as w
 
+    try:
+        user32.SetProcessDpiAwarenessContext.argtypes = [w.HANDLE]
+        user32.SetProcessDpiAwarenessContext.restype = w.BOOL
+        user32.SetProcessDpiAwarenessContext(w.HANDLE(-4))  # PER_MONITOR_AWARE_V2
+    except Exception:
+        pass
+
     gdi32 = c.WinDLL('gdi32', use_last_error=True)
     user32.GetWindowDC.argtypes = [w.HWND]
     user32.GetWindowDC.restype = w.HDC

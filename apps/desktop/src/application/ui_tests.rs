@@ -3096,6 +3096,12 @@ fn setting_and_toolbar_intents_preserve_their_values_in_the_command_queue() {
             Action::Appearance(ThemeMode::Light),
         ),
         (Intent::TextScale, "125%", "", Action::TextScale(125)),
+        (
+            Intent::HardwareAcceleration,
+            "true",
+            "",
+            Action::HardwareAcceleration(true),
+        ),
         (Intent::TraySpeed, "true", "", Action::TraySpeed(true)),
         (
             Intent::Language,

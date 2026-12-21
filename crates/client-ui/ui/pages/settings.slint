@@ -144,6 +144,16 @@ export component SettingsPage inherits PageSurface {
                             Select { geometry-key: "text-scale"; width: 100px; horizontal-stretch: 0; value: "" + UiData.text-scale + "%"; options: ["80%", "90%", "100%", "110%", "125%", "150%"]; enabled: !UiData.exiting; selected(index, value) => { UiActions.dispatch(Intent.text-scale, value, ""); } }
                         }
                         Divider { }
+                        FormRow {
+                            title: @tr("硬件加速");
+                            hint: @tr("使用 GPU 渲染以提升高刷屏滚动流畅度，驱动不兼容时自动回退软件渲染");
+                            Toggle {
+                                checked: UiData.hardware-acceleration;
+                                enabled: !UiData.exiting && !UiData.working;
+                                toggled(value) => { UiActions.dispatch(Intent.hardware-acceleration, value ? "true" : "false", ""); }
+                            }
+                        }
+                        Divider { }
                         FormRow { title: @tr("窗口大小");
                             Field { width: 76px; horizontal-stretch: 0; text <=> UiData.window-width; enabled: !UiData.exiting; edited(value) => { UiActions.dispatch(Intent.window-width, value, ""); } }
                             Caption { text: "×"; horizontal-stretch: 0; }

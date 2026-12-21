@@ -12,6 +12,8 @@ pub(super) enum Action {
     ThemeChoice(clash_client_core::config::appearance::ThemeChoice),
     Accent(AccentColor),
     TextScale(u16),
+    HardwareAcceleration(bool),
+    DisableHardwareAccelerationFallback,
     TraySpeed(bool),
     SetLanguage(LanguagePreference),
     UpdatePrereleases(bool),
@@ -55,6 +57,8 @@ impl Action {
                 | Self::ThemeChoice(_)
                 | Self::Accent(_)
                 | Self::TextScale(_)
+                | Self::HardwareAcceleration(_)
+                | Self::DisableHardwareAccelerationFallback
                 | Self::TraySpeed(_)
                 | Self::SetLanguage(_)
                 | Self::NodeSort(_)
@@ -75,6 +79,8 @@ impl Action {
             Self::ThemeChoice(choice) => choice.apply(settings),
             Self::Accent(color) => settings.accent_color = *color,
             Self::TextScale(scale) => settings.text_scale = *scale,
+            Self::HardwareAcceleration(enabled) => settings.hardware_acceleration = *enabled,
+            Self::DisableHardwareAccelerationFallback => settings.hardware_acceleration = false,
             _ => return false,
         }
         true
@@ -277,6 +283,30 @@ pub(super) async fn execute(
                 };
                 engine.save_settings(settings).await?;
                 Ok(messages::action_text_size_saved(language).into())
+            }
+            Action::HardwareAcceleration(hardware_acceleration) => {
+                let settings = Settings {
+                    hardware_acceleration,
+                    ..engine.settings.clone()
+                };
+                engine.save_settings(settings).await?;
+                Ok(if hardware_acceleration {
+                    messages::action_hardware_acceleration_enabled(language)
+                } else {
+                    messages::action_hardware_acceleration_disabled(language)
+                }
+                .into())
+            }
+            Action::DisableHardwareAccelerationFallback => {
+                let settings = Settings {
+                    hardware_acceleration: false,
+                    ..engine.settings.clone()
+                };
+                let _ = engine.save_settings(settings).await;
+                anyhow::bail!(
+                    "{}",
+                    messages::action_hardware_acceleration_fallback(language)
+                )
             }
             Action::TraySpeed(tray_speed) => {
                 let settings = Settings {
@@ -581,6 +611,7 @@ mod synchronization_tests {
             Action::Appearance(clash_client_core::config::ThemeMode::Dark),
             Action::Accent(clash_client_core::config::AccentColor::Blue),
             Action::TextScale(125),
+            Action::HardwareAcceleration(true),
             Action::TraySpeed(true),
             Action::SetLanguage(LanguagePreference::English),
             Action::NodeSort(proxy_order::NodeSort::Name),

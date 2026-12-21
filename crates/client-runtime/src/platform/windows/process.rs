@@ -15,8 +15,9 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT},
     Security::{
-        GetTokenInformation, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_ELEVATION,
-        TOKEN_LINKED_TOKEN, TOKEN_QUERY, TokenElevation, TokenLinkedToken,
+        DuplicateTokenEx, GetTokenInformation, SecurityImpersonation, TOKEN_ADJUST_DEFAULT,
+        TOKEN_ADJUST_SESSIONID, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_ELEVATION,
+        TOKEN_LINKED_TOKEN, TOKEN_QUERY, TokenElevation, TokenLinkedToken, TokenPrimary,
     },
     System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock},
     System::Threading::*,
@@ -105,18 +106,12 @@ impl Drop for Attributes {
     }
 }
 
-fn process_token(process: HANDLE) -> Result<OwnedHandle> {
+fn process_token(process: HANDLE, access: u32) -> Result<OwnedHandle> {
     let mut token = std::ptr::null_mut();
     ensure!(
         // SAFETY: Callers keep a real or current-process pseudo handle alive;
         // token is writable and OpenProcessToken reports invalid handles.
-        unsafe {
-            OpenProcessToken(
-                process,
-                TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY,
-                &mut token,
-            )
-        } != 0,
+        unsafe { OpenProcessToken(process, access, &mut token) } != 0,
         "无法读取桌面用户身份：{}",
         io::Error::last_os_error()
     );
@@ -124,12 +119,104 @@ fn process_token(process: HANDLE) -> Result<OwnedHandle> {
     Ok(unsafe { OwnedHandle::from_raw_handle(token) })
 }
 
+fn duplicate_primary_token(source: HANDLE) -> Result<OwnedHandle> {
+    let mut primary = std::ptr::null_mut();
+    ensure!(
+        // SAFETY: source is a live token opened with TOKEN_DUPLICATE, primary is
+        // writable, and null security attributes request default ownership.
+        unsafe {
+            DuplicateTokenEx(
+                source,
+                TOKEN_QUERY
+                    | TOKEN_DUPLICATE
+                    | TOKEN_ASSIGN_PRIMARY
+                    | TOKEN_ADJUST_DEFAULT
+                    | TOKEN_ADJUST_SESSIONID,
+                std::ptr::null(),
+                SecurityImpersonation,
+                TokenPrimary,
+                &mut primary,
+            )
+        } != 0,
+        "无法复制普通用户主令牌：{}",
+        io::Error::last_os_error()
+    );
+    // SAFETY: DuplicateTokenEx succeeded and transfers this new primary token handle.
+    Ok(unsafe { OwnedHandle::from_raw_handle(primary) })
+}
+
+/// Ask the running unelevated Explorer desktop shell to launch `executable`.
+/// This avoids Secondary Logon (`seclogon`) dependencies and brings the new GUI
+/// window cleanly to the foreground with the user's normal desktop token.
+pub fn spawn_via_desktop_shell(executable: &Path) -> Result<()> {
+    use windows::{
+        Win32::{
+            System::{
+                Com::{
+                    CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance,
+                    CoInitializeEx, CoUninitialize, IDispatch, IServiceProvider,
+                },
+                Variant::VARIANT,
+            },
+            UI::Shell::{
+                CSIDL_DESKTOP, IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows,
+                SID_STopLevelBrowser, SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH,
+                ShellWindows,
+            },
+        },
+        core::{BSTR, Interface},
+    };
+
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                // SAFETY: Paired with a successful CoInitializeEx on this thread.
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
+    // SAFETY: Standard per-thread STA COM initialization; cleaned up by ComGuard.
+    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let _com = ComGuard(hr.is_ok());
+
+    let directory = executable.parent().context("客户端安装目录无效")?;
+    let file_wide: Vec<u16> = executable.as_os_str().encode_wide().collect();
+    let dir_wide: Vec<u16> = directory.as_os_str().encode_wide().collect();
+    let file = BSTR::from_wide(&file_wide);
+    let dir = VARIANT::from(BSTR::from_wide(&dir_wide));
+    let empty = VARIANT::from("");
+    let verb = VARIANT::from("open");
+    let show = VARIANT::from(1i32); // SW_SHOWNORMAL
+    let loc = VARIANT::from(CSIDL_DESKTOP as i32);
+    let root = VARIANT::default();
+    let mut hwnd = 0i32;
+
+    // SAFETY: COM interfaces are obtained and released via windows-core smart pointers
+    // on this STA thread; all input pointers and VARIANTs live for each synchronous call.
+    unsafe {
+        let windows: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
+        let desktop: IDispatch =
+            windows.FindWindowSW(&loc, &root, SWC_DESKTOP, &mut hwnd, SWFO_NEEDDISPATCH)?;
+        let provider: IServiceProvider = desktop.cast()?;
+        let browser: IShellBrowser = provider.QueryService(&SID_STopLevelBrowser)?;
+        let view = browser.QueryActiveShellView()?;
+        let background: IDispatch = view.GetItemObject(SVGIO_BACKGROUND)?;
+        let folder_view: IShellFolderViewDual = background.cast()?;
+        let application: IDispatch = folder_view.Application()?;
+        let shell: IShellDispatch2 = application.cast()?;
+        shell.ShellExecute(&file, &empty, &dir, &verb, &show)?;
+    }
+    Ok(())
+}
+
 fn ordinary_token() -> Result<OwnedHandle> {
     // SAFETY: This parameterless query returns a borrowed window handle.
     let shell = unsafe { GetShellWindow() };
-    let token = if shell.is_null() {
+    let source = if shell.is_null() {
         // SAFETY: The current-process pseudo handle is borrowed, never closed.
-        let current = process_token(unsafe { GetCurrentProcess() })?;
+        let current = process_token(unsafe { GetCurrentProcess() }, TOKEN_QUERY)?;
         // SAFETY: This FFI output struct permits all-zero initialization.
         let mut linked: TOKEN_LINKED_TOKEN = unsafe { std::mem::zeroed() };
         let mut count = 0;
@@ -162,8 +249,9 @@ fn ordinary_token() -> Result<OwnedHandle> {
         );
         // SAFETY: OpenProcess returned a nonnull, uniquely owned real handle.
         let process = unsafe { OwnedHandle::from_raw_handle(process) };
-        process_token(process.as_raw_handle())?
+        process_token(process.as_raw_handle(), TOKEN_QUERY | TOKEN_DUPLICATE)?
     };
+    let token = duplicate_primary_token(source.as_raw_handle())?;
     // SAFETY: TOKEN_ELEVATION is an integer-only FFI output struct.
     let mut elevation: TOKEN_ELEVATION = unsafe { std::mem::zeroed() };
     let mut count = 0;
@@ -260,7 +348,10 @@ pub fn spawn_desktop(
         ordinary_token()?
     } else {
         // SAFETY: This pseudo handle is borrowed only for the token query.
-        process_token(unsafe { GetCurrentProcess() })?
+        process_token(
+            unsafe { GetCurrentProcess() },
+            TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY,
+        )?
     };
     let environment = user_environment(token.as_raw_handle(), data_dir)?;
     let mut line = Vec::new();
@@ -287,7 +378,7 @@ pub fn spawn_desktop(
         if elevated {
             CreateProcessWithTokenW(
                 token.as_raw_handle(),
-                LOGON_WITH_PROFILE,
+                0,
                 application.as_ptr(),
                 line.as_mut_ptr(),
                 CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
@@ -415,7 +506,11 @@ mod tests {
 
     #[test]
     fn desktop_environment_uses_only_the_explicit_data_directory() {
-        let token = process_token(unsafe { GetCurrentProcess() }).unwrap();
+        let token = process_token(
+            unsafe { GetCurrentProcess() },
+            TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY,
+        )
+        .unwrap();
         let path = std::env::current_dir().unwrap().join("用户 数据");
         let block = user_environment(token.as_raw_handle(), Some(&path)).unwrap();
         let entries: Vec<_> = block
@@ -491,7 +586,11 @@ mod tests {
 
     #[test]
     fn installer_launch_creates_writable_state_with_an_ordinary_identity() {
-        let current = process_token(unsafe { GetCurrentProcess() }).unwrap();
+        let current = process_token(
+            unsafe { GetCurrentProcess() },
+            TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY,
+        )
+        .unwrap();
         let token = if super::super::is_elevated() {
             match ordinary_token() {
                 Ok(token) => token,

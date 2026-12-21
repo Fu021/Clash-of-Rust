@@ -10,6 +10,9 @@ const KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settin
 pub fn launch_after_install() -> Result<()> {
     let executable = std::env::current_exe()?;
     anyhow::ensure!(installed_executable(&executable)?, "请从已安装的客户端启动");
+    if is_elevated() && super::windows_process::spawn_via_desktop_shell(&executable).is_ok() {
+        return Ok(());
+    }
     super::windows_process::spawn_desktop(&executable, &[], None)?;
     Ok(())
 }

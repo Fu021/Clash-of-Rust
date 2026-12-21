@@ -208,6 +208,8 @@ pub struct Settings {
     pub language: LanguagePreference,
     pub accent_color: AccentColor,
     pub text_scale: u16,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hardware_acceleration: bool,
     pub tray_speed: bool,
     pub update_prereleases: bool,
     pub update_check_interval_minutes: u32,
@@ -261,6 +263,7 @@ impl Default for Settings {
             language: LanguagePreference::default(),
             accent_color: AccentColor::default(),
             text_scale: 100,
+            hardware_acceleration: false,
             tray_speed: false,
             update_prereleases: false,
             update_check_interval_minutes: 60,
@@ -298,6 +301,7 @@ impl Settings {
         proposed.language = self.language;
         proposed.accent_color = self.accent_color;
         proposed.text_scale = self.text_scale;
+        proposed.hardware_acceleration = self.hardware_acceleration;
         proposed.tray_speed = self.tray_speed;
         proposed.node_sort = self.node_sort;
         proposed.proxy_groups_paginated = self.proxy_groups_paginated;
@@ -1086,6 +1090,7 @@ mod tests {
         appearance.language = LanguagePreference::English;
         appearance.accent_color = AccentColor::Blue;
         appearance.text_scale = 125;
+        appearance.hardware_acceleration = true;
         appearance.tray_speed = true;
         appearance.node_sort = crate::proxy_order::NodeSort::LatencyAscending;
         appearance.proxy_groups_paginated = true;
@@ -1321,6 +1326,7 @@ mod tests {
         assert!(old.theme_mode.is_none());
         assert_eq!(old.accent_color, AccentColor::Teal);
         assert_eq!(old.text_scale, 100);
+        assert!(!old.hardware_acceleration);
         assert!(!old.tray_speed);
         for scale in [0, 79, 151, u16::MAX] {
             assert!(

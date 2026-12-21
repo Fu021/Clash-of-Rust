@@ -90,7 +90,7 @@ impl<T: Clone> List<T> {
 }
 include!(concat!(env!("OUT_DIR"), "/contract.rs"));
 
-pub const PROTOCOL: u32 = 31;
+pub const PROTOCOL: u32 = 32;
 pub const LIMIT: usize = 8 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Size {
@@ -149,6 +149,7 @@ pub enum HostPacket {
         id: u64,
         size: Size,
         visible: bool,
+        hardware_acceleration: bool,
         view: Option<ViewState>,
         frame: Frame,
         view_ready: bool,
@@ -190,6 +191,7 @@ pub enum UiEvent {
         id: i32,
         action: Option<String>,
     },
+    RendererUnavailable(String),
     Error(String),
 }
 pub fn encode<T: Serialize>(value: &T) -> io::Result<Vec<u8>> {

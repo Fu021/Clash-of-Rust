@@ -4,6 +4,7 @@ Unicode true
 !include "x64.nsh"
 !include "FileFunc.nsh"
 !include "nsDialogs.nsh"
+!include "WinMessages.nsh"
 
 !ifdef NSIS_WIN32_MAKENSIS
   !define COMPILER_PATH_SEPARATOR "\"
@@ -245,11 +246,76 @@ Function LaunchClient
 FunctionEnd
 
 Function ShowCliPathOption
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  Push $8
+  Push $9
   ${NSD_SetState} $mui.FinishPage.Run ${BST_CHECKED}
   ${NSD_CreateCheckbox} 120u 130u 195u 14u "$(InstallerAddCliPath)"
   Pop $CliPathCheckbox
-  SetCtlColors $CliPathCheckbox "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
+  SendMessage $mui.FinishPage.Run ${WM_GETFONT} 0 0 $0
+  ${If} $0 != 0
+    SendMessage $CliPathCheckbox ${WM_SETFONT} $0 1
+  ${EndIf}
+  SetCtlColors $CliPathCheckbox "" "${MUI_BGCOLOR}"
   ${NSD_SetState} $CliPathCheckbox $CliPathSelected
+
+  ; Align all three finish-page checkboxes to one consistent left edge, height,
+  ; and vertical step based on the actual DPI-scaled MUI2 checkbox geometry.
+  System::Call 'user32::GetParent(p $mui.FinishPage.Run) p.r0'
+  ${If} $0 != 0
+    System::Call '*(i 0, i 0, i 0, i 0) p.r1'
+    System::Call 'user32::GetWindowRect(p $mui.FinishPage.Run, p r1)'
+    System::Call 'user32::MapWindowPoints(p 0, p r0, p r1, i 2)'
+    System::Call '*$1(i .r2, i .r3, i .r4, i .r5)'
+    IntOp $6 $4 - $2 ; width
+    IntOp $7 $5 - $3 ; run height
+
+    System::Call 'user32::GetWindowRect(p $mui.FinishPage.ShowReadme, p r1)'
+    System::Call 'user32::MapWindowPoints(p 0, p r0, p r1, i 2)'
+    System::Call '*$1(i .r8, i .r4, i .r9, i .r5)'
+    IntOp $8 $5 - $4 ; readme height
+    ${If} $8 > $7
+      StrCpy $7 $8
+    ${EndIf}
+
+    System::Call 'user32::GetWindowRect(p $CliPathCheckbox, p r1)'
+    System::Call 'user32::MapWindowPoints(p 0, p r0, p r1, i 2)'
+    System::Call '*$1(i .r8, i .r9, i .r5, i .r5)'
+    IntOp $9 $5 - $9 ; cli height
+    ${If} $9 > $7
+      StrCpy $7 $9
+    ${EndIf}
+
+    IntOp $8 $4 - $3 ; existing vertical step
+    IntOp $9 $7 + 6
+    ${If} $8 < $9
+      StrCpy $8 $9
+    ${EndIf}
+
+    System::Call 'user32::SetWindowPos(p $mui.FinishPage.Run, p 0, i r2, i r3, i r6, i r7, i 0x14)'
+    IntOp $4 $3 + $8
+    System::Call 'user32::SetWindowPos(p $mui.FinishPage.ShowReadme, p 0, i r2, i r4, i r6, i r7, i 0x14)'
+    IntOp $5 $4 + $8
+    System::Call 'user32::SetWindowPos(p $CliPathCheckbox, p 0, i r2, i r5, i r6, i r7, i 0x14)'
+    System::Free $1
+  ${EndIf}
+  Pop $9
+  Pop $8
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
 FunctionEnd
 
 Function SaveCliPathOption
