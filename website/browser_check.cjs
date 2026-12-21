@@ -601,6 +601,7 @@ async function checkThemes(origin) {
 
 async function checkPostalAppearance(origin) {
   const decodedSource = locator => locator.evaluate(async image => {
+    image.loading = "eager";
     await image.decode();
     return image.currentSrc;
   });
