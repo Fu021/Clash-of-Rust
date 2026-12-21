@@ -34,7 +34,7 @@ cor ui --demo</pre>
       <dl class="facts">
         <div class="sleepers"><dt>1 · Home</dt><dd>Core and backend state, profile, reference chain, protection, rates and connection count.</dd></div>
         <div class="sleepers"><dt>2 · Nodes</dt><dd>Find groups and nodes, read latency and confirm a manual selection.</dd></div>
-        <div class="sleepers"><dt>3 · Subscriptions</dt><dd>View saved profiles and choose the current profile.</dd></div>
+        <div class="sleepers"><dt>3 · Subscriptions</dt><dd>View saved profiles, switch the active profile, and add, edit, update, delete or inspect YAML directly.</dd></div>
         <div class="sleepers"><dt>4 · Connections</dt><dd>Filter active connections, inspect details and request closure.</dd></div>
         <div class="sleepers"><dt>5 · Rules</dt><dd>View profile, custom and shortcut rules, and manage supported entries.</dd></div>
         <div class="sleepers"><dt>6 · Network</dt><dd>Choose an on-demand tool, enter its target and read the result.</dd></div>
@@ -47,7 +47,7 @@ cor ui --demo</pre>
       <h2>Node selection</h2>
       <p>Press <kbd>2</kbd>, find and open a manual policy group, choose a member and confirm again. Spaces, emoji and punctuation are preserved. Automatic groups show the core's choice and cannot be manually assigned a member.</p>
       <p>Profiles, membership and protection are rechecked before submission. Choosing AUTO in a parent manual group does not become invalid just because AUTO changes its internal node.</p>
-      <p>Press <kbd>s</kbd> to cycle through name, ascending latency and descending latency. The page shows the mode actually saved by the backend and keeps the selected node during refresh and filtering.</p>
+      <p>Press <kbd>s</kbd> to cycle through configuration order (Default), name, ascending latency and descending latency. The page shows the mode actually saved by the backend and keeps the selected node during refresh and filtering.</p>
     </section>
     <section id="connections">
       <h2>Connection details</h2>
@@ -65,10 +65,10 @@ cor ui --demo</pre>
     <section id="settings">
       <h2>Settings forms</h2>
       <p>Press <kbd>7</kbd> to inspect settings. Drafts are submitted only after confirmation. Cancelling a field restores its previous value; leaving the form discards drafts. The backend still validates ranges, permission and current state.</p>
-      <p>Ports, DNS/Fake-IP, IPv6, UDP, update channels and intervals, and run mode have switches, choices or editors. Use <kbd>Enter</kbd>, Space or arrow keys to choose, then move down to Save settings and confirm. Ordinary settings save inside TUI and read back the result; failures keep drafts. Proxy and protection authorization still uses the normal terminal. GUI accent, font and tray preferences stay outside common terminal settings; advanced commands remain available.</p>
+      <p>Ports, DNS/Fake-IP, IPv6, UDP, desktop hardware acceleration, update channels and intervals, and run mode have switches, choices or editors. Use <kbd>Enter</kbd>, Space or arrow keys to choose, then move down to Save settings and confirm. Ordinary settings save inside TUI and read back the result; if desktop GPU rendering fails, disable Desktop hardware acceleration under Settings → General. Proxy and protection authorization still uses the normal terminal.</p>
       <p>Press <kbd>g</kbd> in Settings to see the website guide address in the current language.</p>
       <h3 id="yaml-override">Subscriptions and global YAML override</h3>
-      <p>Press <kbd>3</kbd> to choose and save the current profile, or <kbd>5</kbd> to view rules and open shortcut rule management. Shortcuts already included by the profile cannot be added again. Use Commands to change a profile's name or source address or to manage custom rules.</p>
+      <p>Press <kbd>3</kbd> to choose and save the current profile, or press <kbd>a</kbd> to add, <kbd>e</kbd> to edit, <kbd>u</kbd> to update and <kbd>x</kbd> to delete. Press <kbd>5</kbd> to view rules and open shortcut rule management; shortcuts already included by the profile cannot be added again.</p>
       <p>In Subscriptions, select a profile and press <kbd>s</kbd> for original or runtime YAML. Press <kbd>o</kbd> in Subscriptions or Rules to open the global override editor.</p>
       <p>Use your terminal's paste shortcut for multiline text and <kbd>Tab</kbd> to insert four spaces. Press <kbd>Ctrl+Z</kbd> to undo, <kbd>Ctrl+Y</kbd> to copy the entire draft (requires OSC 52), <kbd>Ctrl+K</kbd> to validate, <kbd>Ctrl+E</kbd> to toggle the draft's enabled state, and <kbd>Ctrl+S</kbd> to apply and return. With unapplied changes, <kbd>Esc</kbd> asks whether to discard them.</p>
     </section>

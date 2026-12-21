@@ -1,27 +1,56 @@
 {
-  "checked": "2026-12-06",
+  "checked": "2026-12-21",
   "series": "0.7",
   "downloads": {
     "stable": {
-      "tag": "v0.7.5",
-      "published": "2026-12-06T16:00:27Z",
+      "tag": "v0.7.6",
+      "published": "2026-12-21T11:32:15Z",
       "sizes": {
-        "windows-x64-setup.exe": 53240989,
-        "windows-arm64-setup.exe": 49345109,
-        "linux-amd64.deb": 54865248,
-        "linux-arm64.deb": 50885332,
-        "linux-x86_64.rpm": 82894637,
-        "linux-aarch64.rpm": 78112705,
-        "linux-x86_64.pkg.tar.zst": 80675913,
-        "macos-arm64.dmg": 59683426,
-        "macos-x64.dmg": 64825309,
-        "android-arm64.apk": 70724307,
-        "android-armv7.apk": 69126871,
-        "android-x64.apk": 73644749
+        "windows-x64-setup.exe": 54292269,
+        "windows-arm64-setup.exe": 50404027,
+        "linux-amd64.deb": 55918840,
+        "linux-arm64.deb": 51711464,
+        "linux-x86_64.rpm": 84715981,
+        "linux-aarch64.rpm": 79784603,
+        "linux-x86_64.pkg.tar.zst": 82286191,
+        "macos-arm64.dmg": 60929349,
+        "macos-x64.dmg": 66246351,
+        "android-arm64.apk": 71256787,
+        "android-armv7.apk": 69565143,
+        "android-x64.apk": 74205901
       }
     }
   },
   "releases": [
+    {
+      "version": "0.7.6", "channel": "stable", "date": "2026-12-21",
+      "en": {
+        "title": "Optional hardware acceleration, smoother latency checks and refreshed installers",
+        "highlights": [
+          "Added an optional Hardware acceleration toggle under Appearance in desktop Settings (off by default). If the GPU environment is unsupported, the client warns, turns the option off and falls back to software rendering; cor config set hardware_acceleration false and cor ui can also reset it. High-DPI slow scrolling and shadow rendering are smoother.",
+          "Node, group and test-all latency checks stream results as each node completes, with shared concurrency, deduplication and single-retry handling on transient timeouts. Proxy pages pin and auto-expand groups along the active chain separately from manual toggles, and add a Default sort preserving configuration order across GUI, CLI and TUI.",
+          "Aligned non-platform wording and Settings layout between desktop and Android, hid pagination on single-page lists, fixed Android rule pagination and tablet layouts, and added Christmas and custom themes. The TUI Subscriptions page now supports adding, editing, updating and deleting profiles directly.",
+          "Updated the bundled core to mihomo v1.19.35. Client-managed DNS favors IPv4 for common WeChat domains without disabling IPv6 globally, and global YAML overrides can exclude selected subnets from desktop TUN and Android VPN.",
+          "Desktop status refreshes reuse core connections with backoff, diagnostic and log exports let you choose the save location, and diagnostics record core lifecycle events, recent task history and sanitized abnormal log categories. New profiles default to hourly update and subscription checks.",
+          "The Windows installer adds a startup language chooser following the system language, launches the client directly as the ordinary user on completion, aligns all three finish-page checkboxes and removes garbled first-line log output. Linux first installs try to open in the desktop session, and macOS includes Install and Open.command."
+        ],
+        "known": "Diagnostic task history lives in the running process; export before quitting or stopping the backend when troubleshooting intermittent issues. Quit the previous macOS app before replacing it by drag-and-drop.",
+        "summary": "Optional desktop hardware acceleration, streaming latency checks, mihomo v1.19.35, global TUN subnet exclusions and improved installers."
+      },
+      "zh": {
+        "title": "桌面可选硬件加速、流式测速与全平台安装改进",
+        "highlights": [
+          "桌面设置页“外观”新增可选“硬件加速”开关（默认关闭）。图形环境不支持时自动提示、关闭并回退软件渲染，也可通过 cor config set hardware_acceleration false 或 cor ui 还原。同步优化软件渲染阴影与高缩放慢速滚动流畅度。",
+          "桌面与 Android 节点、策略组及全部测速改为流式回显，改进共享并发、去重与单次超时重试。代理页按当前生效链路置顶并自动展开策略组（与手动展开/折叠互不干扰），跨端新增保留配置原序的“默认”排序。",
+          "统一桌面与 Android 非平台差异的文案与设置页排版，单页列表自动隐藏翻页栏，修复 Android 规则页翻页与平板布局，新增圣诞与自定义主题。TUI 订阅页支持直接新增、编辑、更新和删除订阅。",
+          "内置内核更新至 mihomo v1.19.35。启用客户端管理 DNS 时，微信常用域名优先按 IPv4 解析而无需全局关闭 IPv6；全局 YAML 覆写支持为桌面 TUN 和 Android VPN 排除指定网段。",
+          "桌面状态刷新复用控制连接并退避重复错误，导出诊断、日志与地区报告可自选保存位置，诊断报告新增内核生命周期、最近任务历史及异常日志分类。新配置默认每小时检查更新与刷新订阅。",
+          "Windows 安装包新增跟随系统语言的启动语言选择、修复勾选“立即启动”直接打开主窗口、对齐完成页三项复选框并消除安装/卸载日志乱码；Linux 首次安装尝试自动打开，macOS 提供 Install and Open.command。"
+        ],
+        "known": "诊断中的任务历史保存在当前进程中，排查偶发问题请在退出应用或停止后台前导出；macOS 拖拽覆盖旧版前请先退出旧客户端。",
+        "summary": "桌面可选硬件加速、流式测速、mihomo v1.19.35、全局覆写排除网段与安装体验改进。"
+      }
+    },
     {
       "version": "0.7.5", "channel": "stable", "date": "2026-12-06",
       "en": {

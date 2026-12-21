@@ -93,7 +93,7 @@ cor claude watch</pre>
 cor config set theme_mode dark
 cor config set subscription_update_interval_minutes 720
 cor config set update_check_interval_minutes 0</pre>
-      <p>订阅和更新间隔单位为分钟，0 关闭，默认 360，最大 10080。纯 CLI 后台不额外启动软件自动检查任务。字段清单与可写范围由 <code>cor help config set</code> 提供；修改仍经共享校验。</p>
+      <p>订阅和更新间隔单位为分钟，0 关闭，新配置默认 60，最大 10080（已有配置保持原值）。纯 CLI 后台不额外启动软件自动检查任务。桌面渲染异常时可用 <code>cor config set hardware_acceleration false</code> 关闭硬件加速。字段清单与可写范围由 <code>cor help config set</code> 提供；修改仍经共享校验。</p>
       <pre class="term" aria-label="校验并导出运行配置">cor config check
 cor config effective --output effective.yaml</pre>
       <p><code>check</code> 校验实际合并配置，<code>effective</code> 导出包含覆盖项的运行 YAML，默认移除凭据；不会改写原订阅。完整敏感内容仅在显式使用 <code>--show-secrets</code> 时提供。</p>
@@ -110,7 +110,7 @@ cor update install
 cor update status
 cor geo status
 cor geo update</pre>
-      <p>默认只检查正式版。<code>cor config set update_prereleases true</code> 可纳入更高版本的预发布。预发布查询失败时仍可显示已找到的正式版更新。确认前显示实际目标，目标为预发布时会给出提示。安装与 Geo 都先校验，失败保留恢复信息。</p>
+      <p>默认只检查正式版。<code>cor config set update_prereleases true</code> 可纳入更高版本的预发布。开启预发布且列表暂不可用时会提示检查未完成，避免先推荐旧正式版。确认前显示实际目标，目标为预发布时会给出提示。安装与 Geo 都先校验，失败保留恢复信息。</p>
       <p>Linux 的 DEB 和官方 Arch 包在 GUI 未运行时可在当前终端授权并等待安装，分别使用 <code>dpkg</code> 和 <code>pacman -U</code>。安装成功后启动后台和内核，失败则恢复原状态。加 <code>--no-start</code> 可保留原内核开关状态。Fedora 和 openSUSE 的 RPM 分别使用 DNF 和 Zypper 更新。</p>
       <p>通过图形安装助手更新时，用 <code>cor update status</code> 查看最终结果。无人值守可用 <code>cor update download --output FILE</code> 下载支持的安装包后交管理员安装，按平台选择文件名和扩展名。慢网可用 <code>--timeout N</code> 延长等待，默认 300 秒、最大 3600。</p>
     </section>

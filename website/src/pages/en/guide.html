@@ -22,12 +22,12 @@
       <p>Search by name or source, choose a grid or list, and switch between showing all profiles and pagination. On phones, editing, updating and removing profiles are in the details. See <a href="#settings">schedules</a> for automatic updates. Claude protection pauses subscription changes and updates.</p>
       <p>Choose Subscription source in the profile details to view original or runtime YAML. The runtime view shows whether the core has applied the configuration or the app is previewing it from saved settings. Use the eye icon to hide recognized credentials before sharing or taking a screenshot.</p>
       <h3 id="yaml-override">Global YAML override</h3>
-      <p>Open Global override in Subscriptions to share rule providers and prepend or append rules across profiles. Turn on the override, validate the draft and apply it. Once enabled, it also appears in Rules. Refreshing a subscription reapplies the override and preserves custom rules saved for that subscription in Rules. Claude protection makes the override read-only.</p>
+      <p>Open Global override in Subscriptions to share rule providers, prepend or append rules, and exclude subnets from desktop TUN or Android VPN across profiles. Turn on the override, validate the draft and apply it. Once enabled, it also appears in Rules. Refreshing a subscription reapplies the override and preserves custom rules saved for that subscription in Rules. Claude protection makes the override read-only.</p>
       <p>The editor supports multiline paste, search and undo. <kbd>Tab</kbd> inserts four spaces. On desktop, open a temporary copy in your default YAML app from the toolbar. After saving there, switch back to the built-in editor or apply and close. Applying successfully or confirming discard removes the copy. <a href="{{docs}}/subscriptions.md#全局-yaml-覆写">YAML example ↗</a></p>
     </section>
     <section id="modes">
       <h2>Nodes and modes</h2>
-      <p>Search and test nodes in Proxies, using a grid or compact list. On desktop, show all proxy groups or page through them. You choose members of manual groups while the core handles automatic groups such as AUTO. Details show node information and available actions.</p>
+      <p>Search and test nodes in Proxies, using a grid or compact list and sorting by configuration order (Default), name or latency. Active-chain groups pin and expand automatically without overriding manual toggles; desktop can test all nodes at once and hides pagination on single-page lists. Latency results stream in as each node completes.</p>
       <p>On desktop and Android, changing pages scrolls to the top of the current list so the first item is immediately visible.</p>
       <div class="table-scroll"><table class="plain"><thead><tr><th>Mode</th><th>Exit selection</th></tr></thead><tbody><tr><th>Rule</th><td>Matches each connection against ordered rules; groups may lead to other groups.</td></tr><tr><th>Global</th><td>Uses the GLOBAL policy group.</td></tr><tr><th>Direct</th><td>Bypasses proxy nodes.</td></tr></tbody></table></div>
       {{shot:nodes}}
@@ -61,7 +61,7 @@
       <h2>Checks and tools</h2>
       <p>IP check shows exit addresses, service reachability and confirmed per-service exits. Cards stack independently in each column, with fewer columns on narrow screens or at larger text sizes. Claude check groups region, DNS and configuration clues by topic. Network diagnostics checks websites, DNS, TLS and actual exits. On Android phones, these pages are usually under Tools.</p>
       {{shot:network}}
-      <p>Tools run on demand and keep only the current result; leaving cancels and clears it. An HTTP response does not prove login works. Inputs, options, report states and protection limits are in the <a href="tools.html">network tools manual</a>.</p>
+      <p>Tools run on demand; leaving the page keeps completed results and cancels checks in progress. An HTTP response does not prove login works. Inputs, options, report states and protection limits are in the <a href="tools.html">network tools manual</a>.</p>
     </section>
     <section id="protection">
       <h2>Claude protection</h2>
@@ -72,16 +72,16 @@
     </section>
     <section id="settings">
       <h2>Settings and schedules</h2>
-      <p>In Settings, choose System, Simplified Chinese or English. The interface switches as soon as you save. Appearance offers theme, accent and font size, with window and tray options on desktop. Network includes ports, IPv6, UDP, DNS and Fake-IP. Check the result shown by the app after making a change.</p>
+      <p>In Settings, choose System, Simplified Chinese or English. The interface switches as soon as you save. Appearance offers light, dark and custom themes, accent, font size and an optional desktop Hardware acceleration switch (off by default; automatically warns and falls back to software rendering if unsupported, and can also be reset via <code>cor config set hardware_acceleration false</code> or <code>cor ui</code>). Window and tray options apply to desktop; Network includes ports, IPv6, UDP, DNS and Fake-IP.</p>
       <p>Choose User guide at the top of Settings to open the website manual in the current language.</p>
-      <p>Subscription updates and software checks have separate schedules in minutes. Both default to 360, accept up to 10080 and use 0 to turn off automatic checks. A manual software check resets its timer. Protection pauses the relevant schedules.</p>
+      <p>Subscription updates and software checks have separate schedules in minutes. New profiles default to 60 (existing settings stay intact), accept up to 10080 and use 0 to turn off automatic checks. A manual software check resets its timer. Protection pauses the relevant schedules.</p>
       <p>Fake-IP exclusions have a dedicated editor and do not require changing the original profile. Phones, tablets and desktops share fields where possible; compact screens move actions into details.</p>
-      <p>With DNS override enabled, the client keeps the upstream resolvers and policies from subscriptions with DNS enabled. It supplies default resolvers when DNS is disabled or missing. The runtime configuration also adds port <code>53</code> to bare IP addresses in <code>tun.dns-hijack</code>. Compare the original and runtime YAML in Subscription source.</p>
+      <p>With DNS override enabled, the client keeps upstream resolvers and policies from subscriptions with DNS enabled, supplies default resolvers when missing, and favors IPv4 for common WeChat domains without disabling IPv6 globally. The runtime configuration also adds port <code>53</code> to bare IP addresses in <code>tun.dns-hijack</code>. Compare the original and runtime YAML in Subscription source.</p>
     </section>
     <section id="updates">
       <h2>Updates and autostart</h2>
       <p>Settings → Update checks stable releases by default. Include prereleases adds newer previews. Installers are verified with SHA256. Android also requires system confirmation and cannot install a lower version as a normal update.</p>
-      <p>If the prerelease check fails, the client still shows any stable update it found. If an older client cannot check for updates, get the installer from the <a href="download.html">download page</a>.</p>
+      <p>With prereleases enabled, an unavailable prerelease list reports an incomplete check instead of offering an older stable release first. If an older client cannot check for updates, get the installer from the <a href="download.html">download page</a>.</p>
       <p>The official Arch package can download and install updates from the app. Fedora and openSUSE use their package managers for RPM updates.</p>
       <p>Geo updates validate the full set before replacing it and keep the existing data on failure. On cold startup after an upgrade, the app compares upstream publication times and prefers the newer verified set. While Claude protection is active or Android protection recovery is incomplete, valid local data stays in place. The app can still repair missing or damaged local data from a valid bundled set. Follow recovery prompts for download, permission or installation errors, or <a href="download.html">download manually</a>. Keep your configuration.</p>
       <p>Desktop Background autostart logs in with the window closed. If the tray remains unavailable after waiting, a window opens to explain. CLI user services are an alternative; choose one autostart method. Android's foreground VPN service is separate from desktop login autostart.</p>
@@ -89,7 +89,7 @@
     <section id="trouble">
       <h2>Errors and recovery</h2>
       <p>Ordinary notices dismiss automatically. Recoverable warnings offer retry or export; serious errors explain blockers. Claude protection alerts are separate. Dismissing a message does not fix its cause.</p>
-      <p>Export diagnostics from Logs or an error prompt and record the time and steps. Nothing uploads automatically. Review domains and IPs before sharing, and preserve evidence if the core fails to start.</p>
+      <p>Export diagnostics or logs to a chosen location from Logs or an error prompt; reports include recent task history, core lifecycle events and unexpected-exit clues. Nothing uploads automatically. Review domains and IPs before sharing, and preserve evidence if the core fails to start.</p>
       <p>For websites, use the <a href="tools.html#check">website check</a>; for installation, read <a href="download.html#questions">common questions</a>. Without a window, use <a href="cli.html#diagnostics">CLI diagnostics</a>.</p>
     </section>
     <section id="other">

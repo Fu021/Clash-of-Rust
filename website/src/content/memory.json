@@ -1,9 +1,9 @@
 {
-  "version": "0.7.5",
-  "run": "47666287682",
-  "cli": {"client": "13.02", "total": "56.35"},
-  "tray": {"client": "19.21", "total": "67.35"},
-  "gui": {"client": "48.70", "total": "97.00"},
-  "tui": {"client": "15.72", "total": "59.08"},
-  "tui-exit": {"client": "13.73", "total": "60.32"}
+  "version": "0.7.6",
+  "run": "50785949156",
+  "cli": {"client": "14.24", "total": "57.96"},
+  "tray": {"client": "20.50", "total": "70.72"},
+  "gui": {"client": "51.30", "total": "102.10"},
+  "tui": {"client": "17.08", "total": "60.87"},
+  "tui-exit": {"client": "14.72", "total": "61.79"}
 }

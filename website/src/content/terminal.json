@@ -21,14 +21,14 @@
         },
         {
           "text": "  ───────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  首页 · Enter 操作，修改前确认",
           "tone": "accent"
         },
         {
-          "text": "  内核运行中 · CLI 后台 · 0.7.5",
+          "text": "  内核运行中 · CLI 后台 · 0.7.6",
           "tone": "accent"
         },
         {
@@ -37,14 +37,14 @@
         },
         {
           "text": "  参考线路：Proxy → Demo node",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  › 停止内核",
           "tone": "selected"
         },
         {
-          "text": "    语言/language · 跟随系统",
+          "text": "    语言/language · 简体中文",
           "tone": "plain"
         },
         {
@@ -109,23 +109,23 @@
         },
         {
           "text": "───────────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "退出界面保留后台和代理",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "↑↓ 选择 · Enter 操作 · r 刷新 · q 退出",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
-          "text": "v0.7.5 · 本机后台 · 每秒采样，变化时绘制",
-          "tone": "plain"
+          "text": "v0.7.6 · 本机后台 · 每秒采样，变化时绘制",
+          "tone": "muted"
         }
       ],
-      "version": "0.7.5",
-      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2"
+      "version": "0.7.6",
+      "commit": "3ffaa25b785a5666921eeaf43093b96ee808876b"
     },
     "network": {
       "source": "actual-cor-pty",
@@ -148,7 +148,7 @@
         },
         {
           "text": "  ───────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  网站检查  1/12",
@@ -160,19 +160,19 @@
         },
         {
           "text": "  参数：默认检查",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  快速定位解析、响应和实际命中规则；详细分析使用专项工具",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "",
           "tone": "plain"
         },
         {
-          "text": "",
-          "tone": "plain"
+          "text": "  d 诊断 · l 日志",
+          "tone": "accent"
         },
         {
           "text": "",
@@ -236,23 +236,23 @@
         },
         {
           "text": "───────────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "退出界面保留后台和代理",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "←→ 切换工具 · o 参数 · e 导出 · / 输入 · Enter 检查 · ↑↓ 结果 · Esc 取消 · q 退出",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
-          "text": "v0.7.5 · 本机后台 · 每秒采样，变化时绘制",
-          "tone": "plain"
+          "text": "v0.7.6 · 本机后台 · 每秒采样，变化时绘制",
+          "tone": "muted"
         }
       ],
-      "version": "0.7.5",
-      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2"
+      "version": "0.7.6",
+      "commit": "3ffaa25b785a5666921eeaf43093b96ee808876b"
     }
   },
   "en": {
@@ -277,14 +277,14 @@
         },
         {
           "text": "  ───────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  Home · Enter to act, then confirm changes",
           "tone": "accent"
         },
         {
-          "text": "  Core running · CLI backend · 0.7.5",
+          "text": "  Core running · CLI backend · 0.7.6",
           "tone": "accent"
         },
         {
@@ -293,14 +293,14 @@
         },
         {
           "text": "  Reference route: Proxy → Demo node",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  › Stop core",
           "tone": "selected"
         },
         {
-          "text": "    Language/语言 · Follow system",
+          "text": "    Language/语言 · English",
           "tone": "plain"
         },
         {
@@ -312,7 +312,7 @@
           "tone": "plain"
         },
         {
-          "text": "    Active subscription · Example subscription",
+          "text": "    Active subscription · Demo profile",
           "tone": "plain"
         },
         {
@@ -365,23 +365,23 @@
         },
         {
           "text": "───────────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "Quitting keeps the background and proxy running",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "↑↓ select · Enter action · r refresh · q quit",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
-          "text": "v0.7.5 · Local backend · samples every second; redraws on change",
-          "tone": "plain"
+          "text": "v0.7.6 · Local backend · samples every second; redraws on change",
+          "tone": "muted"
         }
       ],
-      "version": "0.7.5",
-      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2"
+      "version": "0.7.6",
+      "commit": "3ffaa25b785a5666921eeaf43093b96ee808876b"
     },
     "network": {
       "source": "actual-cor-pty",
@@ -404,7 +404,7 @@
         },
         {
           "text": "  ───────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  Website check  1/12",
@@ -416,19 +416,19 @@
         },
         {
           "text": "  Parameters: Default check",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "  Check resolution, response, and matching rules.",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "",
           "tone": "plain"
         },
         {
-          "text": "",
-          "tone": "plain"
+          "text": "  d Diagnostics · l Logs",
+          "tone": "accent"
         },
         {
           "text": "",
@@ -492,23 +492,23 @@
         },
         {
           "text": "───────────────────────────────────────────────────────────────────────────────────────────────────",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "Quitting keeps the background and proxy running",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
           "text": "←→ tools · o options · e export · / input · Enter check · ↑↓ results · Esc cancel · q quit",
-          "tone": "plain"
+          "tone": "muted"
         },
         {
-          "text": "v0.7.5 · Local backend · samples every second; redraws on change",
-          "tone": "plain"
+          "text": "v0.7.6 · Local backend · samples every second; redraws on change",
+          "tone": "muted"
         }
       ],
-      "version": "0.7.5",
-      "commit": "d5c13ea07184863a2bc09e5f661000735d6f23d2"
+      "version": "0.7.6",
+      "commit": "3ffaa25b785a5666921eeaf43093b96ee808876b"
     }
   }
 }

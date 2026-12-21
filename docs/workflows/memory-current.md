@@ -2,6 +2,22 @@
 
 [方法与范围](memory.md) · [loop 内存分析](../loop-workflow.md#统一收尾)
 
+## 0.7.6 发布基准
+
+来源提交 `3ffaa25b` 的 [Memory Benchmark 50785949156](https://github.com/Fu021/Clash-of-Rust/actions/runs/50785949156) 完成 94 个场景（含默认软件渲染与硬件加速对照分片）。环境为 Ubuntu 22.04 x64、Xvfb/X11、Rust 1.100.1、Mihomo 1.19.35、release/light 负载与日常普通外观。以下常规规则客户端 PSS 中，前台取 10 秒内峰值，后台取约 60 秒末次读数，单位 MiB。
+
+| 场景 | 0.7.5 | 0.7.6 | 差值 |
+| --- | ---: | ---: | ---: |
+| GUI 首页 | 48.70 | 51.30 | +2.60 |
+| 直接启动到托盘 | 17.90 | 18.91 | +1.01 |
+| GUI 首次关窗 | 19.21 | 20.50 | +1.29 |
+| GUI 重开 20 次后关窗 | 20.47 | 21.74 | +1.27 |
+| 首次 TUI 首页 | 15.72 | 17.08 | +1.36 |
+| TUI 退出后 | 13.73 | 14.72 | +0.99 |
+| 纯 CLI 后台 | 13.02 | 14.24 | +1.22 |
+
+双语 README 与官网采用本次原始 JSONL 的值。默认关闭硬件加速时窗口进程零 GL/Mesa 映射；开启硬件加速对照中，未开窗托盘、首次关窗与 20 次开关关窗后的后台 PSS 与关闭时差值在 +0.09 MiB 内，关窗后窗口进程完整退出释放。Ubuntu 24.04 Intel 核显实机测得开启硬件加速小屏约 63.82 MiB PSS / 45.91 MiB DRM 显存，最大化日志页反复滚动约 76.63 MiB PSS / 102.68 MiB DRM 显存，关窗后均归零释放。
+
 ## 0.7.5 发布基准
 
 来源提交 `d5c13ea0` 的 [Memory Benchmark 47666287682](https://github.com/Fu021/Clash-of-Rust/actions/runs/47666287682) 完成 80 个场景。与 `v0.7.4` 的[同条件重测](https://github.com/Fu021/Clash-of-Rust/actions/runs/47642418251)使用相同的 Ubuntu 22.04 x64、Xvfb/X11、Rust、release/light 负载、Mihomo 和 Geo 摘要。两轮运行使用独立 runner。以下客户端 PSS 为常规规则下的读数，前台取 10 秒内的观测峰值，后台取场景开始后约 60 秒的末次读数，单位 MiB。
