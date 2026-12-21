@@ -1429,6 +1429,7 @@ fn setting_values(key: &str) -> &'static [&'static str] {
         | "profiles_paginated" => &["false", "true"],
         "theme_mode" => &["system", "light", "dark"],
         "appearance_style" => &["automatic", "original", "christmas"],
+        "core_engine" => &["mihomo", "oxidepath"],
         "language" => LanguagePreference::TAGS,
         "accent_color" => &["teal", "blue", "purple", "rose", "amber", "slate"],
         "node_sort" | "tui_node_sort" => &[

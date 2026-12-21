@@ -145,6 +145,23 @@ pub(super) async fn execute(
         Engine::update_geo_cancellable(shared, disconnected).await?;
         return Ok(Value::Null.into());
     }
+    if matches!(&operation, Command::OxidepathUpdate) {
+        let outcome = Engine::update_oxidepath_cancellable(shared, disconnected).await?;
+        return json_payload(match outcome {
+            clash_client_core::oxidepath::UpdateOutcome::UpToDate(installed) => json!({
+                "status": "up-to-date",
+                "installed": installed,
+            }),
+            clash_client_core::oxidepath::UpdateOutcome::Installed {
+                installed,
+                previous_tag,
+            } => json!({
+                "status": "installed",
+                "installed": installed,
+                "previous_tag": previous_tag,
+            }),
+        });
+    }
     if matches!(&operation, Command::UpdateInstall) {
         return install_update(shared, disconnected, false, false, None)
             .await
@@ -384,6 +401,7 @@ pub(super) async fn execute(
         Command::ExportLogs => return json_payload(engine.export_logs()?),
         Command::RecordFailure { message } => engine.record_failure(&message),
         Command::GeoUpdate => unreachable!("handled before locking the owner"),
+        Command::OxidepathUpdate => unreachable!("handled before locking the owner"),
         Command::GeoInstall { path } => engine.install_geo(&path).await?,
         Command::GlobalOverrideDocument => {
             return json_payload(engine.global_override_document().await?);

@@ -66,6 +66,13 @@ export component Preview inherits AppWindow {
     in-out property <int> preview-protection-health <=> UiData.protection-health;
     in-out property <string> preview-protection-message <=> UiData.protection-message;
     in-out property <bool> preview-update-prereleases <=> UiData.update-prereleases;
+    in-out property <bool> preview-oxidepath-preview <=> UiData.oxidepath-preview;
+    in-out property <string> preview-core-engine <=> UiData.core-engine;
+    in-out property <string> preview-core-engine-hint <=> UiData.core-engine-hint;
+    in-out property <bool> preview-oxidepath-installed <=> UiData.oxidepath-installed;
+    in-out property <bool> preview-oxidepath-updating <=> UiData.oxidepath-updating;
+    in-out property <string> preview-oxidepath-status <=> UiData.oxidepath-status;
+    in-out property <string> preview-oxidepath-update-interval <=> UiData.oxidepath-update-interval;
     in-out property <bool> preview-sites-report <=> UiData.sites-report;
     in-out property <int> preview-claude-filter <=> UiData.claude-filter;
     function refresh-report() {

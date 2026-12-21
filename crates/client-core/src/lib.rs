@@ -31,6 +31,7 @@ pub mod network;
 pub mod network_tools;
 #[path = "detection/overview.rs"]
 pub mod overview;
+pub mod oxidepath;
 #[path = "detection/probe.rs"]
 pub mod probe;
 #[path = "storage/transaction.rs"]

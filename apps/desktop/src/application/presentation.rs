@@ -473,6 +473,52 @@ impl App {
             set_hardware_acceleration,
             self.settings.hardware_acceleration
         );
+        let oxidepath_preview = clash_client_core::config::oxidepath_preview_enabled(
+            &self.settings,
+            self.installation_root.as_deref(),
+        );
+        let effective_engine = clash_client_core::config::effective_core_engine(
+            &self.settings,
+            self.installation_root.as_deref(),
+        );
+        let oxidepath_installed = self
+            .installation_root
+            .as_deref()
+            .and_then(clash_client_core::oxidepath::installed);
+        set!(
+            get_oxidepath_preview,
+            set_oxidepath_preview,
+            oxidepath_preview
+        );
+        text!(get_core_engine, set_core_engine, effective_engine.as_str());
+        text!(
+            get_core_engine_hint,
+            set_core_engine_hint,
+            match effective_engine {
+                clash_client_core::config::CoreEngine::Mihomo => {
+                    messages::core_engine_hint_mihomo(language)
+                }
+                clash_client_core::config::CoreEngine::Oxidepath => {
+                    messages::core_engine_hint_oxidepath(language)
+                }
+            }
+        );
+        set!(
+            get_oxidepath_installed,
+            set_oxidepath_installed,
+            oxidepath_installed.is_some()
+        );
+        set!(
+            get_oxidepath_updating,
+            set_oxidepath_updating,
+            self.oxidepath_updating
+        );
+        let oxidepath_status = if let Some(root) = self.installation_root.as_deref() {
+            clash_client_core::oxidepath::status_text(root, language)
+        } else {
+            String::new()
+        };
+        text!(get_oxidepath_status, set_oxidepath_status, oxidepath_status);
         set!(get_autostart, set_autostart, self.autostart);
         set!(get_tray_speed, set_tray_speed, self.settings.tray_speed);
         text!(get_language, set_language, self.settings.language.tag());
@@ -632,6 +678,11 @@ impl App {
             get_update_interval,
             set_update_interval,
             &self.update_interval_input
+        );
+        text!(
+            get_oxidepath_update_interval,
+            set_oxidepath_update_interval,
+            &self.oxidepath_update_interval_input
         );
         text!(get_fake_ip_input, set_fake_ip_input, &self.fake_ip_input);
         text!(

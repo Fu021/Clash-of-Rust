@@ -356,7 +356,16 @@ impl App {
             Intent::SaveSubscriptionInterval => Message::SaveSubscriptionInterval,
             Intent::UpdateIntervalInput => Message::UpdateIntervalInput(a.into()),
             Intent::SaveUpdateInterval => Message::SaveUpdateInterval,
+            Intent::OxidepathUpdateIntervalInput => Message::OxidepathUpdateIntervalInput(a.into()),
+            Intent::SaveOxidepathUpdateInterval => Message::SaveOxidepathUpdateInterval,
             Intent::UpdateGeo => Message::UpdateGeo,
+            Intent::CoreEngine => {
+                let Some(engine) = clash_client_core::config::CoreEngine::parse_name(a) else {
+                    return Task::none();
+                };
+                Message::Action(Action::CoreEngine(engine))
+            }
+            Intent::UpdateOxidepath => Message::UpdateOxidepath,
             Intent::CheckUpdate => Message::CheckUpdate,
             Intent::UpdatePrereleases => Message::Action(Action::UpdatePrereleases(boolean(a))),
             Intent::InstallUpdate => Message::InstallUpdate,

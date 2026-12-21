@@ -181,5 +181,13 @@
   "test_notification": "Meow!",
   "tray_starting": "The tray is starting. The window will close when ready; close again to exit.",
   "unreachable_check_protection": "Check the Claude protection route.",
+  "action_core_engine_mihomo": "Switched to built-in mihomo core",
+  "action_core_engine_oxidepath": "Switched to Oxidepath preview core",
+  "action_oxidepath_interval_saved": "Oxidepath auto-update interval saved",
+  "core_engine_hint_mihomo": "Using bundled mihomo; switching to Oxidepath downloads the latest release automatically if missing (System Proxy / Off only)",
+  "core_engine_hint_oxidepath": "Using downloaded Oxidepath preview core (not bundled in installers; System Proxy / Off only)",
+  "oxidepath_up_to_date": "Oxidepath is already up to date ({version})",
+  "oxidepath_installed": "Downloaded and installed Oxidepath {version}",
+  "oxidepath_updated": "Updated Oxidepath to {version}",
   "unreachable_choose_node": "Choose another node; failed updates will retry using a direct connection."
 }

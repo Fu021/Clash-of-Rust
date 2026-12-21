@@ -1216,3 +1216,18 @@ msgstr "Hardware acceleration"
 
 msgid "使用 GPU 渲染以提升高刷屏滚动流畅度，驱动不兼容时自动回退软件渲染"
 msgstr "Use GPU rendering for smoother high-refresh scrolling; falls back to software rendering if unsupported"
+
+msgid "代理内核（预览）"
+msgstr "Proxy core (preview)"
+
+msgid "Oxidepath 内核"
+msgstr "Oxidepath core"
+
+msgid "更新 Oxidepath"
+msgstr "Update Oxidepath"
+
+msgid "下载 Oxidepath"
+msgstr "Download Oxidepath"
+
+msgid "Oxidepath 自动更新"
+msgstr "Auto-update Oxidepath"

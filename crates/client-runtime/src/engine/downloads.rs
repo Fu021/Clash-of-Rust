@@ -328,6 +328,85 @@ impl Engine {
         diagnostics::stage("install");
         engine.install_geo_staged(staged.path()).await
     }
+
+    pub async fn update_oxidepath_shared(
+        shared: &Arc<tokio::sync::Mutex<Self>>,
+    ) -> Result<clash_client_core::oxidepath::UpdateOutcome> {
+        Self::update_oxidepath_cancellable(shared, None).await
+    }
+
+    pub(crate) async fn update_oxidepath_cancellable(
+        shared: &Arc<tokio::sync::Mutex<Self>>,
+        mut disconnected: Option<watch::Receiver<bool>>,
+    ) -> Result<clash_client_core::oxidepath::UpdateOutcome> {
+        let remote = shared.lock().await.remote.clone();
+        if let Some(remote) = remote {
+            let value: Value = remote.request(ControlCommand::OxidepathUpdate).await?;
+            let mut engine = shared.lock().await;
+            engine.apply_meta(remote.request(ControlCommand::Meta).await?)?;
+            let installed: clash_client_core::oxidepath::InstalledOxidepath =
+                serde_json::from_value(value["installed"].clone())
+                    .context("Oxidepath 更新结果无效")?;
+            return Ok(if value["status"].as_str() == Some("up-to-date") {
+                clash_client_core::oxidepath::UpdateOutcome::UpToDate(installed)
+            } else {
+                clash_client_core::oxidepath::UpdateOutcome::Installed {
+                    installed,
+                    previous_tag: value["previous_tag"].as_str().map(str::to_owned),
+                }
+            });
+        }
+        let (mut job, root, routes) = {
+            let engine = shared.lock().await;
+            engine.settings.require_mutable()?;
+            ensure!(
+                engine.oxidepath_preview_enabled(),
+                "请先在全局覆写首行添加 # COR: PREVIEW oxidepath 并启用全局覆写"
+            );
+            let job = engine
+                .oxidepath_updates
+                .begin("Oxidepath 内核正在下载或更新，请稍候")?;
+            let port = engine.running().then_some(engine.settings.download_ports());
+            let routes = crate::network::available_routes(port, "https");
+            append(&engine.logs, "[客户端] 开始检查并下载最新 Oxidepath 内核");
+            (job, engine.store.root.clone(), routes)
+        };
+        let outcome = job
+            .download(
+                clash_client_core::oxidepath::install_latest(&root, &routes),
+                &mut disconnected,
+            )
+            .await?;
+        let mut engine = shared.lock().await;
+        job.ensure_current(&disconnected)?;
+        if let clash_client_core::oxidepath::UpdateOutcome::Installed {
+            ref installed,
+            ref previous_tag,
+        } = outcome
+        {
+            append(
+                &engine.logs,
+                match previous_tag {
+                    Some(prev) => {
+                        format!(
+                            "[客户端] Oxidepath 内核已从 {prev} 更新至 {}",
+                            installed.tag
+                        )
+                    }
+                    None => format!("[客户端] 已安装 Oxidepath 内核 {}", installed.tag),
+                },
+            );
+            if engine.effective_core_engine() == crate::config::CoreEngine::Oxidepath
+                && engine.running()
+                && let Some(state) = engine.restart_state().await?
+            {
+                engine.stop().await?;
+                engine.resume(&state).await?;
+            }
+            engine.invalidate_views();
+        }
+        Ok(outcome)
+    }
 }
 
 #[cfg(test)]

@@ -52,9 +52,11 @@ pub const READABLE_SETTINGS: &[&str] = &[
     "accent_color",
     "text_scale",
     "hardware_acceleration",
+    "core_engine",
     "tray_speed",
     "update_prereleases",
     "update_check_interval_minutes",
+    "oxidepath_update_interval_minutes",
     "dns_override",
     "fake_ip",
     "fake_ip_exclusions",
@@ -90,9 +92,11 @@ pub const MUTABLE_SETTINGS: &[&str] = &[
     "accent_color",
     "text_scale",
     "hardware_acceleration",
+    "core_engine",
     "tray_speed",
     "update_prereleases",
     "update_check_interval_minutes",
+    "oxidepath_update_interval_minutes",
     "dns_override",
     "fake_ip",
     "fake_ip_exclusions",
@@ -199,6 +203,64 @@ fn validate_fake_ip_exclusion(value: &str) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CoreEngine {
+    #[default]
+    Mihomo,
+    Oxidepath,
+}
+
+impl CoreEngine {
+    pub fn is_default(&self) -> bool {
+        *self == Self::Mihomo
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Mihomo => "mihomo",
+            Self::Oxidepath => "oxidepath",
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Mihomo => "mihomo",
+            Self::Oxidepath => "Oxidepath",
+        }
+    }
+
+    pub fn parse_name(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "mihomo" | "0" => Some(Self::Mihomo),
+            "oxidepath" | "1" => Some(Self::Oxidepath),
+            _ => None,
+        }
+    }
+}
+
+pub const OXIDEPATH_PREVIEW_FEATURE: &str = "oxidepath";
+
+pub fn oxidepath_preview_enabled(settings: &Settings, root: Option<&Path>) -> bool {
+    preview::enabled(settings, root, OXIDEPATH_PREVIEW_FEATURE)
+}
+
+pub fn effective_core_engine(settings: &Settings, root: Option<&Path>) -> CoreEngine {
+    if settings.core_engine == CoreEngine::Oxidepath && oxidepath_preview_enabled(settings, root) {
+        CoreEngine::Oxidepath
+    } else {
+        CoreEngine::Mihomo
+    }
+}
+
+fn default_oxidepath_update_interval() -> u32 {
+    60
+}
+
+fn is_default_oxidepath_update_interval(minutes: &u32) -> bool {
+    *minutes == default_oxidepath_update_interval()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -218,9 +280,16 @@ pub struct Settings {
     pub text_scale: u16,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hardware_acceleration: bool,
+    #[serde(skip_serializing_if = "CoreEngine::is_default")]
+    pub core_engine: CoreEngine,
     pub tray_speed: bool,
     pub update_prereleases: bool,
     pub update_check_interval_minutes: u32,
+    #[serde(
+        default = "default_oxidepath_update_interval",
+        skip_serializing_if = "is_default_oxidepath_update_interval"
+    )]
+    pub oxidepath_update_interval_minutes: u32,
     pub dns_override: bool,
     pub fake_ip: bool,
     pub fake_ip_exclusions: Vec<String>,
@@ -272,9 +341,11 @@ impl Default for Settings {
             accent_color: AccentColor::default(),
             text_scale: 100,
             hardware_acceleration: false,
+            core_engine: CoreEngine::Mihomo,
             tray_speed: false,
             update_prereleases: false,
             update_check_interval_minutes: 60,
+            oxidepath_update_interval_minutes: default_oxidepath_update_interval(),
             dns_override: true,
             fake_ip: true,
             fake_ip_exclusions: Vec::new(),
@@ -457,6 +528,14 @@ impl Settings {
             .entry("hardware_acceleration")
             .or_insert(serde_json::Value::Bool(self.hardware_acceleration));
         object
+            .entry("core_engine")
+            .or_insert(serde_json::to_value(self.core_engine)?);
+        object
+            .entry("oxidepath_update_interval_minutes")
+            .or_insert(serde_json::Value::from(
+                self.oxidepath_update_interval_minutes,
+            ));
+        object
             .entry("global_override_enabled")
             .or_insert(serde_json::Value::Bool(self.global_override_enabled));
         Ok(value)
@@ -525,6 +604,10 @@ impl Settings {
         ensure!(
             self.update_check_interval_minutes <= 10080,
             "更新检查间隔应为 0–10080 分钟，0 表示关闭"
+        );
+        ensure!(
+            self.oxidepath_update_interval_minutes <= 10080,
+            "Oxidepath 自动更新间隔应为 0–10080 分钟，0 表示关闭"
         );
         ensure!(
             self.subscription_update_interval_minutes <= 10080,
@@ -1140,6 +1223,8 @@ mod tests {
             ("fake_ip_disabled_defaults", json!(["example.test"])),
             ("ipv6", json!(false)),
             ("udp", json!(false)),
+            ("core_engine", json!("oxidepath")),
+            ("oxidepath_update_interval_minutes", json!(0)),
             ("claude_protection", json!(null)),
             ("delay_interval_minutes", json!(0)),
             ("subscription_update_interval_minutes", json!(0)),
@@ -1167,6 +1252,39 @@ mod tests {
     }
 
     #[test]
+    fn oxidepath_core_engine_requires_preview_directive_and_falls_back_when_disabled() {
+        let root = tempfile::tempdir().unwrap();
+        let mut settings = Settings {
+            core_engine: CoreEngine::Oxidepath,
+            ..Settings::default()
+        };
+        assert!(!oxidepath_preview_enabled(&settings, Some(root.path())));
+        assert_eq!(
+            effective_core_engine(&settings, Some(root.path())),
+            CoreEngine::Mihomo
+        );
+
+        std::fs::write(root.path().join("merge.yaml"), "# COR: PREVIEW oxidepath\n").unwrap();
+        assert_eq!(
+            effective_core_engine(&settings, Some(root.path())),
+            CoreEngine::Mihomo
+        );
+
+        settings.global_override_enabled = true;
+        assert!(oxidepath_preview_enabled(&settings, Some(root.path())));
+        assert_eq!(
+            effective_core_engine(&settings, Some(root.path())),
+            CoreEngine::Oxidepath
+        );
+
+        settings.global_override_enabled = false;
+        assert_eq!(
+            effective_core_engine(&settings, Some(root.path())),
+            CoreEngine::Mihomo
+        );
+    }
+
+    #[test]
     fn retired_reputation_key_is_ignored_and_not_saved_again() {
         let settings: Settings = serde_json::from_value(serde_json::json!({
             "ip_reputation_key": "retired-fixture",
@@ -1187,6 +1305,8 @@ mod tests {
             appearance_style: appearance::Style::Original,
             theme_pack_disabled: true,
             hardware_acceleration: true,
+            core_engine: CoreEngine::Oxidepath,
+            oxidepath_update_interval_minutes: 120,
             global_override_enabled: true,
             ..Settings::default()
         };
@@ -1218,6 +1338,8 @@ mod tests {
                 .collect::<std::collections::BTreeSet<_>>()
         );
         assert_eq!(default_readable["hardware_acceleration"], false);
+        assert_eq!(default_readable["core_engine"], "mihomo");
+        assert_eq!(default_readable["oxidepath_update_interval_minutes"], 60);
         assert_eq!(default_readable["appearance_style"], "automatic");
         assert_eq!(default_readable["theme_pack_disabled"], false);
         assert_eq!(default_readable["global_override_enabled"], false);

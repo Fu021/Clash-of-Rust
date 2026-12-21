@@ -181,5 +181,13 @@
   "test_notification": "喵!",
   "tray_starting": "桌面托盘正在初始化，完成后会自动关闭窗口；再次关闭可退出程序。",
   "unreachable_check_protection": "请检查 Claude 保护线路。",
+  "action_core_engine_mihomo": "已切换至内置 mihomo 内核",
+  "action_core_engine_oxidepath": "已切换至 Oxidepath 预览内核",
+  "action_oxidepath_interval_saved": "Oxidepath 自动更新间隔已保存",
+  "core_engine_hint_mihomo": "当前使用随包内置 mihomo；切换至 Oxidepath 时若未安装会自动下载最新版（仅支持系统代理或关闭）",
+  "core_engine_hint_oxidepath": "当前使用外部下载的 Oxidepath 预览内核（不随安装包分发，仅支持系统代理或关闭）",
+  "oxidepath_up_to_date": "Oxidepath 已是最新版本（{version}）",
+  "oxidepath_installed": "已下载安装 Oxidepath {version}",
+  "oxidepath_updated": "Oxidepath 已更新至 {version}",
   "unreachable_choose_node": "请更换节点；更新失败后会自动尝试直连。"
 }

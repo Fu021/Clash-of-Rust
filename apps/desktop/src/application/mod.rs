@@ -396,6 +396,11 @@ enum Message {
     Finished(Box<Reply>),
     UpdateGeo,
     GeoFinished(Result<(), (String, bool)>),
+    UpdateOxidepath,
+    OxidepathFinished(
+        bool,
+        Result<clash_client_core::oxidepath::UpdateOutcome, String>,
+    ),
     CheckUpdate,
     UpdateChecked(u64, Result<update::Check<update::Available>, String>),
     InstallUpdateConfirmed(String),
@@ -428,6 +433,8 @@ enum Message {
     SaveSubscriptionInterval,
     UpdateIntervalInput(String),
     SaveUpdateInterval,
+    OxidepathUpdateIntervalInput(String),
+    SaveOxidepathUpdateInterval,
     FakeIpEditor(bool),
     FakeIpInput(String),
     FakeIpAdd,
@@ -547,6 +554,8 @@ struct App {
     subscription_interval_input: String,
     update_interval_input: String,
     update_schedule: update::schedule::Schedule,
+    oxidepath_update_interval_input: String,
+    oxidepath_schedule: update::schedule::Schedule,
     fake_ip_editor: bool,
     fake_ip_input: String,
     fake_ip_error: String,
@@ -608,6 +617,7 @@ struct App {
     network_test_task: Option<desktop_runtime::task::Handle>,
     geo_status: String,
     geo_updating: bool,
+    oxidepath_updating: bool,
     updates: update::State,
 }
 
@@ -757,6 +767,8 @@ impl App {
             subscription_interval_input: settings.subscription_update_interval_minutes.to_string(),
             update_interval_input: settings.update_check_interval_minutes.to_string(),
             update_schedule: update::schedule::Schedule::default(),
+            oxidepath_update_interval_input: settings.oxidepath_update_interval_minutes.to_string(),
+            oxidepath_schedule: update::schedule::Schedule::default(),
             fake_ip_editor: false,
             fake_ip_input: String::new(),
             fake_ip_error: String::new(),
@@ -780,6 +792,7 @@ impl App {
             profiles,
             geo_status,
             geo_updating: false,
+            oxidepath_updating: false,
             notice,
             refresh_failure: None,
             notice_followups: Vec::new(),
@@ -877,16 +890,65 @@ impl App {
     }
 
     fn auto_check_update(&mut self) -> Task<Message> {
-        if self.update_schedule.due(
-            self.settings.update_check_interval_minutes,
-            std::time::Instant::now(),
-        ) && !self.working
+        let now = std::time::Instant::now();
+        let app_task = if self
+            .update_schedule
+            .due(self.settings.update_check_interval_minutes, now)
+            && !self.working
             && self.queued_actions.is_empty()
         {
             self.check_update(true)
         } else {
             Task::none()
+        };
+        let oxidepath_task = self.auto_update_oxidepath(now);
+        Task::batch([app_task, oxidepath_task])
+    }
+
+    fn auto_update_oxidepath(&mut self, now: std::time::Instant) -> Task<Message> {
+        let root = self.installation_root.as_deref();
+        if !clash_client_core::config::oxidepath_preview_enabled(&self.settings, root)
+            || !root.is_some_and(|dir| clash_client_core::oxidepath::installed(dir).is_some())
+            || !self
+                .oxidepath_schedule
+                .due(self.settings.oxidepath_update_interval_minutes, now)
+            || self.working
+            || !self.queued_actions.is_empty()
+        {
+            return Task::none();
         }
+        self.start_oxidepath_update(true)
+    }
+
+    fn start_oxidepath_update(&mut self, scheduled: bool) -> Task<Message> {
+        if self.settings.claude_protection.is_some() || self.claude.protection_pending.is_some() {
+            return Task::none();
+        }
+        if self.oxidepath_updating
+            || self.busy
+            || self.exiting
+            || self.updates.install_pending
+            || self.updates.installing.is_some()
+        {
+            return Task::none();
+        }
+        let Some(engine) = self.engine.clone() else {
+            return Task::none();
+        };
+        self.oxidepath_schedule.checked(std::time::Instant::now());
+        self.oxidepath_updating = true;
+        Task::perform(
+            async move {
+                let result = Engine::update_oxidepath_shared(&engine)
+                    .await
+                    .map_err(|error| format!("{error:#}"));
+                if let Err(error) = &result {
+                    engine.lock().await.record_failure(error);
+                }
+                result
+            },
+            move |result| Message::OxidepathFinished(scheduled, result),
+        )
     }
 
     fn check_update(&mut self, scheduled: bool) -> Task<Message> {
@@ -1403,6 +1465,8 @@ impl App {
                                 .to_string();
                             self.update_interval_input =
                                 self.settings.update_check_interval_minutes.to_string();
+                            self.oxidepath_update_interval_input =
+                                self.settings.oxidepath_update_interval_minutes.to_string();
                             self.node_sort = self.settings.node_sort;
                         }
                         self.engine = Some(engine);
@@ -1988,6 +2052,55 @@ impl App {
                 }
                 return self.dispatch(Action::Refresh);
             }
+            Message::UpdateOxidepath => {
+                return self.start_oxidepath_update(false);
+            }
+            Message::OxidepathFinished(scheduled, result) => {
+                self.oxidepath_updating = false;
+                if self.exiting {
+                    return Task::none();
+                }
+                match result {
+                    Ok(clash_client_core::oxidepath::UpdateOutcome::UpToDate(installed)) => {
+                        if !scheduled {
+                            self.show_notice(
+                                messages::oxidepath_up_to_date(
+                                    self.presentation_language,
+                                    &installed.tag,
+                                ),
+                                false,
+                            );
+                        }
+                    }
+                    Ok(clash_client_core::oxidepath::UpdateOutcome::Installed {
+                        installed,
+                        previous_tag: None,
+                    }) => {
+                        self.show_notice(
+                            messages::oxidepath_installed(
+                                self.presentation_language,
+                                &installed.tag,
+                            ),
+                            false,
+                        );
+                    }
+                    Ok(clash_client_core::oxidepath::UpdateOutcome::Installed {
+                        installed,
+                        previous_tag: Some(_),
+                    }) => {
+                        self.show_notice(
+                            messages::oxidepath_updated(self.presentation_language, &installed.tag),
+                            false,
+                        );
+                    }
+                    Err(error) => {
+                        if !scheduled {
+                            self.show_notice(error, true);
+                        }
+                    }
+                }
+                return self.dispatch(Action::Refresh);
+            }
             Message::Action(action) => {
                 if !matches!(action, Action::UpdateProfile(_)) {
                     self.proxy_order.get_mut().clear();
@@ -2263,6 +2376,20 @@ impl App {
                 }
                 _ => self.show_notice("请输入 0–10080 分钟，0 表示关闭自动检查更新".into(), true),
             },
+            Message::OxidepathUpdateIntervalInput(value) => {
+                self.oxidepath_update_interval_input = value;
+            }
+            Message::SaveOxidepathUpdateInterval => {
+                match self.oxidepath_update_interval_input.trim().parse::<u32>() {
+                    Ok(minutes) if minutes <= 10080 => {
+                        return self.dispatch(Action::OxidepathUpdateInterval(minutes));
+                    }
+                    _ => self.show_notice(
+                        "请输入 0–10080 分钟，0 表示关闭 Oxidepath 自动更新".into(),
+                        true,
+                    ),
+                }
+            }
             Message::SaveSubscriptionInterval => {
                 match self.subscription_interval_input.trim().parse::<u32>() {
                     Ok(minutes) if minutes <= 10080 => {
@@ -2753,6 +2880,12 @@ impl App {
                 {
                     self.update_interval_input =
                         reply.settings.update_check_interval_minutes.to_string();
+                }
+                if self.oxidepath_update_interval_input.trim().parse::<u32>()
+                    == Ok(self.settings.oxidepath_update_interval_minutes)
+                {
+                    self.oxidepath_update_interval_input =
+                        reply.settings.oxidepath_update_interval_minutes.to_string();
                 }
                 let update_channel_changed =
                     self.settings.update_prereleases != reply.settings.update_prereleases;

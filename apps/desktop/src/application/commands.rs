@@ -14,6 +14,7 @@ pub(super) enum Action {
     TextScale(u16),
     HardwareAcceleration(bool),
     DisableHardwareAccelerationFallback,
+    CoreEngine(clash_client_core::config::CoreEngine),
     TraySpeed(bool),
     SetLanguage(LanguagePreference),
     UpdatePrereleases(bool),
@@ -29,6 +30,7 @@ pub(super) enum Action {
     DelayInterval(u32),
     SubscriptionInterval(u32),
     UpdateInterval(u32),
+    OxidepathUpdateInterval(u32),
     NodeSort(NodeSort),
     GroupPagination(bool),
     ProfilePagination(bool),
@@ -305,6 +307,22 @@ pub(super) async fn execute(
                 engine.save_settings(settings).await?;
                 Ok(String::new())
             }
+            Action::CoreEngine(core_engine) => {
+                let settings = Settings {
+                    core_engine,
+                    ..engine.settings.clone()
+                };
+                engine.save_settings(settings).await?;
+                Ok(match core_engine {
+                    clash_client_core::config::CoreEngine::Mihomo => {
+                        messages::action_core_engine_mihomo(language)
+                    }
+                    clash_client_core::config::CoreEngine::Oxidepath => {
+                        messages::action_core_engine_oxidepath(language)
+                    }
+                }
+                .into())
+            }
             Action::TraySpeed(tray_speed) => {
                 let settings = Settings {
                     tray_speed,
@@ -440,6 +458,14 @@ pub(super) async fn execute(
                 };
                 engine.save_settings(settings).await?;
                 Ok(messages::action_update_interval_saved(language).into())
+            }
+            Action::OxidepathUpdateInterval(minutes) => {
+                let settings = Settings {
+                    oxidepath_update_interval_minutes: minutes,
+                    ..engine.settings.clone()
+                };
+                engine.save_settings(settings).await?;
+                Ok(messages::action_oxidepath_interval_saved(language).into())
             }
             Action::NodeSort(node_sort) => {
                 let settings = Settings {

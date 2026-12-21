@@ -229,6 +229,7 @@ pub struct Engine {
     pub api: Api,
     pub geo_manifest: GeoManifest,
     geo_updates: downloads::UpdateGate,
+    oxidepath_updates: downloads::UpdateGate,
     app_updates: downloads::UpdateGate,
     subscription_updates: downloads::UpdateGate,
     unreachable_recovery: downloads::UpdateGate,
@@ -394,6 +395,7 @@ impl Engine {
             resources,
             geo_manifest,
             geo_updates: Default::default(),
+            oxidepath_updates: Default::default(),
             app_updates: Default::default(),
             subscription_updates: Default::default(),
             unreachable_recovery: Default::default(),
@@ -437,16 +439,59 @@ impl Engine {
     fn journal(&self) -> PathBuf {
         self.store.root.join("system-proxy.json")
     }
-    fn core(&self) -> Result<PathBuf> {
-        assets::core_path(&self.resources)
+    pub fn oxidepath_preview_enabled(&self) -> bool {
+        crate::config::oxidepath_preview_enabled(&self.settings, Some(&self.store.root))
     }
+
+    pub fn effective_core_engine(&self) -> crate::config::CoreEngine {
+        crate::config::effective_core_engine(&self.settings, Some(&self.store.root))
+    }
+
+    fn core(&self) -> Result<PathBuf> {
+        match self.effective_core_engine() {
+            crate::config::CoreEngine::Mihomo => assets::core_path(&self.resources),
+            crate::config::CoreEngine::Oxidepath => {
+                clash_client_core::oxidepath::installed_binary(&self.store.root)
+                    .context("本地未安装 Oxidepath 内核，请先下载或在启动时自动获取")
+            }
+        }
+    }
+
+    async fn ensure_oxidepath_installed(&self) -> Result<()> {
+        if clash_client_core::oxidepath::installed_binary(&self.store.root).is_some() {
+            return Ok(());
+        }
+        let port = self.running().then_some(self.settings.download_ports());
+        let routes = crate::network::available_routes(port, "https");
+        append(
+            &self.logs,
+            "[客户端] 本地未找到 Oxidepath 内核，正在自动下载最新版本",
+        );
+        let outcome =
+            clash_client_core::oxidepath::install_latest(&self.store.root, &routes).await?;
+        append(
+            &self.logs,
+            format!("[客户端] 已安装 Oxidepath {}", outcome.installed().tag),
+        );
+        Ok(())
+    }
+
     fn command(&self) -> Result<Command> {
+        let engine_kind = self.effective_core_engine();
         #[cfg(windows)]
         if self.windows_tun {
+            ensure!(
+                engine_kind == crate::config::CoreEngine::Mihomo,
+                "Oxidepath 预览内核仅支持系统代理或关闭代理，请先切回内置 mihomo 再启用 TUN"
+            );
             return platform::windows_service::command();
         }
         #[cfg(target_os = "macos")]
         if let Some(session) = &self.mac_tun {
+            ensure!(
+                engine_kind == crate::config::CoreEngine::Mihomo,
+                "Oxidepath 预览内核仅支持系统代理或关闭代理，请先切回内置 mihomo 再启用 TUN"
+            );
             let mut command =
                 session.command(self.settings.controller_port, self.settings.mixed_port)?;
             command.kill_on_drop(true);
@@ -454,11 +499,17 @@ impl Engine {
         }
         let core = self.core()?;
         #[cfg(target_os = "linux")]
-        let executable = platform::core_launcher(&core);
+        let executable = if engine_kind == crate::config::CoreEngine::Oxidepath {
+            core.as_path()
+        } else {
+            platform::core_launcher(&core)
+        };
         #[cfg(not(target_os = "linux"))]
         let executable = &core;
         #[cfg(target_os = "macos")]
-        let mut command = {
+        let mut command = if engine_kind == crate::config::CoreEngine::Oxidepath {
+            Command::new(executable)
+        } else {
             // Locate the driver alongside these resources, not alongside an
             // integration test executable (which may have a same-named harness).
             let parent = self.resources.parent().context("无法定位内核启动器")?;
@@ -575,6 +626,15 @@ impl Engine {
     }
 
     async fn start_local(&mut self, trace: &mut startup::Trace) -> Result<()> {
+        if self.effective_core_engine() == crate::config::CoreEngine::Oxidepath {
+            ensure!(
+                self.settings.proxy_mode != ProxyMode::Tun
+                    && self.settings.claude_protection.is_none(),
+                "Oxidepath 预览内核仅支持系统代理或关闭代理，请先切回内置 mihomo 再启用 TUN"
+            );
+            trace.stage("prepare_oxidepath_core");
+            self.ensure_oxidepath_installed().await?;
+        }
         #[cfg(windows)]
         if !self.running()
             && (self.settings.proxy_mode == ProxyMode::Tun
@@ -908,6 +968,7 @@ impl Engine {
             return Ok(());
         }
         self.geo_updates.cancel();
+        self.oxidepath_updates.cancel();
         self.app_updates.cancel();
         self.subscription_updates.cancel();
         self.unreachable_recovery.cancel();
@@ -1204,6 +1265,7 @@ impl Engine {
         }
         let _transition = self.store.protection_transition_lock()?;
         self.require_current_override_settings()?;
+        let previous_engine = self.effective_core_engine();
         let overrides = change.checked(&self.store, self.settings.global_override_enabled)?;
         let settings = Settings {
             global_override_enabled: change.enabled,
@@ -1241,6 +1303,20 @@ impl Engine {
         }
         self.settings = settings;
         self.invalidate_views();
+        if self.effective_core_engine() != previous_engine && self.running() {
+            if self.effective_core_engine() == crate::config::CoreEngine::Oxidepath {
+                ensure!(
+                    self.settings.proxy_mode != ProxyMode::Tun
+                        && self.settings.claude_protection.is_none(),
+                    "请先关闭 TUN 再启用 Oxidepath 预览内核"
+                );
+                self.ensure_oxidepath_installed().await?;
+            }
+            if let Some(state) = self.restart_state().await? {
+                self.stop().await?;
+                self.resume(&state).await?;
+            }
+        }
         Ok(())
     }
 
@@ -1396,9 +1472,23 @@ impl Engine {
             settings.global_override_enabled == self.settings.global_override_enabled,
             "请使用全局覆写编辑器"
         );
+        if settings.core_engine == crate::config::CoreEngine::Oxidepath {
+            ensure!(
+                crate::config::oxidepath_preview_enabled(&settings, Some(&self.store.root)),
+                "请先在全局覆写首行添加 # COR: PREVIEW oxidepath 并启用全局覆写"
+            );
+            ensure!(
+                settings.proxy_mode != ProxyMode::Tun && settings.claude_protection.is_none(),
+                "请先关闭 TUN（切至系统代理或关闭代理）后再切换至 Oxidepath 内核"
+            );
+            self.ensure_oxidepath_installed().await?;
+        }
+        let previous_engine = self.effective_core_engine();
+        let next_engine = crate::config::effective_core_engine(&settings, Some(&self.store.root));
         if settings.controller_port == self.settings.controller_port
             && settings.mixed_port == self.settings.mixed_port
             && settings.secret == self.settings.secret
+            && next_engine == previous_engine
         {
             if (settings.dns_override != self.settings.dns_override
                 || settings.fake_ip != self.settings.fake_ip
@@ -2014,6 +2104,7 @@ impl Engine {
         recovery: Option<RestartState>,
     ) -> Result<()> {
         self.geo_updates.cancel();
+        self.oxidepath_updates.cancel();
         self.app_updates.cancel();
         self.subscription_updates.cancel();
         let old = self.settings.clone();
@@ -2472,6 +2563,11 @@ impl Engine {
         }
         if self.settings.claude_protection.is_some() {
             bail!("Claude 保护正在接管 TUN，请先在 A÷检测中关闭保护");
+        }
+        if mode == ProxyMode::Tun
+            && self.effective_core_engine() == crate::config::CoreEngine::Oxidepath
+        {
+            bail!("Oxidepath 预览内核仅支持系统代理或关闭代理，请先切回内置 mihomo 再启用 TUN");
         }
         #[cfg(target_os = "macos")]
         if mode == ProxyMode::System {

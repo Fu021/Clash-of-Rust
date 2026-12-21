@@ -715,6 +715,7 @@ dependencies = [
  "bytes",
  "chrono",
  "directories",
+ "flate2",
  "futures-util",
  "hyper-util",
  "libc",

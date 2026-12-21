@@ -39,6 +39,7 @@ impl Engine {
             api,
             geo_manifest: meta.geo,
             geo_updates: Default::default(),
+            oxidepath_updates: Default::default(),
             app_updates: Default::default(),
             subscription_updates: Default::default(),
             unreachable_recovery: Default::default(),

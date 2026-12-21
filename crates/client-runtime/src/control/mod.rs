@@ -162,6 +162,7 @@ pub enum Command {
         message: String,
     },
     GeoUpdate,
+    OxidepathUpdate,
     GeoInstall {
         path: PathBuf,
     },
@@ -236,6 +237,7 @@ impl Command {
             | Self::Protect { enabled: true }
             | Self::Close { .. }
             | Self::GeoUpdate
+            | Self::OxidepathUpdate
             | Self::GeoInstall { .. }
             | Self::Autostart { enabled: Some(_) }
             | Self::UpdateInstall
@@ -470,6 +472,7 @@ mod tests {
             Command::Shutdown,
             Command::Quit,
             Command::GeoUpdate,
+            Command::OxidepathUpdate,
             Command::GeoInstall {
                 path: "/tmp/geo".into(),
             },
