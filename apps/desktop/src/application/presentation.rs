@@ -436,10 +436,7 @@ impl App {
         set!(get_exiting, set_exiting, self.exiting);
         set!(get_dark, set_dark, self.dark);
         set!(get_accent, set_accent, self.settings.accent_color as i32);
-        let style = clash_client_core::config::appearance::Appearance::current(
-            &self.settings,
-            self.installation_root.as_deref(),
-        );
+        let style = clash_client_core::config::appearance::Appearance::current(&self.settings);
         set!(
             get_theme_pack_revision,
             set_theme_pack_revision,

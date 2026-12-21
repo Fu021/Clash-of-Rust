@@ -2519,10 +2519,7 @@ async fn run_loop(
             continue;
         }
         last_frame = std::time::Instant::now();
-        let style = config::appearance::Appearance::current(
-            &state.session.settings,
-            Some(&state.session.store.root),
-        );
+        let style = config::appearance::Appearance::current(&state.session.settings);
         let dark = match state.session.settings.theme_mode {
             Some(config::ThemeMode::Dark) => true,
             Some(config::ThemeMode::Light) => false,
@@ -3258,12 +3255,7 @@ async fn native_event(state: &mut State, value: &Value) -> Result<()> {
     {
         state.theme_picker = None;
         EVENTS.finish_file(request);
-        if !config::appearance::Appearance::current(
-            &state.session.settings,
-            Some(&state.session.store.root),
-        )
-        .unlocked
-        {
+        if !config::appearance::Appearance::current(&state.session.settings).unlocked {
             return Ok(());
         }
         let failure = language.text("主题包导入失败", "Theme import failed");
@@ -3519,8 +3511,7 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
     if matches!(
         intent,
         MobileIntent::ImportTheme | MobileIntent::RemoveTheme | MobileIntent::ExportThemePrompt
-    ) && !config::appearance::Appearance::current(&session.settings, Some(&session.store.root))
-        .unlocked
+    ) && !config::appearance::Appearance::current(&session.settings).unlocked
     {
         return Ok(());
     }
@@ -4156,7 +4147,7 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 }
                 MobileIntent::AppearanceStyle => {
                     use config::appearance::{Appearance, Style};
-                    let appearance = Appearance::current(&next, Some(&session.store.root));
+                    let appearance = Appearance::current(&next);
                     next.appearance_style = Style::from_index(&a)
                         .filter(|_| appearance.unlocked)
                         .context(
@@ -4165,7 +4156,7 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 }
                 MobileIntent::ThemeChoice => {
                     use config::appearance::{Appearance, ThemeChoice};
-                    let appearance = Appearance::current(&next, Some(&session.store.root));
+                    let appearance = Appearance::current(&next);
                     let choice = ThemeChoice::from_index(&a)
                         .filter(|choice| choice.available(&appearance, state.theme_revision != 0))
                         .context(language.text("外观主题不可用", "Appearance theme unavailable"))?;

@@ -306,8 +306,7 @@ impl App {
             }
             Intent::ThemeChoice => {
                 use clash_client_core::config::appearance::{Appearance, ThemeChoice};
-                let appearance =
-                    Appearance::current(&self.settings, self.installation_root.as_deref());
+                let appearance = Appearance::current(&self.settings);
                 if let Some(choice) = ThemeChoice::from_index(a)
                     .filter(|choice| choice.available(&appearance, self.theme_pack_revision != 0))
                 {

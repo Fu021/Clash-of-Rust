@@ -1,11 +1,9 @@
 use super::{Settings, ThemeMode};
 use chrono::{Local, NaiveDate};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 
 const START: NaiveDate = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
 const END: NaiveDate = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
-const PREVIEW_FEATURE: &str = "christmas";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -95,16 +93,16 @@ pub struct Appearance {
 }
 
 impl Appearance {
-    pub fn current(settings: &Settings, root: Option<&Path>) -> Self {
-        Self::on_date(settings, root, Local::now().date_naive())
+    pub fn current(settings: &Settings) -> Self {
+        Self::on_date(settings, Local::now().date_naive())
     }
 
     pub fn visible_pack_revision(&self, revision: i32) -> i32 {
         if self.unlocked { revision } else { 0 }
     }
 
-    fn on_date(settings: &Settings, root: Option<&Path>, date: NaiveDate) -> Self {
-        let unlocked = date >= START || super::preview::enabled(settings, root, PREVIEW_FEATURE);
+    fn on_date(settings: &Settings, date: NaiveDate) -> Self {
+        let unlocked = date >= START;
         let christmas = unlocked
             && match settings.appearance_style {
                 Style::Original => false,
@@ -133,7 +131,7 @@ mod tests {
             (27, true, false),
         ] {
             let mut settings = Settings::default();
-            let current = |settings: &Settings| Appearance::on_date(settings, None, date(day));
+            let current = |settings: &Settings| Appearance::on_date(settings, date(day));
             assert_eq!(current(&settings).unlocked, unlocked);
             assert_eq!(current(&settings).christmas, automatic);
             for choice in [ThemeChoice::Light, ThemeChoice::Dark] {
@@ -155,7 +153,7 @@ mod tests {
             (START, true),
             (END, true),
         ] {
-            let appearance = Appearance::on_date(&settings, None, date);
+            let appearance = Appearance::on_date(&settings, date);
             assert_eq!(
                 ThemeChoice::Imported.available(&appearance, true),
                 available
@@ -167,51 +165,6 @@ mod tests {
             );
             assert!(ThemeChoice::Light.available(&appearance, false));
         }
-    }
-
-    #[test]
-    fn only_the_enabled_saved_first_line_previews_the_style() {
-        let root = tempfile::tempdir().unwrap();
-        let mut settings = Settings::default();
-        let date = START.pred_opt().unwrap();
-        let path = root.path().join("merge.yaml");
-        let preview = |settings: &Settings| Appearance::on_date(settings, Some(root.path()), date);
-        std::fs::write(&path, "# COR: PREVIEW christmas").unwrap();
-        assert!(!preview(&settings).unlocked);
-        settings.global_override_enabled = true;
-        assert!(preview(&settings).christmas);
-        for (text, expected) in [
-            ("# COR: PREVIEW christmas\r\n{}\r\n", true),
-            ("# COR: PREVIEW christmas\n{}\n", true),
-            ("# COR: PREVIEW all\n", true),
-            ("# COR: PREVIEW other, christmas\n", true),
-            ("# COR: PREVIEW other\n", false),
-            ("# COR: NORTH-POLE\n{}\n", false),
-            ("\n# COR: PREVIEW christmas\n", false),
-            (" # COR: PREVIEW christmas", false),
-        ] {
-            std::fs::write(&path, text).unwrap();
-            let appearance = preview(&settings);
-            assert_eq!(
-                appearance.christmas, expected,
-                "unexpected result for {text:?}"
-            );
-            assert_eq!(
-                appearance.unlocked, expected,
-                "unexpected unlock for {text:?}"
-            );
-        }
-        std::fs::write(&path, "# COR: PREVIEW christmas").unwrap();
-        assert!(!Appearance::on_date(&settings, Some(root.path()), END).christmas);
-        settings.appearance_style = Style::Original;
-        assert!(preview(&settings).unlocked);
-        assert!(!preview(&settings).christmas);
-        assert!(!Appearance::on_date(&settings, Some(root.path()), START).christmas);
-        settings.appearance_style = Style::Christmas;
-        assert!(preview(&settings).christmas);
-        settings.global_override_enabled = false;
-        assert!(!preview(&settings).unlocked);
-        assert!(!preview(&settings).christmas);
     }
 
     #[test]
@@ -242,7 +195,7 @@ mod tests {
         ThemeChoice::Light.apply(&mut settings);
         assert!(settings.theme_pack_disabled);
         assert_eq!(settings.theme_mode, Some(ThemeMode::Light));
-        assert!(!Appearance::on_date(&settings, None, START).christmas);
+        assert!(!Appearance::on_date(&settings, START).christmas);
         let builtin = settings.clone();
         ThemeChoice::Imported.apply(&mut settings);
         assert!(!settings.theme_pack_disabled);
@@ -251,7 +204,7 @@ mod tests {
         assert_eq!(settings.appearance_style, Style::Original);
         ThemeChoice::Default.apply(&mut settings);
         assert_eq!(settings.theme_mode, Some(ThemeMode::System));
-        assert!(Appearance::on_date(&settings, None, START).christmas);
-        assert!(!Appearance::on_date(&settings, None, END).christmas);
+        assert!(Appearance::on_date(&settings, START).christmas);
+        assert!(!Appearance::on_date(&settings, END).christmas);
     }
 }

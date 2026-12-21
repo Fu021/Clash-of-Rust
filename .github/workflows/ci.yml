@@ -747,7 +747,6 @@ jobs:
             target/windows-ci-report.json
             target/windows-gui-report.json
             target/windows-update-report.json
-            target/windows-gui-scroll
           if-no-files-found: warn
           retention-days: 3
       - name: Preserve local proxy throughput measurements

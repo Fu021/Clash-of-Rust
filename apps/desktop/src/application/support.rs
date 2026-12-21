@@ -211,11 +211,7 @@ impl App {
     }
 
     pub(super) fn theme_packages_available(&self) -> bool {
-        clash_client_core::config::appearance::Appearance::current(
-            &self.settings,
-            self.installation_root.as_deref(),
-        )
-        .unlocked
+        clash_client_core::config::appearance::Appearance::current(&self.settings).unlocked
     }
 
     pub(super) fn install_theme(&mut self, path: std::path::PathBuf) -> Task<Message> {
