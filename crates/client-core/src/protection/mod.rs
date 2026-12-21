@@ -620,6 +620,9 @@ pub fn apply(map: &mut Mapping, settings: &Settings) -> Result<()> {
         )?,
     );
 
+    map.remove(Value::from("hosts"));
+    map.insert(Value::from("use-hosts"), Value::from(false));
+
     let dns = map
         .get_mut(Value::from("dns"))
         .and_then(Value::as_mapping_mut)

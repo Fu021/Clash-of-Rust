@@ -240,6 +240,12 @@ fn bind_yaml(window: &AppWindow, output: &mpsc::Sender<UiEvent>) {
             yaml_document::indent(window.window());
         }
     });
+    let weak = window.as_weak();
+    document.on_insert_template(move |kind| {
+        if let Some(window) = weak.upgrade() {
+            yaml_document::insert_template(&window.global::<YamlDocument>(), &kind);
+        }
+    });
 }
 
 fn metrics(window: &AppWindow) -> wire::Metrics {

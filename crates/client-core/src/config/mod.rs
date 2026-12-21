@@ -919,7 +919,7 @@ pub fn runtime_config_with_override(
         apply_rules(&mut map, &settings.rule_overrides)?;
     }
     if !builtin && let Some(global_override) = global_override {
-        global_override.apply(&mut map)?;
+        global_override.apply_base(&mut map)?;
     }
     ingress::subscription(&mut map);
     for key in ["port", "socks-port", "redir-port", "tproxy-port"] {
@@ -971,7 +971,9 @@ pub fn runtime_config_with_override(
         _ => Mapping::new(),
     };
     tun.insert(Value::from("enable"), Value::from(false));
-    tun.insert(Value::from("stack"), Value::from("mips"));
+    if builtin || !global_override.is_some_and(overrides::GlobalOverride::has_tun_stack) {
+        tun.insert(Value::from("stack"), Value::from("mips"));
+    }
     tun.insert(Value::from("auto-route"), Value::from(true));
     tun.insert(Value::from("auto-detect-interface"), Value::from(true));
     let dns_hijack = tun
@@ -990,7 +992,13 @@ pub fn runtime_config_with_override(
     }
     map.insert(Value::from("tun"), Value::Mapping(tun));
     apply_sniffer(&mut map)?;
+    if !builtin && let Some(global_override) = global_override {
+        global_override.apply_sniffer(&mut map)?;
+    }
     let managed_dns = dns::apply(&mut map, settings)?;
+    if !builtin && let Some(global_override) = global_override {
+        global_override.apply_dns(&mut map)?;
+    }
     crate::claude_check::protection::apply(&mut map, settings)?;
     if managed_dns || settings.claude_protection.is_some() {
         // Run after protection as well: its macOS DNS overlay must not erase

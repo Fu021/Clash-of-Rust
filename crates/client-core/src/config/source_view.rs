@@ -576,6 +576,75 @@ flow: [one, two]";
     }
 
     #[test]
+    fn runtime_view_redacts_global_override_proxy_and_provider_credentials() {
+        let source = "proxies: [{name: Origin, type: socks5, server: 192.0.2.1, port: 1080}]\nrules: ['MATCH,Origin']\n";
+        let overlay = crate::config::overrides::GlobalOverride::parse(
+            "\
+proxy-providers:
+  custom:
+    type: http
+    url: 'https://provider.invalid/sub?token=provider-secret-token'
+    header:
+      Authorization: ['Bearer provider-header-secret']
+prepend-proxies:
+  - name: CustomNode
+    type: hysteria
+    server: 192.0.2.2
+    port: 443
+    auth-str: node-auth-str-secret
+    password: node-password-secret
+  - name: CustomWg
+    type: wireguard
+    server: 192.0.2.3
+    port: 51820
+    private-key: wg-private-key-secret
+    pre-shared-key: wg-preshared-secret
+  - name: CustomReality
+    type: vless
+    server: 192.0.2.4
+    port: 443
+    uuid: vless-uuid-secret
+    reality-opts:
+      short-id: reality-short-id-secret
+",
+        )
+        .unwrap();
+        let runtime = crate::config::runtime_config_with_override(
+            source,
+            &crate::config::Settings::default(),
+            None,
+            false,
+            Some(&overlay),
+        )
+        .unwrap();
+        let page = build_page(
+            &runtime,
+            "test-controller-secret",
+            &request(View::Runtime, Position::From(0)),
+            false,
+            || false,
+        )
+        .unwrap();
+        for secret in [
+            "provider-secret-token",
+            "provider-header-secret",
+            "node-auth-str-secret",
+            "node-password-secret",
+            "wg-private-key-secret",
+            "wg-preshared-secret",
+            "vless-uuid-secret",
+            "reality-short-id-secret",
+        ] {
+            assert!(
+                !page.text.contains(secret),
+                "{secret} leaked in runtime source view"
+            );
+        }
+        assert!(page.text.contains("CustomNode"));
+        assert!(page.text.contains("CustomWg"));
+    }
+
+    #[test]
     fn pages_near_limit_scalar_and_masks_following_credentials() {
         let long_value = "a".repeat(super::super::PROFILE_LIMIT - 256);
         let raw = format!("label: {long_value}\npassword: private-test-value\n");

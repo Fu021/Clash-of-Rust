@@ -343,6 +343,8 @@ pub(super) fn setting_value(
         "tray_speed" => json!(settings.tray_speed),
         "update_prereleases" => json!(settings.update_prereleases),
         "update_check_interval_minutes" => json!(settings.update_check_interval_minutes),
+        "core_engine" => json!(settings.core_engine),
+        "oxidepath_update_interval_minutes" => json!(settings.oxidepath_update_interval_minutes),
         "dns_override" => json!(settings.dns_override),
         "fake_ip" => json!(settings.fake_ip),
         "fake_ip_exclusions" => json!(settings.fake_ip_exclusions),

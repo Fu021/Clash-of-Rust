@@ -56,6 +56,7 @@ export global YamlDocument {
     in-out property <int> wheel-serial;
     callback pointer-nudge();
     in-out property <bool> find-open;
+    in-out property <bool> templates-open;
     in-out property <int> find-from;
     in-out property <int> find-current;
     in-out property <int> find-total: -1;
@@ -70,6 +71,7 @@ export global YamlDocument {
     callback locate(offset: int);
     callback edit-position(kind: string, argument: string, start: int, end: int);
     callback indent();
+    callback insert-template(kind: string);
     callback external();
     callback stop-external();
     callback poll-external();
@@ -104,7 +106,7 @@ export global YamlDocument {
         self.start = 0; self.end = 0; self.total = 0;
         self.first-line = 1; self.line-count = 1; self.line = 1; self.column = 1;
         self.anchor = -1; self.cursor = -1;
-        self.selection-from-find = false; self.find-open = false;
+        self.selection-from-find = false; self.find-open = false; self.templates-open = false;
         self.find-from = 0; self.find-current = 0; self.find-total = -1;
     }
 
@@ -137,6 +139,7 @@ export global YamlDocument {
         if self.confirm-stop-external { self.confirm-stop-external = false; }
         else if self.confirm-close { self.continue-editing(); }
         else if self.find-open { self.find-open = false; }
+        else if self.templates-open { self.templates-open = false; }
         else { self.request-close(); }
     }
 
@@ -423,6 +426,13 @@ export component YamlDocumentPanel inherits PageSurface {
                     selected: YamlDocument.hide-credentials;
                     clicked => { YamlDocument.toggle-credentials(); }
                 }
+                if YamlDocument.mode == 1 && !YamlDocument.external-open: ActionButton {
+                    text: @tr("模板"); geometry-key: "yaml-templates";
+                    compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                    selected: YamlDocument.templates-open;
+                    enabled: root.editable;
+                    clicked => { YamlDocument.templates-open = !YamlDocument.templates-open; }
+                }
                 if YamlDocument.mode == 1 && YamlDocument.external-editor && YamlDocument.external-open: ActionButton {
                     text: @tr("切回内置编辑"); geometry-key: "yaml-stop-external";
                     compact: true; quiet: true; touch-height: root.touch-height;
@@ -452,6 +462,58 @@ export component YamlDocumentPanel inherits PageSurface {
                 }
             }
             Rectangle { height: 1px; background: Theme.subtle-line; }
+            if YamlDocument.mode == 1 && root.editable && YamlDocument.templates-open: VerticalLayout {
+                Rectangle {
+                    height: template-row.preferred-height + 8px;
+                    background: Theme.inset;
+                    clip: true;
+                    Flickable {
+                        width: parent.width;
+                        height: parent.height;
+                        content-width: max(self.width, template-row.preferred-width + Theme.content-gap * 2);
+                        content-height: parent.height;
+                        template-row := HorizontalLayout {
+                            x: Theme.content-gap;
+                            y: 4px;
+                            width: self.preferred-width;
+                            height: self.preferred-height;
+                            spacing: 4px;
+                            cross-axis-alignment: center;
+                            ActionButton {
+                                text: @tr("排除网段"); geometry-key: "yaml-tpl-route-exclude";
+                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                clicked => { YamlDocument.insert-template("route-exclude"); YamlDocument.templates-open = false; }
+                            }
+                            ActionButton {
+                                text: @tr("规则集"); geometry-key: "yaml-tpl-rule-set";
+                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                clicked => { YamlDocument.insert-template("rule-set"); YamlDocument.templates-open = false; }
+                            }
+                            ActionButton {
+                                text: "Hosts"; geometry-key: "yaml-tpl-hosts";
+                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                clicked => { YamlDocument.insert-template("hosts"); YamlDocument.templates-open = false; }
+                            }
+                            ActionButton {
+                                text: @tr("DNS 分流"); geometry-key: "yaml-tpl-dns";
+                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                clicked => { YamlDocument.insert-template("dns"); YamlDocument.templates-open = false; }
+                            }
+                            ActionButton {
+                                text: @tr("自建节点"); geometry-key: "yaml-tpl-proxy";
+                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                clicked => { YamlDocument.insert-template("proxy"); YamlDocument.templates-open = false; }
+                            }
+                            ActionButton {
+                                text: @tr("TUN / 嗅探"); geometry-key: "yaml-tpl-tun-sniffer";
+                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                clicked => { YamlDocument.insert-template("tun-sniffer"); YamlDocument.templates-open = false; }
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.subtle-line; }
+            }
           editor-viewport := Rectangle {
           clip: true; vertical-stretch: 1; min-height: 0px;
           GeometryTarget { key: "yaml-editor-viewport"; bounds: [editor-viewport.absolute-position.x, editor-viewport.absolute-position.y, editor-viewport.width, editor-viewport.height]; }

@@ -180,6 +180,12 @@ pub(super) fn bind(ui: &AndroidWindow) -> mpsc::Receiver<Request> {
             document::indent(ui.window());
         }
     });
+    let weak = ui.as_weak();
+    data.on_insert_template(move |kind| {
+        if let Some(ui) = weak.upgrade() {
+            document::insert_template(&ui.global::<YamlDocument>(), &kind);
+        }
+    });
     receive
 }
 

@@ -3,9 +3,11 @@ use anyhow::{Context, Result, ensure};
 use std::net::IpAddr;
 
 #[derive(Default, serde::Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub(super) struct Override {
     pub(super) route_exclude_address: Vec<String>,
+    pub(super) mtu: Option<u16>,
+    pub(super) stack: Option<String>,
 }
 
 // Compare network prefixes, including equivalent IPv6 spelling and host bits.
@@ -29,6 +31,10 @@ fn prefix(value: &str) -> Option<(IpAddr, u8)> {
 }
 
 impl Override {
+    pub(super) fn has_stack(&self) -> bool {
+        self.stack.is_some()
+    }
+
     pub(super) fn validate(&self) -> Result<()> {
         for (i, address) in self.route_exclude_address.iter().enumerate() {
             ensure!(
@@ -37,11 +43,23 @@ impl Override {
                 i + 1
             );
         }
+        if let Some(mtu) = self.mtu {
+            ensure!(
+                (576..=65535).contains(&mtu),
+                "tun.mtu 需要在 576 到 65535 之间"
+            );
+        }
+        if let Some(stack) = &self.stack {
+            ensure!(
+                matches!(stack.as_str(), "system" | "gvisor" | "mixed"),
+                "tun.stack 仅支持 system、gvisor 或 mixed"
+            );
+        }
         Ok(())
     }
 
     pub(super) fn merge(&self, map: &mut Mapping) -> Result<()> {
-        if self.route_exclude_address.is_empty() {
+        if self.route_exclude_address.is_empty() && self.mtu.is_none() && self.stack.is_none() {
             return Ok(());
         }
         let tun = map
@@ -51,22 +69,30 @@ impl Override {
             *tun = Value::Mapping(Mapping::new());
         }
         let tun = tun.as_mapping_mut().context("tun 必须是配置对象")?;
-        let routes = tun
-            .entry("route-exclude-address".into())
-            .or_insert(Value::Sequence(Vec::new()));
-        if routes.is_null() {
-            *routes = Value::Sequence(Vec::new());
-        }
-        let routes = routes
-            .as_sequence_mut()
-            .context("tun.route-exclude-address 必须是列表")?;
-        let mut seen: std::collections::BTreeSet<_> =
-            routes.iter().filter_map(|v| prefix(v.as_str()?)).collect();
-        for entry in &self.route_exclude_address {
-            let network = prefix(entry).context("tun.route-exclude-address 需要 CIDR")?;
-            if seen.insert(network) {
-                routes.push(Value::from(entry.clone()));
+        if !self.route_exclude_address.is_empty() {
+            let routes = tun
+                .entry("route-exclude-address".into())
+                .or_insert(Value::Sequence(Vec::new()));
+            if routes.is_null() {
+                *routes = Value::Sequence(Vec::new());
             }
+            let routes = routes
+                .as_sequence_mut()
+                .context("tun.route-exclude-address 必须是列表")?;
+            let mut seen: std::collections::BTreeSet<_> =
+                routes.iter().filter_map(|v| prefix(v.as_str()?)).collect();
+            for entry in &self.route_exclude_address {
+                let network = prefix(entry).context("tun.route-exclude-address 需要 CIDR")?;
+                if seen.insert(network) {
+                    routes.push(Value::from(entry.clone()));
+                }
+            }
+        }
+        if let Some(mtu) = self.mtu {
+            tun.insert(Value::from("mtu"), Value::from(mtu));
+        }
+        if let Some(stack) = &self.stack {
+            tun.insert(Value::from("stack"), Value::from(stack.clone()));
         }
         Ok(())
     }
@@ -147,11 +173,48 @@ mod tests {
             "route-exclude-address: [example.org]",
             "route-exclude-address: ['10.0.0.0/33']",
             "route-exclude-address: ['fd00::/129']",
+            "mtu: 575",
+            "mtu: 0",
+            "mtu: 70000",
+            "stack: mips",
+            "stack: invalid",
         ] {
             assert!(
                 GlobalOverride::parse(&format!("tun:\n  {input}")).is_err(),
                 "{input}"
             );
+        }
+    }
+
+    #[test]
+    fn merges_tun_mtu_and_stack_override_while_preserving_default_stack_otherwise() {
+        let source = "proxies: []\ntun: {mtu: 1400, stack: gvisor}\n";
+        let settings = Settings::default();
+        let no_stack = GlobalOverride::parse("tun: {mtu: 1280}").unwrap();
+        let rendered: Value = yaml_serde::from_str(
+            &runtime_config_with_override(source, &settings, None, false, Some(&no_stack)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(rendered["tun"]["mtu"], 1280);
+        assert_eq!(rendered["tun"]["stack"], "mips");
+
+        for stack in ["system", "gvisor", "mixed"] {
+            let overlay =
+                GlobalOverride::parse(&format!("tun: {{mtu: 1350, stack: {stack}}}")).unwrap();
+            let rendered: Value = yaml_serde::from_str(
+                &runtime_config_with_override(source, &settings, None, false, Some(&overlay))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(rendered["tun"]["mtu"], 1350);
+            assert_eq!(rendered["tun"]["stack"], stack);
+            let builtin: Value = yaml_serde::from_str(
+                &runtime_config_with_override(source, &settings, None, true, Some(&overlay))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(builtin["tun"]["mtu"], 1400);
+            assert_eq!(builtin["tun"]["stack"], "mips");
         }
     }
 }

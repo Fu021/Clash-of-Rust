@@ -121,6 +121,51 @@ fn failure(error: anyhow::Error) -> Value {
     json!({"state":state,"error":format!("{error:#}")})
 }
 
+fn read_merge_yaml(path: &Path) -> Result<Value> {
+    let limit = crate::config::overrides::EDIT_LIMIT as u64;
+    let file = open_regular(path)?;
+    ensure!(file.metadata()?.len() <= limit, "超过 128 KiB 读取上限");
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= limit, "超过 128 KiB 读取上限");
+    let text = std::str::from_utf8(&bytes)?;
+    let parsed = yaml_serde::from_str::<Option<Value>>(text)?;
+    Ok(parsed.unwrap_or(Value::Null))
+}
+
+fn collect_yaml_secrets(value: &Value, hide_all: bool, secrets: &mut Vec<String>) {
+    match value {
+        Value::String(text) if hide_all && !text.is_empty() => {
+            secrets.push(text.clone());
+        }
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                let normalized = key.to_ascii_lowercase().replace('-', "_");
+                let sensitive = hide_all
+                    || sensitive_field(key)
+                    || matches!(
+                        normalized.as_str(),
+                        "url"
+                            | "source"
+                            | "user"
+                            | "username"
+                            | "cookie"
+                            | "header"
+                            | "headers"
+                            | "authentication"
+                    );
+                collect_yaml_secrets(value, sensitive, secrets);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_yaml_secrets(item, hide_all, secrets);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn collect_secrets(value: &Value, secrets: &mut Vec<String>) {
     match value {
         Value::Object(fields) => {
@@ -157,11 +202,18 @@ fn sanitize_log(contents: &str, secrets: &[String]) -> String {
                 "bearer ",
                 "cookie:",
                 "password",
+                "passphrase",
                 "secret",
                 "token=",
                 "token:",
                 "api_key",
                 "private_key",
+                "private-key",
+                "auth-str",
+                "auth_str",
+                "preshared",
+                "pre-shared",
+                "uuid",
             ]
             .iter()
             .any(|marker| normalized.contains(marker))
@@ -281,6 +333,17 @@ fn evidence(root: &Path, helper_log: Option<&Path>) -> Value {
                 redaction_ready &= state["state"] == "missing";
                 credential_files.insert(name.into(), state);
             }
+        }
+    }
+    match read_merge_yaml(&root.join("merge.yaml")) {
+        Ok(value) => {
+            collect_yaml_secrets(&value, false, &mut secrets);
+            credential_files.insert("merge.yaml".into(), json!({"state":"read_for_redaction"}));
+        }
+        Err(error) => {
+            let state = failure(error);
+            redaction_ready &= state["state"] == "missing";
+            credential_files.insert("merge.yaml".into(), state);
         }
     }
     secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
@@ -441,7 +504,8 @@ pub fn issue_report(
     let mut report = collect(root, helper_log);
     let credentials =
         ["settings.json", "control.json", "profiles.json"].map(|name| read_json(&root.join(name)));
-    if credentials.iter().any(|result| {
+    let merge = read_merge_yaml(&root.join("merge.yaml"));
+    let is_fatal_read = |result: &Result<Value>| {
         result.as_ref().is_err_and(|error| {
             !error.chain().any(|cause| {
                 cause
@@ -449,13 +513,22 @@ pub fn issue_report(
                     .is_some_and(|cause| cause.kind() == std::io::ErrorKind::NotFound)
             })
         })
-    }) {
+    };
+    if credentials.iter().any(is_fatal_read) || is_fatal_read(&merge) {
         report["context"] = json!({"state":"withheld","reason":"credential_files_unreadable"});
         report["core_logs"] = json!({"state":"withheld","reason":"credential_files_unreadable"});
     } else {
-        let credentials = Value::Array(credentials.into_iter().filter_map(Result::ok).collect());
+        let mut credential_values: Vec<Value> =
+            credentials.into_iter().filter_map(Result::ok).collect();
         let mut secrets = Vec::new();
-        collect_secrets(&credentials, &mut secrets);
+        for value in &credential_values {
+            collect_secrets(value, &mut secrets);
+        }
+        if let Ok(merge_value) = merge {
+            collect_yaml_secrets(&merge_value, false, &mut secrets);
+            credential_values.push(merge_value);
+        }
+        let credentials = Value::Array(credential_values);
         secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
         secrets.dedup();
         report["core_logs"] = if context.get("log_error").is_some() {
@@ -463,7 +536,27 @@ pub fn issue_report(
         } else if context["log_state"] == "not_sampled" {
             json!({"state":"not_sampled"})
         } else {
-            core_logs(lines, &credentials)
+            let mut log_secrets = secrets.clone();
+            log_secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
+            log_secrets.dedup();
+            let mut start = lines.len();
+            let mut size = 0;
+            for line in lines.iter().rev() {
+                let bytes = line.len() + usize::from(start != lines.len());
+                if bytes > LOG_LIMIT as usize - size {
+                    break;
+                }
+                start -= 1;
+                size += bytes;
+            }
+            let _ = &credentials;
+            json!({
+                "state":"collected","truncated":start > 0,
+                "contents":sanitize_log(&lines[start..].join("\n"), &log_secrets),
+                "buffer_capacity":if cfg!(target_os="android"){300}else{crate::runtime::logging::LOG_LIMIT},
+                "payload_char_limit":if cfg!(target_os="android"){8192}else{1000},
+                "note":"仅含当前缓冲的日志"
+            })
         };
         report["context"] = sanitize_value(redact(context), &secrets);
         report["runtime_diagnostics"] = crate::runtime::diagnostics::snapshot();
@@ -531,6 +624,7 @@ pub fn sensitive_field(key: &str) -> bool {
     let normalized = key.to_ascii_lowercase().replace('-', "_");
     [
         "password",
+        "passphrase",
         "secret",
         "token",
         "uuid",
@@ -538,8 +632,15 @@ pub fn sensitive_field(key: &str) -> bool {
         "ip_reputation_key",
         "authorization",
         "auth",
+        "auth_str",
         "psk",
         "preshared_key",
+        "pre_shared_key",
+        "short_id",
+        "client_key",
+        "cipher_key",
+        "encryption_key",
+        "hmac_key",
         "api_key",
     ]
     .iter()
@@ -961,6 +1062,87 @@ mod tests {
         }
         let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         assert_eq!(failure(denied.into())["state"], "permission_denied");
+    }
+
+    #[test]
+    fn merge_yaml_credentials_and_urls_are_redacted_in_evidence_and_issue_reports() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path();
+        std::fs::write(
+            root.join("merge.yaml"),
+            "\
+proxy-providers:
+  custom-feed:
+    type: http
+    url: 'https://provider.example/feed?secret_token=override-provider-url'
+    header:
+      X-Api-Key: ['header-secret-value']
+prepend-proxies:
+  - name: custom-hy2
+    type: hysteria2
+    server: 192.0.2.10
+    port: 443
+    password: override-hy2-password
+    obfs-password: override-obfs-password
+  - name: custom-hy1
+    type: hysteria
+    server: 192.0.2.11
+    port: 443
+    auth-str: override-auth-str
+  - name: custom-wg
+    type: wireguard
+    server: 192.0.2.12
+    port: 51820
+    private-key: override-wg-private-key
+    pre-shared-key: override-wg-psk
+",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("daemon.log"),
+            "dial failed override-hy2-password override-obfs-password override-auth-str override-wg-private-key override-wg-psk header-secret-value\nfetch https://provider.example/feed?secret_token=override-provider-url\nkeep normal status line\n",
+        )
+        .unwrap();
+        let report = issue_report(
+            root,
+            json!({"error": "failed override-hy2-password override-wg-private-key"}),
+            vec![
+                "log override-auth-str override-wg-psk header-secret-value".into(),
+                "normal core line".into(),
+            ],
+            None,
+        );
+        let serialized = report.to_string();
+        for secret in [
+            "override-provider-url",
+            "header-secret-value",
+            "override-hy2-password",
+            "override-obfs-password",
+            "override-auth-str",
+            "override-wg-private-key",
+            "override-wg-psk",
+        ] {
+            assert!(
+                !serialized.contains(secret),
+                "{secret} leaked in {serialized}"
+            );
+        }
+        assert!(serialized.contains("keep normal status line"));
+        assert!(serialized.contains("normal core line"));
+
+        // Corrupt merge.yaml fails closed for log collection just like broken settings.json.
+        std::fs::write(root.join("merge.yaml"), "prepend-proxies: [").unwrap();
+        let failed = issue_report(
+            root,
+            json!({"error": "override-hy2-password"}),
+            vec![],
+            None,
+        );
+        assert_eq!(failed["data"]["context"]["state"], "withheld");
+        assert_eq!(
+            failed["data"]["local_evidence"]["daemon_log"]["state"],
+            "withheld"
+        );
     }
 
     #[cfg(unix)]

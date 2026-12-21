@@ -1,7 +1,7 @@
 use super::yaml_core::config::{
     Language, YAML_INDENT,
     documents::{Action, Reply},
-    overrides::{Change, EDIT_LIMIT, revision},
+    overrides::{Change, EDIT_LIMIT, revision, template_snippet},
     source_view::{Matches, Position, Request, View, find_match},
 };
 use anyhow::{Context, Result, ensure};
@@ -339,6 +339,38 @@ pub fn indent(window: &slint::Window) {
     window.dispatch_event(WindowEvent::KeyReleased {
         text: YAML_INDENT.into(),
     });
+}
+
+pub fn insert_template(document: &YamlDocument<'_>, kind: &str) {
+    if !document.get_editable() || document.get_writing() || document.get_external_open() {
+        return;
+    }
+    let Some(snippet) = template_snippet(kind) else {
+        return;
+    };
+    let existing = document.get_text();
+    let trimmed_end = existing.trim_end_matches(['\r', '\n']);
+    let mut updated = String::with_capacity(trimmed_end.len() + snippet.len() + 3);
+    let insert_offset = if trimmed_end.is_empty() {
+        0
+    } else {
+        updated.push_str(trimmed_end);
+        updated.push_str("\n\n");
+        updated.len()
+    };
+    updated.push_str(snippet);
+    updated.push('\n');
+    if updated.len() > EDIT_LIMIT {
+        document.invoke_oversized_edit();
+        return;
+    }
+    document.set_line_count(line_count(&updated));
+    document.set_text(SharedString::from(&updated));
+    document.set_accepted_text(SharedString::from(updated));
+    document.set_dirty(true);
+    document.set_error(Default::default());
+    locate(document, insert_offset as i32);
+    select(document, Some((insert_offset, insert_offset)), false);
 }
 
 #[cfg(test)]

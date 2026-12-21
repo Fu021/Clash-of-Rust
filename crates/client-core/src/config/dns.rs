@@ -1,7 +1,134 @@
 //! DNS overrides shared by desktop, CLI and Android. Exceptions change answers,
 //! not outbound policies: a real address must still obey the user's routing rules.
 use super::{Mapping, Settings, Value};
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub(super) struct Override {
+    pub(super) nameserver_policy: Mapping,
+    pub(super) fake_ip_filter: Vec<String>,
+    pub(super) nameserver: Vec<String>,
+    pub(super) default_nameserver: Vec<String>,
+    pub(super) direct_nameserver: Vec<String>,
+}
+
+fn valid_dns_entry(value: &str) -> bool {
+    !value.trim().is_empty() && !value.chars().any(char::is_control)
+}
+
+impl Override {
+    pub(super) fn validate(&self) -> Result<()> {
+        ensure!(
+            !self.nameserver_policy.contains_key("<<"),
+            "dns.nameserver-policy 不支持 YAML 合并键"
+        );
+        for (key, value) in &self.nameserver_policy {
+            let name = key
+                .as_str()
+                .context("dns.nameserver-policy 键必须是非空字符串")?;
+            ensure!(
+                valid_dns_entry(name),
+                "dns.nameserver-policy 键必须是非空字符串"
+            );
+            match value {
+                Value::String(server) => ensure!(
+                    valid_dns_entry(server),
+                    "dns.nameserver-policy 上游地址不能为空"
+                ),
+                Value::Sequence(servers) if !servers.is_empty() => {
+                    for server in servers {
+                        let server = server
+                            .as_str()
+                            .context("dns.nameserver-policy 上游列表项必须是字符串")?;
+                        ensure!(
+                            valid_dns_entry(server),
+                            "dns.nameserver-policy 上游地址不能为空"
+                        );
+                    }
+                }
+                _ => bail!("dns.nameserver-policy 值必须是字符串或非空字符串列表"),
+            }
+        }
+        for (field, entries) in [
+            ("dns.fake-ip-filter", &self.fake_ip_filter),
+            ("dns.nameserver", &self.nameserver),
+            ("dns.default-nameserver", &self.default_nameserver),
+            ("dns.direct-nameserver", &self.direct_nameserver),
+        ] {
+            for entry in entries {
+                ensure!(valid_dns_entry(entry), "{field} 条目必须是非空字符串");
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn merge(&self, map: &mut Mapping) -> Result<()> {
+        if self.nameserver_policy.is_empty()
+            && self.fake_ip_filter.is_empty()
+            && self.nameserver.is_empty()
+            && self.default_nameserver.is_empty()
+            && self.direct_nameserver.is_empty()
+        {
+            return Ok(());
+        }
+        let dns = map
+            .entry(Value::from("dns"))
+            .or_insert(Value::Mapping(Mapping::new()));
+        if dns.is_null() {
+            *dns = Value::Mapping(Mapping::new());
+        }
+        let dns = dns.as_mapping_mut().context("订阅 dns 必须是配置对象")?;
+        if !self.nameserver_policy.is_empty() {
+            let policy = dns
+                .entry(Value::from("nameserver-policy"))
+                .or_insert(Value::Mapping(Mapping::new()));
+            if policy.is_null() {
+                *policy = Value::Mapping(Mapping::new());
+            }
+            let policy = policy
+                .as_mapping_mut()
+                .context("dns.nameserver-policy 必须是配置对象")?;
+            for (key, value) in &self.nameserver_policy {
+                policy.insert(key.clone(), value.clone());
+            }
+        }
+        if !self.fake_ip_filter.is_empty() {
+            let filters = dns
+                .entry(Value::from("fake-ip-filter"))
+                .or_insert(Value::Sequence(Vec::new()));
+            if filters.is_null() {
+                *filters = Value::Sequence(Vec::new());
+            }
+            let filters = filters
+                .as_sequence_mut()
+                .context("fake-ip-filter 必须是列表")?;
+            for existing in filters.iter() {
+                existing
+                    .as_str()
+                    .context("fake-ip-filter 条目必须是字符串")?;
+            }
+            for entry in &self.fake_ip_filter {
+                if !filters
+                    .iter()
+                    .any(|item| item.as_str().unwrap().eq_ignore_ascii_case(entry))
+                {
+                    filters.push(Value::from(entry.clone()));
+                }
+            }
+        }
+        for (key, entries) in [
+            ("nameserver", &self.nameserver),
+            ("default-nameserver", &self.default_nameserver),
+            ("direct-nameserver", &self.direct_nameserver),
+        ] {
+            if !entries.is_empty() {
+                dns.insert(Value::from(key), yaml_serde::to_value(entries)?);
+            }
+        }
+        Ok(())
+    }
+}
 
 /// Shared fallback used when a host needs DNS but the subscription provides none.
 pub const DEFAULT_DNS_NAMESERVERS: [&str; 2] = [

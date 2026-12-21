@@ -7,6 +7,24 @@ msgstr ""
 msgid "全局覆写"
 msgstr "Global override"
 
+msgid "模板"
+msgstr "Templates"
+
+msgid "排除网段"
+msgstr "Exclude CIDRs"
+
+msgid "规则集"
+msgstr "Rule set"
+
+msgid "DNS 分流"
+msgstr "DNS split"
+
+msgid "自建节点"
+msgstr "Custom node"
+
+msgid "TUN / 嗅探"
+msgstr "TUN / Sniffer"
+
 msgid "覆写"
 msgstr "Override"
 

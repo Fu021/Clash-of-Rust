@@ -34,7 +34,18 @@ DNS 覆盖开启时，订阅的 `dns.enable: true` 会保留其主解析器、�
 
 桌面和 Android 的订阅页提供「全局覆写」，编辑数据目录内的 `merge.yaml`。覆写默认停用，停用后保留文件。应用时校验 YAML 和活动订阅引用，再沿用配置事务一并保存开关、覆写及所需的运行配置。运行中重载失败会恢复旧文件和运行配置，编辑器继续保留草稿。后续订阅切换和更新按相同生成链校验。内置默认直连始终使用自身规则，Claude 保护及切换期间覆写只读。
 
-覆写支持 `tun.route-exclude-address`、`rule-providers`、`prepend-rules` 和 `append-rules`。先应用单订阅规则，再将前置规则放在最前，将追加规则放在第一条无条件 `MATCH` 之前。无 `MATCH` 时放在末尾。新增规则集名称须与订阅中的名称不同，显式路径须位于运行目录内的子目录。规则页保留单订阅草稿和排序。全局覆写启用后，规则页可从页头进入覆写编辑器，合并结果可在订阅的运行 YAML 中查看。
+覆写通过 `deny_unknown_fields` 白名单支持以下字段：
+
+- `hosts`：自定义静态域名解析（键为合法域名/通配/`geosite:`/`rule-set:`，值为单个合法 IP 或非空 IP 列表），与订阅原有 `hosts` 按键合并（覆写优先）并开启 `use-hosts: true`。
+- `dns`（安全子项）：支持 `nameserver-policy`（合并并覆盖同名键，兼容微信 AAAA 过滤）、`fake-ip-filter`（追加去重，兼容 `blacklist` / `whitelist` / `rule` 模式并与设置页排除项共存），以及非空覆盖的 `nameserver`、`default-nameserver`、`direct-nameserver`；拒绝 `dns.listen`、`dns.enable`、`dns.ipv6`、`dns.enhanced-mode` 等客户端托管字段。
+- `proxy-providers`、`prepend-proxies`、`append-proxies`、`prepend-proxy-groups`、`append-proxy-groups`：支持补充自建节点、代理集合与策略组。校验类型合法、无 YAML 合并键 `<<`、不与订阅或保留策略同名，且策略组引用的节点/组/代理集合存在；代理集合显式 `path` 须位于运行目录子目录。运行 YAML 源码遮盖与故障诊断导出会自动脱敏 `merge.yaml` 中的节点凭据、URL 及请求头。
+- `sniffer`（安全子项）：支持 `skip-domain`、`force-domain`（合并去重，不破坏 Claude 保护嗅探）。
+- `tun`（排障子项）：支持 `route-exclude-address`（按网络前缀去重追加）、`mtu`（`576..=65535`）和 `stack`（仅 `system` / `gvisor` / `mixed`）。
+- `rule-providers`、`prepend-rules`、`append-rules`：先应用单订阅规则，再将前置规则放在最前，将追加规则放在第一条无条件 `MATCH` 之前（无 `MATCH` 时放在末尾）。新增规则集名称须与订阅中的名称不同，显式路径须位于运行目录内的子目录，规则可引用同份覆写新增的自建节点与策略组。
+
+安全底线：全局覆写拒绝开放 `listeners`、`tunnels`、`external-controller*`、`secret`、`mixed-port`、`allow-lan`、`iptables`、`ntp.write-to-system`、任意绝对路径 `file` provider 及脚本钩子。内置默认直连始终跳过覆写；Claude 保护及切换期间覆写只读，且运行生成阶段保护会覆盖 `hosts`（关闭 `use-hosts`）、`dns`、`sniffer` 与 `tun.route-exclude-address`。
+
+规则页保留单订阅草稿和排序。全局覆写启用后，规则页可从页头进入覆写编辑器，合并结果可在订阅的运行 YAML 中查看。桌面与 Android 内置编辑器工具栏提供「模板」入口，可一键插入排除网段、规则集、Hosts、DNS 分流、自建节点与 TUN / 嗅探示例片段。
 
 需要让指定目标网段绕过 TUN 时，在「全局覆写」里填写实际使用的 IPv4 或 IPv6 CIDR，启用并应用。例如只排除一个 IPv4 地址和一个 IPv6 网段，可用以下格式，示例使用文档保留地址。
 
@@ -45,7 +56,7 @@ tun:
     - 2001:db8:1::/64
 ```
 
-默认不增加任何排除项。`tun` 下仅开放这一项。Windows、macOS、Linux 保留订阅原有排除项，按网络前缀去重后追加覆写。停用覆写或清空列表会恢复订阅原值。Android 只采用本机覆写的排除项，改变接管范围前先断开 VPN，保存后重连。内置默认直连和 Claude 保护不应用这些排除项。排除后由系统选择出口，详见[路由排除与直连](network-paths.md#路由排除与直连)。
+默认不增加任何排除项。Windows、macOS、Linux 保留订阅原有排除项，按网络前缀去重后追加覆写；未指定 `tun.stack` 时沿用默认栈。停用覆写或清空列表会恢复订阅原值。Android 只采用本机覆写的排除项，改变接管范围前先断开 VPN，保存后重连。内置默认直连和 Claude 保护不应用这些排除项。排除后由系统选择出口，详见[路由排除与直连](network-paths.md#路由排除与直连)。
 
 全局覆写首行另支持通用本地预览注释 `# COR: PREVIEW <特性名>`（多个特性以空格或逗号分隔，支持 `all`；仅在启用并保存全局覆写后生效，作为标准 YAML 注释不影响内核合并）。当前支持的预览特性包括 `oxidepath`（在桌面「设置 → 更新」开放可选 `Oxidepath` 内核切换与按需下载更新，不随安装包分发，仅支持系统代理或关闭代理模式）；未来新增实验或待测特性时也可通过 `clash_client_core::config::preview::enabled` 复用同一入口。停用全局覆写或删除首行注释即退出预览并自动回退默认行为。
 
