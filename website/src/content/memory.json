@@ -5,5 +5,8 @@
   "tray": {"client": "20.50", "total": "70.72"},
   "gui": {"client": "51.30", "total": "102.10"},
   "tui": {"client": "17.08", "total": "60.87"},
-  "tui-exit": {"client": "14.72", "total": "61.79"}
+  "tui-exit": {"client": "14.72", "total": "61.79"},
+  "hw-tray": {"client": "20.45", "total": "71.48"},
+  "hw-small": {"client": "87.71", "ui": "63.82", "vram": "45.91"},
+  "hw-max": {"client": "100.50", "ui": "76.63", "vram": "102.68"}
 }

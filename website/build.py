@@ -400,7 +400,7 @@ def build(file_links=False):
                 for block in ("memory", "showcase"):
                     body = body.replace("{{"+block+"}}", (SRC / "partials" / lang / (block+".html")).read_text(encoding="utf-8"))
                 body = body.replace("{{memory:version}}", escape(memory["version"])).replace("{{memory:run}}", escape(memory["run"]))
-                body = re.sub(r"\{\{memory:([\w-]+):(client|total)\}\}",
+                body = re.sub(r"\{\{memory:([\w-]+):(client|total|ui|vram)\}\}",
                               lambda match: escape(memory[match[1]][match[2]]), body)
             body = body.replace("{{releases:home}}", render_releases(release_data, lang, REPO_URL, compact=True))
             manual_labels = ("窗口 GUI", "终端 TUI", "命令行 CLI") if lang == "zh" else ("Window · GUI", "Terminal · TUI", "Commands · CLI")

@@ -563,6 +563,16 @@ main { animation: page-enter .24s ease-out both; }
 .memory-stats dd span { display:block; color:var(--soft); font-size:1rem; margin-top:.5rem; }
 .memory-stats p { margin-top:.5rem; }
 .benchmark-context { margin-top:2rem; font-size:1rem; color:var(--soft); }
+.memory-hw { margin-top:1.75rem; padding-top:1.35rem; border-top:1px dashed var(--line); }
+.memory-hw-title { font-size:.95rem; font-weight:600; color:var(--ink); }
+:lang(zh-CN) .memory-hw-title { font-weight:500; }
+.memory-hw-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.25rem 2rem; margin-top:1rem; }
+.memory-hw-grid > div { border-top:1px solid var(--line); padding-top:.8rem; }
+.memory-hw-grid dt { font-size:.95rem; color:var(--ink); }
+.memory-hw-grid dd { margin-top:.45rem; }
+.memory-hw-grid strong { font:500 clamp(1.45rem,2.3vw,2rem)/1.1 var(--display); letter-spacing:-.03em; }
+.memory-hw-grid dd span { color:var(--soft); font-size:.9rem; margin-left:.25rem; }
+.memory-hw-grid p { margin-top:.35rem; font-size:.9rem; color:var(--soft); }
 .benchmark-details { margin-top:1rem; max-width:60em; overflow:clip; }
 .benchmark-details summary { cursor:pointer; }
 .benchmark-body { padding-top:1rem; }
@@ -586,6 +596,7 @@ main { animation: page-enter .24s ease-out both; }
 .demo-status { min-height:1.6em; }
 @keyframes demo-reveal { from {opacity:.3;transform:translateY(6px)} to {opacity:1;transform:none} }
 @keyframes intro { from {opacity:.6;transform:translateY(8px)} to {opacity:1;transform:none} }
+@media(max-width:780px) { .memory-hw-grid { grid-template-columns:1fr; gap:1rem; } }
 @media(max-width:640px) { .memory-stats { grid-template-columns:1fr; gap:1.5rem; } .memory-stats strong { font-size:3.5rem; } .demo-view { padding:.7rem; } .demo-controls .switch { max-width:100%; } }
 .product-shot { margin-top:1.5rem; }
 .capture-open { display: block; cursor: zoom-in; }
@@ -697,7 +708,8 @@ main { animation: page-enter .24s ease-out both; }
   background: url(assets/postmark.svg) right 1.25rem top .9rem / clamp(4.5rem, 11vw, 8.6rem) auto no-repeat, var(--postal-paper);
 }
 [data-postal] .memory-section h2 { padding-inline-end: 3.6rem; }
-[data-postal] :is(.memory-stats > div, .version-entry) { border-top: 1px solid var(--postal-gold); }
+[data-postal] :is(.memory-stats > div, .memory-hw-grid > div, .version-entry) { border-top: 1px solid var(--postal-gold); }
+[data-postal] .memory-hw { border-top-color: var(--postal-gold); }
 [data-postal] .memory-stats { margin-top: 1.65rem; }
 [data-postal] .memory-stats strong { font-size: clamp(2rem, 3vw, 3.5rem); }
 [data-postal] #what > .wrap {

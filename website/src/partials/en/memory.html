@@ -11,10 +11,18 @@
       <div><dt>First TUI home session</dt><dd><strong>{{memory:tui:client}}</strong> MiB <span>client PSS</span><p>With core {{memory:tui:total}} MiB</p></dd></div>
       <div><dt>TUI closed after browsing pages</dt><dd><strong>{{memory:tui-exit:client}}</strong> MiB <span>client PSS</span><p>With core {{memory:tui-exit:total}} MiB</p></dd></div>
     </dl>
-    <p class="benchmark-context">v{{memory:version}} · Ubuntu 22.04 x64. Total PSS after TUI exit remains above the command-line baseline.</p>
+    <p class="benchmark-context">v{{memory:version}} · Ubuntu 22.04 x64 (hardware acceleration off by default). Total PSS after TUI exit remains above the command-line baseline.</p>
+    <div class="memory-hw">
+      <p class="memory-hw-title">With hardware acceleration enabled (optional on desktop, off by default)</p>
+      <dl class="memory-hw-grid">
+        <div><dt>GUI closed, tray running</dt><dd><strong>{{memory:hw-tray:client}}</strong> MiB <span>client PSS</span><p>UI process exits, VRAM released</p></dd></div>
+        <div><dt>GUI default window (Intel iGPU)</dt><dd><strong>{{memory:hw-small:client}}</strong> MiB <span>client PSS</span><p>UI {{memory:hw-small:ui}} MiB · DRM VRAM {{memory:hw-small:vram}} MiB</p></dd></div>
+        <div><dt>Maximized Logs scrolling (Intel iGPU)</dt><dd><strong>{{memory:hw-max:client}}</strong> MiB <span>client PSS</span><p>UI {{memory:hw-max:ui}} MiB · DRM VRAM {{memory:hw-max:vram}} MiB</p></dd></div>
+      </dl>
+    </div>
     <details class="benchmark-details">
       <summary>Measurement conditions and source</summary>
-      <div class="benchmark-body"><p>Release build, GUI under Xvfb/X11 and Mihomo 1.19.34. The workload uses 100 nodes, 5 policy groups, 1,000 rules and no traffic. Client PSS includes the background service and current GUI/TUI process. Totals also include the core. Foreground figures are peaks observed over 10 seconds. Background figures are sampled about 60 seconds into each scenario. <a href="{{repo}}/actions/runs/{{memory:run}}">Raw benchmark ↗</a></p></div>
+      <div class="benchmark-body"><p>Default software rendering figures use a release build under Xvfb/X11 with Mihomo 1.19.35, 100 nodes, 5 policy groups, 1,000 rules and no traffic. Client PSS includes the background service and current GUI/TUI process. Totals also include the core. Foreground figures are peaks observed over 10 seconds. Background figures are sampled about 60 seconds into each scenario. <a href="{{repo}}/actions/runs/{{memory:run}}">Raw benchmark ↗</a></p><p>Hardware acceleration applies only to the separate UI window process; the background host and core do not load GPU libraries. The tray figure comes from the same headless benchmark, while the two VRAM readings come from Ubuntu 24.04 with Intel integrated graphics (55.05 MiB client PSS with hardware acceleration off on the same machine). See the full table in <a href="{{repo}}/blob/main/README.en.md#memory-usage">README ↗</a>.</p></div>
     </details>
   </div>
 </section>

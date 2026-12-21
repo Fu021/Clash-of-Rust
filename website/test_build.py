@@ -92,6 +92,15 @@ class SiteTests(unittest.TestCase):
                     self.assertIn((client, total), memory_rows)
                     self.assertIn(f"<strong>{client}</strong> MiB", homepage)
                     self.assertIn(f"{total} MiB</p>", homepage)
+                for scenario in ("hw-tray", "hw-small", "hw-max"):
+                    client = memory[scenario]["client"]
+                    self.assertIn(f"| {client} |", section)
+                    self.assertIn(f"<strong>{client}</strong> MiB", homepage)
+                for scenario in ("hw-small", "hw-max"):
+                    ui, vram = memory[scenario]["ui"], memory[scenario]["vram"]
+                    self.assertIn(f"| {ui} | {vram} |", section)
+                    self.assertIn(f"{ui} MiB", homepage)
+                    self.assertIn(f"{vram} MiB", homepage)
     def test_optional_packages_are_rendered_only_when_present(self):
         body = (build.SRC/'pages/en/download.html').read_text()
         for suffix in OPTIONAL_SUFFIXES:
