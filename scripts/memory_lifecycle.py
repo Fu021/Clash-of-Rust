@@ -90,6 +90,8 @@ def mapping_readings(output, name, client):
                                                 for role in components for category in ('anonymous', 'heap')),
             'executable_pss_bytes': sum(roles.get(role, {}).get('executable', {}).get('pss_bytes', 0)
                                         for role in components),
+            'shared_libraries_pss_bytes': sum(roles.get(role, {}).get('shared-libraries', {}).get('pss_bytes', 0)
+                                              for role in components),
         }
     return measurements
 
@@ -157,4 +159,35 @@ def pagination_comparison(output, shard, phases, read_scene):
         result[phase] = {**variants, 'all_minus_paged': {
             key: difference(variants['all'][key], variants['paged'][key]) for key in variants['all']
         }}
+    return result
+
+
+def hardware_acceleration_comparison(output, phases, read_scene):
+    result = {'phases': {}, 'modes': {}}
+    for mode in ('software', 'hardware'):
+        proof_path = output / f'hardware-acceleration-{mode}-proof.json'
+        if proof_path.is_file():
+            proof = json.loads(proof_path.read_text())
+            times = proof.get('relaunch_to_visible_ms') or []
+            result['modes'][mode] = {
+                'hardware_acceleration': proof.get('hardware_acceleration'),
+                'median_reopen_ms': median(times) if times else None,
+                'renderer_gpu': proof.get('renderer_gpu'),
+            }
+    for phase in phases:
+        variants = {}
+        for mode in ('software', 'hardware'):
+            name = f'hardware-acceleration-{mode}-{phase}'
+            samples = [readings(sample, 'gui') for sample in read_scene(output / (name + '.jsonl'))]
+            final = samples[-1]
+            peak = {role: {metric: max(sample[role][metric] for sample in samples)
+                           for metric in metrics} for role, metrics in final.items()}
+            variants[mode] = {'final': final, 'peak': peak, 'mapping': mapping_readings(output, name, 'gui')}
+        result['phases'][phase] = {
+            **variants,
+            'hardware_minus_software': {
+                key: difference(variants['hardware'][key], variants['software'][key])
+                for key in variants['hardware']
+            },
+        }
     return result

@@ -13,6 +13,15 @@ VISIBLE = ('home', 'proxies-collapsed', 'proxies-search', 'home-after-proxies')
 TRAY = ('tray-open', 'tray-hidden', 'tray-reopened', 'tray-search', 'tray-search-hidden',
         'tray-search-reopened', 'tray-after-cycles', 'tray-after-cycles-hidden')
 PAGINATION_PHASES = ('visible', 'scrolled', 'hidden', 'cycles-hidden')
+HARDWARE_ACCELERATION_PHASES = (
+    'tray-idle',
+    'tray-open',
+    'tray-hidden',
+    'tray-search',
+    'tray-search-hidden',
+    'tray-after-cycles',
+    'tray-after-cycles-hidden',
+)
 
 
 def runner():
@@ -71,6 +80,12 @@ def plan(capabilities):
     for page in pagination_cases(capabilities):
         shards['pagination-' + page] = [f'pagination-{page}-{mode}-{phase}'
                                          for mode in ('paged', 'all') for phase in PAGINATION_PHASES]
+    if capabilities.get('hardware_acceleration'):
+        shards['hardware-acceleration'] = [
+            f'hardware-acceleration-{mode}-{phase}'
+            for mode in ('software', 'hardware')
+            for phase in HARDWARE_ACCELERATION_PHASES
+        ]
     return shards
 
 
@@ -148,6 +163,7 @@ def combine(manifest, digest, directory, output, read_scene):
             raise ValueError(f'Incomplete or duplicate memory scenes for {shard}')
         identity = None
         pagination_pairs = {}
+        hw_pairs = {}
         for scene in scenes:
             separate_baseline = scene.endswith(('gui-headless', 'tray-idle'))
             role = 'daemon' if shard.endswith('-cli') or scene.endswith('gui-headless') else 'gui'
@@ -165,7 +181,21 @@ def combine(manifest, digest, directory, output, read_scene):
             if not {role, 'core'} <= {row['role'] for row in
                                      json.loads((folder / (scene + '-mappings.json')).read_text())}:
                 raise ValueError(f'Incomplete final process mappings in {scene}')
-            if 'background-' in scene:
+            if shard == 'hardware-acceleration':
+                mode = scene.removeprefix('hardware-acceleration-').split('-', 1)[0]
+                closed = scene.endswith(('tray-idle', 'hidden'))
+                if scene.endswith('tray-idle'):
+                    measured_identity = owner_pair(rows, 'gui', closed=True)
+                    proof = json.loads((folder / (scene + '-proof.json')).read_text())
+                    if proof['owner_and_core'] != [list(part) for part in measured_identity]:
+                        raise ValueError(f'Baseline proof does not match sampled processes in {scene}')
+                    if not (proof['started_with_background'] and proof['tray_registered']):
+                        raise ValueError(f'Missing direct background tray proof in {scene}')
+                    if proof.get('hardware_acceleration') is not (mode == 'hardware'):
+                        raise ValueError(f'Unexpected hardware acceleration setting in {scene}')
+                else:
+                    hw_pairs[mode] = owner_pair(rows, 'gui', hw_pairs.get(mode), closed=closed)
+            elif 'background-' in scene:
                 closed = scene.endswith(('idle', 'headless', 'hidden', 'closed'))
                 measured_identity = owner_pair(rows, role, None if separate_baseline else identity, closed)
                 if separate_baseline:

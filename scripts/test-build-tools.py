@@ -5032,7 +5032,8 @@ Private_Clean: 2 kB
     def test_memory_plan_keeps_gui_and_cli_baselines_on_their_measurement_runners(self):
         shards = memory_benchmark.memory_shards
         plan = shards.plan(dict(slint=True, cli=True, overrides=True, tui=True,
-                                settings=True, catalog=True, desktop_background=True))
+                                settings=True, catalog=True, desktop_background=True,
+                                hardware_acceleration=True))
         for variant in ('plain', 'rules'):
             prefix = ('rules-' if variant == 'rules' else '') + 'background-'
             self.assertIn(prefix+'gui-headless', plan[variant+'-gui'])
@@ -5041,6 +5042,17 @@ Private_Clean: 2 kB
             self.assertIn(prefix+'tui-after-cycles-closed', plan[variant+'-cli'])
             for baseline in ('gui-headless', 'tray-idle', 'headless'):
                 self.assertEqual(shards.scene_seconds(prefix+baseline, 10), 61)
+        self.assertIn('hardware-acceleration', plan)
+        for mode in ('software', 'hardware'):
+            for phase in shards.HARDWARE_ACCELERATION_PHASES:
+                scene = f'hardware-acceleration-{mode}-{phase}'
+                self.assertIn(scene, plan['hardware-acceleration'])
+                expected_seconds = 61 if phase.endswith(('tray-idle', 'hidden')) else 10
+                self.assertEqual(shards.scene_seconds(scene, 10), expected_seconds)
+        self.assertEqual(
+            memory_benchmark.parse_drm_fdinfo('drm-memory-vram:\t16384 KiB\ndrm-resident-gtt:\t4 MiB\n'),
+            {'drm-memory-vram': 16384 * 1024, 'drm-resident-gtt': 4 * 1048576},
+        )
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

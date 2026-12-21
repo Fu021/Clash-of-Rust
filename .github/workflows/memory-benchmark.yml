@@ -181,14 +181,15 @@ jobs:
           from linux_apt import OPTIONS, privileged, install
           privileged([*OPTIONS, 'update'], 300)
           install(['libfontconfig1', 'libfreetype6', 'libxkbcommon-x11-0', 'libwayland-client0',
-                   'libx11-xcb1', 'libxcursor1', 'libxrandr2', 'libxi6', 'libxinerama1', 'libegl1',
+                   'libx11-xcb1', 'libxcursor1', 'libxrandr2', 'libxi6', 'libxinerama1',
+                   'libegl1', 'libgl1', 'libgles2', 'libgl1-mesa-dri', 'libglx-mesa0',
                    'gsettings-desktop-schemas', 'dbus', 'xvfb', 'xauth', 'xdotool', 'python3-gi'])
       - name: Sample isolated process lifecycles
         env:
           SHARD: ${{ matrix.shard }}
           INPUT_DIGEST: ${{ needs.prepare.outputs.digest }}
         run: >-
-          dbus-run-session -- xvfb-run -a --server-args="-screen 0 1280x900x24 -noreset"
+          dbus-run-session -- xvfb-run -a --server-args="-screen 0 1280x900x24 +extension GLX +render -noreset"
           python3 scripts/run-memory-benchmark.py --stage measure --inputs dist/inputs
           --shard "$SHARD" --digest "$INPUT_DIGEST" --output dist/scene
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

@@ -21,7 +21,7 @@ import uuid
 
 from build_support import ROOT, write_json, core_directory, desktop_directory, package_version, desktop_cargo_scope, validate_resources
 from memory_desktop import TrayHost, close_window, wait_until
-from memory_lifecycle import comparisons, owner_pair, pagination_comparison
+from memory_lifecycle import comparisons, hardware_acceleration_comparison, owner_pair, pagination_comparison
 import memory_shards
 
 
@@ -109,7 +109,7 @@ def search_center(window, env):
     return 380, sum(runs[0])//2
 
 
-def client_fixture(data, workload, rule_overrides=None, pagination=None):
+def client_fixture(data, workload, rule_overrides=None, pagination=None, hardware_acceleration=None):
     env = dict(os.environ, GSETTINGS_BACKEND='memory', WINIT_UNIX_BACKEND='x11', WINIT_X11_SCALE_FACTOR='1')
     env.pop('WAYLAND_DISPLAY', None)
     (data/'profiles').mkdir()
@@ -124,6 +124,8 @@ def client_fixture(data, workload, rule_overrides=None, pagination=None):
                 'active_profile': profile_id, 'run_mode': 'rule', 'proxy_mode': 'off'}
     if rule_overrides is not None:
         settings['rule_overrides'] = rule_overrides
+    if hardware_acceleration is not None:
+        settings['hardware_acceleration'] = bool(hardware_acceleration)
     if pagination is not None:
         key, paginated, profiles_list = pagination
         settings.update({key: paginated, 'subscription_update_interval_minutes': 0})
@@ -350,19 +352,104 @@ def owned_window(window, root_pid, env):
     return False
 
 
-def renderer_running(pid):
-    for task in Path(f'/proc/{pid}/task').iterdir():
+def renderer_pids(pid, proc_root=Path('/proc')):
+    found = []
+    task_dir = proc_root/str(pid)/'task'
+    if not task_dir.is_dir():
+        return found
+    for task in task_dir.iterdir():
         try:
             children = (task/'children').read_text().split()
         except FileNotFoundError:
             continue
         for child in children:
             try:
-                if Path(os.readlink(f'/proc/{child}/exe')).name == 'clash-desktop-ui':
-                    return True
-            except (FileNotFoundError, ProcessLookupError):
+                if Path(os.readlink(proc_root/child/'exe')).name == 'clash-desktop-ui':
+                    child_pid = int(child)
+                    if child_pid not in found:
+                        found.append(child_pid)
+            except (FileNotFoundError, ProcessLookupError, ValueError):
                 continue
-    return False
+    return found
+
+
+def renderer_running(pid):
+    return bool(renderer_pids(pid))
+
+
+GL_LIBRARY_PATTERN = re.compile(
+    r'(?:^|/)(?:lib(?:gl|gles|egl|glx|glapi|glvnd|gldispatch|mesa|gallium|llvm|drm|gbm|vulkan)[^/]*\.so(?:\.[^/]*)?'
+    r'|(?:swrast|llvmpipe|zink|iris|radeonsi|nouveau|virtio_gpu|kms_swrast)_dri\.so)$',
+    re.IGNORECASE,
+)
+
+
+def parse_drm_fdinfo(text):
+    totals = {}
+    multipliers = {'': 1, 'b': 1, 'kib': 1024, 'kb': 1024, 'mib': 1048576, 'mb': 1048576, 'gib': 1073741824}
+    for line in text.splitlines():
+        if not line.startswith(('drm-memory-', 'drm-resident-', 'drm-total-')) or ':' not in line:
+            continue
+        key, raw = line.split(':', 1)
+        parts = raw.strip().split()
+        if not parts:
+            continue
+        try:
+            amount = int(parts[0])
+        except ValueError:
+            continue
+        unit = parts[1].lower() if len(parts) > 1 else ''
+        if unit in multipliers:
+            totals[key.strip()] = totals.get(key.strip(), 0) + amount * multipliers[unit]
+    return totals
+
+
+def probe_renderer_gpu(pid, proc_root=Path('/proc')):
+    """Collect privacy-safe GL/Mesa library mappings and Linux DRM fdinfo memory for renderer children."""
+    libraries = set()
+    gl_rss = gl_pss = gl_private = 0
+    drm_memory = {}
+    children = renderer_pids(pid, proc_root)
+    for child in children:
+        smaps_path = proc_root/str(child)/'smaps'
+        try:
+            smaps = smaps_path.read_text()
+        except OSError:
+            continue
+        active = False
+        for line in smaps.splitlines():
+            if re.match(r'^[0-9a-f]+-[0-9a-f]+ ', line):
+                parts = line.split(maxsplit=5)
+                name = parts[5].removesuffix(' (deleted)') if len(parts) == 6 else ''
+                active = bool(name and GL_LIBRARY_PATTERN.search(name))
+                if active:
+                    libraries.add(Path(name).name)
+            elif active and ':' in line:
+                field, value = line.split(':', 1)
+                if field == 'Rss':
+                    gl_rss += int(value.split()[0]) * 1024
+                elif field == 'Pss':
+                    gl_pss += int(value.split()[0]) * 1024
+                elif field in ('Private_Clean', 'Private_Dirty'):
+                    gl_private += int(value.split()[0]) * 1024
+        fdinfo_dir = proc_root/str(child)/'fdinfo'
+        if fdinfo_dir.is_dir():
+            for entry in fdinfo_dir.iterdir():
+                try:
+                    parsed = parse_drm_fdinfo(entry.read_text())
+                except OSError:
+                    continue
+                for key, value in parsed.items():
+                    drm_memory[key] = drm_memory.get(key, 0) + value
+    return {
+        'renderer_count': len(children),
+        'gl_libraries': sorted(libraries),
+        'gl_libraries_rss_bytes': gl_rss,
+        'gl_libraries_pss_bytes': gl_pss,
+        'gl_libraries_private_bytes': gl_private,
+        'drm_memory_bytes': drm_memory,
+        'vram_available': bool(drm_memory),
+    }
 
 
 def subscription_rows_visible(width, pixels):
@@ -405,11 +492,11 @@ def pagination_navigation(window, env, click, proxies, reset_scroll=False):
 
 def gui_scenes(executable, benchmark, output, seconds, modern_layout=False, slint_layout=False,
                rule_overrides=None, prefix='', workload='light', tray=None, expect_destroy=False,
-               pagination=None, background_only=False):
+               pagination=None, background_only=False, hardware_acceleration=None, compact_tray=False):
     log_name = prefix + ('tray-idle.log' if background_only else 'gui.log')
     with tempfile.TemporaryDirectory(prefix='memory-gui-') as directory, (output/log_name).open('x') as log:
         data = Path(directory)
-        env, controller_port = client_fixture(data, workload, rule_overrides, pagination)
+        env, controller_port = client_fixture(data, workload, rule_overrides, pagination, hardware_acceleration)
         command = [str(executable), *(['--background'] if background_only else [])]
         app = subprocess.Popen(command, env=env, stdout=log, stderr=log, start_new_session=True)
 
@@ -471,10 +558,16 @@ def gui_scenes(executable, benchmark, output, seconds, modern_layout=False, slin
                     identity = owner_pair(rows, 'gui', closed=True)
                     if not hidden() or not tray.registered(app.pid):
                         raise RuntimeError('Direct background launch lost the tray or core')
-                    write_json(output/(name+'-proof.json'), {
+                    proof = {
                         'started_with_background': True, 'tray_registered': True,
                         'owner_and_core': identity,
-                    })
+                    }
+                    if hardware_acceleration is not None:
+                        saved = bool(json.loads((data/'settings.json').read_text()).get('hardware_acceleration', False))
+                        if saved is not bool(hardware_acceleration):
+                            raise RuntimeError('Hardware acceleration setting changed during idle tray launch')
+                        proof['hardware_acceleration'] = saved
+                    write_json(output/(name+'-proof.json'), proof)
                     return
 
                 destroyed = []
@@ -530,40 +623,67 @@ def gui_scenes(executable, benchmark, output, seconds, modern_layout=False, slin
                     })
                     return
 
+                gpu_probes = {}
                 before = measure('tray-open')
+                if hardware_acceleration is not None:
+                    gpu_probes['tray-open'] = probe_renderer_gpu(app.pid)
                 identity = owner_pair(before, 'gui')
                 close()
                 measure_closed(benchmark, app.pid, prefix+'tray-hidden', output, seconds, env, identity)
                 if not hidden():
                     raise RuntimeError('Client/core did not remain in the background during sampling')
                 reopen()
-                owner_pair(measure('tray-reopened'), 'gui', identity)
+                if compact_tray:
+                    time.sleep(2)
+                else:
+                    owner_pair(measure('tray-reopened'), 'gui', identity)
                 click(70, 156)
                 subprocess.run(['xdotool', 'windowfocus', '--sync', window, 'key', '--clearmodifiers', 'ctrl+f'], env=env, check=True)
                 time.sleep(.5)
                 subprocess.run(['xdotool', 'type', '--delay', '100', '--clearmodifiers', 'node-'], env=env, check=True)
                 owner_pair(measure('tray-search'), 'gui', identity)
+                if hardware_acceleration is not None:
+                    gpu_probes['tray-search'] = probe_renderer_gpu(app.pid)
                 close()
                 measure_closed(benchmark, app.pid, prefix+'tray-search-hidden', output, seconds, env, identity)
                 reopen()
-                owner_pair(measure('tray-search-reopened'), 'gui', identity)
+                if compact_tray:
+                    time.sleep(2)
+                else:
+                    owner_pair(measure('tray-search-reopened'), 'gui', identity)
                 for _ in range(20):
                     close()
                     reopen()
                 final = measure('tray-after-cycles')
+                if hardware_acceleration is not None:
+                    gpu_probes['tray-after-cycles'] = probe_renderer_gpu(app.pid)
                 owner_pair(final, 'gui', identity)
                 close()
                 measure_closed(benchmark, app.pid, prefix+'tray-after-cycles-hidden', output, seconds, env, identity)
                 if not hidden() or not tray.registered(app.pid):
                     raise RuntimeError('Tray or core unavailable after the final close')
-                write_json(output/(prefix+'proof.json'), {
+                proof = {
                     'gui_pid': app.pid, 'core_pids': [identity[1][0]], 'owner_and_core': identity,
                     'tray_registered': True, 'close_request': 'WM_DELETE_WINDOW',
                     'hidden_during_measurement': True, 'reopened': True,
                     'repeat_cycles': 20, 'native_window_destroyed': destroyed,
                     'renderer_exit_verified': True,
                     'relaunch_to_visible_ms': reopen_times,
-                })
+                }
+                if hardware_acceleration is not None:
+                    saved = bool(json.loads((data/'settings.json').read_text()).get('hardware_acceleration', False))
+                    if saved is not bool(hardware_acceleration):
+                        raise RuntimeError(
+                            f'Hardware acceleration setting unexpectedly changed to {saved} (fallback triggered?)'
+                        )
+                    open_libs = gpu_probes.get('tray-open', {}).get('gl_libraries', [])
+                    if hardware_acceleration and not open_libs:
+                        raise RuntimeError('Hardware acceleration run loaded no OpenGL/Mesa libraries')
+                    if not hardware_acceleration and open_libs:
+                        raise RuntimeError('Software rendering unexpectedly loaded OpenGL/Mesa libraries: ' + ', '.join(open_libs))
+                    proof['hardware_acceleration'] = saved
+                    proof['renderer_gpu'] = gpu_probes
+                write_json(output/(prefix+'proof.json'), proof)
                 return
             measure('home')
             click(70, 156 if slint_layout else 126 if modern_layout else 108)
@@ -819,6 +939,37 @@ def summarize(output, metadata):
         lines += ['', 'Each pair uses freshly started clients with identical inputs on the same runner. '
                   'Scrolling uses wheel events on the active page. Group pagination changes the outer group list. '
                   'See `pagination-comparison.json` for final and peak RSS, PSS and USS, mapping deltas and percentages.', '']
+    if metadata.get('shards') and 'hardware-acceleration' in metadata['shards']:
+        hw = hardware_acceleration_comparison(output, memory_shards.HARDWARE_ACCELERATION_PHASES, read_scene)
+        write_json(output/'hardware-acceleration-comparison.json', hw)
+        lines += ['## Hardware acceleration comparison', '',
+                  '| Phase | Software client PSS (MiB) | Hardware client PSS (MiB) | Delta (MiB) | Software anon+heap (MiB) | Hardware anon+heap (MiB) | Software shlib PSS (MiB) | Hardware shlib PSS (MiB) |',
+                  '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |']
+        for phase, metrics in hw['phases'].items():
+            point = 'final' if phase.endswith(('tray-idle', 'hidden')) else 'peak'
+            sw_pss = metrics['software'][point]['client']['pss_bytes'] / 1048576
+            hw_pss = metrics['hardware'][point]['client']['pss_bytes'] / 1048576
+            sw_ah = metrics['software']['mapping']['client']['anonymous_heap_private_bytes'] / 1048576
+            hw_ah = metrics['hardware']['mapping']['client']['anonymous_heap_private_bytes'] / 1048576
+            sw_so = metrics['software']['mapping']['client']['shared_libraries_pss_bytes'] / 1048576
+            hw_so = metrics['hardware']['mapping']['client']['shared_libraries_pss_bytes'] / 1048576
+            lines.append(
+                f'| {phase} | {sw_pss:.2f} | {hw_pss:.2f} | {hw_pss - sw_pss:+.2f} '
+                f'| {sw_ah:.2f} | {hw_ah:.2f} | {sw_so:.2f} | {hw_so:.2f} |'
+            )
+        sw_mode = hw['modes'].get('software', {})
+        hw_mode = hw['modes'].get('hardware', {})
+        hw_open_gpu = (hw_mode.get('renderer_gpu') or {}).get('tray-open') or {}
+        gl_pss = hw_open_gpu.get('gl_libraries_pss_bytes', 0) / 1048576
+        gl_priv = hw_open_gpu.get('gl_libraries_private_bytes', 0) / 1048576
+        vram_note = (json.dumps(hw_open_gpu['drm_memory_bytes'], sort_keys=True)
+                     if hw_open_gpu.get('vram_available')
+                     else 'unavailable under headless Xvfb/Mesa llvmpipe (no physical DRM GPU fdinfo)')
+        lines += ['',
+                  f"Both modes run sequentially on the same runner with identical build and subscription. "
+                  f"Median reopen-to-visible: software {sw_mode.get('median_reopen_ms')} ms vs hardware {hw_mode.get('median_reopen_ms')} ms. "
+                  f"Hardware mode GL/Mesa library mappings on open: {gl_pss:.2f} MiB PSS ({gl_priv:.2f} MiB private, {len(hw_open_gpu.get('gl_libraries', []))} libraries). "
+                  f"DRM GPU VRAM probe: {vram_note}. Full RSS/PSS/USS and mapping details are in `hardware-acceleration-comparison.json`.", '']
     if metadata.get('shards'):
         lines += ['## Measurement durations', '', '| Step | Seconds |', '| --- | ---: |',
                   f"| Prepare and API | {metadata['prepare_seconds']:.1f} |"]
@@ -905,6 +1056,13 @@ def prepare(args, directory, output):
                                                      for marker in ('fn retire_window(', 'struct Renderer')))
     capabilities['desktop_background'] = slint_layout and '--background' in (
         desktop/'src/application/mod.rs').read_text(encoding='utf-8')
+    desktop_ui_manifest = source/'apps/desktop-ui/Cargo.toml'
+    capabilities['hardware_acceleration'] = (
+        slint_layout
+        and 'pub hardware_acceleration:' in settings_source.read_text(encoding='utf-8')
+        and desktop_ui_manifest.is_file()
+        and 'renderer-femtovg' in desktop_ui_manifest.read_text(encoding='utf-8')
+    )
     pages = source/'crates/client-ui/ui/pages'
     for kind, file, marker in (('group_pagination', 'proxies.slint', 'Intent.group-pagination'),
                                ('profile_pagination', 'subscriptions.slint', 'Intent.profile-pagination')):
@@ -940,7 +1098,19 @@ def measure_shard(directory, output, shard, digest):
     background = prefix+'background-'
     seconds, workload = metadata['gui_sample_seconds'], metadata['workload']
     started = datetime.datetime.now(datetime.timezone.utc)
-    if shard.startswith('pagination-'):
+    if shard == 'hardware-acceleration':
+        tray_output = output/'tray-hosts'/shard
+        tray_output.mkdir(parents=True)
+        with TrayHost(tray_output) as tray:
+            for mode, enabled in (('software', False), ('hardware', True)):
+                mode_prefix = f'hardware-acceleration-{mode}-'
+                gui_scenes(bundle/'clash-of-rust', benchmark, output, seconds, workload=workload,
+                           prefix=mode_prefix, tray=tray, background_only=True,
+                           hardware_acceleration=enabled)
+                gui_scenes(bundle/'clash-of-rust', benchmark, output, seconds, capabilities['modern'],
+                           True, None, mode_prefix, workload, tray, capabilities['destroy'],
+                           hardware_acceleration=enabled, compact_tray=True)
+    elif shard.startswith('pagination-'):
         page = shard.removeprefix('pagination-')
         setting, profiles_list = memory_shards.pagination_cases(capabilities)[page]
         tray_output = output/'tray-hosts'/shard
