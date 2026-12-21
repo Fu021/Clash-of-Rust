@@ -63,6 +63,9 @@ VIProductVersion "${APP_NUMERIC_VERSION}"
 !define MUI_ABORTWARNING
 !define MUI_ICON "${INSTALLER_ICON}"
 !define MUI_UNICON "${INSTALLER_ICON}"
+!define MUI_LANGDLL_ALLLANGUAGES
+!define MUI_LANGDLL_WINDOWTITLE "Clash of Rust"
+!define MUI_LANGDLL_INFO "请选择安装语言 / Please select a language."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"
 !insertmacro MUI_PAGE_DIRECTORY
@@ -104,6 +107,7 @@ Var CliPathSelected
 
 !include /CHARSET=UTF8 "${INSTALLER_LANGUAGES}${COMPILER_PATH_SEPARATOR}en.nsh"
 !include /CHARSET=UTF8 "${INSTALLER_LANGUAGES}${COMPILER_PATH_SEPARATOR}zh-CN.nsh"
+!insertmacro MUI_RESERVEFILE_LANGDLL
 
 !macro Payload ACTION
   !insertmacro ${ACTION} "${PAYLOAD}/clash-of-rust.exe" "." "clash-of-rust.exe"
@@ -293,6 +297,7 @@ FunctionEnd
 !macroend
 
 Function .onInit
+  StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
 !if "${APP_ARCH}" == "arm64"
   ${IfNot} ${IsNativeARM64}
     MessageBox MB_OK|MB_ICONSTOP "$(InstallerRequiresArm64)"
@@ -332,6 +337,9 @@ Function .onInit
   ${GetOptions} $0 "/CORWAITPID=" $WaitPid
   ClearErrors
   Call WaitForHandoff
+  ${If} $UpdateMode == 0
+    !insertmacro MUI_LANGDLL_DISPLAY
+  ${EndIf}
   ReadRegStr $ExistingDir ${PRODUCT_HIVE} "${PRODUCT_KEY}" "InstallLocation"
     ${If} $ExistingDir == ""
       ReadRegStr $ExistingDir HKCU "${LEGACY_KEY}" "InstallLocation"
@@ -582,6 +590,7 @@ Section "Clash of Rust" MainSection
   WriteRegStr ${PRODUCT_HIVE} "${PRODUCT_KEY}" "QuietUninstallString" '$\"$INSTDIR\uninstall.exe$\" /S'
   WriteRegDWORD ${PRODUCT_HIVE} "${PRODUCT_KEY}" "NoModify" 1
   WriteRegDWORD ${PRODUCT_HIVE} "${PRODUCT_KEY}" "NoRepair" 1
+  WriteRegStr ${PRODUCT_HIVE} "${PRODUCT_KEY}" "InstallerLanguage" "$LANGUAGE"
   ${If} ${Errors}
     Call RestoreUpdate
     SetErrorLevel 66
@@ -627,6 +636,11 @@ FunctionEnd
 
 Function un.onInit
   SetRegView 64
+  StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
+  ReadRegStr $0 ${PRODUCT_HIVE} "${PRODUCT_KEY}" "InstallerLanguage"
+  ${If} $0 != ""
+    StrCpy $LANGUAGE $0
+  ${EndIf}
   ; Neither upgrades nor ordinary silent uninstall opt into deleting data.
   StrCpy $DeleteUserData ${BST_UNCHECKED}
   StrCpy $UserDataDir ""

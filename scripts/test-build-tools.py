@@ -9128,6 +9128,18 @@ runpy.run_path(str(script), run_name='__main__')
         self.assertIn('${NSD_CreateCheckbox} 120u 130u 195u 10u "$(InstallerAddCliPath)"', finish_show)
         self.assertNotIn('SetWindowPos', finish_show)
         self.assertNotIn('nsExec::ExecToLog', source)
+        self.assertIn('!define MUI_LANGDLL_ALLLANGUAGES', source)
+        self.assertIn('!insertmacro MUI_RESERVEFILE_LANGDLL', source)
+        on_init = source.split('Function .onInit\n')[1].split('FunctionEnd')[0]
+        self.assertIn('StrCpy $LANGUAGE ${LANG_SIMPCHINESE}', on_init)
+        self.assertIn('!insertmacro MUI_LANGDLL_DISPLAY', on_init)
+        self.assertLess(on_init.index('Call WaitForHandoff'), on_init.index('!insertmacro MUI_LANGDLL_DISPLAY'))
+        self.assertLess(on_init.index('!insertmacro MUI_LANGDLL_DISPLAY'), on_init.index('$(InstallerConfirmReplace)'))
+        self.assertLess(on_init.index('!insertmacro MUI_LANGDLL_DISPLAY'), on_init.index('CheckRunning init_'))
+        self.assertIn('WriteRegStr ${PRODUCT_HIVE} "${PRODUCT_KEY}" "InstallerLanguage" "$LANGUAGE"', source)
+        un_init = source.split('Function un.onInit\n')[1].split('FunctionEnd')[0]
+        self.assertIn('StrCpy $LANGUAGE ${LANG_SIMPCHINESE}', un_init)
+        self.assertIn('ReadRegStr $0 ${PRODUCT_HIVE} "${PRODUCT_KEY}" "InstallerLanguage"', un_init)
         launch = source.split('Function LaunchClient\n')[1].split('FunctionEnd')[0]
         for guard in ('IfSilent launch_done', '$UpdateMode == 1', 'HideWindow'):
             self.assertLess(launch.index(guard), launch.index('ExecWait'))
