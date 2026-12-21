@@ -16,6 +16,7 @@ pub(super) const KEYS: &[&str] = &[
     "claude_protection",
     "tui_node_sort",
     "language",
+    "hardware_acceleration",
     "mixed_port",
     "dns_override",
     "fake_ip",
@@ -48,9 +49,12 @@ const NETWORK_KEYS: &[&str] = &[
 
 pub(super) fn category(key: &str, language: Language) -> &'static str {
     match key {
-        "run_mode" | "proxy_mode" | "claude_protection" | "tui_node_sort" | "language" => {
-            messages::tui_settings_category_general(language)
-        }
+        "run_mode"
+        | "proxy_mode"
+        | "claude_protection"
+        | "tui_node_sort"
+        | "language"
+        | "hardware_acceleration" => messages::tui_settings_category_general(language),
         key if NETWORK_KEYS.contains(&key) => messages::tui_settings_category_network(language),
         "update_prereleases" => messages::tui_settings_category_updates(language),
         "active_profile" => messages::tui_settings_category_subscriptions(language),

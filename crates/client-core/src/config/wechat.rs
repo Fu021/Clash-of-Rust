@@ -68,11 +68,11 @@ pub(super) fn apply(dns: &mut Mapping, exclusions: &mut Vec<&str>) {
     for (key, value) in original {
         let Some(name) = key.as_str() else { return };
         let name = name.to_ascii_lowercase();
-        if name.contains(':') || !name.split(',').any(wechat_domain) {
+        if name.contains(':') || !name.split(',').map(str::trim).any(wechat_domain) {
             policy.insert(key.clone(), value.clone());
             continue;
         }
-        for domain in name.split(',') {
+        for domain in name.split(',').map(str::trim).filter(|d| !d.is_empty()) {
             let filtered = wechat_domain(domain).then(|| ipv4_servers(value)).flatten();
             policy.insert(domain.into(), filtered.unwrap_or_else(|| value.clone()));
         }
@@ -126,7 +126,7 @@ mod tests {
     #[test]
     fn keep_resolvers_and_routes_without_broadening_suffixes() {
         let cfg = config(
-            "  nameserver-policy:\n    'geosite:example,other': system\n    '+.qq.com,+.other.com': 'https://dns.test/query#via&h3=true'\n    'LOGIN.WeChat.com,notwechat.com': '1.1.1.1#disable-ipv6=false'\n    '+.wx.qq.com': '9.9.9.9'\n",
+            "  nameserver-policy:\n    'geosite:example,other': system\n    '+.qq.com,+.other.com': 'https://dns.test/query#via&h3=true'\n    ' LOGIN.WeChat.com , notwechat.com ': '1.1.1.1#disable-ipv6=false'\n    '+.wx.qq.com': '9.9.9.9'\n",
             Settings::default(),
         );
         let mut dns = cfg["dns"].as_mapping().unwrap().clone();

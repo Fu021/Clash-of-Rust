@@ -3087,6 +3087,41 @@ fn rule_editor_popups_deliver_type_and_policy_inside_a_modal() {
 }
 
 #[test]
+fn hardware_acceleration_and_fake_ip_close_work_during_protection_and_coalesce_while_busy() {
+    let mut app = fixture(Page::Settings);
+    app.busy = true;
+    app.claude.protection_pending = Some(true);
+    let _ = app.ui_intent(Intent::HardwareAcceleration, "true", "");
+    assert!(app.settings.hardware_acceleration);
+    assert!(app.hardware_acceleration_pending());
+    assert_eq!(app.queued_actions.len(), 1);
+    let _ = app.ui_intent(Intent::HardwareAcceleration, "false", "");
+    assert!(!app.settings.hardware_acceleration);
+    assert_eq!(app.queued_actions.len(), 1);
+    assert!(matches!(
+        app.queued_actions.back(),
+        Some(Action::HardwareAcceleration(false))
+    ));
+    let _ = app.dispatch(Action::HardwareAcceleration(true));
+    assert!(app.settings.hardware_acceleration);
+    let _ = app.dispatch(Action::DisableHardwareAccelerationFallback);
+    assert!(!app.settings.hardware_acceleration);
+    assert!(!app.hardware_acceleration_pending());
+    assert_eq!(app.queued_actions.len(), 1);
+    assert!(matches!(
+        app.queued_actions.back(),
+        Some(Action::DisableHardwareAccelerationFallback)
+    ));
+
+    app.fake_ip_editor = true;
+    app.fake_ip_input = "example.com".into();
+    let _ = app.ui_intent(Intent::FakeIpAdd, "", "");
+    assert_eq!(app.queued_actions.len(), 1);
+    let _ = app.ui_intent(Intent::FakeIpEditor, "false", "");
+    assert!(!app.fake_ip_editor);
+}
+
+#[test]
 fn setting_and_toolbar_intents_preserve_their_values_in_the_command_queue() {
     let cases = [
         (

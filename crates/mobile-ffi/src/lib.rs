@@ -569,7 +569,12 @@ impl Session {
         }
         if self.running {
             self.native
-                .request(json!({"op":"reload","config":raw,"ipv6":effective_ipv6(&self.settings)}))
+                .request(json!({
+                    "op": "reload",
+                    "config": raw,
+                    "ipv6": effective_ipv6(&self.settings),
+                    "allow_route_change": true
+                }))
                 .context("reload")?;
         }
         self.route = route;
@@ -722,14 +727,20 @@ impl Session {
             return Err(error);
         }
         if let Some(old_raw) = &old_raw
-            && let Err(error) = self
-                .native
-                .request(json!({"op":"reload","config":raw,"ipv6":effective_ipv6(&settings)}))
+            && let Err(error) = self.native.request(json!({
+                "op": "reload",
+                "config": raw,
+                "ipv6": effective_ipv6(&settings),
+                "allow_route_change": protection_changed
+            }))
         {
             let disk = tx.rollback();
-            let runtime = self.native.request(
-                json!({"op":"reload","config":old_raw,"ipv6":effective_ipv6(&self.settings)}),
-            );
+            let runtime = self.native.request(json!({
+                "op": "reload",
+                "config": old_raw,
+                "ipv6": effective_ipv6(&self.settings),
+                "allow_route_change": protection_changed
+            }));
             if global_override {
                 return Err(Recovery::after_attempt(disk.is_ok(), runtime.is_ok())
                     .with_failure(ApplyStage::Reload, &error));
@@ -743,10 +754,17 @@ impl Session {
         }
         if let Err(error) = tx.commit() {
             let disk = tx.rollback();
-            let runtime = old_raw.as_ref().map(|old_raw| {
-                self.native
-                    .request(json!({"op":"reload","config":old_raw,"ipv6":effective_ipv6(&self.settings)}))
-            }).transpose();
+            let runtime = old_raw
+                .as_ref()
+                .map(|old_raw| {
+                    self.native.request(json!({
+                        "op": "reload",
+                        "config": old_raw,
+                        "ipv6": effective_ipv6(&self.settings),
+                        "allow_route_change": protection_changed
+                    }))
+                })
+                .transpose();
             if global_override {
                 return Err(Recovery::after_attempt(disk.is_ok(), runtime.is_ok())
                     .with_failure(ApplyStage::Commit, &error));

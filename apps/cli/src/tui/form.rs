@@ -39,6 +39,7 @@ pub(super) fn setting_title(key: &str, language: Language) -> &str {
         "theme_mode" => messages::tui_setting_title_theme(language),
         "accent_color" => messages::tui_setting_title_accent_color(language),
         "text_scale" => messages::tui_setting_title_text_scale(language),
+        "hardware_acceleration" => messages::tui_setting_title_hardware_acceleration(language),
         "tray_speed" => messages::tui_setting_title_tray_speed(language),
         "update_prereleases" => messages::tui_setting_title_update_prereleases(language),
         "update_check_interval_minutes" => messages::tui_setting_title_update_interval(language),
@@ -334,8 +335,11 @@ pub(super) fn setting_value(
         "secret" => json!(messages::tui_setting_hidden_secret(language)),
         "dark" => json!(settings.dark),
         "theme_mode" => json!(settings.theme_mode),
+        "appearance_style" => json!(settings.appearance_style),
+        "theme_pack_disabled" => json!(settings.theme_pack_disabled),
         "accent_color" => json!(settings.accent_color),
         "text_scale" => json!(settings.text_scale),
+        "hardware_acceleration" => json!(settings.hardware_acceleration),
         "tray_speed" => json!(settings.tray_speed),
         "update_prereleases" => json!(settings.update_prereleases),
         "update_check_interval_minutes" => json!(settings.update_check_interval_minutes),
@@ -359,6 +363,7 @@ pub(super) fn setting_value(
         "proxy_groups_paginated" => json!(settings.proxy_groups_paginated),
         "profiles_paginated" => json!(settings.profiles_paginated),
         "rule_overrides" => json!(settings.rule_overrides),
+        "global_override_enabled" => json!(settings.global_override_enabled),
         "rule_profiles" => json!(messages::tui_setting_rule_profile_count(
             language,
             settings.rule_profiles.len()

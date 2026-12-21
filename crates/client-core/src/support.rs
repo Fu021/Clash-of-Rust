@@ -172,10 +172,13 @@ fn sanitize_log(contents: &str, secrets: &[String]) -> String {
                 .map(|word| {
                     let start = word.find("https://").or_else(|| word.find("http://"));
                     if let Some(start) = start {
+                        let trimmed = word[start..].trim_end();
+                        let trailing = &word[start + trimmed.len()..];
                         format!(
-                            "{}{}",
+                            "{}{}{}",
                             &word[..start],
-                            crate::claude_check::preferences::redact_url(word[start..].trim_end())
+                            crate::claude_check::preferences::redact_url(trimmed),
+                            trailing
                         )
                     } else {
                         word.to_owned()

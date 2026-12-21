@@ -405,4 +405,46 @@ mod tests {
         assert!(decode::<Vec<u8>>(&vec![0; LIMIT + 1]).is_err());
         assert!(encode(&"x".repeat(LIMIT + 1)).is_err());
     }
+    #[test]
+    fn hardware_acceleration_open_and_unavailable_event_round_trip() {
+        let frame = Frame {
+            hardware_acceleration: true,
+            ..Default::default()
+        };
+        let open = HostPacket::Open {
+            protocol: PROTOCOL,
+            version: "0.7.6".into(),
+            id: 42,
+            size: Size {
+                width: 950.0,
+                height: 700.0,
+            },
+            visible: true,
+            hardware_acceleration: true,
+            view: Some(ViewState::default()),
+            frame,
+            view_ready: true,
+            language: "zh-CN".into(),
+        };
+        let decoded: HostPacket = decode(&encode(&open).unwrap()).unwrap();
+        match decoded {
+            HostPacket::Open {
+                id,
+                hardware_acceleration,
+                frame,
+                ..
+            } => {
+                assert_eq!(id, 42);
+                assert!(hardware_acceleration);
+                assert!(frame.hardware_acceleration);
+            }
+            _ => panic!("expected HostPacket::Open"),
+        }
+        let unavailable = UiEvent::RendererUnavailable("OpenGL 2.0 required".into());
+        let decoded: UiEvent = decode(&encode(&unavailable).unwrap()).unwrap();
+        match decoded {
+            UiEvent::RendererUnavailable(reason) => assert_eq!(reason, "OpenGL 2.0 required"),
+            _ => panic!("expected UiEvent::RendererUnavailable"),
+        }
+    }
 }

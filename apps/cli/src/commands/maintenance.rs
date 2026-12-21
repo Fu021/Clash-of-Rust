@@ -5,11 +5,7 @@ use clash_client_core::config::atomic_write;
 pub(super) async fn execute(args: &Args) -> Result<()> {
     match args.path.as_str() {
         "config get" => {
-            let mut value = serde_json::to_value(backend::meta(args).await?.settings)?;
-            value
-                .as_object_mut()
-                .expect("settings object")
-                .remove("controller_port");
+            let value = backend::meta(args).await?.settings.to_readable_value()?;
             let value = if let Some(key) = args.positional.first() {
                 ensure!(
                     key != "controller_port",

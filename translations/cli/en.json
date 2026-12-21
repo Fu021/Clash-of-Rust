@@ -356,6 +356,7 @@
   "tui_setting_title_dns_override": "DNS override",
   "tui_setting_title_fake_ip_disabled_defaults": "Disabled default exclusions",
   "tui_setting_title_fake_ip_exclusions": "Fake-IP exclusions",
+  "tui_setting_title_hardware_acceleration": "Desktop hardware acceleration",
   "tui_setting_title_ipv6": "Enable IPv6",
   "tui_setting_title_mixed_port": "Mixed port",
   "tui_setting_title_node_sort": "Node sort order",

@@ -1416,9 +1416,19 @@ fn position_candidates(path: &str, positional: &[String]) -> Vec<String> {
 
 fn setting_values(key: &str) -> &'static [&'static str] {
     match key {
-        "dark" | "tray_speed" | "update_prereleases" | "dns_override" | "fake_ip" | "ipv6"
-        | "udp" => &["false", "true"],
+        "dark"
+        | "theme_pack_disabled"
+        | "hardware_acceleration"
+        | "tray_speed"
+        | "update_prereleases"
+        | "dns_override"
+        | "fake_ip"
+        | "ipv6"
+        | "udp"
+        | "proxy_groups_paginated"
+        | "profiles_paginated" => &["false", "true"],
         "theme_mode" => &["system", "light", "dark"],
+        "appearance_style" => &["automatic", "original", "christmas"],
         "language" => LanguagePreference::TAGS,
         "accent_color" => &["teal", "blue", "purple", "rose", "amber", "slate"],
         "node_sort" | "tui_node_sort" => &[

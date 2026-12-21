@@ -85,6 +85,7 @@ fn allowed_during_protection(intent: Intent, value: &str) -> bool {
             | Intent::OverviewRefresh
             | Intent::OverviewPrivacy
     ) || (intent == Intent::ClaudeProtection && value == "false")
+        || (intent == Intent::FakeIpEditor && value == "false")
 }
 
 impl App {
@@ -112,24 +113,6 @@ impl App {
         use rules_view::Event as R;
         if (self.settings.claude_protection.is_some() || self.claude.protection_pending.is_some())
             && !allowed_during_protection(intent, a)
-        {
-            return Task::none();
-        }
-        if (self.settings.claude_protection.is_some() || self.claude.protection_pending.is_some())
-            && (matches!(
-                intent,
-                Intent::Mode
-                    | Intent::ProxyMode
-                    | Intent::MixedPort
-                    | Intent::SavePorts
-                    | Intent::DnsOverride
-                    | Intent::FakeIp
-                    | Intent::FakeIpAdd
-                    | Intent::FakeIpRemove
-                    | Intent::FakeIpRestoreDefaults
-                    | Intent::Ipv6
-                    | Intent::Udp
-            ))
         {
             return Task::none();
         }

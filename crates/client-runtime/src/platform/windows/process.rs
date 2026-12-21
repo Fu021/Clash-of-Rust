@@ -151,6 +151,7 @@ fn duplicate_primary_token(source: HANDLE) -> Result<OwnedHandle> {
 pub fn spawn_via_desktop_shell(executable: &Path) -> Result<()> {
     use windows::{
         Win32::{
+            Foundation::RPC_E_CHANGED_MODE,
             System::{
                 Com::{
                     CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance,
@@ -179,6 +180,9 @@ pub fn spawn_via_desktop_shell(executable: &Path) -> Result<()> {
 
     // SAFETY: Standard per-thread STA COM initialization; cleaned up by ComGuard.
     let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    if hr.is_err() && hr != RPC_E_CHANGED_MODE {
+        return Err(windows::core::Error::from(hr).into());
+    }
     let _com = ComGuard(hr.is_ok());
 
     let directory = executable.parent().context("客户端安装目录无效")?;
@@ -231,7 +235,8 @@ fn ordinary_token() -> Result<OwnedHandle> {
                     std::mem::size_of_val(&linked) as u32,
                     &mut count,
                 )
-            } != 0,
+            } != 0
+                && !linked.LinkedToken.is_null(),
             "无法取得普通用户身份，请从开始菜单启动客户端"
         );
         // SAFETY: The successful linked-token query transfers a new real handle.

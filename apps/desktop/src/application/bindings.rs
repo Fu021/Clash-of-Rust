@@ -406,6 +406,7 @@ impl DesktopHost {
         if self.app.visible
             && !self.app.exiting
             && !self.app.window_opening
+            && !self.app.hardware_acceleration_pending()
             && self.window.as_ref().is_some_and(|w| {
                 w.closing.is_none()
                     && w.opened
@@ -655,6 +656,9 @@ impl DesktopHost {
                 b,
                 view,
             } => {
+                if intent == wire::Intent::HardwareAcceleration {
+                    self.hardware_acceleration_fallback = false;
+                }
                 self.remember_view(view);
                 self.window.as_mut().unwrap().revision = revision;
                 let task = self.app.intent(intent, &a, &b);

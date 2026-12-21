@@ -106,8 +106,10 @@ component AndroidUpdates inherits VerticalLayout {
 }
 export component AndroidSettings inherits PageSurface {
     property <bool> columns: root.width >= 760px;
+    property <int> wide-section: 0;
     property <length> section-offset: max(0px, -MobileView.settings-scroll-y) + 1px;
-    property <int> active-section: MobileView.settings-scroll-y < 0px
+    property <int> active-section: root.columns ? root.wide-section
+        : MobileView.settings-scroll-y < 0px
         && scroll.content-height > scroll.height
         && root.section-offset >= scroll.content-height - scroll.height ? 5
         : schedule.absolute-position.y <= scroll.absolute-position.y + 1px ? 5
@@ -116,6 +118,7 @@ export component AndroidSettings inherits PageSurface {
         : network.absolute-position.y <= scroll.absolute-position.y + 1px ? 2
         : vpn.absolute-position.y <= scroll.absolute-position.y + 1px ? 1 : 0;
     function jump(section: int) {
+        root.wide-section = section;
         let top = section == 0 ? help.absolute-position.y
             : section == 1 ? vpn.absolute-position.y
             : section == 2 ? network.absolute-position.y

@@ -176,7 +176,15 @@ pub fn log_events<'a>(lines: impl DoubleEndedIterator<Item = &'a str>) -> Vec<Va
             let timestamp = line
                 .strip_prefix("time=\"")
                 .and_then(|value| value.split_once('"'))
-                .map(|(value, _)| value);
+                .map(|(value, _)| value)
+                .filter(|value| {
+                    !value.is_empty()
+                        && value.len() <= 64
+                        && value.bytes().all(|b| {
+                            b.is_ascii_digit()
+                                || matches!(b, b'-' | b':' | b'T' | b'.' | b'+' | b'Z' | b' ')
+                        })
+                });
             Some(json!({"kind":kind,"at":timestamp}))
         })
         .take(12)
@@ -386,15 +394,23 @@ mod tests {
             [
                 "time=\"2026-12-20T22:09:42+08:00\" level=warning msg=\"Mihomo shutting down\"",
                 "time=\"2026-12-20T22:09:43+08:00\" level=error msg=\"secret-token\"",
+                "time=\"bad-secret-value\" level=error msg=\"injected\"",
             ]
             .into_iter(),
         );
         assert_eq!(events[0]["kind"], "mihomo_shutdown");
         assert_eq!(events[1]["kind"], "error");
+        assert_eq!(events[2]["kind"], "error");
+        assert!(events[2]["at"].is_null());
         assert!(
             !serde_json::to_string(&events)
                 .unwrap()
                 .contains("secret-token")
+        );
+        assert!(
+            !serde_json::to_string(&events)
+                .unwrap()
+                .contains("bad-secret-value")
         );
     }
 

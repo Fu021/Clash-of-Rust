@@ -9124,6 +9124,10 @@ runpy.run_path(str(script), run_name='__main__')
         source = (build.ROOT/'installer/clash-of-rust.nsi').read_text(encoding='utf-8')
         self.assertIn('MUI_FINISHPAGE_RUN_FUNCTION LaunchClient', source)
         self.assertIn('NSD_SetState} $mui.FinishPage.Run ${BST_CHECKED}', source)
+        finish_show = source.split('Function ShowCliPathOption\n')[1].split('FunctionEnd')[0]
+        self.assertIn('${NSD_CreateCheckbox} 120u 130u 195u 10u "$(InstallerAddCliPath)"', finish_show)
+        self.assertNotIn('SetWindowPos', finish_show)
+        self.assertNotIn('nsExec::ExecToLog', source)
         launch = source.split('Function LaunchClient\n')[1].split('FunctionEnd')[0]
         for guard in ('IfSilent launch_done', '$UpdateMode == 1', 'HideWindow'):
             self.assertLess(launch.index(guard), launch.index('ExecWait'))

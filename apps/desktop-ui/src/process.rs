@@ -785,11 +785,17 @@ pub fn run() -> anyhow::Result<()> {
         }
     });
     let result = slint::run_event_loop_until_quit();
+    if hardware_acceleration && let Err(error) = &result {
+        send(&output, UiEvent::RendererUnavailable(error.to_string()));
+    }
     FRONTEND.with(|slot| {
         slot.borrow_mut().take();
     });
     drop(output);
     let _ = writer.join();
+    if hardware_acceleration && result.is_err() {
+        return Ok(());
+    }
     result?;
     Ok(())
 }

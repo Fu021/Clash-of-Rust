@@ -24,7 +24,7 @@ Linux glibc 上，GUI 宿主和 `cor run` 在创建运行时线程前将大块�
 
 一次只测一个版本。比较时分别运行，保持工具链、profile、输入和环境一致；常规 CI 和打包不自动运行内存基准。
 
-准备 job 构建一次客户端并固定内核与 Geo 资源，同时完成 API 基准。测量 job 按普通规则 GUI、快捷规则 GUI、普通 CLI/TUI、快捷规则 CLI/TUI 分片。历史版本按支持的能力调度。汇总校验输入摘要、场景清单、进程身份和采样完整性，保留各 runner 的镜像版本及脚本耗时。排队和完整工作流耗时见该次 Actions 记录。
+准备 job 并行构建客户端、拉取固定内核与 Geo 资源并完成 API 基准。测量 job 按普通/快捷规则可见界面（`plain-visible` / `rules-visible`）、普通/快捷规则托盘与后台（`plain-gui` / `rules-gui`）、普通/快捷规则 CLI/TUI（`plain-cli` / `rules-cli`）、分页对照（`pagination-*`）及软硬渲染对照（`hardware-acceleration-software` / `hardware-acceleration-hardware`）分片并行执行。历史版本按支持的能力调度。汇总校验输入摘要、场景清单、进程身份和采样完整性，保留各 runner 的镜像版本及脚本耗时。排队和完整工作流耗时见该次 Actions 记录。
 
 每个 GUI/后台场景除 250 ms 的 RSS/PSS/USS 采样外，每约一秒记录映射分类，输出 `*-mapping-samples.jsonl` 和 `*-mapping-peaks.json`。类别包括匿名、堆、栈、共享内存、可执行文件、字体和共享库，保存分类峰值和最后一次观测，不保存地址或文件路径。匿名加堆私有页总峰值按同一时刻相加再取峰值；不能把各类别独立峰值直接相加。进程退出、身份变化或权限不足计入不可读次数，不伪装成零；采样峰值也不等于分配器精确峰值。
 

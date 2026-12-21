@@ -199,7 +199,7 @@ public final class MainActivity extends NativeActivity {
                     }
                     return new JSONObject().put("disconnect", !CoreBridge.canApplyRoutes(plan)).toString();
                 }
-                case "reload": CoreBridge.reload(this, data.getString("config"), data.getBoolean("ipv6")); break;
+                case "reload": CoreBridge.reload(this, data.getString("config"), data.getBoolean("ipv6"), data.optBoolean("allow_route_change", false)); break;
                 case "finish-protection-recovery": {
                     Boolean desired = data.isNull("desired") ? null : data.getBoolean("desired");
                     return TunnelService.finishRecovery(this, data.getString("request"),

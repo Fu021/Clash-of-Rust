@@ -302,11 +302,8 @@ pub(super) async fn execute(
                     hardware_acceleration: false,
                     ..engine.settings.clone()
                 };
-                let _ = engine.save_settings(settings).await;
-                anyhow::bail!(
-                    "{}",
-                    messages::action_hardware_acceleration_fallback(language)
-                )
+                engine.save_settings(settings).await?;
+                Ok(String::new())
             }
             Action::TraySpeed(tray_speed) => {
                 let settings = Settings {

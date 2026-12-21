@@ -356,6 +356,7 @@
   "tui_setting_title_dns_override": "DNS 覆盖",
   "tui_setting_title_fake_ip_disabled_defaults": "停用的默认排除项",
   "tui_setting_title_fake_ip_exclusions": "Fake-IP 排除项",
+  "tui_setting_title_hardware_acceleration": "桌面硬件加速",
   "tui_setting_title_ipv6": "启用 IPv6",
   "tui_setting_title_mixed_port": "混合端口",
   "tui_setting_title_node_sort": "节点排序",

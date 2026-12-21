@@ -45,9 +45,12 @@ pub const READABLE_SETTINGS: &[&str] = &[
     "secret",
     "dark",
     "theme_mode",
+    "appearance_style",
+    "theme_pack_disabled",
     "language",
     "accent_color",
     "text_scale",
+    "hardware_acceleration",
     "tray_speed",
     "update_prereleases",
     "update_check_interval_minutes",
@@ -68,6 +71,7 @@ pub const READABLE_SETTINGS: &[&str] = &[
     "profiles_paginated",
     "tui_node_sort",
     "rule_overrides",
+    "global_override_enabled",
     "rule_profiles",
     "application_rules",
 ];
@@ -79,9 +83,12 @@ pub const MUTABLE_SETTINGS: &[&str] = &[
     "secret",
     "dark",
     "theme_mode",
+    "appearance_style",
+    "theme_pack_disabled",
     "language",
     "accent_color",
     "text_scale",
+    "hardware_acceleration",
     "tray_speed",
     "update_prereleases",
     "update_check_interval_minutes",
@@ -434,6 +441,26 @@ impl Settings {
     }
 
     /// Normalize dependent preferences loaded from older settings files.
+    /// Serialize every readable setting including fields omitted from disk when default.
+    pub fn to_readable_value(&self) -> serde_json::Result<serde_json::Value> {
+        let mut value = serde_json::to_value(self)?;
+        let object = value.as_object_mut().expect("settings object");
+        object.remove("controller_port");
+        object
+            .entry("appearance_style")
+            .or_insert(serde_json::to_value(self.appearance_style)?);
+        object
+            .entry("theme_pack_disabled")
+            .or_insert(serde_json::Value::Bool(self.theme_pack_disabled));
+        object
+            .entry("hardware_acceleration")
+            .or_insert(serde_json::Value::Bool(self.hardware_acceleration));
+        object
+            .entry("global_override_enabled")
+            .or_insert(serde_json::Value::Bool(self.global_override_enabled));
+        Ok(value)
+    }
+
     pub fn normalize(&mut self) {
         if !self.dns_override {
             self.fake_ip = false;
@@ -1155,7 +1182,14 @@ mod tests {
     }
     #[test]
     fn completion_and_mutation_keys_cover_the_settings_schema() {
-        let settings = serde_json::to_value(Settings::default()).unwrap();
+        let populated = Settings {
+            appearance_style: appearance::Style::Original,
+            theme_pack_disabled: true,
+            hardware_acceleration: true,
+            global_override_enabled: true,
+            ..Settings::default()
+        };
+        let settings = serde_json::to_value(&populated).unwrap();
         let actual = settings
             .as_object()
             .unwrap()
@@ -1168,6 +1202,24 @@ mod tests {
             .chain(["controller_port"])
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(actual, readable);
+        let default_readable = Settings::default().to_readable_value().unwrap();
+        let default_keys = default_readable
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(
+            default_keys,
+            READABLE_SETTINGS
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>()
+        );
+        assert_eq!(default_readable["hardware_acceleration"], false);
+        assert_eq!(default_readable["appearance_style"], "automatic");
+        assert_eq!(default_readable["theme_pack_disabled"], false);
+        assert_eq!(default_readable["global_override_enabled"], false);
         let mutable = MUTABLE_SETTINGS
             .iter()
             .copied()
