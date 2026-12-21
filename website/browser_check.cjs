@@ -681,8 +681,9 @@ async function checkPostalPreview(origin) {
       const root = page.locator("html");
       await page.evaluate(() => siteTheme.setMode("light"));
       assert.equal(await page.evaluate(() => corPreview("INVALID")), false);
+      assert.equal(await page.evaluate(() => corPreview("NORTH-POLE")), false);
       assert.equal(await root.getAttribute("data-postal"), null);
-      assert.equal(await page.evaluate(() => corPreview("NORTH-POLE")), true);
+      assert.equal(await page.evaluate(() => corPreview("christmas")), true);
       assert.equal(await root.getAttribute("data-postal"), "");
       const cat = page.locator(".ask img");
       const imagePath = image => image.evaluate(async element => {

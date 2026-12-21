@@ -1,15 +1,11 @@
 use super::{Settings, ThemeMode};
 use chrono::{Local, NaiveDate};
 use serde::{Deserialize, Serialize};
-use std::{
-    fs::{File, symlink_metadata},
-    io::{self, Read},
-    path::Path,
-};
+use std::path::Path;
 
 const START: NaiveDate = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
 const END: NaiveDate = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
-const PREVIEW: &[u8; 17] = b"# COR: NORTH-POLE";
+const PREVIEW_FEATURE: &str = "christmas";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -108,8 +104,7 @@ impl Appearance {
     }
 
     fn on_date(settings: &Settings, root: Option<&Path>, date: NaiveDate) -> Self {
-        let unlocked =
-            date >= START || (settings.global_override_enabled && root.is_some_and(has_preview));
+        let unlocked = date >= START || super::preview::enabled(settings, root, PREVIEW_FEATURE);
         let christmas = unlocked
             && match settings.appearance_style {
                 Style::Original => false,
@@ -120,29 +115,6 @@ impl Appearance {
             christmas,
             unlocked,
         }
-    }
-}
-
-fn has_preview(root: &Path) -> bool {
-    let path = root.join("merge.yaml");
-    if !symlink_metadata(&path).is_ok_and(|info| info.is_file()) {
-        return false;
-    }
-    let Ok(mut file) = File::open(path) else {
-        return false;
-    };
-    let mut prefix = [0; PREVIEW.len()];
-    if file.read_exact(&mut prefix).is_err() || &prefix != PREVIEW {
-        return false;
-    }
-    let mut ending = [0];
-    match file.read_exact(&mut ending) {
-        Ok(()) => match ending[0] {
-            b'\n' => true,
-            b'\r' => file.read_exact(&mut ending).is_ok() && ending[0] == b'\n',
-            _ => false,
-        },
-        Err(error) => error.kind() == io::ErrorKind::UnexpectedEof,
     }
 }
 
@@ -204,23 +176,32 @@ mod tests {
         let date = START.pred_opt().unwrap();
         let path = root.path().join("merge.yaml");
         let preview = |settings: &Settings| Appearance::on_date(settings, Some(root.path()), date);
-        std::fs::write(&path, PREVIEW).unwrap();
+        std::fs::write(&path, "# COR: PREVIEW christmas").unwrap();
         assert!(!preview(&settings).unlocked);
         settings.global_override_enabled = true;
         assert!(preview(&settings).christmas);
         for (text, expected) in [
-            ("# COR: NORTH-POLE\r\n{}\r\n", true),
-            ("# COR: NORTH-POLE\n{}\n", true),
-            ("\n# COR: NORTH-POLE\n", false),
-            ("# COR: NORTH-POLE extra", false),
-            (" # COR: NORTH-POLE", false),
+            ("# COR: PREVIEW christmas\r\n{}\r\n", true),
+            ("# COR: PREVIEW christmas\n{}\n", true),
+            ("# COR: PREVIEW all\n", true),
+            ("# COR: PREVIEW other, christmas\n", true),
+            ("# COR: PREVIEW other\n", false),
+            ("# COR: NORTH-POLE\n{}\n", false),
+            ("\n# COR: PREVIEW christmas\n", false),
+            (" # COR: PREVIEW christmas", false),
         ] {
             std::fs::write(&path, text).unwrap();
             let appearance = preview(&settings);
-            assert_eq!(appearance.christmas, expected);
-            assert_eq!(appearance.unlocked, expected);
+            assert_eq!(
+                appearance.christmas, expected,
+                "unexpected result for {text:?}"
+            );
+            assert_eq!(
+                appearance.unlocked, expected,
+                "unexpected unlock for {text:?}"
+            );
         }
-        std::fs::write(&path, PREVIEW).unwrap();
+        std::fs::write(&path, "# COR: PREVIEW christmas").unwrap();
         assert!(!Appearance::on_date(&settings, Some(root.path()), END).christmas);
         settings.appearance_style = Style::Original;
         assert!(preview(&settings).unlocked);

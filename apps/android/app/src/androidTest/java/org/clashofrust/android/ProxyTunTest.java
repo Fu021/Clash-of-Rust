@@ -1915,7 +1915,7 @@ public class ProxyTunTest {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         persistNetworkProfile(context);
         Files.deleteIfExists(seasonalFile("appearance.cor-theme").toPath());
-        Files.write(seasonalFile("merge.yaml").toPath(), "# COR: NORTH-POLE\n{}\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(seasonalFile("merge.yaml").toPath(), "# COR: PREVIEW christmas\n{}\n".getBytes(StandardCharsets.UTF_8));
         Files.write(seasonalFile("settings.json").toPath(),
             seasonalSettings().put("appearance_style", "original").put("theme_mode", "light")
                 .put("proxy_mode", "off").put("global_override_enabled", true)
@@ -2004,7 +2004,7 @@ public class ProxyTunTest {
         JSONObject settings = seasonalSettings().put("language", language).put("proxy_mode", "off")
             .put("global_override_enabled", true).put("appearance_style", "christmas");
         Files.write(seasonalFile("settings.json").toPath(), settings.toString().getBytes(StandardCharsets.UTF_8));
-        Files.write(seasonalFile("merge.yaml").toPath(), "# COR: NORTH-POLE\n{}\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(seasonalFile("merge.yaml").toPath(), "# COR: PREVIEW christmas\n{}\n".getBytes(StandardCharsets.UTF_8));
     }
 
     private static void startSeasonalActivity() throws Exception {

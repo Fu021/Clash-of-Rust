@@ -15,6 +15,7 @@ pub mod documents;
 pub mod ingress;
 mod locale;
 pub mod overrides;
+pub mod preview;
 pub mod source_view;
 
 pub use locale::{Language, LanguagePreference};

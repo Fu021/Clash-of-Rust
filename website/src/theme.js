@@ -65,9 +65,10 @@
       apply();
     },
   };
-  window.corPreview = (phrase) => {
-    if (phrase !== undefined && phrase !== "NORTH-POLE") return false;
-    preview = phrase !== undefined;
+  const previewFeatures = new Set(["christmas"]);
+  window.corPreview = (feature) => {
+    if (feature !== undefined && !previewFeatures.has(feature)) return false;
+    preview = feature !== undefined;
     try {
       if (preview) sessionStorage.setItem(previewKey, "on");
       else sessionStorage.removeItem(previewKey);
