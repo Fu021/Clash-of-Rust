@@ -55,14 +55,18 @@ def plan(capabilities):
     for variant in (['plain', 'rules'] if capabilities['overrides'] else ['plain']):
         prefix = 'rules-' if variant == 'rules' else ''
         background = prefix + 'background-'
-        gui = [prefix + name for name in VISIBLE]
+        visible = [prefix + name for name in VISIBLE]
         if capabilities['slint']:
+            shards[variant + '-visible'] = visible
+            gui = []
             if capabilities['cli']:
                 gui.append(background + 'gui-headless')
             if capabilities.get('desktop_background'):
                 gui.append(background + 'tray-idle')
             gui.extend(background + name for name in TRAY)
-        shards[variant + '-gui'] = gui
+            shards[variant + '-gui'] = gui
+        else:
+            shards[variant + '-gui'] = visible
         if capabilities['slint'] and capabilities['cli']:
             names = ['headless']
             if capabilities['tui']:
@@ -81,11 +85,11 @@ def plan(capabilities):
         shards['pagination-' + page] = [f'pagination-{page}-{mode}-{phase}'
                                          for mode in ('paged', 'all') for phase in PAGINATION_PHASES]
     if capabilities.get('hardware_acceleration'):
-        shards['hardware-acceleration'] = [
-            f'hardware-acceleration-{mode}-{phase}'
-            for mode in ('software', 'hardware')
-            for phase in HARDWARE_ACCELERATION_PHASES
-        ]
+        for mode in ('software', 'hardware'):
+            shards[f'hardware-acceleration-{mode}'] = [
+                f'hardware-acceleration-{mode}-{phase}'
+                for phase in HARDWARE_ACCELERATION_PHASES
+            ]
     return shards
 
 
@@ -181,7 +185,7 @@ def combine(manifest, digest, directory, output, read_scene):
             if not {role, 'core'} <= {row['role'] for row in
                                      json.loads((folder / (scene + '-mappings.json')).read_text())}:
                 raise ValueError(f'Incomplete final process mappings in {scene}')
-            if shard == 'hardware-acceleration':
+            if shard.startswith('hardware-acceleration'):
                 mode = scene.removeprefix('hardware-acceleration-').split('-', 1)[0]
                 closed = scene.endswith(('tray-idle', 'hidden'))
                 if scene.endswith('tray-idle'):

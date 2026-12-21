@@ -119,7 +119,8 @@ def client_fixture(data, workload, rule_overrides=None, pagination=None, hardwar
         mixed.bind(('127.0.0.1', 0))
         controller_port, mixed_port = controller.getsockname()[1], mixed.getsockname()[1]
     settings = {'controller_port': controller_port, 'mixed_port': mixed_port,
-                'secret': 'memory-benchmark', 'dark': True, 'language': 'zh-CN', 'delay_interval_minutes': 0,
+                'secret': 'memory-benchmark', 'dark': True, 'appearance_style': 'original',
+                'language': 'zh-CN', 'delay_interval_minutes': 0,
                 'update_check_interval_minutes': 0,
                 'active_profile': profile_id, 'run_mode': 'rule', 'proxy_mode': 'off'}
     if rule_overrides is not None:
@@ -939,7 +940,10 @@ def summarize(output, metadata):
         lines += ['', 'Each pair uses freshly started clients with identical inputs on the same runner. '
                   'Scrolling uses wheel events on the active page. Group pagination changes the outer group list. '
                   'See `pagination-comparison.json` for final and peak RSS, PSS and USS, mapping deltas and percentages.', '']
-    if metadata.get('shards') and 'hardware-acceleration' in metadata['shards']:
+    if metadata.get('shards') and (
+        'hardware-acceleration' in metadata['shards']
+        or {'hardware-acceleration-software', 'hardware-acceleration-hardware'} <= metadata['shards'].keys()
+    ):
         hw = hardware_acceleration_comparison(output, memory_shards.HARDWARE_ACCELERATION_PHASES, read_scene)
         write_json(output/'hardware-acceleration-comparison.json', hw)
         lines += ['## Hardware acceleration comparison', '',
@@ -966,7 +970,7 @@ def summarize(output, metadata):
                      if hw_open_gpu.get('vram_available')
                      else 'unavailable under headless Xvfb/Mesa llvmpipe (no physical DRM GPU fdinfo)')
         lines += ['',
-                  f"Both modes run sequentially on the same runner with identical build and subscription. "
+                  f"Software and hardware modes run on separate identical-spec parallel runners with identical build and subscription. "
                   f"Median reopen-to-visible: software {sw_mode.get('median_reopen_ms')} ms vs hardware {hw_mode.get('median_reopen_ms')} ms. "
                   f"Hardware mode GL/Mesa library mappings on open: {gl_pss:.2f} MiB PSS ({gl_priv:.2f} MiB private, {len(hw_open_gpu.get('gl_libraries', []))} libraries). "
                   f"DRM GPU VRAM probe: {vram_note}. Full RSS/PSS/USS and mapping details are in `hardware-acceleration-comparison.json`.", '']
@@ -1026,11 +1030,25 @@ def prepare(args, directory, output):
         command.extend(desktop_cargo_scope(source))
     if args.profile == 'release':
         command.append('--release')
-    with (output/'build.log').open('x') as log:
-        subprocess.run(command, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
-    from action_cache import compiler_cache_checkpoint
-    compiler_cache_checkpoint(source)
-    subprocess.run([sys.executable, source/'scripts/prepare-resources.py', '--system', 'linux', '--arch', 'x64'], cwd=source, check=True)
+    resources_command = [sys.executable, source/'scripts/prepare-resources.py', '--system', 'linux', '--arch', 'x64']
+    with (output/'resources.log').open('x') as resources_log:
+        resources_proc = subprocess.Popen(resources_command, cwd=source, stdout=resources_log, stderr=subprocess.STDOUT)
+        try:
+            with (output/'build.log').open('x') as log:
+                subprocess.run(command, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
+            from action_cache import compiler_cache_checkpoint
+            compiler_cache_checkpoint(source)
+            status = resources_proc.wait()
+            if status:
+                raise subprocess.CalledProcessError(status, resources_command)
+        finally:
+            if resources_proc.poll() is None:
+                resources_proc.terminate()
+                try:
+                    resources_proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    resources_proc.kill()
+                    resources_proc.wait()
     resources = source/'bundle/linux-x64/resources'
     validate_resources(resources, 'linux')
     for name in ('core.json', 'geodata.json'):
@@ -1098,7 +1116,20 @@ def measure_shard(directory, output, shard, digest):
     background = prefix+'background-'
     seconds, workload = metadata['gui_sample_seconds'], metadata['workload']
     started = datetime.datetime.now(datetime.timezone.utc)
-    if shard == 'hardware-acceleration':
+    if shard in ('hardware-acceleration-software', 'hardware-acceleration-hardware'):
+        mode = shard.removeprefix('hardware-acceleration-')
+        enabled = mode == 'hardware'
+        tray_output = output/'tray-hosts'/shard
+        tray_output.mkdir(parents=True)
+        with TrayHost(tray_output) as tray:
+            mode_prefix = f'hardware-acceleration-{mode}-'
+            gui_scenes(bundle/'clash-of-rust', benchmark, output, seconds, workload=workload,
+                       prefix=mode_prefix, tray=tray, background_only=True,
+                       hardware_acceleration=enabled)
+            gui_scenes(bundle/'clash-of-rust', benchmark, output, seconds, capabilities['modern'],
+                       True, None, mode_prefix, workload, tray, capabilities['destroy'],
+                       hardware_acceleration=enabled, compact_tray=True)
+    elif shard == 'hardware-acceleration':
         tray_output = output/'tray-hosts'/shard
         tray_output.mkdir(parents=True)
         with TrayHost(tray_output) as tray:
@@ -1110,6 +1141,9 @@ def measure_shard(directory, output, shard, digest):
                 gui_scenes(bundle/'clash-of-rust', benchmark, output, seconds, capabilities['modern'],
                            True, None, mode_prefix, workload, tray, capabilities['destroy'],
                            hardware_acceleration=enabled, compact_tray=True)
+    elif shard.endswith('-visible'):
+        gui_scenes(bundle/'clash-of-rust', benchmark, output, seconds, capabilities['modern'],
+                   capabilities['slint'], overrides, prefix, workload)
     elif shard.startswith('pagination-'):
         page = shard.removeprefix('pagination-')
         setting, profiles_list = memory_shards.pagination_cases(capabilities)[page]
@@ -1124,8 +1158,9 @@ def measure_shard(directory, output, shard, digest):
         headless_scene(bundle/'cor', bundle/'resources', benchmark, output, seconds, workload, overrides,
                        background, capabilities['tui'], capabilities['settings'], capabilities['catalog'])
     else:
-        gui_scenes(bundle/'clash-of-rust', benchmark, output, seconds, capabilities['modern'],
-                   capabilities['slint'], overrides, prefix, workload)
+        if not capabilities['slint']:
+            gui_scenes(bundle/'clash-of-rust', benchmark, output, seconds, capabilities['modern'],
+                       capabilities['slint'], overrides, prefix, workload)
         if capabilities['slint']:
             tray_output = output/'tray-hosts'/shard
             tray_output.mkdir(parents=True)

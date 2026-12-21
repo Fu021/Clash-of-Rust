@@ -48,7 +48,7 @@ Slint 版本另在独立进程中测量可用托盘下的首页、关闭窗口�
 
 ## 硬件加速对照
 
-支持桌面可选硬件加速（FemtoVG）的版本自动新增 `hardware-acceleration` 分片，在同一 runner、同一构建与同一订阅输入下先后对比软件渲染与开启硬件加速的完整生命周期：直接启动到托盘（61 秒，验证未开窗时后台不拉起渲染器）、首页可见、首次关闭驻留（61 秒）、代理页搜索、搜索后关闭驻留（61 秒）及连续开关 20 次后的可见态与再次关闭驻留（61 秒）。同时核验开启组未发生自动回退、软件组未加载 OpenGL/Mesa 驱动库，并在 `hardware-acceleration-comparison.json` 汇总 RSS/PSS/USS、匿名与堆私有页、共享库 PSS、窗口重开耗时中位数及 Linux DRM `fdinfo` 显存探测结果。无物理 GPU 的 Xvfb/Mesa `llvmpipe` runner 不提供硬件独立显存计数器，显存探测如实标为不可用，硬件显存仍以真机读数为准。
+支持桌面可选硬件加速（FemtoVG）的版本自动新增 `hardware-acceleration-software` 与 `hardware-acceleration-hardware` 两个并行分片，在同规格 runner、同一构建与同一订阅输入下并行对比软件渲染与开启硬件加速的完整生命周期：直接启动到托盘（61 秒，验证未开窗时后台不拉起渲染器）、首页可见、首次关闭驻留（61 秒）、代理页搜索、搜索后关闭驻留（61 秒）及连续开关 20 次后的可见态与再次关闭驻留（61 秒）。同时核验开启组未发生自动回退、软件组未加载 OpenGL/Mesa 驱动库，并在 `hardware-acceleration-comparison.json` 汇总 RSS/PSS/USS、匿名与堆私有页、共享库 PSS、窗口重开耗时中位数及 Linux DRM `fdinfo` 显存探测结果。无物理 GPU 的 Xvfb/Mesa `llvmpipe` runner 不提供硬件独立显存计数器，显存探测如实标为不可用，硬件显存仍以真机读数为准。日常基准统一固定 `appearance_style: "original"`，避免圣诞等节日外观随日期自动解锁干扰像素断言和基线对比。
 
 订阅页开始可见采样前，在固定尺寸和深色主题下，检查侧栏选中状态及列表正文两个高度的文字像素，拒绝只有导航、搜索框和页脚的空白视口。重复打开时先选中页面、滚回顶部，再检查相同的视口区域。真实卡片操作与滚动末项另由 Linux 窗口交互测试覆盖。
 

@@ -5036,17 +5036,19 @@ Private_Clean: 2 kB
                                 hardware_acceleration=True))
         for variant in ('plain', 'rules'):
             prefix = ('rules-' if variant == 'rules' else '') + 'background-'
+            self.assertIn(('rules-' if variant == 'rules' else '') + 'home', plan[variant+'-visible'])
             self.assertIn(prefix+'gui-headless', plan[variant+'-gui'])
             self.assertIn(prefix+'tray-idle', plan[variant+'-gui'])
             self.assertIn(prefix+'headless', plan[variant+'-cli'])
             self.assertIn(prefix+'tui-after-cycles-closed', plan[variant+'-cli'])
             for baseline in ('gui-headless', 'tray-idle', 'headless'):
                 self.assertEqual(shards.scene_seconds(prefix+baseline, 10), 61)
-        self.assertIn('hardware-acceleration', plan)
         for mode in ('software', 'hardware'):
+            shard = f'hardware-acceleration-{mode}'
+            self.assertIn(shard, plan)
             for phase in shards.HARDWARE_ACCELERATION_PHASES:
                 scene = f'hardware-acceleration-{mode}-{phase}'
-                self.assertIn(scene, plan['hardware-acceleration'])
+                self.assertIn(scene, plan[shard])
                 expected_seconds = 61 if phase.endswith(('tray-idle', 'hidden')) else 10
                 self.assertEqual(shards.scene_seconds(scene, 10), expected_seconds)
         self.assertEqual(
