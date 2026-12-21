@@ -297,7 +297,6 @@ FunctionEnd
 !macroend
 
 Function .onInit
-  StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
 !if "${APP_ARCH}" == "arm64"
   ${IfNot} ${IsNativeARM64}
     MessageBox MB_OK|MB_ICONSTOP "$(InstallerRequiresArm64)"
@@ -636,7 +635,6 @@ FunctionEnd
 
 Function un.onInit
   SetRegView 64
-  StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
   ReadRegStr $0 ${PRODUCT_HIVE} "${PRODUCT_KEY}" "InstallerLanguage"
   ${If} $0 != ""
     StrCpy $LANGUAGE $0
