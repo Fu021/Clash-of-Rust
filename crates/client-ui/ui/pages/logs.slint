@@ -1,4 +1,4 @@
-import { Motion, PageSurface } from "../components/motion.slint";
+import { Entrance, Motion, PageSurface } from "../components/motion.slint";
 import { PageTurn } from "../components/page-turn.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
@@ -63,6 +63,10 @@ export component LogsPage inherits PageSurface {
         bottom: min(0px, scroll.visible-height - scroll.content-height);
         turn(direction, scope) => { UiActions.dispatch(Intent.list-page, "" + max(0, UiData.page-offset + direction * 60), ""); }
     }
+    property <int> list-revision;
+    property <string> list-key: UiData.page-offset + "/" + UiData.log-level;
+    changed list-key => { root.list-revision += 1; }
+    list-entrance := Entrance { revision: root.list-revision; enabled: root.list-revision > 0 && Motion.layout-active; }
     VerticalLayout {
         spacing: Theme.page-gap;
         HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
@@ -77,6 +81,7 @@ export component LogsPage inherits PageSurface {
         Panel {
             vertical-stretch: 1;
             scroll := PageScroll {
+                opacity: list-entrance.progress;
                 content-key: UiData.page-offset + "/" + UiData.query + "/" + UiData.log-level;
                 content-y <=> UiData.scroll-logs;
                 VerticalLayout {

@@ -1,5 +1,5 @@
 import { InlineWarning } from "../components/warning.slint";
-import { Motion, Presence } from "../components/motion.slint";
+import { Disclosure, Motion, Presence } from "../components/motion.slint";
 import { DiagnosticActions } from "../components/notice.slint";
 import { Theme, AccentPalette } from "../theme/palette.slint";
 import { GeometryTarget } from "../components/geometry.slint";
@@ -53,9 +53,15 @@ export component AppDialog inherits Rectangle {
         changed opened => { if self.opened && !root.drawer { modal-focus.focus(); } }
         background: root.drawer ? transparent : #00000065;
         if !root.drawer: TouchArea { }
+        if root.drawer: TouchArea {
+            y: 44px; height: max(0px, parent.height - 44px);
+            enabled: root.opened;
+            clicked => { UiActions.dispatch(Intent.cancel-confirm, "", ""); }
+        }
         init => { if !root.drawer { modal-focus.focus(); } }
         modal-focus := FocusScope { enabled: root.opened && !root.drawer; }
         dialog := Panel {
+            if root.drawer: TouchArea { }
             if root.kind == 15: GeometryTarget { key: "rule-details-panel"; bounds: [dialog.absolute-position.x, dialog.absolute-position.y, dialog.width, dialog.height]; }
             border-radius: root.drawer ? 0px : 18px;
             shadow-blur: 32px; shadow-offset-y: 8px;
@@ -114,15 +120,21 @@ export component AppDialog inherits Rectangle {
                                     Caption { text: @tr("类型"); width: 80px; }
                                     Select { geometry-key: "rule-kind"; modal-control: true; value: UiData.rule-kind; options: UiData.rule-types; selected(index, value) => { UiActions.dispatch(Intent.rule-kind, value, ""); } }
                                 }
-                                if UiData.rule-kind != "MATCH": HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
-                                    Caption { text: @tr("匹配内容"); width: 80px; }
-                                    Field { modal-control: true; accepted => { if UiData.modal-can-accept && !UiData.working && !UiData.exiting { UiActions.dispatch(Intent.confirm, "", ""); } } focus-id: "rule-payload"; text <=> UiData.rule-payload; edited(value) => { UiActions.dispatch(Intent.rule-payload, value, ""); } }
+                                payload-disclosure := Disclosure {
+                                    expanded: UiData.rule-kind != "MATCH";
+                                    if payload-disclosure.mounted: HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
+                                        Caption { text: @tr("匹配内容"); width: 80px; }
+                                        Field { modal-control: true; accepted => { if UiData.modal-can-accept && !UiData.working && !UiData.exiting { UiActions.dispatch(Intent.confirm, "", ""); } } focus-id: "rule-payload"; text <=> UiData.rule-payload; edited(value) => { UiActions.dispatch(Intent.rule-payload, value, ""); } }
+                                    }
                                 }
                                 HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                                     Caption { text: @tr("策略"); width: 80px; }
                                     Select { geometry-key: "rule-policy"; modal-control: true; value: UiData.rule-policy; options: UiData.rule-policies; selected(index, value) => { UiActions.dispatch(Intent.rule-policy, value, ""); } }
                                 }
-                                if (UiData.rule-kind == "GEOIP" || UiData.rule-kind == "IP-CIDR" || UiData.rule-kind == "IP-CIDR6" || UiData.rule-kind == "IP-ASN" || UiData.rule-kind == "RULE-SET"): SettingRow { modal-control: true; title: "no-resolve"; checked: UiData.rule-no-resolve; toggled(value) => { UiActions.dispatch(Intent.rule-no-resolve, value ? "true" : "false", ""); } }
+                                no-resolve-disclosure := Disclosure {
+                                    expanded: UiData.rule-kind == "GEOIP" || UiData.rule-kind == "IP-CIDR" || UiData.rule-kind == "IP-CIDR6" || UiData.rule-kind == "IP-ASN" || UiData.rule-kind == "RULE-SET";
+                                    if no-resolve-disclosure.mounted: SettingRow { modal-control: true; title: "no-resolve"; checked: UiData.rule-no-resolve; toggled(value) => { UiActions.dispatch(Intent.rule-no-resolve, value ? "true" : "false", ""); } }
+                                }
                             }
                             HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                                 Caption { text: @tr("插入位置"); width: 80px; }

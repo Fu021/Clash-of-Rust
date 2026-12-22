@@ -14,7 +14,10 @@ import { YamlDocument, YamlDocumentPanel } from "../../components/yaml-document.
 export component AndroidSurface inherits MobileFrame {
     go-back => {
         if YamlDocument.mode > 0 { root.document-back(); }
-        else if MobileView.detail == 19 && AndroidData.policies-choosing {
+        else if MobileView.page == 6 && MobileView.network-open && MobileView.detail == 0 && !root.standalone-detail {
+            MobileView.network-open = false;
+            MobileActions.request(MobileIntent.probe-cancel, "", "");
+        } else if MobileView.detail == 19 && AndroidData.policies-choosing {
             AndroidData.policies-choosing = false; AndroidData.policies-scroll-y = 0px;
         } else if MobileView.detail == 19 && AndroidData.policies-editing && !MobileView.draft-dirty {
             MobileActions.request(MobileIntent.application-policy, "cancel", "");
@@ -34,7 +37,9 @@ export component AndroidSurface inherits MobileFrame {
     }
     standalone-detail: YamlDocument.mode > 0 || root.theme-manager-visible || MobileView.detail == 18 || MobileView.detail == 19 || (MobileView.detail == 12 && (MobileView.pending-detail == 18 || MobileView.pending-detail == 19));
     standalone-title: YamlDocument.mode > 0 ? (YamlDocument.mode == 1 ? @tr("全局覆写") : @tr("订阅源码"))
-        : root.theme-manager-visible ? @tr("外观主题") : root.policies-visible ? @tr("应用规则") : @tr("应用分流");
+        : root.theme-manager-visible ? @tr("外观主题")
+        : root.policies-visible ? (AndroidData.policies-choosing ? @tr("选择应用") : @tr("应用规则"))
+        : @tr("应用分流");
     allow-compact-status: root.theme-manager-visible;
     callback document-back();
     document-back => { YamlDocument.back(); }
@@ -57,7 +62,7 @@ export component AndroidSurface inherits MobileFrame {
     if MobileView.page == 3: MobileConnections { }
     if MobileView.page == 4 && YamlDocument.mode == 0: MobileRules { }
     if MobileView.page == 5: MobileLogs { }
-    if MobileView.page == 6: MobileNetwork { }
+    if MobileView.page == 6: MobileNetwork { show-inline-back: false; }
     if MobileView.page == 7: MobileIpCheck { }
     if MobileView.page == 8: MobileAiCheck { protection-retry: AndroidData.protection-retry; }
     if MobileView.page == 9 && !root.standalone-detail: AndroidSettings { }

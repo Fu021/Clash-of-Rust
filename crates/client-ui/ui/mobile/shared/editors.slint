@@ -12,10 +12,13 @@ export component MobileFakeIp inherits VerticalLayout {
     if !MobileData.dns-override || MobileData.protected: MSmall {
         text: MobileData.protected ? @tr("关闭 Claude 保护后可编辑。") : @tr("开启 DNS 覆盖后可编辑。"); color: Theme.warning;
     }
-    if MobileData.fake-ip-removed-defaults > 0: MCard {
-        MSmall { text: @tr("已移除 {} 项 DNS 覆盖排除项", MobileData.fake-ip-removed-defaults); wrap: word-wrap; }
-        MButton { text: @tr("一键还原 DNS 覆盖项"); enabled: root.editable;
-            clicked => { MobileActions.request(MobileIntent.fake-ip-restore-defaults, "", ""); }
+    removed-disclosure := Disclosure {
+        expanded: MobileData.fake-ip-removed-defaults > 0;
+        if removed-disclosure.mounted: MCard {
+            MSmall { text: @tr("已移除 {} 项 DNS 覆盖排除项", MobileData.fake-ip-removed-defaults); wrap: word-wrap; }
+            MButton { text: @tr("一键还原 DNS 覆盖项"); enabled: root.editable;
+                clicked => { MobileActions.request(MobileIntent.fake-ip-restore-defaults, "", ""); }
+            }
         }
     }
     HorizontalLayout { spacing: MobileTypography.small-gap;

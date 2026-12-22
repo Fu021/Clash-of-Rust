@@ -9167,6 +9167,8 @@ runpy.run_path(str(script), run_name='__main__')
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             record = root/'record'
+            state_dir = root/'run'
+            state_file = state_dir/'relaunch-uid'
             for tool, body in {
                 'loginctl': 'case "$1:$2" in show-user:1000) echo 4 ;; show-session:self) '
                             '[ -z "$DETACHED" ] && echo "$SESSION" ;; show-session:4) echo "$SESSION" ;; esac',
@@ -9176,16 +9178,22 @@ runpy.run_path(str(script), run_name='__main__')
                 path.write_text('#!/bin/sh\n' + body + '\n')
                 path.chmod(0o755)
             details = 'User=1000\nActive=yes\nRemote=no\nClass=user\nLockedHint=no\nType=wayland'
-            def install(package, *args, **changes):
+            def install(package, *args, relaunch_uid=None, arch_hook='post_install', **changes):
                 record.unlink(missing_ok=True)
+                state_dir.mkdir(exist_ok=True)
+                state_file.unlink(missing_ok=True)
+                if relaunch_uid is not None:
+                    state_file.write_text(f'{relaunch_uid}\n')
                 script = first_launch_script(package).removeprefix('%post\n')
                 if package == 'arch':
-                    self.assertNotIn('post_upgrade', script)
-                    script += 'post_install 1.0\n'
+                    self.assertIn('post_upgrade()', script)
+                    script += f'{arch_hook} 1.0 0.9\n'
                 script = script.replace('PATH=/usr/bin:/bin', 'PATH="$TOOLS:/usr/bin:/bin"')
                 script = script.replace('-x /usr/bin/', '-x "$TOOLS"/')
+                script = script.replace('/run/clash-of-rust', str(state_dir))
                 env = dict(TOOLS=str(root), RECORD=str(record), SUDO_UID='1000', SESSION=details)
                 subprocess.run(['/bin/sh', '-c', script, 'install', *args], env=env | changes, check=True)
+                self.assertFalse(state_file.exists(), 'relaunch marker must be consumed once')
                 return record.read_text().splitlines() if record.exists() else []
             launch = ['--user --machine=1000@.host --quiet --collect --no-block -- /usr/bin/clash-of-rust']
             self.assertEqual(install('deb', 'configure'), launch)
@@ -9194,9 +9202,20 @@ runpy.run_path(str(script), run_name='__main__')
             self.assertEqual(install('deb', 'configure', DETACHED='yes'), launch)
             self.assertEqual(install('deb', 'configure', DETACHED='yes', SUDO_UID=''), [])
             self.assertEqual(install('deb', 'configure', SESSION=details.replace('wayland', 'tty')), [])
+            # Upgrades without a stopped GUI stay quiet.
             self.assertEqual(install('rpm', '2'), [])
             self.assertEqual(install('deb', 'configure', '0.7.5'), [])
-            self.assertEqual(install('deb', 'abort-upgrade'), [])
+            self.assertEqual(install('arch', arch_hook='post_upgrade'), [])
+            self.assertEqual(install('deb', 'abort-upgrade', relaunch_uid='1000'), [])
+            # Upgrades that stopped a running GUI relaunch it for the same local user,
+            # including graphical package managers without SUDO_UID/PKEXEC_UID.
+            self.assertEqual(install('deb', 'configure', '0.7.5', relaunch_uid='1000'), launch)
+            self.assertEqual(install('deb', 'configure', '0.7.5', relaunch_uid='1000', DETACHED='yes', SUDO_UID=''), launch)
+            self.assertEqual(install('rpm', '2', relaunch_uid='1000'), launch)
+            self.assertEqual(install('arch', arch_hook='post_upgrade', relaunch_uid='1000'), launch)
+            self.assertEqual(install('deb', 'configure', '0.7.5', relaunch_uid='1000', SUDO_UID='1001'), [])
+            self.assertEqual(install('deb', 'configure', '0.7.5', relaunch_uid='0'), [])
+            self.assertEqual(install('deb', 'configure', '0.7.5', relaunch_uid='1000', COR_SKIP_LAUNCH='1'), [])
             for changes in [dict(SUDO_UID='0'), dict(SUDO_UID='1001'), dict(CI='true'),
                             dict(SSH_TTY='/dev/pts/1'), dict(DEBIAN_FRONTEND='noninteractive'),
                             dict(COR_SKIP_LAUNCH='1'), dict(DPKG_ROOT='/image')]:
@@ -9223,11 +9242,13 @@ runpy.run_path(str(script), run_name='__main__')
             nonce = 'a1234567-1234-1234-1234-123456789abc'
             record = root/'gui-session.json'
             request = root/'gui-exit'
+            relaunch_file = root/'run/relaunch-uid'
             for package in ('deb', 'arch', 'rpm'):
                 script = before_replace_script(package).removeprefix('%pre\n').replace('%%', '%')
                 if package == 'arch':
                     script += 'pre_upgrade 2 1\n'
                 script = script.replace('/opt/clash-of-rust/', '"$FIXTURE"/').replace('/proc/', '"$FIXTURE"/proc/')
+                script = script.replace('/run/clash-of-rust', '"$FIXTURE"/run')
                 script = script.replace('timeout 3 setpriv', '"$FIXTURE/drop"')
                 script = script.replace('sleep 1', ':')
                 (root/'drop').write_text('#!/bin/sh\nshift 4\n"$@" || exit 1\n'
@@ -9241,14 +9262,17 @@ runpy.run_path(str(script), run_name='__main__')
                 record.write_text('{"pid":999,"nonce":"' + nonce + '"}')
                 self.assertNotEqual(upgrade().returncode, 0)
                 self.assertFalse(request.exists())
+                self.assertFalse(relaunch_file.exists())
                 record.write_text('{"pid":123,"nonce":"' + nonce + '"}')
                 result = upgrade()
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(request.read_text(), nonce)
+                self.assertEqual(relaunch_file.read_text().strip(), '1000')
                 request.unlink()
                 (proc/'exe').symlink_to(lock)
                 self.assertEqual(upgrade().returncode, 0)
                 self.assertFalse(request.exists())
+                self.assertFalse(relaunch_file.exists(), 'stale relaunch marker must be cleared when no GUI runs')
                 (proc/'exe').unlink()
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX shell required')

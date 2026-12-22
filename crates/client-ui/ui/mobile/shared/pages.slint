@@ -1,5 +1,5 @@
 import { InlineWarning } from "../../components/warning.slint";
-import { PageSurface, Disclosure, Entrance, Motion } from "../../components/motion.slint";
+import { PageSurface, ContentReveal, Disclosure, Entrance, Motion } from "../../components/motion.slint";
 import { PageTurn } from "../../components/page-turn.slint";
 import { ListReorderGesture, ListReorderPreview } from "../../components/list-reorder.slint";
 import { PageViews, ViewModeIcon } from "../../components/view-toggle.slint";
@@ -273,23 +273,26 @@ export component MobileProxies inherits PageSurface {
             }
             group-body := Disclosure { expanded: group-card.expanded;
                 if group-body.mounted: VerticalLayout { spacing: 10px;
-                    grid := GridLayout {
-                        property <int> count: group.nodes.length * 2 - (group.nodes.length > 0 && !group.nodes[group.nodes.length - 1].right.valid ? 1 : 0);
-                        property <int> columns: PageViews.nodes-list || root.width < 340px ? 1
-                            : root.width >= 640px ? max(1, floor((root.width - 24px) / (204px * Theme.text-scale)))
-                            : Theme.text-scale > 1.25 ? 1 : 2;
-                        spacing: 8px;
-                        for index in grid.count: NodeCard {
-                            col: mod(index, grid.columns); row: floor(index / grid.columns);
-                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-                            item: mod(index, 2) == 0 ? group.nodes[floor(index / 2)].left : group.nodes[floor(index / 2)].right;
-                            group: group.id; list-view: PageViews.nodes-list;
-                            compact-card: grid.columns > 1 && root.width < 480px * Theme.text-scale;
-                            detailed: root.detail-group == group.id && root.detail-node == self.item.name;
-                            detail-requested => { root.show-detail(group.id, self.item.name); }
-                        }
-                        for index in max(0, grid.columns - grid.count): Rectangle {
-                            col: grid.count + index; row: 0; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                    ContentReveal {
+                        revision-key: group.expanded ? group.page : "";
+                        grid := GridLayout {
+                            property <int> count: group.nodes.length * 2 - (group.nodes.length > 0 && !group.nodes[group.nodes.length - 1].right.valid ? 1 : 0);
+                            property <int> columns: PageViews.nodes-list || root.width < 340px ? 1
+                                : root.width >= 640px ? max(1, floor((root.width - 24px) / (204px * Theme.text-scale)))
+                                : Theme.text-scale > 1.25 ? 1 : 2;
+                            spacing: 8px;
+                            for index in grid.count: NodeCard {
+                                col: mod(index, grid.columns); row: floor(index / grid.columns);
+                                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                                item: mod(index, 2) == 0 ? group.nodes[floor(index / 2)].left : group.nodes[floor(index / 2)].right;
+                                group: group.id; list-view: PageViews.nodes-list;
+                                compact-card: grid.columns > 1 && root.width < 480px * Theme.text-scale;
+                                detailed: root.detail-group == group.id && root.detail-node == self.item.name;
+                                detail-requested => { root.show-detail(group.id, self.item.name); }
+                            }
+                            for index in max(0, grid.columns - grid.count): Rectangle {
+                                col: grid.count + index; row: 0; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                            }
                         }
                     }
                     if group.previous || group.next: HorizontalLayout { alignment: start;
@@ -965,6 +968,7 @@ export component MobileLogs inherits PageSurface {
     }
 }
 export component MobileNetwork inherits PageSurface {
+    in property <bool> show-inline-back: true;
     property <bool> opened <=> MobileView.network-open;
     property <bool> wide: root.width >= max(620px, 600px * Theme.text-scale);
     property <length> menu-width: 156px * max(1, Theme.text-scale);
@@ -998,7 +1002,7 @@ export component MobileNetwork inherits PageSurface {
             detail-body := VerticalLayout {
                 y: (1 - detail-entrance.progress) * 4px;
                 alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
-            if !root.wide: HorizontalLayout {
+            if !root.wide && root.show-inline-back: HorizontalLayout {
                 alignment: start;
                 MButton {
                     geometry-key: "network-menu-back";
@@ -1028,6 +1032,8 @@ export component MobileNetwork inherits PageSurface {
             VerticalLayout {
                 spacing: 0px;
                 for line in MobileData.probe-results: VerticalLayout {
+                    probe-entrance := Entrance { enabled: Motion.layout-active; }
+                    opacity: probe-entrance.progress;
                     spacing: 0px;
                     MDivider { }
                     Rectangle {
@@ -1118,7 +1124,10 @@ component MobileProtection inherits MCard {
             }
             }
             MSmall { text: MobileData.protection-status != "" ? MobileData.protection-status : @tr("固定节点 · VPN · 代理 DNS · 实时拦截"); wrap: word-wrap; }
-            if MobileData.protection-pending: MProgress { indeterminate: true; }
+            pending-disclosure := Disclosure {
+                expanded: MobileData.protection-pending;
+                if pending-disclosure.mounted: MProgress { indeterminate: true; }
+            }
             if root.retry-available: MButton {
                 geometry-key: "retry-protection"; text: @tr("重试"); enabled: !MobileData.working;
                 clicked => { MobileActions.request(MobileIntent.restart-core, "", ""); }
@@ -1143,7 +1152,11 @@ export component MobileAiCheck inherits PageSurface {
                 }
             }
         }
-        if MobileData.claude-busy: MProgress { indeterminate: true; }
+        if MobileData.claude-busy: MProgress {
+            busy-entrance := Entrance { enabled: Motion.layout-active; }
+            opacity: busy-entrance.progress;
+            indeterminate: true;
+        }
         MSmall { text: MobileData.claude-status; wrap: word-wrap; }
         if MobileData.claude-browser-status != "": VerticalLayout {
             spacing: MobileTypography.small-gap;
@@ -1154,7 +1167,10 @@ export component MobileAiCheck inherits PageSurface {
                 clicked => { MobileActions.request(MobileIntent.claude-browser-retry, "", ""); }
             }
         }
-        if MobileData.claude-results.length > 0: VerticalLayout { spacing: 8px;
+        if MobileData.claude-results.length > 0: VerticalLayout {
+            summary-entrance := Entrance { enabled: Motion.layout-active; }
+            opacity: summary-entrance.progress;
+            spacing: 8px;
             HorizontalLayout { cross-axis-alignment: center;
                 MSmall { text: @tr("报告摘要"); font-weight: 600; }
                 MSmall { text: MobileData.claude-normal == "0" && MobileData.claude-risk == "0" && MobileData.claude-clues == "0" ? @tr("暂无检测结果") : @tr("{} 项需关注", MobileData.claude-risk); horizontal-alignment: right; color: MobileData.claude-risk == "0" ? Theme.secondary : Theme.danger; }

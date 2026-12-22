@@ -1,5 +1,5 @@
 import { InlineWarning } from "../../components/warning.slint";
-import { Motion, PageSurface, Presence } from "../../components/motion.slint";
+import { Disclosure, Motion, PageSurface, Presence } from "../../components/motion.slint";
 import { MobileTypography } from "typography.slint";
 import { Theme } from "../../theme/palette.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent, ConnectionDetailSnapshot, ConnectionDetailStatus } from "state.slint";
@@ -144,24 +144,38 @@ export component MobileDetails inherits PageSurface {
                         }
                     }
                 }
-                if !MobileView.rule-text-mode: VerticalLayout { spacing: MobileTypography.gap;
-                    MSmall { text: @tr("规则类型"); }
-                    MSelect { options: MobileData.rule-types; value: MobileView.rule-kind;
-                        selected(index, value) => { MobileView.rule-kind = value; MobileView.draft-dirty = true; }
-                    }
-                    if MobileView.rule-kind != "MATCH": MSmall { text: @tr("匹配内容"); }
-                    if MobileView.rule-kind != "MATCH": MField { placeholder: @tr("例如 google.com"); text <=> MobileView.rule-payload; edited(value) => { MobileView.draft-dirty = true; } }
-                    MSmall { text: @tr("匹配策略"); }
-                    MSelect { options: MobileData.rule-policies; value: MobileView.rule-policy;
-                        selected(index, value) => { MobileView.rule-policy = value; MobileView.draft-dirty = true; }
-                    }
-                    if root.supports-no-resolve: MSwitch { title: "no-resolve"; subtitle: @tr("匹配此规则时不额外解析域名"); checked: MobileView.rule-no-resolve;
-                        toggled(value) => { MobileView.rule-no-resolve = value; MobileView.draft-dirty = true; }
+                form-disclosure := Disclosure {
+                    expanded: !MobileView.rule-text-mode;
+                    if form-disclosure.mounted: VerticalLayout { spacing: MobileTypography.gap;
+                        MSmall { text: @tr("规则类型"); }
+                        MSelect { options: MobileData.rule-types; value: MobileView.rule-kind;
+                            selected(index, value) => { MobileView.rule-kind = value; MobileView.draft-dirty = true; }
+                        }
+                        payload-disclosure := Disclosure {
+                            expanded: MobileView.rule-kind != "MATCH";
+                            if payload-disclosure.mounted: VerticalLayout { spacing: MobileTypography.gap;
+                                MSmall { text: @tr("匹配内容"); }
+                                MField { placeholder: @tr("例如 google.com"); text <=> MobileView.rule-payload; edited(value) => { MobileView.draft-dirty = true; } }
+                            }
+                        }
+                        MSmall { text: @tr("匹配策略"); }
+                        MSelect { options: MobileData.rule-policies; value: MobileView.rule-policy;
+                            selected(index, value) => { MobileView.rule-policy = value; MobileView.draft-dirty = true; }
+                        }
+                        no-resolve-disclosure := Disclosure {
+                            expanded: root.supports-no-resolve;
+                            if no-resolve-disclosure.mounted: MSwitch { title: "no-resolve"; subtitle: @tr("匹配此规则时不额外解析域名"); checked: MobileView.rule-no-resolve;
+                                toggled(value) => { MobileView.rule-no-resolve = value; MobileView.draft-dirty = true; }
+                            }
+                        }
                     }
                 }
-                if MobileView.rule-text-mode: VerticalLayout { spacing: MobileTypography.gap;
-                    MSmall { text: @tr("完整规则"); }
-                    MField { placeholder: "DOMAIN-SUFFIX,google.com,DIRECT"; text <=> MobileView.rule-raw; edited(value) => { MobileView.draft-dirty = true; } }
+                text-disclosure := Disclosure {
+                    expanded: MobileView.rule-text-mode;
+                    if text-disclosure.mounted: VerticalLayout { spacing: MobileTypography.gap;
+                        MSmall { text: @tr("完整规则"); }
+                        MField { placeholder: "DOMAIN-SUFFIX,google.com,DIRECT"; text <=> MobileView.rule-raw; edited(value) => { MobileView.draft-dirty = true; } }
+                    }
                 }
                 MSmall { text: @tr("插入位置"); }
                 MField { text <=> MobileView.rule-position; edited(value) => { MobileView.draft-dirty = true; } }

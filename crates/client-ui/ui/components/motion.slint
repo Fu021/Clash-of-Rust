@@ -83,7 +83,7 @@ export component Disclosure inherits Rectangle {
 
 // Smoothly scroll a Flickable to a target offset without leaving an idle clock.
 // Any external scroll change (such as wheel or drag) cancels the animation.
-export component SmoothScroll {
+export component SmoothScroll inherits Rectangle {
     in property <length> bottom;
     in-out property <length> scroll-y;
     property <bool> animating;
@@ -92,6 +92,9 @@ export component SmoothScroll {
     property <length> expected-y;
     property <float> progress: root.animating ? 1 : 0;
     animate progress { duration: Motion.reveal; easing: ease-out; enabled: root.animating && Motion.layout-active; }
+    // Keep the animated property attached to the render tree so every frame
+    // steps smoothly instead of being lazily skipped until an unrelated redraw.
+    width: 0px; height: 0px; opacity: root.progress;
 
     public function scroll-to(offset: length) {
         let target = clamp(offset, root.bottom, 0px);
@@ -122,6 +125,24 @@ export component SmoothScroll {
                 root.animating = false;
             }
         }
+    }
+}
+
+// Lightweight reveal for paginated or filtered list refreshes.
+export component ContentReveal inherits Rectangle {
+    in property <string> revision-key;
+    in property <bool> motion-enabled: Motion.layout-active;
+    property <int> revision;
+    changed revision-key => { root.revision += 1; }
+    entrance := Entrance { revision: root.revision; enabled: root.motion-enabled; }
+    opacity: entrance.progress;
+    clip: true;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        y: (1 - entrance.progress) * 4px;
+        width: parent.width; height: self.preferred-height;
+        alignment: start; spacing: 0px;
+        @children
     }
 }
 

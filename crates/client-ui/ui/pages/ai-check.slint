@@ -1,4 +1,4 @@
-import { PageSurface, ProgressTrack } from "../components/motion.slint";
+import { ContentReveal, Disclosure, Entrance, Motion, PageSurface, ProgressTrack } from "../components/motion.slint";
 import { PageTurn } from "../components/page-turn.slint";
 import { DiagnosticActions } from "../components/notice.slint";
 import { Theme } from "../theme/palette.slint";
@@ -8,6 +8,7 @@ import { PageScroll, Caption, Heading, Panel, ContentPanel, RowPanel, ActionButt
 import { ToolHeading } from "../components/sections.slint";
 export component AiCheckPage inherits PageSurface {
     motion-revision: UiData.claude-filter + 1;
+    motion-enabled: Motion.layout-active;
     pager := PageTurn {
         context: scroll.content-key + "/" + UiData.claude-result-page; viewport-top: scroll.absolute-position.y;
         scroll-y <=> scroll.content-y; bottom: min(0px, scroll.visible-height - scroll.content-height);
@@ -26,7 +27,10 @@ export component AiCheckPage inherits PageSurface {
                     Toggle { enabled: !UiData.working && !UiData.exiting && !UiData.claude-busy && !UiData.protection-pending && (UiData.running || UiData.protected); checked: UiData.protected; toggled(value) => { UiActions.dispatch(Intent.claude-protection, value ? "true" : "false", ""); } }
                 }
                 Caption { text: UiData.protection-pending ? UiData.protection-status : UiData.protected ? @tr("保护节点：{}", UiData.protection-node) : @tr("一键启用 TUN、广泛规则、代理 DNS 与实时拦截"); }
-                if UiData.protection-pending: ProgressTrack { indeterminate: true; track: Theme.subtle-line; fill: Theme.accent; }
+                pending-disclosure := Disclosure {
+                    expanded: UiData.protection-pending;
+                    if pending-disclosure.mounted: ProgressTrack { indeterminate: true; track: Theme.subtle-line; fill: Theme.accent; }
+                }
                 Caption { text: @tr("可能影响其他应用与国内网站"); color: Theme.warning; }
             }
             HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
@@ -34,16 +38,24 @@ export component AiCheckPage inherits PageSurface {
                 ActionButton { text: @tr("导出报告"); enabled: UiData.ready; clicked => { UiActions.dispatch(Intent.claude-export, "", ""); } }
                 ActionButton { text: UiData.claude-busy ? @tr("取消") : @tr("开始检测"); primary: true; enabled: UiData.running; clicked => { UiActions.dispatch(UiData.claude-busy ? Intent.claude-cancel : Intent.claude-start, "", ""); } }
             }
-            if UiData.claude-busy: ProgressTrack { value: UiData.claude-progress; track: Theme.subtle-line; fill: Theme.accent; }
+            if UiData.claude-busy: ProgressTrack {
+                busy-entrance := Entrance { enabled: Motion.layout-active; }
+                opacity: busy-entrance.progress;
+                value: UiData.claude-progress; track: Theme.subtle-line; fill: Theme.accent;
+            }
             if UiData.claude-status != "": Paragraph { text: UiData.claude-status; font-size: Theme.detail-size; color: UiData.claude-error ? Theme.danger : Theme.secondary; }
             if UiData.claude-error: DiagnosticActions { context: UiData.claude-status; }
             if UiData.claude-audit != "": Caption { text: UiData.claude-audit; }
             if UiData.claude-guard != "": Caption { text: UiData.claude-guard; }
             if UiData.browser-session: RowPanel {
+                session-entrance := Entrance { enabled: Motion.layout-active; }
+                opacity: session-entrance.progress;
                 Caption { text: @tr("浏览器正在自动采样；离开此页会关闭回传入口。"); }
                 ActionButton { text: @tr("关闭入口"); clicked => { UiActions.dispatch(Intent.claude-close-session, "", ""); } }
             }
             if UiData.claude-filter < 0 && UiData.claude-results.length > 0: VerticalLayout {
+                summary-entrance := Entrance { enabled: Motion.layout-active; }
+                opacity: summary-entrance.progress;
                 spacing: 8px;
                 HorizontalLayout { cross-axis-alignment: center;
                     Heading { text: @tr("报告摘要"); }
@@ -56,12 +68,11 @@ export component AiCheckPage inherits PageSurface {
             }
             if UiData.claude-filter >= 0: VerticalLayout {
                 spacing: Theme.page-gap;
-                HorizontalLayout { cross-axis-alignment: center;
-                    ActionButton { text: @tr("← 返回报告"); clicked => { UiActions.dispatch(Intent.claude-filter, "-1", ""); } }
-                    Caption { text: UiData.claude-result-status; horizontal-alignment: right; }
+                if UiData.claude-result-status != "": Caption { text: UiData.claude-result-status; horizontal-alignment: right; }
+                findings := ContentReveal {
+                    revision-key: UiData.claude-filter + "/" + UiData.claude-result-page;
+                    FindingList { items: UiData.claude-results; }
                 }
-                Heading { text: [@tr("实时保护与异常拦截"), @tr("Claude 连接与选路"), @tr("出口与 IP 属性"), @tr("DNS 与 WebRTC"), @tr("浏览器与配置")][UiData.claude-filter]; }
-                findings := FindingList { items: UiData.claude-results; }
                 if UiData.claude-previous || UiData.claude-next: HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                     Caption { text: UiData.claude-result-status; }
                     ActionButton { text: @tr("上一页"); compact: true; enabled: UiData.claude-previous; clicked => { pager.request-at(-1, "", findings.absolute-position.y); } }

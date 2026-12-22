@@ -27,6 +27,7 @@ slint::slint! {
     import { MobileModal } from "../../../../crates/client-ui/ui/mobile/shared/details.slint";
     import { AppearanceSettings } from "../../../../crates/client-ui/ui/mobile/shared/settings.slint";
     import { AndroidSurface } from "../../../../crates/client-ui/ui/mobile/android/app.slint";
+    import { AndroidSettings } from "../../../../crates/client-ui/ui/mobile/android/settings.slint";
     export { AndroidPreview } from "../../../../crates/client-ui/ui/mobile/android/preview.slint";
     import { AndroidApplications } from "../../../../crates/client-ui/ui/mobile/android/applications.slint";
     import { AndroidApplicationPolicies } from "../../../../crates/client-ui/ui/mobile/android/application-policies.slint";
@@ -258,6 +259,14 @@ slint::slint! {
             x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px;
             if root.opened: AppearanceSettings { width: parent.width; }
         }
+    }
+
+    export component AndroidSettingsProbe inherits Window {
+        preferred-width: 620px; preferred-height: 600px;
+        min-width: 0px; min-height: 0px;
+        in-out property <length> scroll-y <=> MobileView.settings-scroll-y;
+        out property <int> active-section: settings.active-section;
+        settings := AndroidSettings { width: parent.width; height: parent.height; }
     }
 
     export component MobileNoticeProbe inherits Window {
@@ -4398,4 +4407,210 @@ fn mobile_appearance_settings_reopen_with_geometry_and_protection() {
             }
         }
     }
+}
+
+#[test]
+fn android_back_closes_network_tool_and_tablet_fake_ip_uses_full_screen_subpage() {
+    let (adapter, clock) = headless(393, 852);
+    let preview = AndroidPreview::new().unwrap();
+    let view = preview.global::<MobileView>();
+    let data = preview.global::<MobileData>();
+    let targets = Rc::new(RefCell::new(
+        std::collections::BTreeMap::<String, Vec<f32>>::new(),
+    ));
+    let observed = targets.clone();
+    preview
+        .global::<UiGeometry>()
+        .on_measured(move |key, bounds| {
+            observed
+                .borrow_mut()
+                .insert(key.to_string(), bounds.iter().collect());
+        });
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let recorded = events.clone();
+    preview
+        .global::<MobileActions>()
+        .on_request(move |intent, subject, _| {
+            recorded.borrow_mut().push((intent, subject.to_string()));
+        });
+    preview.global::<UiGeometry>().set_enabled(true);
+    preview.show().unwrap();
+    let render = |w: u32, h: u32| {
+        adapter.set_size(slint::PhysicalSize::new(w, h));
+        advance(&clock, Duration::from_millis(300));
+        targets.borrow_mut().clear();
+        let geometry = preview.global::<UiGeometry>();
+        geometry.set_revision(geometry.get_revision().wrapping_add(1));
+        frame(&adapter, w as usize, h as usize);
+        advance(&clock, Duration::ZERO);
+    };
+
+    // Phone: opening a network tool then invoking top-bar back must return to the tool menu,
+    // not jump out of the Network Diagnostics page.
+    view.set_page(6);
+    data.set_network_tool(1);
+    view.set_network_open(true);
+    render(393, 852);
+    events.borrow_mut().clear();
+    let back = targets.borrow()["mobile-header-back"].clone();
+    let pos = LogicalPosition::new(back[0] + back[2] / 2., back[1] + back[3] / 2.);
+    for event in [
+        WindowEvent::PointerPressed {
+            position: pos,
+            button: PointerEventButton::Left,
+        },
+        WindowEvent::PointerReleased {
+            position: pos,
+            button: PointerEventButton::Left,
+        },
+    ] {
+        preview.window().dispatch_event(event);
+    }
+    render(393, 852);
+    assert_eq!(view.get_page(), 6);
+    assert!(!view.get_network_open());
+    assert!(
+        events
+            .borrow()
+            .iter()
+            .any(|(intent, _)| *intent == MobileIntent::ProbeCancel)
+    );
+
+    // Tablet: Fake-IP exclusions (detail == 14) must open as a full-screen subpage matching
+    // Appearance/Applications, rather than a narrow right-side pane.
+    view.set_page(9);
+    view.set_detail(14);
+    render(1024, 768);
+    assert!(
+        targets.borrow().contains_key("mobile-header-back"),
+        "tablet Fake-IP subpage must show unified header back button"
+    );
+    preview.hide().unwrap();
+}
+
+#[test]
+fn android_settings_navigation_tracks_scroll_in_single_and_two_column_layouts() {
+    let (adapter, clock) = headless(393, 852);
+    let probe = AndroidSettingsProbe::new().unwrap();
+    let targets = Rc::new(RefCell::new(
+        std::collections::BTreeMap::<String, Vec<f32>>::new(),
+    ));
+    let observed = targets.clone();
+    probe
+        .global::<UiGeometry>()
+        .on_measured(move |key, bounds| {
+            observed
+                .borrow_mut()
+                .insert(key.to_string(), bounds.iter().collect());
+        });
+    probe.global::<UiGeometry>().set_enabled(true);
+    probe.show().unwrap();
+    let render = |w: u32, h: u32| {
+        adapter.set_size(slint::PhysicalSize::new(w, h));
+        advance(&clock, Duration::from_millis(300));
+        targets.borrow_mut().clear();
+        let geometry = probe.global::<UiGeometry>();
+        geometry.set_revision(geometry.get_revision().wrapping_add(1));
+        frame(&adapter, w as usize, h as usize);
+        advance(&clock, Duration::ZERO);
+    };
+
+    // Narrow phone keeps the quick navigation bar hidden.
+    render(393, 852);
+    assert!(!targets.borrow().contains_key("settings-section:0"));
+
+    // Single-column wide viewport: scrolling updates active-section across all 6 sections.
+    probe.set_scroll_y(0.);
+    render(620, 600);
+    assert!(targets.borrow().contains_key("settings-section:0"));
+    assert_eq!(probe.get_active_section(), 0);
+    for (delta_y, expected) in [
+        (-72., vec![0, 1, 2, 3, 4, 5]),
+        (72., vec![5, 4, 3, 2, 1, 0]),
+    ] {
+        let mut visited = vec![probe.get_active_section()];
+        for _ in 0..80 {
+            let previous = probe.get_scroll_y();
+            probe.window().dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(310., 320.),
+                delta_x: 0.,
+                delta_y,
+            });
+            advance(&clock, Duration::from_millis(40));
+            frame(&adapter, 620, 600);
+            let active = probe.get_active_section();
+            if active != *visited.last().unwrap() {
+                visited.push(active);
+            }
+            if probe.get_scroll_y() == previous {
+                break;
+            }
+        }
+        assert_eq!(visited, expected, "single-column scroll delta={delta_y}");
+    }
+
+    // Two-column tablet viewport: scrolling tracks the active column rather than staying fixed.
+    probe.set_scroll_y(0.);
+    render(960, 560);
+    assert_eq!(probe.get_active_section(), 0);
+    let mut left_visited = vec![probe.get_active_section()];
+    for _ in 0..60 {
+        let previous = probe.get_scroll_y();
+        probe.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(300., 320.),
+            delta_x: 0.,
+            delta_y: -72.,
+        });
+        advance(&clock, Duration::from_millis(40));
+        frame(&adapter, 960, 560);
+        let active = probe.get_active_section();
+        if active != *left_visited.last().unwrap() {
+            left_visited.push(active);
+        }
+        if probe.get_scroll_y() == previous {
+            break;
+        }
+    }
+    assert_eq!(left_visited, vec![0, 1, 2], "two-column left track");
+
+    // Clicking a right-column section switches tracking to the right column [3, 4, 5].
+    let appearance_btn = targets.borrow()["settings-section:3"].clone();
+    let pos = LogicalPosition::new(
+        appearance_btn[0] + appearance_btn[2] / 2.,
+        appearance_btn[1] + appearance_btn[3] / 2.,
+    );
+    for event in [
+        WindowEvent::PointerPressed {
+            position: pos,
+            button: PointerEventButton::Left,
+        },
+        WindowEvent::PointerReleased {
+            position: pos,
+            button: PointerEventButton::Left,
+        },
+    ] {
+        probe.window().dispatch_event(event);
+    }
+    render(960, 560);
+    assert_eq!(probe.get_active_section(), 3);
+    let mut right_visited = vec![probe.get_active_section()];
+    for _ in 0..60 {
+        let previous = probe.get_scroll_y();
+        probe.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(700., 320.),
+            delta_x: 0.,
+            delta_y: -72.,
+        });
+        advance(&clock, Duration::from_millis(40));
+        frame(&adapter, 960, 560);
+        let active = probe.get_active_section();
+        if active != *right_visited.last().unwrap() {
+            right_visited.push(active);
+        }
+        if probe.get_scroll_y() == previous {
+            break;
+        }
+    }
+    assert_eq!(right_visited, vec![3, 4, 5], "two-column right track");
+    probe.hide().unwrap();
 }

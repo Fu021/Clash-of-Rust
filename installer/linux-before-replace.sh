@@ -4,6 +4,9 @@ PATH=/usr/bin:/bin
 export PATH
 app=/opt/clash-of-rust/clash-of-rust
 renderer=/opt/clash-of-rust/clash-desktop-ui
+relaunch_dir=/run/clash-of-rust
+relaunch_file=$relaunch_dir/relaunch-uid
+rm -f "$relaunch_file" 2>/dev/null || :
 [ -f "$app" ] || exit 0
 [ -z "${DPKG_ROOT:-}" ] || exit 0
 
@@ -16,6 +19,7 @@ running() {
 running || exit 0
 # In-app updates already request a normal exit once the helper is ready.
 sleep 1
+relaunch_uid=
 for exe in /proc/[0-9]*/exe; do
     [ "$exe" -ef "$app" ] || continue
     proc=${exe%/exe}
@@ -25,7 +29,7 @@ for exe in /proc/[0-9]*/exe; do
     case "$uid" in ''|0*|*[!0-9]*) continue ;; esac
     [ "${SUDO_UID:-${PKEXEC_UID:-$uid}}" = "$uid" ] || continue
     # The open lock identifies the exact profile, including custom data dirs.
-    timeout 3 setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs \
+    if timeout 3 setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs \
         env -i PATH=/usr/bin:/bin /bin/sh -c '
         set -eu
         for fd in "$1"/fd/*; do
@@ -40,13 +44,24 @@ for exe in /proc/[0-9]*/exe; do
             mv -fT "$tmp" gui-exit
             exit 0
         done
-    ' sh "$proc" || :
+        exit 1
+    ' sh "$proc"; then
+        relaunch_uid=$uid
+    fi
 done
+record_relaunch() {
+    [ -n "$relaunch_uid" ] || return 0
+    [ ! -L "$relaunch_dir" ] || return 0
+    mkdir -p "$relaunch_dir" 2>/dev/null || return 0
+    chmod 0700 "$relaunch_dir" 2>/dev/null || :
+    [ ! -L "$relaunch_file" ] || return 0
+    printf '%s\n' "$relaunch_uid" > "$relaunch_file" 2>/dev/null || :
+}
 # A renderer can outlive its owner briefly. Refuse to replace either while live.
 for delay in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-    running || exit 0
+    if ! running; then record_relaunch; exit 0; fi
     sleep 1
 done
-running || exit 0
+if ! running; then record_relaunch; exit 0; fi
 echo 'Clash of Rust is still running. Quit the installed desktop client and retry.' >&2
 exit 1

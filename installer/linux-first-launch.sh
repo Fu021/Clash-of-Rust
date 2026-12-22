@@ -1,4 +1,4 @@
-# Sourced into the native package's first-install script, in a subshell.
+# Sourced into the native package's post-install/upgrade script, in a subshell.
 # Ask the installing user's service manager to start the GUI. Never run it as root.
 PATH=/usr/bin:/bin
 export PATH
@@ -6,10 +6,17 @@ export PATH
 [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}${CI:-}${COR_SKIP_LAUNCH:-}${DPKG_ROOT:-}" ] || exit 0
 [ -x /usr/bin/systemd-run ] && [ -x /usr/bin/loginctl ] || exit 0
 
-# Use the caller's session. A package service without an identifiable caller
-# must not select a desktop merely because someone happens to be logged in.
+# Use the caller's session. On upgrades where pre-install stopped a running GUI
+# (including graphical package managers without SUDO_UID/PKEXEC_UID), fall back
+# to the stopped GUI owner's UID while still verifying a local unlocked desktop.
+relaunch=${COR_RELAUNCH_UID:-}
+case "$relaunch" in '') ;; 0*|*[!0-9]*) exit 0 ;; esac
 caller=${SUDO_UID:-${PKEXEC_UID:-}}
-case "$caller" in 0*|*[!0-9]*) exit 0 ;; esac
+case "$caller" in '') ;; 0*|*[!0-9]*) exit 0 ;; esac
+if [ -n "$relaunch" ]; then
+    [ -z "$caller" ] || [ "$caller" = "$relaunch" ] || exit 0
+    caller=$relaunch
+fi
 session_details() {
     timeout 2 loginctl show-session "$1" -p User -p Type -p Active -p Remote -p LockedHint -p Class
 }

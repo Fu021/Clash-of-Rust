@@ -1,4 +1,4 @@
-import { Motion, PageSurface } from "../components/motion.slint";
+import { Entrance, Motion, PageSurface } from "../components/motion.slint";
 import { PageTurn } from "../components/page-turn.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
@@ -134,6 +134,10 @@ export component ConnectionsPage inherits PageSurface {
     }
     property <string> sort-field: UiData.connection-sort;
     property <bool> sort-descending: UiData.descending;
+    property <int> page-revision;
+    property <int> page-offset: UiData.page-offset;
+    changed page-offset => { root.page-revision += 1; }
+    page-entrance := Entrance { revision: root.page-revision; enabled: root.page-revision > 0 && Motion.layout-active; }
     property <length> available: root.width - 24px - 48px - 72px;
     property <length> host-column: root.available * 0.35;
     property <length> rule-column: root.available * 0.31;
@@ -163,6 +167,7 @@ export component ConnectionsPage inherits PageSurface {
                     }
                 }
                 scroll := PageScroll {
+                    opacity: page-entrance.progress;
                     content-key: UiData.page-offset + "/" + UiData.query + "/" + UiData.connection-sort + "/" + (UiData.descending ? "desc" : "asc");
                     content-y <=> UiData.scroll-connections;
                     for connection in UiData.connections: Rectangle {

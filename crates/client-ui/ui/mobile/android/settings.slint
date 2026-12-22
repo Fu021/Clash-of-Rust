@@ -110,24 +110,38 @@ component AndroidUpdates inherits VerticalLayout {
 export component AndroidSettings inherits PageSurface {
     property <bool> columns: root.width >= 760px;
     property <int> wide-section: 0;
+    property <bool> wide-right: false;
     property <length> section-offset: max(0px, -MobileView.settings-scroll-y) + 1px;
-    property <int> active-section: root.columns ? root.wide-section
-        : MobileView.settings-scroll-y < 0px
-        && scroll.content-height > scroll.height
-        && root.section-offset >= scroll.content-height - scroll.height ? 5
-        : schedule.absolute-position.y <= scroll.absolute-position.y + 1px ? 5
-        : updates.absolute-position.y <= scroll.absolute-position.y + 1px ? 4
-        : appearance.absolute-position.y <= scroll.absolute-position.y + 1px ? 3
-        : network.absolute-position.y <= scroll.absolute-position.y + 1px ? 2
-        : vpn.absolute-position.y <= scroll.absolute-position.y + 1px ? 1 : 0;
+    property <bool> scrollable: scroll.content-height > scroll.height + 1px;
+    property <bool> at-bottom: MobileView.settings-scroll-y < 0px
+        && root.scrollable
+        && root.section-offset >= scroll.content-height - scroll.height;
+    property <length> vpn-top: sections-grid.y + left-col.y + vpn.y;
+    property <length> network-top: sections-grid.y + left-col.y + network.y;
+    property <length> appearance-top: sections-grid.y + right-col.y + appearance.y;
+    property <length> updates-top: sections-grid.y + right-col.y + updates.y;
+    property <length> schedule-top: sections-grid.y + right-col.y + schedule.y;
+    out property <int> active-section: root.columns
+        ? (!root.scrollable ? root.wide-section
+            : root.wide-right
+                ? (root.at-bottom || root.section-offset >= root.schedule-top ? 5
+                    : root.section-offset >= root.updates-top ? 4 : 3)
+                : (root.at-bottom || root.section-offset >= root.network-top ? 2
+                    : root.section-offset >= root.vpn-top ? 1 : 0))
+        : (root.at-bottom || root.section-offset >= root.schedule-top ? 5
+            : root.section-offset >= root.updates-top ? 4
+            : root.section-offset >= root.appearance-top ? 3
+            : root.section-offset >= root.network-top ? 2
+            : root.section-offset >= root.vpn-top ? 1 : 0);
     function jump(section: int) {
         root.wide-section = section;
-        let top = section == 0 ? help.absolute-position.y
-            : section == 1 ? vpn.absolute-position.y
-            : section == 2 ? network.absolute-position.y
-            : section == 3 ? appearance.absolute-position.y
-            : section == 4 ? updates.absolute-position.y : schedule.absolute-position.y;
-        scroller.scroll-to(scroll.content-y + scroll.absolute-position.y - top);
+        root.wide-right = section >= 3;
+        let target = section == 0 ? 0px
+            : section == 1 ? root.vpn-top
+            : section == 2 ? root.network-top
+            : section == 3 ? root.appearance-top
+            : section == 4 ? root.updates-top : root.schedule-top;
+        scroller.scroll-to(-target);
     }
     scroller := SmoothScroll {
         scroll-y <=> MobileView.settings-scroll-y;
@@ -150,13 +164,13 @@ export component AndroidSettings inherits PageSurface {
             init => { MobileView.settings-content-height = self.content-height; MobileView.settings-viewport-height = self.height; }
             VerticalLayout { alignment: start; spacing: 20px; padding-bottom: 20px;
                 help := AndroidHelp { }
-                GridLayout { spacing: 20px;
-                    VerticalLayout { col: 0; row: 0; width: root.columns ? (root.width - 20px) / 2 : root.width; alignment: start; spacing: 20px;
+                sections-grid := GridLayout { spacing: 20px;
+                    left-col := VerticalLayout { col: 0; row: 0; width: root.columns ? (root.width - 20px) / 2 : root.width; alignment: start; spacing: 20px;
                         AndroidGeneral { }
                         vpn := AndroidConnection { }
                         network := AndroidNetwork { }
                     }
-                    VerticalLayout { col: root.columns ? 1 : 0; row: root.columns ? 0 : 1;
+                    right-col := VerticalLayout { col: root.columns ? 1 : 0; row: root.columns ? 0 : 1;
                         width: root.columns ? (root.width - 20px) / 2 : root.width; alignment: start; spacing: 20px;
                         appearance := AppearanceSettings { custom-font-size: false; theme-pack-support: true; }
                         updates := AndroidUpdates { }

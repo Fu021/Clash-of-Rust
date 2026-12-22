@@ -29,6 +29,7 @@ slint::slint! {
     export { Intent, UiActions } from "../ui/state.slint";
     import { Theme } from "../ui/theme/palette.slint";
     export { UiGeometry } from "../ui/components/geometry.slint";
+    export { Motion } from "../ui/components/motion.slint";
     import { YamlDocumentPanel } from "../ui/components/yaml-document.slint";
     export { YamlDocument } from "../ui/components/yaml-document.slint";
 
@@ -1608,6 +1609,7 @@ fn desktop_slow_scroll_stays_on_the_physical_pixel_grid() {
 fn settings_navigation_tracks_scroll_and_preserves_drafts() {
     let (adapter, clock) = headless(740, 360);
     let settings = SettingsScrollProbe::new().unwrap();
+    settings.global::<Motion>().set_initialized(true);
     settings.set_draft("7897".into());
     let targets = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
     let measured_targets = targets.clone();
@@ -1692,5 +1694,260 @@ fn settings_navigation_tracks_scroll_and_preserves_drafts() {
     assert_eq!(settings.get_offset(), 0.);
     assert_eq!(active_section(&pixels), 0);
     assert_eq!(settings.get_draft(), "7897");
+    settings.hide().unwrap();
+}
+
+#[test]
+fn drawer_closes_on_outside_click_and_keeps_header_and_panel_interactive() {
+    use clash_client_ui as desktop;
+
+    let (adapter, clock) = headless(960, 700);
+    let window = desktop::AppWindow::new().unwrap();
+    let data = window.global::<desktop::UiData>();
+    data.set_page(3);
+    data.set_ready(true);
+    data.set_running(true);
+    let intents = Rc::new(RefCell::new(Vec::new()));
+    let recorded = intents.clone();
+    window
+        .global::<desktop::UiActions>()
+        .on_dispatch(move |intent, subject, detail| {
+            recorded
+                .borrow_mut()
+                .push((intent, subject.to_string(), detail.to_string()));
+        });
+    window.show().unwrap();
+    let click = |x: f32, y: f32| {
+        let position = LogicalPosition::new(x, y);
+        for event in [
+            WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            },
+        ] {
+            window.window().dispatch_event(event);
+        }
+    };
+
+    for modal in [10, 15] {
+        intents.borrow_mut().clear();
+        data.set_modal(modal);
+        advance(&clock, Duration::from_millis(300));
+        frame(&adapter, 960, 700);
+
+        // Clicking inside the right-hand drawer panel must not dismiss it.
+        click(820.0, 260.0);
+        frame(&adapter, 960, 700);
+        assert!(
+            !intents
+                .borrow()
+                .iter()
+                .any(|(intent, _, _)| *intent == desktop::Intent::CancelConfirm),
+            "modal {modal}: click inside drawer unexpectedly dismissed it"
+        );
+
+        // Clicking inside the 44px title bar above the drawer overlay must not dismiss it.
+        click(120.0, 20.0);
+        frame(&adapter, 960, 700);
+        assert!(
+            !intents
+                .borrow()
+                .iter()
+                .any(|(intent, _, _)| *intent == desktop::Intent::CancelConfirm),
+            "modal {modal}: click in title bar unexpectedly dismissed drawer"
+        );
+
+        // Clicking the dimmed backdrop outside the drawer must dismiss it.
+        click(120.0, 260.0);
+        frame(&adapter, 960, 700);
+        assert!(
+            intents
+                .borrow()
+                .iter()
+                .any(|(intent, _, _)| *intent == desktop::Intent::CancelConfirm),
+            "modal {modal}: click outside drawer must dispatch CancelConfirm"
+        );
+    }
+    window.hide().unwrap();
+}
+
+#[test]
+fn subpages_share_header_back_button_and_escape_return() {
+    use clash_client_ui as desktop;
+
+    let (adapter, clock) = headless(1100, 760);
+    let window = desktop::AppWindow::new().unwrap();
+    let data = window.global::<desktop::UiData>();
+    data.set_ready(true);
+    data.set_running(true);
+    let targets = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    let measured = targets.clone();
+    let geometry = window.global::<desktop::UiGeometry>();
+    geometry.set_enabled(true);
+    geometry.on_measured(move |key, bounds| {
+        measured
+            .borrow_mut()
+            .insert(key.to_string(), bounds.iter().collect::<Vec<_>>());
+    });
+    let intents = Rc::new(RefCell::new(Vec::new()));
+    let recorded = intents.clone();
+    window
+        .global::<desktop::UiActions>()
+        .on_dispatch(move |intent, subject, detail| {
+            recorded
+                .borrow_mut()
+                .push((intent, subject.to_string(), detail.to_string()));
+        });
+    window.show().unwrap();
+    let render = || {
+        advance(&clock, Duration::from_millis(300));
+        targets.borrow_mut().clear();
+        geometry.set_revision(geometry.get_revision().wrapping_add(1));
+        frame(&adapter, 1100, 760);
+        advance(&clock, Duration::ZERO);
+    };
+    let click_bounds = |bounds: &[f32]| {
+        let position = LogicalPosition::new(bounds[0] + bounds[2] / 2., bounds[1] + bounds[3] / 2.);
+        for event in [
+            WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            },
+        ] {
+            window.window().dispatch_event(event);
+        }
+    };
+
+    // Baseline: Theme manager header back button.
+    data.set_page(9);
+    data.set_fake_ip_editor(false);
+    window.set_theme_manager_open(true);
+    render();
+    let theme_back = targets.borrow()["theme-manager-back"].clone();
+    click_bounds(&theme_back);
+    render();
+    assert!(!window.get_theme_manager_open());
+
+    // Fake-IP exclusions must place its back button at the exact same header slot.
+    intents.borrow_mut().clear();
+    data.set_page(9);
+    data.set_fake_ip_editor(true);
+    render();
+    let fake_ip_back = targets.borrow()["fake-ip-back"].clone();
+    for index in 0..4 {
+        assert!(
+            (fake_ip_back[index] - theme_back[index]).abs() <= 1.0,
+            "fake-ip-back {fake_ip_back:?} != theme-manager-back {theme_back:?}"
+        );
+    }
+    click_bounds(&fake_ip_back);
+    assert!(
+        intents.borrow().iter().any(|(intent, subject, _)| *intent
+            == desktop::Intent::FakeIpEditor
+            && subject == "false"),
+        "clicking fake-ip-back must leave Fake-IP editor"
+    );
+
+    // IP check detail subpage shares the same header back button.
+    intents.borrow_mut().clear();
+    data.set_fake_ip_editor(false);
+    data.set_page(7);
+    data.set_sites_report(false);
+    render();
+    let ip_back = targets.borrow()["ip-check-back"].clone();
+    for index in 0..4 {
+        assert!(
+            (ip_back[index] - theme_back[index]).abs() <= 1.0,
+            "ip-check-back {ip_back:?} != theme-manager-back {theme_back:?}"
+        );
+    }
+    click_bounds(&ip_back);
+    assert!(
+        intents
+            .borrow()
+            .iter()
+            .any(|(intent, _, _)| *intent == desktop::Intent::SiteReport),
+        "clicking ip-check-back must return to report"
+    );
+
+    // AI check section detail shares the same header back button and Escape handling.
+    intents.borrow_mut().clear();
+    data.set_sites_report(true);
+    data.set_page(8);
+    data.set_claude_filter(0);
+    render();
+    let ai_back = targets.borrow()["ai-check-back"].clone();
+    for index in 0..4 {
+        assert!(
+            (ai_back[index] - theme_back[index]).abs() <= 1.0,
+            "ai-check-back {ai_back:?} != theme-manager-back {theme_back:?}"
+        );
+    }
+    window.window().dispatch_event(WindowEvent::KeyPressed {
+        text: slint::platform::Key::Escape.into(),
+    });
+    assert!(
+        intents.borrow().iter().any(|(intent, subject, _)| *intent
+            == desktop::Intent::ClaudeFilter
+            && subject == "-1"),
+        "Escape in AI check detail must return to summary"
+    );
+    window.hide().unwrap();
+}
+
+#[test]
+fn settings_smooth_scroll_steps_without_idle_clock() {
+    let (adapter, clock) = headless(740, 360);
+    let settings = SettingsScrollProbe::new().unwrap();
+    settings.global::<Motion>().set_initialized(true);
+    let targets = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    let measured = targets.clone();
+    let geometry = settings.global::<UiGeometry>();
+    geometry.set_enabled(true);
+    geometry.on_measured(move |key, bounds| {
+        measured
+            .borrow_mut()
+            .insert(key.to_string(), bounds.iter().collect::<Vec<_>>());
+    });
+    settings.show().unwrap();
+    advance(&clock, Duration::from_millis(50));
+    geometry.set_revision(geometry.get_revision().wrapping_add(1));
+    frame(&adapter, 740, 360);
+    let nav = targets.borrow()["settings-section:4"].clone();
+    let pos = LogicalPosition::new(nav[0] + nav[2] / 2., nav[1] + nav[3] / 2.);
+    for event in [
+        WindowEvent::PointerPressed {
+            position: pos,
+            button: PointerEventButton::Left,
+        },
+        WindowEvent::PointerReleased {
+            position: pos,
+            button: PointerEventButton::Left,
+        },
+    ] {
+        settings.window().dispatch_event(event);
+    }
+    advance(&clock, Duration::from_millis(60));
+    frame(&adapter, 740, 360);
+    let mid = settings.get_offset();
+    advance(&clock, Duration::from_millis(300));
+    frame(&adapter, 740, 360);
+    let end = settings.get_offset();
+    assert!(
+        mid < -1.0 && mid > end + 1.0,
+        "SmoothScroll should step smoothly across frames: mid={mid}, end={end}"
+    );
+    assert!(
+        !adapter.has_active_animations(),
+        "SmoothScroll must leave no idle animations after settling"
+    );
     settings.hide().unwrap();
 }

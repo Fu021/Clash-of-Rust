@@ -9,6 +9,7 @@ export { Motion } from "components/motion.slint";
 export { PageViews } from "components/view-toggle.slint";
 export { UiGeometry } from "components/geometry.slint";
 export { NetworkTools } from "components/network-tools.slint";
+import { IpStatusText } from "components/ip-status.slint";
 export { IpStatusText } from "components/ip-status.slint";
 export { LanguageOptions } from "components/language-options.slint";
 export { UiData, UiActions, Intent, Choice, DetailItem, FakeIpExclusionItem, NodeItem, NodePair, GroupItem, ProfileItem, ConnectionItem, RuleItem, LogItem, ReportItem, OverviewItem, CategoryItem } from "state.slint";
@@ -100,9 +101,14 @@ export component AppWindow inherits Window {
     out property <string> page-title: root.titles[UiData.page];
     property <[int]> sidebar-pages: [0, 1, 2, 3, 4, 5, 6, 7, 8];
     property <[image]> icons: [@image-url("icons/home.svg"), @image-url("icons/proxies.svg"), @image-url("icons/subscriptions.svg"), @image-url("icons/connections.svg"), @image-url("icons/rules.svg"), @image-url("icons/logs.svg"), @image-url("icons/network.svg"), @image-url("icons/ip.svg"), @image-url("icons/ai.svg"), @image-url("icons/settings.svg")];
+    property <string> route-key: UiData.page + "/" + (UiData.fake-ip-editor ? "1" : "0") + "/" + (root.theme-manager-open ? "1" : "0") + "/" + (UiData.sites-report ? "1" : "0") + "/" + UiData.claude-filter + "/" + YamlDocument.mode;
+    changed route-key => {
+        if UiData.modal == 0 && !root.rule-shortcuts-open { keys.focus(); }
+    }
     forward-focus: keys;
     keys := FocusScope {
         width: parent.width; height: parent.height;
+        init => { self.focus(); }
         capture-key-pressed(event) => {
             if root.rule-shortcuts-open && event.text == Key.Escape {
                 root.rule-shortcuts-open = false; return accept;
@@ -115,6 +121,15 @@ export component AppWindow inherits Window {
             }
             if root.theme-manager-open && UiData.modal == 0 && event.text == Key.Escape {
                 root.theme-manager-open = false; return accept;
+            }
+            if UiData.page == 9 && UiData.fake-ip-editor && UiData.modal == 0 && event.text == Key.Escape {
+                UiActions.dispatch(Intent.fake-ip-editor, "false", ""); return accept;
+            }
+            if UiData.page == 7 && !UiData.sites-report && UiData.modal == 0 && event.text == Key.Escape {
+                UiActions.dispatch(Intent.site-report, "", ""); return accept;
+            }
+            if UiData.page == 8 && UiData.claude-filter >= 0 && UiData.modal == 0 && event.text == Key.Escape {
+                UiActions.dispatch(Intent.claude-filter, "-1", ""); return accept;
             }
             return reject;
         }
@@ -199,10 +214,32 @@ export component AppWindow inherits Window {
                         icon-only: true; quiet: true; compact: true;
                         clicked => { root.theme-manager-open = false; }
                     }
+                    if UiData.page == 9 && UiData.fake-ip-editor && !root.theme-manager-open: ActionButton {
+                        text: @tr("返回"); geometry-key: "fake-ip-back";
+                        icon: @image-url("icons/chevron-left.svg");
+                        icon-only: true; quiet: true; compact: true;
+                        clicked => { UiActions.dispatch(Intent.fake-ip-editor, "false", ""); }
+                    }
+                    if UiData.page == 7 && !UiData.sites-report: ActionButton {
+                        text: @tr("返回"); geometry-key: "ip-check-back";
+                        icon: @image-url("icons/chevron-left.svg");
+                        icon-only: true; quiet: true; compact: true;
+                        clicked => { UiActions.dispatch(Intent.site-report, "", ""); }
+                    }
+                    if UiData.page == 8 && UiData.claude-filter >= 0: ActionButton {
+                        text: @tr("返回"); geometry-key: "ai-check-back";
+                        icon: @image-url("icons/chevron-left.svg");
+                        icon-only: true; quiet: true; compact: true;
+                        clicked => { UiActions.dispatch(Intent.claude-filter, "-1", ""); }
+                    }
                     Label {
                         text: root.theme-manager-open ? @tr("外观主题")
+                            : UiData.page == 9 && UiData.fake-ip-editor ? @tr("Fake-IP 排除项")
                             : YamlDocument.mode == 1 ? @tr("全局覆写")
-                            : YamlDocument.mode >= 2 ? @tr("订阅源码") : root.page-title;
+                            : YamlDocument.mode >= 2 ? @tr("订阅源码")
+                            : UiData.page == 7 && !UiData.sites-report ? (UiData.site-category == "" || UiData.site-category == "全部分类" ? @tr("全部检测结果") : IpStatusText.label(UiData.site-category))
+                            : UiData.page == 8 && UiData.claude-filter >= 0 ? [@tr("实时保护与异常拦截"), @tr("Claude 连接与选路"), @tr("出口与 IP 属性"), @tr("DNS 与 WebRTC"), @tr("浏览器与配置")][clamp(UiData.claude-filter, 0, 4)]
+                            : root.page-title;
                         font-size: Theme.body-size; font-weight: 600; horizontal-stretch: 0;
                     }
                     if UiData.page == 9 && !UiData.fake-ip-editor && !root.theme-manager-open && root.settings-header-navigation: SettingsNavigation {
@@ -316,6 +353,7 @@ export component AppWindow inherits Window {
                 if UiData.page == 8: AiCheckPage { }
                 if UiData.page == 9: SettingsPage {
                     visible: !root.theme-manager-open;
+                    theme-manager-open: root.theme-manager-open;
                     navigation-request <=> root.settings-navigation-request;
                     changed active-section => { root.settings-active-section = self.active-section; }
                     init => { root.settings-active-section = self.active-section; }

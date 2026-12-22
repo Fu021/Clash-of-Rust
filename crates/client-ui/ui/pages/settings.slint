@@ -1,4 +1,4 @@
-import { Disclosure, PageSurface, SmoothScroll } from "../components/motion.slint";
+import { Disclosure, Motion, PageSurface, SmoothScroll } from "../components/motion.slint";
 import { Theme, AccentPalette } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
 import { PageScroll, Label, Caption, SettingsSection, ListPanel, FormRow, ActionButton, Divider, Field, Select, Toggle } from "../components/controls.slint";
@@ -30,8 +30,16 @@ export component SettingsNavigation inherits Flickable {
 }
 
 export component SettingsPage inherits PageSurface {
+    in property <bool> theme-manager-open;
     callback open-theme-manager();
     in-out property <int> navigation-request: -1;
+    property <bool> subpage-open: root.theme-manager-open || UiData.fake-ip-editor;
+    property <int> return-revision;
+    changed subpage-open => {
+        if !self.subpage-open { root.return-revision += 1; }
+    }
+    motion-revision: root.return-revision;
+    motion-enabled: Motion.layout-active;
     out property <int> active-section: UiData.scroll-settings < 0px
         && settings-scroll.content-height > settings-scroll.visible-height
         && root.section-offset >= settings-scroll.content-height - settings-scroll.visible-height ? 5

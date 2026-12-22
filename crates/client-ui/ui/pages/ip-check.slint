@@ -1,4 +1,4 @@
-import { PageSurface, ProgressTrack } from "../components/motion.slint";
+import { ContentReveal, Disclosure, Motion, PageSurface, ProgressTrack } from "../components/motion.slint";
 import { PageTurn } from "../components/page-turn.slint";
 import { ReportColumns, ReportColumn } from "../components/report-columns.slint";
 import { GeometryTarget } from "../components/geometry.slint";
@@ -27,6 +27,7 @@ export component IpCheckPage inherits PageSurface {
     property <int> status-columns: root.width >= 860px * Theme.text-scale ? 5 : root.width >= 540px * Theme.text-scale ? 3 : 2;
     property <bool> compact-results: root.width < 640px * Theme.text-scale;
     motion-revision: UiData.sites-report ? 0 : 1;
+    motion-enabled: Motion.layout-active;
     pager := PageTurn {
         context: scroll.content-key + "/" + UiData.page-offset; viewport-top: scroll.absolute-position.y;
         scroll-y <=> scroll.content-y; bottom: min(0px, scroll.visible-height - scroll.content-height);
@@ -47,10 +48,13 @@ export component IpCheckPage inherits PageSurface {
                     Caption { text: UiData.site-progress; horizontal-stretch: 0; }
                 }
                 ProgressTrack { value: UiData.site-fraction; track: Theme.subtle-line; fill: Theme.accent; }
-                if UiData.site-exit-country != "": HorizontalLayout {
-                    cross-axis-alignment: center; spacing: Theme.content-gap;
-                    if UiData.site-exit-flagged: Text { text: UiData.site-exit-flag; width: 24px; height: 24px; font-size: 20px; }
-                    Label { text: UiData.site-exit-country; }
+                exit-disclosure := Disclosure {
+                    expanded: UiData.site-exit-country != "";
+                    if exit-disclosure.mounted: HorizontalLayout {
+                        cross-axis-alignment: center; spacing: Theme.content-gap;
+                        if UiData.site-exit-flagged: Text { text: UiData.site-exit-flag; width: 24px; height: 24px; font-size: 20px; }
+                        Label { text: UiData.site-exit-country; }
+                    }
                 }
             }
             if UiData.sites-report: ContentPanel {
@@ -82,7 +86,6 @@ export component IpCheckPage inherits PageSurface {
             if !UiData.sites-report: VerticalLayout {
                 spacing: Theme.page-gap;
                 HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
-                    ActionButton { text: @tr("← 返回报告"); clicked => { UiActions.dispatch(Intent.site-report, "", ""); } }
                     Field { placeholder: @tr("搜索平台、地区或结果"); focus-id: "page-search"; text <=> UiData.query; edited(value) => { UiActions.dispatch(Intent.query, value, ""); } }
                     ActionButton { text: @tr("重测分类"); enabled: UiData.running && !UiData.sites-busy; clicked => { UiActions.dispatch(Intent.site-retest, "", ""); } }
                 }
@@ -96,35 +99,41 @@ export component IpCheckPage inherits PageSurface {
                         ActionButton { width: parent.width; text: @tr("清除筛选"); clicked => { UiActions.dispatch(Intent.site-reset, "", ""); } }
                     }
                 }
-                for result in UiData.site-results: ContentPanel {
-                    GridLayout { spacing: Theme.content-gap;
-                        VerticalLayout {
-                            col: 0; row: 0; colspan: root.compact-results ? 3 : 1;
-                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; spacing: 4px;
-                            Label { text: result.title; }
-                            Caption { text: result.value; color: result.tone == 3 ? Theme.danger : result.tone == 2 ? Theme.warning : result.tone == 1 ? Theme.success : Theme.secondary; }
-                            if result.detail != "": Caption { text: result.detail; wrap: word-wrap; }
-                        }
-                        HorizontalLayout {
-                            col: root.compact-results ? 0 : 1; row: root.compact-results ? 1 : 0;
-                            width: 128px * Theme.text-scale; horizontal-stretch: 0; spacing: 8px; cross-axis-alignment: center;
-                            Rectangle {
-                                width: 24px; height: 24px; horizontal-stretch: 0;
-                                if result.flagged: Text { text: result.flag; width: parent.width; height: parent.height; font-size: 20px; horizontal-alignment: center; vertical-alignment: center; }
+                ContentReveal {
+                    revision-key: UiData.page-offset + "/" + UiData.site-category + "/" + UiData.site-status + "/" + UiData.site-region;
+                    VerticalLayout {
+                        spacing: Theme.page-gap;
+                        for result in UiData.site-results: ContentPanel {
+                            GridLayout { spacing: Theme.content-gap;
+                                VerticalLayout {
+                                    col: 0; row: 0; colspan: root.compact-results ? 3 : 1;
+                                    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; spacing: 4px;
+                                    Label { text: result.title; }
+                                    Caption { text: result.value; color: result.tone == 3 ? Theme.danger : result.tone == 2 ? Theme.warning : result.tone == 1 ? Theme.success : Theme.secondary; }
+                                    if result.detail != "": Caption { text: result.detail; wrap: word-wrap; }
+                                }
+                                HorizontalLayout {
+                                    col: root.compact-results ? 0 : 1; row: root.compact-results ? 1 : 0;
+                                    width: 128px * Theme.text-scale; horizontal-stretch: 0; spacing: 8px; cross-axis-alignment: center;
+                                    Rectangle {
+                                        width: 24px; height: 24px; horizontal-stretch: 0;
+                                        if result.flagged: Text { text: result.flag; width: parent.width; height: parent.height; font-size: 20px; horizontal-alignment: center; vertical-alignment: center; }
+                                    }
+                                    Caption { text: result.source == "" ? @tr("未识别") : result.source; min-width: 0px; preferred-width: 0px; }
+                                }
+                                Caption {
+                                    col: root.compact-results ? 1 : 2; row: root.compact-results ? 1 : 0;
+                                    text: result.delay; width: 76px * Theme.text-scale; horizontal-alignment: right;
+                                    color: Theme.tone-color(result.delay-tone); horizontal-stretch: 0;
+                                }
+                                HorizontalLayout {
+                                    col: root.compact-results ? 2 : 3; row: root.compact-results ? 1 : 0;
+                                    horizontal-stretch: root.compact-results ? 1 : 0; spacing: 8px; cross-axis-alignment: center;
+                                    if root.compact-results: Rectangle { horizontal-stretch: 1; }
+                                    ActionButton { text: @tr("详情"); clicked => { UiActions.dispatch(Intent.site-detail, result.id, ""); } }
+                                    ActionButton { text: @tr("重测"); enabled: UiData.running && !UiData.sites-busy; clicked => { UiActions.dispatch(Intent.site-probe, result.id, ""); } }
+                                }
                             }
-                            Caption { text: result.source == "" ? @tr("未识别") : result.source; min-width: 0px; preferred-width: 0px; }
-                        }
-                        Caption {
-                            col: root.compact-results ? 1 : 2; row: root.compact-results ? 1 : 0;
-                            text: result.delay; width: 76px * Theme.text-scale; horizontal-alignment: right;
-                            color: Theme.tone-color(result.delay-tone); horizontal-stretch: 0;
-                        }
-                        HorizontalLayout {
-                            col: root.compact-results ? 2 : 3; row: root.compact-results ? 1 : 0;
-                            horizontal-stretch: root.compact-results ? 1 : 0; spacing: 8px; cross-axis-alignment: center;
-                            if root.compact-results: Rectangle { horizontal-stretch: 1; }
-                            ActionButton { text: @tr("详情"); clicked => { UiActions.dispatch(Intent.site-detail, result.id, ""); } }
-                            ActionButton { text: @tr("重测"); enabled: UiData.running && !UiData.sites-busy; clicked => { UiActions.dispatch(Intent.site-probe, result.id, ""); } }
                         }
                     }
                 }

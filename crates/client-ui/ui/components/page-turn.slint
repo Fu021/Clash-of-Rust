@@ -1,6 +1,6 @@
 import { Motion } from "motion.slint";
 
-export component PageTurn {
+export component PageTurn inherits Rectangle {
     in property <string> context;
     in property <length> bottom;
     in property <length> viewport-top;
@@ -14,6 +14,9 @@ export component PageTurn {
     property <length> to-y;
     property <float> progress: root.pending ? 1 : 0;
     animate progress { duration: Motion.reveal; easing: ease-out; enabled: root.pending && Motion.layout-active; }
+    // Keep the animated property attached to the render tree so Slint evaluates
+    // intermediate scroll positions on every frame.
+    width: 0px; height: 0px; opacity: root.progress;
 
     public function request(direction: int, scope: string, offset: length) {
         if root.pending { return; }

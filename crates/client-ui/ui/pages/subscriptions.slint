@@ -1,4 +1,4 @@
-import { PageSurface, Disclosure, Motion } from "../components/motion.slint";
+import { PageSurface, Disclosure, Entrance, Motion } from "../components/motion.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent, ProfileItem } from "../state.slint";
 import { Label, Caption, ContentPanel, ActionButton, Badge, Field } from "../components/controls.slint";
@@ -113,6 +113,10 @@ export component SubscriptionsPage inherits PageSurface {
     }
     motion-revision: PageViews.profiles-list ? 1 : 0;
     motion-enabled: Motion.layout-active;
+    property <int> list-revision;
+    property <string> list-key: UiData.page-offset + "/" + (UiData.profiles-paginated ? "paged" : "all");
+    changed list-key => { root.list-revision += 1; }
+    list-entrance := Entrance { revision: root.list-revision; enabled: root.list-revision > 0 && Motion.layout-active; }
     property <string> expanded-id;
         VerticalLayout {
             spacing: Theme.page-gap;
@@ -130,6 +134,7 @@ export component SubscriptionsPage inherits PageSurface {
                 ActionButton { text: @tr("导入"); primary: true; enabled: UiData.ready && !UiData.working && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.add-profile, "", ""); } }
             }
             grid := ListView {
+                opacity: list-entrance.progress;
                 content-key: UiData.page-offset + "/" + UiData.query + "/" + (UiData.profiles-paginated ? "paged" : "all");
                 content-y <=> UiData.scroll-profiles;
                 property <int> columns: PageViews.profiles-list ? 1 : max(1, floor((self.visible-width + Theme.page-gap) / (288px * Theme.text-scale + Theme.page-gap)));

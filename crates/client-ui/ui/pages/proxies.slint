@@ -1,6 +1,6 @@
 import { ListView } from "../components/page-list.slint";
 import { PageTurn } from "../components/page-turn.slint";
-import { PageSurface, Disclosure, Motion } from "../components/motion.slint";
+import { PageSurface, ContentReveal, Disclosure, Entrance, Motion } from "../components/motion.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent, NodeItem, NodePair } from "../state.slint";
 import { CardGrid } from "../components/card-grid.slint";
@@ -93,6 +93,10 @@ export component ProxiesPage inherits PageSurface {
             }
         }
     }
+    property <int> list-revision;
+    property <string> list-key: UiData.page-offset + "/" + UiData.node-sort + "/" + (UiData.groups-paginated ? "paged" : "all");
+    changed list-key => { root.list-revision += 1; }
+    list-entrance := Entrance { revision: root.list-revision; enabled: root.list-revision > 0 && Motion.layout-active; }
     VerticalLayout {
             spacing: Theme.page-gap;
             HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
@@ -107,6 +111,7 @@ export component ProxiesPage inherits PageSurface {
                 }
             }
             list := ListView {
+                opacity: list-entrance.progress;
                 content-key: UiData.page-offset + "/" + UiData.query + "/" + UiData.node-sort + "/" + (UiData.groups-paginated ? "paged" : "all");
                 content-y <=> UiData.scroll-proxies;
                 for group in UiData.groups: Rectangle {
@@ -150,28 +155,31 @@ export component ProxiesPage inherits PageSurface {
                 group-body := Disclosure { expanded: group-card.expanded;
                     if group-body.mounted: VerticalLayout {
                         spacing: Theme.page-gap;
-                        grid := CardGrid {
-                            list-view: PageViews.nodes-list;
-                            minimum-card-width: 196px;
-                            available-width: self.width;
-                            property <length> column-width: max(0px, (self.width - (self.columns - 1) * Theme.page-gap) / self.columns);
-                            property <[NodePair]> pairs: group.expanded ? group.nodes : group-card.closing-nodes;
-                            property <int> count: self.pairs.length == 0 ? 0 : self.pairs.length * 2 - (self.pairs[self.pairs.length - 1].right.valid ? 0 : 1);
-                            pure function node(index: int) -> NodeItem {
-                                return mod(index, 2) == 0 ? self.pairs[floor(index / 2)].left : self.pairs[floor(index / 2)].right;
-                            }
-                            for row in floor((grid.count + grid.columns - 1) / grid.columns): HorizontalLayout { cross-axis-alignment: start; spacing: Theme.page-gap;
-                                for column in grid.columns: VerticalLayout {
-                                    width: grid.column-width; alignment: start;
-                                    if row * grid.columns + column < grid.count: NodeCard {
-                                        list-view: PageViews.nodes-list;
-                                        detail-width: root.node-detail-width;
-                                        delay-width: PageViews.nodes-list ? root.list-delay-width : root.node-delay-width;
-                                        node: grid.node(row * grid.columns + column);
-                                        detailed: root.detail-group == self.node.group && root.detail-node == self.node.name;
-                                        detail-requested => {
-                                            root.detail-group = self.node.group;
-                                            root.detail-node = self.detailed ? "" : self.node.name;
+                        grid-reveal := ContentReveal {
+                            revision-key: group.expanded ? group.page : "";
+                            grid := CardGrid {
+                                list-view: PageViews.nodes-list;
+                                minimum-card-width: 196px;
+                                available-width: self.width;
+                                property <length> column-width: max(0px, (self.width - (self.columns - 1) * Theme.page-gap) / self.columns);
+                                property <[NodePair]> pairs: group.expanded ? group.nodes : group-card.closing-nodes;
+                                property <int> count: self.pairs.length == 0 ? 0 : self.pairs.length * 2 - (self.pairs[self.pairs.length - 1].right.valid ? 0 : 1);
+                                pure function node(index: int) -> NodeItem {
+                                    return mod(index, 2) == 0 ? self.pairs[floor(index / 2)].left : self.pairs[floor(index / 2)].right;
+                                }
+                                for row in floor((grid.count + grid.columns - 1) / grid.columns): HorizontalLayout { cross-axis-alignment: start; spacing: Theme.page-gap;
+                                    for column in grid.columns: VerticalLayout {
+                                        width: grid.column-width; alignment: start;
+                                        if row * grid.columns + column < grid.count: NodeCard {
+                                            list-view: PageViews.nodes-list;
+                                            detail-width: root.node-detail-width;
+                                            delay-width: PageViews.nodes-list ? root.list-delay-width : root.node-delay-width;
+                                            node: grid.node(row * grid.columns + column);
+                                            detailed: root.detail-group == self.node.group && root.detail-node == self.node.name;
+                                            detail-requested => {
+                                                root.detail-group = self.node.group;
+                                                root.detail-node = self.detailed ? "" : self.node.name;
+                                            }
                                         }
                                     }
                                 }
@@ -179,8 +187,8 @@ export component ProxiesPage inherits PageSurface {
                         }
                         if group.previous || group.next: HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                             Caption { text: group.expanded ? group.page : group-card.closing-page; }
-                            ActionButton { text: @tr("上一页"); geometry-key: "group-node-previous:" + group.id; compact: true; quiet: true; enabled: group.previous; clicked => { pager.request-at(-1, group.id, grid.absolute-position.y); } }
-                            ActionButton { text: @tr("下一页"); geometry-key: "group-node-next:" + group.id; compact: true; quiet: true; enabled: group.next; clicked => { pager.request-at(1, group.id, grid.absolute-position.y); } }
+                            ActionButton { text: @tr("上一页"); geometry-key: "group-node-previous:" + group.id; compact: true; quiet: true; enabled: group.previous; clicked => { pager.request-at(-1, group.id, grid-reveal.absolute-position.y); } }
+                            ActionButton { text: @tr("下一页"); geometry-key: "group-node-next:" + group.id; compact: true; quiet: true; enabled: group.next; clicked => { pager.request-at(1, group.id, grid-reveal.absolute-position.y); } }
                         }
                     }
                 }

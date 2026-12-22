@@ -12,6 +12,7 @@ import { RuleShortcutsDialog } from "../../components/rule-shortcuts.slint";
 import { GeometryTarget } from "../../components/geometry.slint";
 import { ReportText } from "../../components/report.slint";
 import { IpStatusText } from "../../components/ip-status.slint";
+import { NetworkTools } from "../../components/network-tools.slint";
 import { YamlDocument } from "../../components/yaml-document.slint";
 
 component RulesHeaderButton inherits MButton {
@@ -122,9 +123,15 @@ export component MobileFrame inherits Rectangle {
         && MobileView.notice != "" && MobileView.notice-error && !MobileView.notice-modal
         && body.height >= notice-panel.height + 24px + 176px * MobileTypography.density;
     property <bool> detail-page: MobileView.detail > 0 && !MobileView.modal && !root.standalone-detail;
-    property <bool> has-back: root.standalone-detail || (root.detail-page && !root.pane) || ((!root.expanded || root.grouped-tools) && MobileView.page >= 3 && MobileView.page <= 8);
+    property <bool> has-back: root.standalone-detail || (root.detail-page && !root.pane) || root.network-subpage || ((!root.expanded || root.grouped-tools) && MobileView.page >= 3 && MobileView.page <= 8);
     property <bool> report-detail: MobileView.detail == 1;
-    property <bool> pane: body.width >= 880px && root.detail-page && !root.report-detail && MobileView.detail != 2 && MobileView.detail != 3;
+    property <bool> pane: body.width >= 880px && root.detail-page && !root.report-detail && MobileView.detail != 2 && MobileView.detail != 3 && MobileView.detail != 14;
+    property <bool> fullscreen-detail: root.detail-page && !root.pane;
+    property <int> host-return-revision;
+    changed fullscreen-detail => {
+        if !self.fullscreen-detail { root.host-return-revision += 1; }
+    }
+    property <bool> network-subpage: MobileView.page == 6 && MobileView.network-open && !root.detail-page && !root.standalone-detail && body.width < max(620px, 600px * Theme.text-scale);
     property <bool> modal-notice: MobileView.notice-modal;
     property <string> rule-profile: MobileData.rule-profile;
     property <string> previous-rule-profile;
@@ -270,9 +277,10 @@ export component MobileFrame inherits Rectangle {
                 }
               HorizontalLayout { spacing: 8px; cross-axis-alignment: center;
                 if root.has-back: MBackButton {
+                    geometry-key: "mobile-header-back";
                     clicked => { root.go-back(); }
                 }
-                MHeading { text: root.standalone-detail ? root.standalone-title : root.detail-page && !root.pane ? root.detail-title : root.titles[MobileView.page];
+                MHeading { text: root.standalone-detail ? root.standalone-title : root.detail-page && !root.pane ? root.detail-title : root.network-subpage ? NetworkTools.titles[MobileData.network-tool] : root.titles[MobileView.page];
                     font-size: root.short ? MobileTypography.font-size(21) : root.usable-width < 360px ? MobileTypography.font-size(20) : MobileTypography.font-size(round(root.title-size / 1px));
                     horizontal-stretch: 0; wrap: word-wrap;
                 }
@@ -348,7 +356,8 @@ export component MobileFrame inherits Rectangle {
             height: max(0px, root.usable-height - (self.y - MobileView.safe-top) - (root.bottom ? root.bottom-height - MobileView.safe-bottom : 0px));
             HorizontalLayout { spacing: MobileTypography.padding;
                 Rectangle {
-                    page-host := Rectangle { x: 0px; y: 0px; width: parent.width; height: parent.height; visible: !root.detail-page || root.pane;
+                    host-return := Entrance { revision: root.host-return-revision; enabled: root.host-return-revision > 0 && Motion.layout-active; }
+                    page-host := Rectangle { x: 0px; y: (1 - host-return.progress) * 6px; width: parent.width; height: parent.height; opacity: host-return.progress; visible: !root.detail-page || root.pane;
                         GeometryTarget { key: "preview-content"; bounds: [page-host.absolute-position.x, page-host.absolute-position.y, page-host.width, page-host.height]; }
                         @children
                     }

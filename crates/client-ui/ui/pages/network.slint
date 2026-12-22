@@ -44,6 +44,8 @@ export component NetworkPage inherits PageSurface {
                 VerticalLayout {
                     spacing: 0px;
                     for line in UiData.network-results: VerticalLayout {
+                        result-entrance := Entrance { enabled: Motion.layout-active; }
+                        opacity: result-entrance.progress;
                         spacing: 0px;
                         Divider { }
                         Rectangle {

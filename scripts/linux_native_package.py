@@ -48,17 +48,46 @@ def before_replace_script(package):
 
 
 def first_launch_script(package):
-    """Only first installs may request a window. Never fail a package transaction."""
-    prefix = {
-        'deb': '#!/bin/sh\n[ "$1" = configure ] && [ -z "${2:-}" ] || exit 0\n',
-        'rpm': '%post\n[ "$1" = 1 ] || exit 0\n',
-        'arch': 'post_install() {\n',
-    }[package]
+    """Launch on first install, or on upgrade when pre-install stopped a running GUI."""
     body = (ROOT/'installer/linux-first-launch.sh').read_text(encoding='utf-8')
+    consume = (
+        'COR_RELAUNCH_UID=\n'
+        'if [ -f /run/clash-of-rust/relaunch-uid ] && [ ! -L /run/clash-of-rust/relaunch-uid ]; then\n'
+        '    IFS= read -r COR_RELAUNCH_UID < /run/clash-of-rust/relaunch-uid || COR_RELAUNCH_UID=\n'
+        'fi\n'
+        'rm -f /run/clash-of-rust/relaunch-uid 2>/dev/null || :\n'
+    )
+    if package == 'deb':
+        return (
+            '#!/bin/sh\n'
+            + consume
+            + '[ "$1" = configure ] || exit 0\n'
+            + '[ -z "${2:-}" ] || [ -n "$COR_RELAUNCH_UID" ] || exit 0\n'
+            + '(\n' + body + ') >/dev/null 2>&1 || :\n'
+        )
     if package == 'rpm':
-        body = body.replace('%', '%%')
-    script = prefix + '(\n' + body + ') >/dev/null 2>&1 || :\n'
-    return script + ('}\n' if package == 'arch' else '')
+        rpm_body = body.replace('%', '%%')
+        return (
+            '%post\n'
+            + consume
+            + '[ "$1" = 1 ] || [ -n "$COR_RELAUNCH_UID" ] || exit 0\n'
+            + '(\n' + rpm_body + ') >/dev/null 2>&1 || :\n'
+        )
+    if package == 'arch':
+        return (
+            '_cor_launch() {\n(\n' + body + ') >/dev/null 2>&1 || :\n}\n'
+            'post_install() {\n'
+            'rm -f /run/clash-of-rust/relaunch-uid 2>/dev/null || :\n'
+            'COR_RELAUNCH_UID=\n'
+            '_cor_launch\n'
+            '}\n'
+            'post_upgrade() {\n'
+            + consume
+            + '[ -n "$COR_RELAUNCH_UID" ] || return 0\n'
+            + '_cor_launch\n'
+            '}\n'
+        )
+    raise ValueError(package)
 
 
 def build_rpm(deb, version, output, arch):

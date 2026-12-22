@@ -14,13 +14,6 @@ export component FakeIpPage inherits PageSurface {
         padding-right: Theme.content-gap;
         padding-bottom: Theme.card-padding;
         spacing: Theme.page-gap;
-        HorizontalLayout {
-            cross-axis-alignment: center;
-            spacing: Theme.content-gap;
-            ActionButton { text: @tr("← 返回设置"); clicked => { UiActions.dispatch(Intent.fake-ip-editor, "false", ""); } }
-            Heading { text: @tr("Fake-IP 排除项"); }
-            Rectangle { horizontal-stretch: 1; }
-        }
         if UiData.fake-ip-removed-defaults > 0: HorizontalLayout {
             cross-axis-alignment: center;
             spacing: Theme.content-gap;

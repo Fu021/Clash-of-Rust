@@ -1,5 +1,5 @@
 import { InlineWarning } from "../../components/warning.slint";
-import { Motion, PageSurface } from "../../components/motion.slint";
+import { Entrance, Motion, PageSurface } from "../../components/motion.slint";
 import { Theme } from "../../theme/palette.slint";
 import { MobileTypography } from "../shared/typography.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent } from "../shared/state.slint";
@@ -131,7 +131,10 @@ export component AndroidApplications inherits PageSurface {
                         clicked => { AndroidActions.request(AndroidIntent.application-refresh, ""); }
                     }
                 }
-                if AndroidData.applications-mode != 0: VerticalLayout { alignment: start; spacing: 10px;
+                if AndroidData.applications-mode != 0: VerticalLayout {
+                    apps-entrance := Entrance { enabled: Motion.layout-active; }
+                    opacity: apps-entrance.progress;
+                    alignment: start; spacing: 10px;
                 MField { placeholder: @tr("搜索应用名称或包名"); text <=> AndroidData.applications-query; enabled: root.browsable;
                     edited(value) => { AndroidActions.request(AndroidIntent.application-query, value); }
                 }

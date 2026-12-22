@@ -96,6 +96,10 @@ export component RulesPage inherits PageSurface {
     property <length> row-extent: max(root.width >= 740px ? 44px : 56px, Theme.body-size * 2.5 + 8px) + Theme.content-gap;
     property <string> drag-context: UiData.page-offset + "/" + UiData.query + "/" + UiData.rule-profile-id + "/" + UiData.rule-source
         + "/" + (root.width / 1px) + "/" + (root.height / 1px) + "/" + Theme.text-scale;
+    property <int> list-revision;
+    property <string> list-key: UiData.page-offset + "/" + UiData.rule-profile-id + "/" + UiData.rule-source;
+    changed list-key => { root.list-revision += 1; }
+    list-entrance := Entrance { revision: root.list-revision; enabled: root.list-revision > 0 && Motion.layout-active; }
     changed drag-context => { root.drag-id = ""; root.drag-target = ""; }
     VerticalLayout {
         spacing: Theme.page-gap;
@@ -122,6 +126,7 @@ export component RulesPage inherits PageSurface {
                         ActionButton { text: @tr("+ 新建规则"); primary: true; enabled: !UiData.protected && !UiData.protection-pending && UiData.rule-types.length > 0 && !UiData.working; clicked => { UiActions.dispatch(Intent.rule-add, "", ""); } }
                     }
                     rules := ContentPanel {
+                        opacity: list-entrance.progress;
                         postal-envelope: true;
                         for rule[index] in UiData.rules: RulesRow {
                             height: root.row-extent - Theme.content-gap;
