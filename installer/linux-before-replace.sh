@@ -49,8 +49,40 @@ for exe in /proc/[0-9]*/exe; do
         relaunch_uid=$uid
     fi
 done
+in_app_update() {
+    pid=$$
+    depth=0
+    while [ "$depth" -lt 16 ]; do
+        case "$pid" in ''|0|1|*[!0-9]*) return 1 ;; esac
+        if [ -r /proc/"$pid"/cmdline ]; then
+            arg0=
+            arg1=
+            {
+                IFS= read -r arg0 || :
+                IFS= read -r arg1 || :
+            } <<CMD
+$(tr '\0' '\n' < /proc/"$pid"/cmdline 2>/dev/null)
+CMD
+            case "$arg0:$arg1" in
+                */clash-of-rust-update-*/update-helper:--install-update|*/clash-of-rust-update-*/update-helper:--install-update-terminal)
+                    return 0 ;;
+            esac
+        fi
+        stat_line=$(cat /proc/"$pid"/stat 2>/dev/null) || return 1
+        tail=${stat_line##*) }
+        IFS=' ' read -r _ ppid _ <<STAT
+$tail
+STAT
+        case "$ppid" in ''|0|1|*[!0-9]*) return 1 ;; esac
+        [ "$ppid" != "$pid" ] || return 1
+        pid=$ppid
+        depth=$((depth + 1))
+    done
+    return 1
+}
 record_relaunch() {
     [ -n "$relaunch_uid" ] || return 0
+    in_app_update && return 0
     [ ! -L "$relaunch_dir" ] || return 0
     mkdir -p "$relaunch_dir" 2>/dev/null || return 0
     chmod 0700 "$relaunch_dir" 2>/dev/null || :

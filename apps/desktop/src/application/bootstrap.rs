@@ -119,7 +119,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
         while file.try_lock().is_err() {
             if !update_restart() || std::time::Instant::now() >= deadline {
                 #[cfg(any(target_os = "linux", target_os = "macos"))]
-                if !background_start() {
+                if !update_restart() && !background_start() {
                     let _ =
                         clash_of_rust::config::atomic_write(&store.root.join("show-window"), b"");
                 }

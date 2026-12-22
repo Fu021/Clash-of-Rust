@@ -9178,7 +9178,7 @@ runpy.run_path(str(script), run_name='__main__')
                 path.write_text('#!/bin/sh\n' + body + '\n')
                 path.chmod(0o755)
             details = 'User=1000\nActive=yes\nRemote=no\nClass=user\nLockedHint=no\nType=wayland'
-            def install(package, *args, relaunch_uid=None, arch_hook='post_install', **changes):
+            def install(package, *args, relaunch_uid=None, arch_hook='post_install', fake_proc=None, **changes):
                 record.unlink(missing_ok=True)
                 state_dir.mkdir(exist_ok=True)
                 state_file.unlink(missing_ok=True)
@@ -9192,10 +9192,13 @@ runpy.run_path(str(script), run_name='__main__')
                 script = script.replace('-x /usr/bin/', '-x "$TOOLS"/')
                 script = script.replace('/run/clash-of-rust', str(state_dir))
                 env = dict(TOOLS=str(root), RECORD=str(record), SUDO_UID='1000', SESSION=details)
+                if fake_proc is not None:
+                    script = script.replace('/proc/', '"$FAKE_PROC"/').replace('pid=$$', 'pid="$FAKE_PID"')
+                    env['FAKE_PROC'], env['FAKE_PID'] = fake_proc
                 subprocess.run(['/bin/sh', '-c', script, 'install', *args], env=env | changes, check=True)
                 self.assertFalse(state_file.exists(), 'relaunch marker must be consumed once')
                 return record.read_text().splitlines() if record.exists() else []
-            launch = ['--user --machine=1000@.host --quiet --collect --no-block -- /usr/bin/clash-of-rust']
+            launch = ['--user --machine=1000@.host --quiet --collect --no-block -p KillMode=process -- /usr/bin/clash-of-rust']
             self.assertEqual(install('deb', 'configure'), launch)
             self.assertEqual(install('rpm', '1', SESSION=details.replace('wayland', 'x11')), launch)
             self.assertEqual(install('arch'), launch)
@@ -9216,6 +9219,29 @@ runpy.run_path(str(script), run_name='__main__')
             self.assertEqual(install('deb', 'configure', '0.7.5', relaunch_uid='1000', SUDO_UID='1001'), [])
             self.assertEqual(install('deb', 'configure', '0.7.5', relaunch_uid='0'), [])
             self.assertEqual(install('deb', 'configure', '0.7.5', relaunch_uid='1000', COR_SKIP_LAUNCH='1'), [])
+            # In-app update helpers own restarting the updated client; postinst must not race them.
+            for mode in ('--install-update', '--install-update-terminal'):
+                fake_proc = root/f'proc-{mode.lstrip("-")}'
+                for pid, comm, ppid, cmdline in [
+                    (400, 'sh', 300, b'/bin/sh\0postinst\0configure\0'),
+                    (300, 'dpkg (1)', 200, b'/usr/bin/dpkg\0-i\0pkg.deb\0'),
+                    (200, 'pkexec', 150, b'/usr/bin/pkexec\0/usr/bin/dpkg\0'),
+                    (150, 'update-helper', 1, f'/tmp/clash-of-rust-update-demo/update-helper\0{mode}\0/tmp/clash-of-rust-update-demo\0'.encode()),
+                ]:
+                    entry = fake_proc/str(pid)
+                    entry.mkdir(parents=True, exist_ok=True)
+                    (entry/'stat').write_text(f'{pid} ({comm}) S {ppid} 1 1 0 -1\n')
+                    (entry/'cmdline').write_bytes(cmdline)
+                self.assertEqual(
+                    install('deb', 'configure', '0.7.6', relaunch_uid='1000', fake_proc=(str(fake_proc), '400')),
+                    [],
+                    mode,
+                )
+                self.assertEqual(
+                    install('deb', 'configure', fake_proc=(str(fake_proc), '400')),
+                    [],
+                    f'first-install guard {mode}',
+                )
             for changes in [dict(SUDO_UID='0'), dict(SUDO_UID='1001'), dict(CI='true'),
                             dict(SSH_TTY='/dev/pts/1'), dict(DEBIAN_FRONTEND='noninteractive'),
                             dict(COR_SKIP_LAUNCH='1'), dict(DPKG_ROOT='/image')]:
@@ -9255,9 +9281,10 @@ runpy.run_path(str(script), run_name='__main__')
                                          '[ ! -f "$FIXTURE/gui-exit" ] || unlink "$FIXTURE/proc/123/exe"\n')
                 (root/'drop').chmod(0o755)
                 script = script.replace('stat -c %u', 'echo 1000; :').replace('stat -c %g', 'echo 1000; :')
-                def upgrade():
-                    return subprocess.run(['/bin/sh', '-c', script, 'install', 'upgrade'],
-                                          env=dict(FIXTURE=str(root)), capture_output=True, text=True)
+                script_with_pid = script.replace('pid=$$', 'pid="$FAKE_PID"')
+                def upgrade(fake_pid='1'):
+                    return subprocess.run(['/bin/sh', '-c', script_with_pid, 'install', 'upgrade'],
+                                          env=dict(FIXTURE=str(root), FAKE_PID=fake_pid), capture_output=True, text=True)
                 (proc/'exe').symlink_to(app)
                 record.write_text('{"pid":999,"nonce":"' + nonce + '"}')
                 self.assertNotEqual(upgrade().returncode, 0)
@@ -9268,6 +9295,25 @@ runpy.run_path(str(script), run_name='__main__')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(request.read_text(), nonce)
                 self.assertEqual(relaunch_file.read_text().strip(), '1000')
+                request.unlink()
+                relaunch_file.unlink()
+                # When triggered by an in-app update helper (including older versions),
+                # preinst still requests a clean exit but must not write relaunch-uid.
+                for pid, comm, ppid, cmdline in [
+                    (400, 'sh', 300, b'/bin/sh\0preinst\0upgrade\0'),
+                    (300, 'dpkg (1)', 200, b'/usr/bin/dpkg\0-i\0pkg.deb\0'),
+                    (200, 'pkexec', 150, b'/usr/bin/pkexec\0/usr/bin/dpkg\0'),
+                    (150, 'update-helper', 1, b'/tmp/clash-of-rust-update-hYGE9k/update-helper\0--install-update\0/tmp/clash-of-rust-update-hYGE9k\0'),
+                ]:
+                    entry = root/'proc'/str(pid)
+                    entry.mkdir(parents=True, exist_ok=True)
+                    (entry/'stat').write_text(f'{pid} ({comm}) S {ppid} 1 1 0 -1\n')
+                    (entry/'cmdline').write_bytes(cmdline)
+                (proc/'exe').symlink_to(app)
+                result = upgrade('400')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(request.read_text(), nonce)
+                self.assertFalse(relaunch_file.exists(), 'in-app updates must not trigger postinst relaunch')
                 request.unlink()
                 (proc/'exe').symlink_to(lock)
                 self.assertEqual(upgrade().returncode, 0)
