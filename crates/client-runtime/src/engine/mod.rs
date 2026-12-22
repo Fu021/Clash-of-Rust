@@ -534,17 +534,22 @@ impl Engine {
             command.kill_on_drop(true);
             return Ok(command);
         }
-        let want_privileged_tun = cfg!(target_os = "linux")
-            && engine_kind == crate::config::CoreEngine::Mihomo
-            && self.is_tun_active();
-        let core = self.core_for_launch(want_privileged_tun)?;
         #[cfg(target_os = "linux")]
-        let executable =
-            if engine_kind == crate::config::CoreEngine::Oxidepath || !want_privileged_tun {
-                core.as_path()
-            } else {
-                platform::core_launcher(&core)
+        let use_linux_launcher = engine_kind == crate::config::CoreEngine::Mihomo
+            && match clash_client_core::mihomo_core::installed(&self.store.root) {
+                None => true,
+                Some(item) => platform::privileged_mihomo_info()
+                    .is_some_and(|priv_info| priv_info.exe_sha256 == item.sha256),
             };
+        #[cfg(not(target_os = "linux"))]
+        let use_linux_launcher = false;
+        let core = self.core_for_launch(use_linux_launcher)?;
+        #[cfg(target_os = "linux")]
+        let executable = if use_linux_launcher {
+            platform::core_launcher(&core)
+        } else {
+            core.as_path()
+        };
         #[cfg(not(target_os = "linux"))]
         let executable = &core;
         #[cfg(target_os = "macos")]
