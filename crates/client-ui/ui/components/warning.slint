@@ -1,12 +1,15 @@
 import { Theme } from "../theme/palette.slint";
+import { Motion } from "motion.slint";
 
 export component AlertMark inherits Rectangle {
     in property <bool> critical;
     width: 26px; height: 26px; border-radius: 8px;
     background: root.critical ? Theme.danger-wash : Theme.warning-wash;
+    animate background { duration: Motion.appearance; enabled: Motion.active; }
     Text {
         text: "!"; font-size: 17px; font-weight: 700;
         color: root.critical ? Theme.danger : Theme.warning;
+        animate color { duration: Motion.appearance; enabled: Motion.active; }
         horizontal-alignment: center; vertical-alignment: center;
     }
 }
@@ -15,6 +18,7 @@ export component InlineWarning inherits Rectangle {
     in property <string> text;
     in property <length> font-size: Theme.detail-size;
     background: Theme.warning-wash; border-radius: 8px;
+    animate background { duration: Motion.appearance; enabled: Motion.active; }
     vertical-stretch: 0; horizontal-stretch: 1; min-width: 0px;
     height: max(26px, message.preferred-height) + 20px;
     AlertMark { x: 10px; y: 10px; }

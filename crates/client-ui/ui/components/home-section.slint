@@ -1,4 +1,5 @@
 import { Theme } from "../theme/palette.slint";
+import { Motion } from "motion.slint";
 import { ConnectionItem } from "../models.slint";
 import { Label, Caption, Paragraph, Heading, ContentPanel, ActionButton, Divider } from "controls.slint";
 
@@ -45,8 +46,12 @@ export component HomeConnections inherits HomeSection {
         for index in (root.running ? min(root.items.length, root.limit) : 0): row := Rectangle {
             property <ConnectionItem> item: root.items[index];
             height: max(64px, content.preferred-height + 16px);
+            border-radius: 8px;
+            background: root.enabled && row-area.pressed ? Theme.accent-wash : root.enabled && row-area.has-hover ? Theme.inset : transparent;
+            animate background { duration: Motion.fast; enabled: Motion.active; }
             content := HorizontalLayout {
                 y: (parent.height - self.height) / 2; width: parent.width; height: self.preferred-height;
+                padding-left: 6px; padding-right: 6px;
                 cross-axis-alignment: center; spacing: 10px;
                 VerticalLayout { spacing: 5px; min-width: 0px;
                     Label { text: row.item.host; font-size: root.body-size; font-weight: 500; }
@@ -60,7 +65,7 @@ export component HomeConnections inherits HomeSection {
             if index + 1 < min(root.items.length, root.limit): Divider {
                 x: 0px; y: parent.height - self.height; width: parent.width;
             }
-            TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.item-selected(row.item.id); } }
+            row-area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.item-selected(row.item.id); } }
         }
         if !root.running || root.items.length == 0: Paragraph {
             text: !root.running ? @tr("启动内核后查看实时连接") : root.count == "0" ? @tr("暂无活跃连接") : @tr("{} 条活跃连接，查看完整列表", root.count);

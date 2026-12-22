@@ -58,8 +58,13 @@ export component MToolHeading inherits HorizontalLayout {
     in property <string> title;
     in property <image> icon;
     spacing: 12px; cross-axis-alignment: center;
-    Rectangle { width: 34px; height: 34px; border-radius: 10px; background: Theme.inset;
-        Image { x: 8px; y: 8px; width: 18px; height: 18px; source: root.icon; colorize: Theme.secondary; }
+    Rectangle {
+        width: 34px; height: 34px; border-radius: 10px; background: Theme.inset;
+        animate background { duration: Motion.appearance; enabled: Motion.active; }
+        Image {
+            x: 8px; y: 8px; width: 18px; height: 18px; source: root.icon; colorize: Theme.secondary;
+            animate colorize { duration: Motion.appearance; enabled: Motion.active; }
+        }
     }
     MText { text: root.title; font-weight: 600; }
     @children
@@ -132,12 +137,15 @@ export component MCard inherits Rectangle {
     in property <length> vertical-padding: MobileTypography.padding;
     in property <length> horizontal-padding: MobileTypography.padding;
     in property <length> gap: MobileTypography.gap;
+    property <bool> can-activate: root.interactive && !MobileView.modal && !MobileView.notice-modal;
+    out property <bool> hovered: root.can-activate && area.has-hover;
+    out property <bool> pressed: root.can-activate && area.pressed;
     callback clicked();
     preferred-width: 0px; min-width: 0px; horizontal-stretch: 1; vertical-stretch: 0;
     height: content.preferred-height;
-    background: root.selected ? Theme.accent-wash : Theme.panel-fill;
-    border-width: 1px; border-color: root.selected ? Theme.accent : Theme.line; border-radius: 18px;
-    animate background, border-color { duration: Motion.control; enabled: Motion.active; }
+    background: root.selected || root.pressed ? Theme.accent-wash : root.hovered ? Theme.inset : Theme.panel-fill;
+    border-width: 1px; border-color: root.selected || root.pressed ? Theme.accent : root.hovered ? Theme.accent.with-alpha(0.45) : Theme.line; border-radius: 18px;
+    animate background, border-color { duration: Motion.fast; enabled: Motion.active; }
     if Theme.seasonal && root.border-width > 0px && root.height >= 40px: Rectangle {
         x: 3px; y: 3px; width: max(0px, parent.width - 6px); height: parent.height - 6px;
         border-radius: max(0px, root.border-radius - 3px); border-width: 1px; border-color: Theme.subtle-line;
@@ -151,7 +159,7 @@ export component MCard inherits Rectangle {
     if Theme.seasonal && root.postal-ticket: PostalPerforation {
         x: parent.width - 3px; y: 8px; height: max(0px, parent.height - 16px);
     }
-    if root.interactive: TouchArea { enabled: !MobileView.modal && !MobileView.notice-modal; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    area := TouchArea { visible: root.interactive; enabled: root.can-activate; mouse-cursor: pointer; clicked => { root.clicked(); } }
     content := VerticalLayout {
         alignment: start;
         padding-left: root.horizontal-padding; padding-right: root.horizontal-padding;
@@ -168,13 +176,17 @@ export component MButton inherits Rectangle {
     in property <bool> selected;
     in property <bool> danger;
     in property <bool> dropdown;
+    in property <bool> expanded;
     in property <bool> show-swatch;
     in property <color> swatch;
     in property <bool> enabled: true;
     in property <bool> busy;
     in property <bool> spinner;
     in property <bool> success;
-    out property <length> press-offset: area.pressed && root.interactive ? 1px : 0px;
+    in property <bool> segmented;
+    out property <bool> has-hover: root.interactive && area.has-hover;
+    out property <bool> pressed: root.interactive && area.pressed;
+    out property <length> press-offset: root.pressed ? 1px : 0px;
     animate press-offset { duration: Motion.fast; easing: ease-out; enabled: Motion.active; }
     in property <bool> notice-control;
     in property <bool> quiet;
@@ -196,11 +208,13 @@ export component MButton inherits Rectangle {
     surface := Rectangle {
         x: 0px; y: root.compact ? 4px : 0px;
         width: root.width; height: root.height - 2 * self.y;
-        background: root.primary ? (area.pressed && root.enabled ? Theme.primary.darker(0.15) : Theme.primary-fill)
+        background: root.segmented && root.selected ? transparent
+            : root.primary ? (area.pressed && root.enabled ? Theme.primary.darker(0.15) : Theme.primary-fill)
             : root.success ? Theme.success-wash : root.selected || (area.pressed && root.enabled) ? Theme.accent-wash
-            : area.has-hover && root.enabled ? Theme.inset : root.quiet ? transparent : Theme.surface;
+            : area.has-hover && root.enabled ? (root.segmented ? Theme.surface.with-alpha(0.55) : Theme.inset) : root.quiet ? transparent : Theme.surface;
         border-width: 1px; border-radius: root.compact ? 8px : 10px;
         border-color: root.enabled && root.keyboard-focus && keys.has-focus ? Theme.ink
+            : root.segmented && root.selected ? transparent
             : root.primary ? Theme.primary-edge : root.selected || (area.pressed && root.enabled) ? Theme.accent : root.quiet ? transparent : Theme.line;
         animate background, border-color { duration: Motion.fast; enabled: Motion.active; }
         if root.busy: ProgressTrack { y: parent.height - 3px; width: parent.width; indeterminate: true; track: transparent; fill: root.primary ? #ffffff : Theme.accent; }
@@ -220,8 +234,9 @@ export component MButton inherits Rectangle {
         color: root.text-color;
         font-size: MobileTypography.font-size(root.compact ? 13 : 15);
     }
-    if root.dropdown: Image { source: @image-url("../../icons/chevron-down.svg");
-        x: parent.width - 28px; y: (parent.height - 18px) / 2 + root.press-offset; width: 18px; height: 18px; colorize: Theme.secondary;
+    if root.dropdown: Chevron {
+        x: parent.width - 24px; y: (parent.height - self.height) / 2 + root.press-offset;
+        expanded: root.expanded;
     }
     keys := FocusScope {
         enabled: root.interactive;
@@ -250,6 +265,7 @@ export component MProtectionLock inherits Rectangle {
     border-radius: 12px; border-width: 1px;
     border-color: Theme.line;
     background: Theme.surface;
+    animate background, border-color { duration: Motion.appearance; enabled: Motion.active; }
     HorizontalLayout {
         padding-left: 12px; padding-right: 8px; padding-top: 6px; padding-bottom: 6px;
         spacing: 8px; cross-axis-alignment: center;
@@ -327,10 +343,11 @@ export component MRow inherits Rectangle {
     accessible-action-default => { if root.can-activate { root.clicked(); } }
     vertical-stretch: 0; min-width: 0px; height: max(48px, 52px * MobileTypography.density, content.preferred-height + MobileTypography.gap);
     border-radius: 8px;
+    background: root.can-activate && area.pressed ? Theme.accent-wash : root.can-activate && area.has-hover ? Theme.inset : transparent;
     border-width: root.can-activate && root.keyboard-focus && key-scope.has-focus ? 1px : 0px;
     border-color: Theme.accent;
     opacity: root.interactive ? 1 : 0.5;
-    animate opacity { duration: Motion.fast; enabled: Motion.active; }
+    animate background, border-color, opacity { duration: Motion.fast; enabled: Motion.active; }
     content := HorizontalLayout { cross-axis-alignment: center; spacing: 10px;
         VerticalLayout { spacing: 6px; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
             MText { text: root.title; color: root.title-color; }
@@ -356,7 +373,7 @@ export component MRow inherits Rectangle {
             return reject;
         }
     }
-    TouchArea { enabled: root.can-activate; mouse-cursor: root.interactive ? pointer : default;
+    area := TouchArea { enabled: root.can-activate; mouse-cursor: root.interactive ? pointer : default;
         clicked => { root.keyboard-focus = false; key-scope.focus(); root.clicked(); }
     }
 }
@@ -365,6 +382,7 @@ export component MBackButton inherits MButton {
     accessible-role: button; accessible-label: @tr("返回");
     Image { source: @image-url("../../icons/chevron-left.svg");
         width: 24px; height: 24px; x: 12px; y: 12px + root.press-offset; colorize: Theme.ink;
+        animate colorize { duration: Motion.fast; enabled: Motion.active; }
     }
 }
 export component MDivider inherits Rectangle { height: 1px; vertical-stretch: 0; background: Theme.subtle-line; }
@@ -390,7 +408,9 @@ export component MSwitch inherits Rectangle {
         if root.title != "" || root.subtitle != "": VerticalLayout { spacing: 6px; MText { text: root.title; wrap: word-wrap; } if root.subtitle != "": MSmall { text: root.subtitle; wrap: word-wrap; } }
         Rectangle {
             width: 44px; height: 26px; horizontal-stretch: 0;
-            property <color> track-color: root.checked ? Theme.primary : Theme.muted;
+            property <color> track-color: root.checked
+                ? (root.can-toggle && area.pressed ? Theme.primary.darker(0.15) : Theme.primary)
+                : (root.can-toggle && (area.pressed || area.has-hover) ? Theme.secondary : Theme.muted);
             animate track-color { duration: Motion.control; enabled: Motion.active; }
             Path {
                 width: parent.width; height: parent.height;
@@ -415,7 +435,7 @@ export component MSwitch inherits Rectangle {
             return reject;
         }
     }
-    TouchArea { enabled: root.can-toggle; mouse-cursor: pointer; clicked => { switch-focus.focus(); root.toggled(!root.checked); } }
+    area := TouchArea { enabled: root.can-toggle; mouse-cursor: pointer; clicked => { switch-focus.focus(); root.toggled(!root.checked); } }
 }
 export component MField inherits Rectangle {
     in property <string> geometry-key;
@@ -433,7 +453,7 @@ export component MField inherits Rectangle {
     background: Theme.surface; border-radius: 6px; border-width: 1px;
     opacity: root.enabled ? 1 : 0.55;
     border-color: input.has-focus ? Theme.accent : Theme.line;
-    animate border-color, background { duration: Motion.fast; enabled: Motion.active; }
+    animate border-color, background, opacity { duration: Motion.fast; enabled: Motion.active; }
     input := ScrollingInput { x: 12px; width: max(0px, parent.width - 24px); height: parent.height;
         input-label: root.placeholder;
         enabled: root.enabled && !MobileView.modal && !MobileView.notice-modal;
@@ -467,7 +487,11 @@ export component MSelect inherits Rectangle {
         y: root.height + 4px; width: max(root.width, 200px);
         height: min(300px, root.option-count * 52px + 16px);
         close-policy: close-on-click-outside;
-        Rectangle { entrance := Entrance { } opacity: entrance.progress; background: Theme.surface; border-radius: 8px; border-width: 1px; border-color: Theme.line;
+        Rectangle {
+            entrance := Entrance { }
+            y: Motion.layout-active ? (1 - entrance.progress) * -4px : 0px;
+            opacity: entrance.progress;
+            background: Theme.surface; border-radius: 8px; border-width: 1px; border-color: Theme.line;
             MScroll { VerticalLayout { alignment: start; spacing: 4px; padding: MobileTypography.small-gap;
                 for i in root.option-count: entry := MButton {
                     property <bool> keyed: root.keyed-options.length > 0;
@@ -526,6 +550,7 @@ export component MNotice inherits Rectangle {
     callback dismissed();
     height: min(content.preferred-height, max(72px, root.available-height));
     border-radius: MobileView.notice-modal ? 18px : 14px; border-width: 1px; border-color: Theme.line; background: root.error ? Theme.surface : Theme.ink;
+    animate background, border-color { duration: Motion.appearance; enabled: Motion.active; }
     drop-shadow-blur: 16px; drop-shadow-offset-y: 4px; drop-shadow-color: #00000030;
     TouchArea { mouse-cursor: root.error ? default : pointer; clicked => { if !root.error { root.dismissed(); } } }
     content := VerticalLayout {
@@ -602,17 +627,27 @@ export component MNav inherits Rectangle {
     accessible-enabled: root.interactive;
     accessible-action-default => { if root.interactive { root.clicked(); } }
     min-height: 48px; border-radius: root.stacked ? 12px : 6px;
-    background: Theme.seasonal ? (root.selected ? Theme.chrome-active : area.pressed ? Theme.chrome-hover : transparent)
-        : root.selected && !root.stacked ? Theme.inset : area.pressed ? Theme.inset : transparent;
+    background: Theme.seasonal ? (root.selected ? Theme.chrome-active : root.interactive && (area.pressed || area.has-hover) ? Theme.chrome-hover : transparent)
+        : root.selected && !root.stacked ? Theme.inset : root.interactive && (area.pressed || area.has-hover) ? Theme.inset : transparent;
     border-width: root.keyboard-focus && key-scope.has-focus ? 1px : Theme.seasonal && root.selected ? 1px : 0px;
     border-color: root.keyboard-focus && key-scope.has-focus ? Theme.accent : Theme.trim;
-    animate background { duration: Motion.control; enabled: Motion.active; }
+    animate background, border-color { duration: Motion.control; enabled: Motion.active; }
     if root.stacked: VerticalLayout { padding-top: 4px; padding-bottom: 4px; spacing: 4px; alignment: center;
         Rectangle { height: 28px;
-            Rectangle { x: (parent.width - self.width) / 2; width: 58px; height: 28px; border-radius: 14px; background: !Theme.seasonal && root.selected && root.pill ? Theme.accent-wash : transparent;
-                Image { x: (parent.width - 22px) / 2; y: 3px; source: root.icon; width: 22px; height: 22px; colorize: Theme.seasonal ? (root.selected ? Theme.chrome-ink : Theme.chrome-detail) : root.selected ? Theme.accent : Theme.secondary; }
+            Rectangle {
+                property <bool> pill-active: !Theme.seasonal && root.selected && root.pill;
+                width: self.pill-active ? 58px : 32px;
+                x: (parent.width - self.width) / 2; height: 28px; border-radius: 14px;
+                background: self.pill-active ? Theme.accent-wash : transparent;
+                animate width { duration: Motion.control; easing: ease-out; enabled: Motion.layout-active; }
+                animate background { duration: Motion.control; enabled: Motion.active; }
+                Image {
+                    x: (parent.width - 22px) / 2; y: 3px; source: root.icon; width: 22px; height: 22px;
+                    colorize: Theme.seasonal ? (root.selected ? Theme.chrome-ink : Theme.chrome-detail) : root.selected ? Theme.accent : Theme.secondary;
+                    animate colorize { duration: Motion.control; enabled: Motion.active; }
+                }
                 if Theme.seasonal && root.selected: Path {
-                    x: 44px; y: 0px; width: 9px; height: 9px;
+                    x: parent.width - 14px; y: 0px; width: 9px; height: 9px;
                     viewbox-width: 12; viewbox-height: 12; fill: #edc480;
                     commands: "M6 0L7.8 3.8 12 4.5 9 7.4 9.7 12 6 9.9 2.3 12 3 7.4 0 4.5 4.2 3.8Z";
                 }
@@ -621,7 +656,10 @@ export component MNav inherits Rectangle {
         MSmall { text: root.text; font-size: MobileTypography.font-size(12); horizontal-alignment: center; color: Theme.seasonal ? Theme.chrome-ink : root.selected ? Theme.accent : Theme.secondary; font-weight: root.selected ? 600 : 400; }
     }
     if !root.stacked: HorizontalLayout { padding-left: 14px; padding-right: 12px; spacing: MobileTypography.gap; cross-axis-alignment: center;
-        Image { source: root.icon; width: 20px; height: 20px; colorize: Theme.chrome-detail; }
+        Image {
+            source: root.icon; width: 20px; height: 20px; colorize: root.selected ? Theme.chrome-ink : Theme.chrome-detail;
+            animate colorize { duration: Motion.control; enabled: Motion.active; }
+        }
         MText { text: root.text; color: root.selected ? Theme.chrome-ink : Theme.chrome-detail; font-weight: root.selected ? 600 : 400; }
         if Theme.seasonal && root.selected && root.trailing == "": Path {
             width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12; fill: #edc480; horizontal-stretch: 0;
@@ -647,4 +685,54 @@ export component MCopyButton inherits MButton {
     feedback := CopyFeedback { revision: MobileView.copy-revision; acknowledged: MobileView.copy-value; value: root.value; }
     text: feedback.copied ? @tr("已复制") : root.label; success: feedback.copied;
     clicked => { feedback.requested(); MobileActions.request(MobileIntent.copy, root.value, ""); }
+}
+
+export component MChoiceBar inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected;
+    in property <string> geometry-prefix;
+    in property <bool> enabled: true;
+    in property <bool> compact;
+    in property <bool> stacked: Theme.text-scale > 1.25;
+    callback chosen(int);
+    property <bool> has-selection: root.selected >= 0 && root.selected < root.options.length;
+    property <float> indicator: max(0, root.selected);
+    animate indicator { duration: Motion.control; easing: ease-out; enabled: Motion.layout-active && !root.stacked && root.has-selection; }
+    property <length> slot-width: max(0px, (self.width - 6px - 4px * max(0, root.options.length - 1)) / max(1, root.options.length));
+    property <length> button-height: root.compact ? max(48px, MobileTypography.font-size(13) * 1.5 + 16px) : MobileTypography.control-height;
+    vertical-stretch: 0;
+    height: root.stacked ? max(0px, root.options.length * root.button-height + max(0, root.options.length - 1) * 4px) : root.button-height + 6px;
+    border-radius: 10px;
+    background: root.stacked ? transparent : Theme.inset;
+    animate background { duration: Motion.appearance; enabled: Motion.active; }
+    if !root.stacked && root.has-selection: Rectangle {
+        x: 3px + root.indicator * (root.slot-width + 4px);
+        y: root.compact ? 7px : 3px;
+        width: root.slot-width;
+        height: max(0px, parent.height - 2 * self.y);
+        border-radius: root.compact ? 8px : 10px;
+        border-width: 1px;
+        border-color: Theme.accent;
+        background: Theme.accent-wash;
+        opacity: root.enabled ? 1 : 0.5;
+        animate background, border-color, opacity { duration: Motion.fast; enabled: Motion.active; }
+    }
+    if !root.stacked: HorizontalLayout {
+        padding: 3px; spacing: 4px;
+        for option[index] in root.options: MButton {
+            text: option; quiet: true; compact: root.compact; segmented: true;
+            selected: root.selected == index; enabled: root.enabled;
+            geometry-key: root.geometry-prefix == "" ? "" : root.geometry-prefix + index;
+            clicked => { root.chosen(index); }
+        }
+    }
+    if root.stacked: VerticalLayout {
+        spacing: 4px;
+        for option[index] in root.options: MButton {
+            text: option; quiet: true; compact: root.compact;
+            selected: root.selected == index; enabled: root.enabled;
+            geometry-key: root.geometry-prefix == "" ? "" : root.geometry-prefix + index;
+            clicked => { root.chosen(index); }
+        }
+    }
 }

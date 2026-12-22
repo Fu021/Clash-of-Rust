@@ -1,4 +1,4 @@
-import { PageSurface } from "../components/motion.slint";
+import { Entrance, Motion, PageSurface } from "../components/motion.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
 import { Theme } from "../theme/palette.slint";
 import { PageScroll, ContentPanel, ActionButton, Field, Paragraph, Caption, Divider } from "../components/controls.slint";
@@ -20,8 +20,13 @@ export component NetworkPage inherits PageSurface {
         width: max(0px, root.width - 156px * max(1, Theme.text-scale) - 16px);
         content-key: "" + UiData.network-tool;
         content-y <=> UiData.scroll-network;
-        VerticalLayout {
-            padding-right: 8px; spacing: 16px; alignment: start;
+        Rectangle {
+            entrance := Entrance { revision: UiData.network-tool; enabled: Motion.layout-active; }
+            height: detail-body.preferred-height;
+            opacity: entrance.progress;
+            detail-body := VerticalLayout {
+                y: (1 - entrance.progress) * 4px;
+                padding-right: 8px; spacing: 16px; alignment: start;
             NetworkToolHeading { tool: UiData.network-tool; }
             ContentPanel {
                 if NetworkTools.needs-target(UiData.network-tool): Caption { text: NetworkTools.target-labels[UiData.network-tool]; }
@@ -62,6 +67,7 @@ export component NetworkPage inherits PageSurface {
                         clicked => { UiActions.dispatch(Intent.network-tool, "" + tool, ""); }
                     }
                 }
+            }
             }
         }
         }

@@ -1,4 +1,5 @@
 import { Theme } from "../theme/palette.slint";
+import { Motion } from "motion.slint";
 import { ActionButton, Label, SettingsSection } from "controls.slint";
 import { ThemeHomePreview } from "theme-home-preview.slint";
 
@@ -35,8 +36,16 @@ component ThemeOption inherits ActionButton {
             Rectangle {
                 width: 14px; height: 14px; border-radius: 7px;
                 border-width: 1px; border-color: root.selected ? Theme.accent : Theme.secondary;
-                if root.selected: Rectangle {
-                    x: 3px; y: 3px; width: 8px; height: 8px; border-radius: 4px; background: Theme.accent;
+                animate border-color { duration: Motion.fast; enabled: Motion.active; }
+                Rectangle {
+                    property <length> dot-size: root.selected ? 8px : 0px;
+                    animate dot-size, opacity { duration: Motion.fast; easing: ease-out; enabled: Motion.active; }
+                    x: (parent.width - self.dot-size) / 2;
+                    y: (parent.height - self.dot-size) / 2;
+                    width: self.dot-size; height: self.dot-size;
+                    border-radius: self.dot-size / 2;
+                    opacity: root.selected ? 1 : 0;
+                    background: Theme.accent;
                 }
             }
         }

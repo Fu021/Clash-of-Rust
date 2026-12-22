@@ -69,14 +69,20 @@ export component RuleShortcutsDialog inherits Rectangle {
                             changed focus-requested => { if self.focus-requested { option-switch.focus(); } }
                             height: max(root.row-height, option-label.preferred-height);
                             property <bool> interactive: root.opened && root.editable && index < root.available.length && root.available[index];
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: root.focus-index == index ? Theme.accent : transparent;
+                            background: self.interactive && row-area.pressed ? Theme.accent-wash : self.interactive && row-area.has-hover ? Theme.inset : transparent;
+                            animate background, border-color { duration: Motion.fast; enabled: Motion.active; }
                             accessible-role: button;
                             accessible-label: root.values[index] ? @tr("关闭{}", title) : @tr("开启{}", title);
                             accessible-action-default => { if self.interactive { root.toggled(index, !root.values[index]); } }
-                            TouchArea {
+                            row-area := TouchArea {
                                 enabled: parent.interactive; mouse-cursor: pointer;
                                 clicked => { root.focus-index = index; root.toggled(index, !root.values[index]); }
                             }
                             HorizontalLayout {
+                                padding-left: 6px; padding-right: 6px;
                                 cross-axis-alignment: center; spacing: 12px;
                                 option-label := Label { text: title; font-size: Theme.body-size; wrap: word-wrap; }
                                 option-switch := Toggle {

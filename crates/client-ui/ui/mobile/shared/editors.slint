@@ -1,4 +1,5 @@
 import { ReportItem } from "../../models.slint";
+import { Disclosure } from "../../components/motion.slint";
 import { Theme } from "../../theme/palette.slint";
 import { IpStatusText } from "../../components/ip-status.slint";
 import { MobileTypography } from "typography.slint";
@@ -113,23 +114,26 @@ component SiteFilters inherits VerticalLayout {
             clicked => { MobileView.site-filters = !MobileView.site-filters; }
         }
     }
-    if MobileView.site-filters: MCard {
-        MSelect { geometry-key: "site-filter-category"; options: MobileData.site-categories; value: MobileView.category;
-            display-value(value) => { value == "all" ? @tr("全部分类") : IpStatusText.label(value) }
-            selected(index, value) => { MobileView.category = value; MobileActions.request(MobileIntent.site-filter, value, "category"); }
+    filters-disclosure := Disclosure {
+        expanded: MobileView.site-filters;
+        if filters-disclosure.mounted: MCard {
+            MSelect { geometry-key: "site-filter-category"; options: MobileData.site-categories; value: MobileView.category;
+                display-value(value) => { value == "all" ? @tr("全部分类") : IpStatusText.label(value) }
+                selected(index, value) => { MobileView.category = value; MobileActions.request(MobileIntent.site-filter, value, "category"); }
+            }
+            MSelect { geometry-key: "site-filter-status"; options: ["全部结果", "确认可用", "部分可用", "仅网页可达", "信息已识别", "不可用或受限", "结果未确认", "超时或失败", "未检测"]; value: MobileView.site-status;
+                display-value(value) => { IpStatusText.label(value) }
+                selected(index, value) => { MobileView.site-status = value; MobileActions.request(MobileIntent.site-filter, value, "status"); }
+            }
+            MSelect { options: MobileData.site-regions; value: MobileView.site-region;
+                display-value(value) => { IpStatusText.label(value) }
+                selected(index, value) => { MobileView.site-region = value; MobileActions.request(MobileIntent.site-filter, value, "region"); }
+            }
+            MRow { title: @tr("清除筛选"); clicked => {
+                MobileView.category = "all"; MobileView.site-query = ""; MobileView.site-status = "全部结果"; MobileView.site-region = "全部地区";
+                MobileActions.request(MobileIntent.site-filter, "", "reset");
+            } }
         }
-        MSelect { geometry-key: "site-filter-status"; options: ["全部结果", "确认可用", "部分可用", "仅网页可达", "信息已识别", "不可用或受限", "结果未确认", "超时或失败", "未检测"]; value: MobileView.site-status;
-            display-value(value) => { IpStatusText.label(value) }
-            selected(index, value) => { MobileView.site-status = value; MobileActions.request(MobileIntent.site-filter, value, "status"); }
-        }
-        MSelect { options: MobileData.site-regions; value: MobileView.site-region;
-            display-value(value) => { IpStatusText.label(value) }
-            selected(index, value) => { MobileView.site-region = value; MobileActions.request(MobileIntent.site-filter, value, "region"); }
-        }
-        MRow { title: @tr("清除筛选"); clicked => {
-            MobileView.category = "all"; MobileView.site-query = ""; MobileView.site-status = "全部结果"; MobileView.site-region = "全部地区";
-            MobileActions.request(MobileIntent.site-filter, "", "reset");
-        } }
     }
     HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
         MSmall { text: @tr("{} 项 · 点按查看详情", MobileData.site-results.length); }

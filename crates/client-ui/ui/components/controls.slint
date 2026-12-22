@@ -160,6 +160,8 @@ export component ContentPanel inherits Panel {
     in property <length> vertical-padding: Theme.card-padding;
     in property <length> horizontal-padding: Theme.card-padding;
     in property <bool> interactive: false;
+    out property <bool> hovered: root.interactive && area.has-hover;
+    out property <bool> pressed: root.interactive && area.pressed;
     callback clicked();
     vertical-stretch: 0;
     height: content.preferred-height;
@@ -178,7 +180,9 @@ export component ContentPanel inherits Panel {
     if Theme.seasonal && root.postal-ticket: PostalPerforation {
         x: parent.width - 3px; y: 8px; height: max(0px, parent.height - 16px);
     }
-    if root.interactive: TouchArea {
+    area := TouchArea {
+        visible: root.interactive;
+        enabled: root.interactive;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
@@ -263,7 +267,8 @@ export component ActionButton inherits Rectangle {
     property <bool> interactive: root.enabled && !root.busy && !root.spinner && (!ControlAccess.modal-blocked() || root.modal-control) && (!ControlAccess.notice-blocked() || root.notice-control);
     // Mouse activation must not leave a focus highlight that resembles selection.
     property <bool> keyboard-focus: false;
-    property <bool> pressed: root.interactive && area.pressed;
+    out property <bool> has-hover: root.interactive && area.has-hover;
+    out property <bool> pressed: root.interactive && area.pressed;
     out property <length> press-offset: root.pressed ? 1px : 0px;
     animate press-offset { duration: Motion.fast; easing: ease-out; enabled: Motion.active; }
     callback clicked();
@@ -306,6 +311,7 @@ export component ActionButton inherits Rectangle {
         y: (parent.height - self.height) / 2 + root.press-offset;
         width: 16px; height: 16px;
         source: root.icon; colorize: root.text-color;
+        animate colorize { duration: Motion.fast; enabled: Motion.active; }
     }
     if root.dropdown: Chevron {
         x: parent.width - 24px;
@@ -374,17 +380,20 @@ export component AccentChoice inherits Rectangle {
     in property <bool> enabled: true;
     in property <string> text;
     in property <color> swatch;
+    property <length> press-offset: root.enabled && area.pressed ? 1px : 0px;
+    animate press-offset { duration: Motion.fast; easing: ease-out; enabled: Motion.active; }
     callback clicked();
     width: 138px;
     height: Theme.control-height;
     horizontal-stretch: 0;
     border-radius: 5px;
     border-width: 1px;
-    border-color: Theme.line;
-    background: area.has-hover ? Theme.inset : Theme.surface;
-    CircleSwatch { x: 12px; y: (parent.height - self.height) / 2; width: 18px; height: 18px; swatch: root.swatch; }
-    Label { x: 40px; y: 0px; width: parent.width - 67px; height: parent.height; text: root.text; }
-    Chevron { x: parent.width - 24px; y: (parent.height - self.height) / 2; }
+    border-color: root.enabled && area.pressed ? Theme.accent : Theme.line;
+    background: root.enabled && area.pressed ? Theme.accent-wash : area.has-hover ? Theme.inset : Theme.surface;
+    animate background, border-color { duration: Motion.fast; enabled: Motion.active; }
+    CircleSwatch { x: 12px; y: (parent.height - self.height) / 2 + root.press-offset; width: 18px; height: 18px; swatch: root.swatch; }
+    Label { x: 40px; y: root.press-offset; width: parent.width - 67px; height: parent.height; text: root.text; }
+    Chevron { x: parent.width - 24px; y: (parent.height - self.height) / 2 + root.press-offset; }
     area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -415,7 +424,7 @@ export component Field inherits Rectangle {
     opacity: root.enabled ? 1 : 0.55;
     border-radius: 6px;
     border-color: input.has-focus ? Theme.accent : Theme.line;
-    animate border-color, background { duration: Motion.fast; enabled: Motion.active; }
+    animate border-color, background, opacity { duration: Motion.fast; enabled: Motion.active; }
     border-width: root.borderless ? 0px : 1px;
     input := ScrollingInput {
         input-label: root.placeholder;
@@ -479,6 +488,7 @@ export component Select inherits Rectangle {
         height: root.popup-request-height;
         Rectangle {
             entrance := Entrance { }
+            y: Motion.layout-active ? (1 - entrance.progress) * -4px : 0px;
             opacity: entrance.progress;
             background: Theme.surface;
             border-color: Theme.line;
@@ -514,7 +524,10 @@ export component Toggle inherits Rectangle {
     in property <bool> checked;
     in property <bool> enabled: true;
     callback toggled(bool);
-    property <color> track-color: root.checked ? Theme.primary : Theme.muted;
+    property <bool> interactive: root.enabled && (!ControlAccess.modal-blocked() || root.modal-control) && !ControlAccess.notice-blocked();
+    property <color> track-color: root.checked
+        ? (root.interactive && area.pressed ? Theme.primary.darker(0.15) : Theme.primary)
+        : (root.interactive && (area.pressed || area.has-hover) ? Theme.secondary : Theme.muted);
     animate track-color, opacity { duration: Motion.control; enabled: Motion.active; }
     width: 40px;
     height: 24px;
@@ -541,14 +554,14 @@ export component Toggle inherits Rectangle {
         commands: "M 9 0 A 9 9 0 1 0 9 18 A 9 9 0 1 0 9 0 Z";
     }
     toggle-focus := FocusScope {
-        enabled: root.enabled && (!ControlAccess.modal-blocked() || root.modal-control) && !ControlAccess.notice-blocked();
+        enabled: root.interactive;
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" { root.toggled(!root.checked); return accept; }
             return reject;
         }
     }
-    TouchArea {
-        enabled: root.enabled && (!ControlAccess.modal-blocked() || root.modal-control) && !ControlAccess.notice-blocked();
+    area := TouchArea {
+        enabled: root.interactive;
         mouse-cursor: pointer;
         clicked => { toggle-focus.focus(); root.toggled(!root.checked); }
     }

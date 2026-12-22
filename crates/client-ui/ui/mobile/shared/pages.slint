@@ -18,7 +18,7 @@ import { HomeConnections } from "../../components/home-section.slint";
 import { NodeItem, ProfileItem, CategoryItem, ConnectionItem, RuleItem, LogItem } from "../../models.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent } from "state.slint";
 import { YamlDocument } from "../../components/yaml-document.slint";
-import { MText, MSmall, MHeading, MParagraph, MCard, MButton, MPagination, MRow, MDivider, MSwitch, MField, MSelect, MTag, MNav, MScroll, ListView, ListHeader, MProgress, MCopyButton, MDragHandle, MToolHeading } from "controls.slint";
+import { MText, MSmall, MHeading, MParagraph, MCard, MButton, MChoiceBar, MPagination, MRow, MDivider, MSwitch, MField, MSelect, MTag, MNav, MScroll, ListView, ListHeader, MProgress, MCopyButton, MDragHandle, MToolHeading } from "controls.slint";
 
 export global MobilePageText {
     pure public function label(value: string) -> string {
@@ -73,13 +73,11 @@ component StatusCard inherits MCard {
     }
     if Theme.seasonal: PostalLandscape { connected: MobileData.vpn-connected; }
     if !Theme.seasonal: MDivider { }
-    GridLayout { spacing: 4px;
-        for label[index] in [@tr("规则"), @tr("全局"), @tr("直连")]: MButton {
-            col: Theme.text-scale > 1.25 ? 0 : index; row: Theme.text-scale > 1.25 ? index : 0;
-            text: label; quiet: true; selected: MobileData.mode == index;
-            enabled: MobileData.core-running && !MobileData.protected && !MobileData.protection-pending;
-            clicked => { MobileActions.request(MobileIntent.mode, "" + index, ""); }
-        }
+    MChoiceBar {
+        options: [@tr("规则"), @tr("全局"), @tr("直连")];
+        selected: MobileData.mode;
+        enabled: MobileData.core-running && !MobileData.protected && !MobileData.protection-pending;
+        chosen(index) => { MobileActions.request(MobileIntent.mode, "" + index, ""); }
     }
     if !MobileData.core-running: MButton { geometry-key: "retry-core"; text: @tr("重试启动"); enabled: !MobileData.working && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.restart-core, "", ""); } }
 }
@@ -178,10 +176,13 @@ component NodeCard inherits MCard {
             }
         }
     }
-    if root.detailed: VerticalLayout { spacing: MobileTypography.small-gap;
-        MSmall { text: @tr("完整名称：{}", root.item.name); wrap: word-wrap; }
-        MSmall { text: @tr("协议：{}", root.item.kind); wrap: word-wrap; }
-        if root.item.details != "": MSmall { text: @tr("当前链路：{}", root.item.details); wrap: word-wrap; }
+    node-detail := Disclosure {
+        expanded: root.detailed;
+        if node-detail.mounted: VerticalLayout { spacing: MobileTypography.small-gap;
+            MSmall { text: @tr("完整名称：{}", root.item.name); wrap: word-wrap; }
+            MSmall { text: @tr("协议：{}", root.item.kind); wrap: word-wrap; }
+            if root.item.details != "": MSmall { text: @tr("当前链路：{}", root.item.details); wrap: word-wrap; }
+        }
     }
 }
 component MobileToolbarField inherits MField {
@@ -389,7 +390,8 @@ export component MobileSubscriptions inherits PageSurface {
                 Rectangle { width: 32px; height: 32px; border-radius: Theme.seasonal && profile.active ? 16px : 9px;
                     border-width: Theme.seasonal && profile.active ? 1px : 0px; border-color: Theme.trim;
                     background: profile.active ? (Theme.seasonal ? Theme.primary : Theme.accent-wash) : Theme.inset;
-                    Image { source: @image-url("../../icons/subscriptions.svg"); colorize: profile.active ? (Theme.seasonal ? Theme.chrome-ink : Theme.accent) : Theme.secondary; x: 7px; y: 7px; width: 18px; height: 18px; }
+                    animate background, border-color { duration: Motion.control; enabled: Motion.active; }
+                    Image { source: @image-url("../../icons/subscriptions.svg"); colorize: profile.active ? (Theme.seasonal ? Theme.chrome-ink : Theme.accent) : Theme.secondary; animate colorize { duration: Motion.control; enabled: Motion.active; } x: 7px; y: 7px; width: 18px; height: 18px; }
                 }
                 MHeading { text: profile.name; preferred-width: 0px; font-size: MobileTypography.font-size(15); }
                 MTag { text: profile.local ? @tr("本地") : @tr("订阅"); tone: 4; }
@@ -557,8 +559,9 @@ component ConnectionsRow inherits Rectangle {
     GeometryTarget { key: "connection-row:" + root.item.id; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
     GeometryTarget { key: "connection-name:" + root.item.id; bounds: [identity.absolute-position.x, identity.absolute-position.y, identity.width, identity.height]; }
     height: max(76px, content.preferred-height + 20px);
-    background: MobileView.detail == 5 && MobileView.selected-id == root.item.id ? Theme.accent-wash : Theme.surface;
-    TouchArea { enabled: !MobileView.modal && !MobileView.notice-modal; mouse-cursor: pointer;
+    background: (MobileView.detail == 5 && MobileView.selected-id == root.item.id) || row-area.pressed ? Theme.accent-wash : row-area.has-hover ? Theme.inset : Theme.surface;
+    animate background { duration: Motion.fast; enabled: Motion.active; }
+    row-area := TouchArea { enabled: !MobileView.modal && !MobileView.notice-modal; mouse-cursor: pointer;
         accessible-role: button; accessible-label: @tr("查看连接详情：{}", root.item.host);
         accessible-action-default => { MobileView.open-connection(root.item.id); }
         clicked => { MobileView.open-connection(root.item.id); }
@@ -750,6 +753,8 @@ export component RulesRow inherits MCard {
     }
 }
 component RuleDraftActions inherits MCard {
+    entrance := Entrance { enabled: Motion.layout-active; }
+    opacity: entrance.progress;
     vertical-padding: 4px; horizontal-padding: 10px; border-radius: 16px;
     drop-shadow-blur: 16px; drop-shadow-offset-y: 4px;
     HorizontalLayout { cross-axis-alignment: center; spacing: MobileTypography.small-gap;
@@ -963,6 +968,8 @@ export component MobileNetwork inherits PageSurface {
     property <bool> opened <=> MobileView.network-open;
     property <bool> wide: root.width >= max(620px, 600px * Theme.text-scale);
     property <length> menu-width: 156px * max(1, Theme.text-scale);
+    motion-revision: !root.wide && root.opened ? 1 : 0;
+    motion-enabled: Motion.layout-active;
     HorizontalLayout {
         spacing: MobileTypography.gap;
         if root.wide || !root.opened: MScroll {
@@ -984,7 +991,13 @@ export component MobileNetwork inherits PageSurface {
         geometry-key: "network-detail-viewport";
         width: root.wide ? root.width - root.menu-width - MobileTypography.gap : root.width;
         content-key: "" + MobileData.network-tool;
-        VerticalLayout { alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
+        Rectangle {
+            detail-entrance := Entrance { revision: MobileData.network-tool; enabled: root.wide && Motion.layout-active; }
+            height: detail-body.preferred-height;
+            opacity: detail-entrance.progress;
+            detail-body := VerticalLayout {
+                y: (1 - detail-entrance.progress) * 4px;
+                alignment: start; spacing: MobileTypography.gap; padding-bottom: MobileTypography.padding;
             if !root.wide: HorizontalLayout {
                 alignment: start;
                 MButton {
@@ -1041,7 +1054,8 @@ export component MobileNetwork inherits PageSurface {
                 }
             }
         }
-    } } }
+        }
+        } } }
 }
 component CategoryCard inherits MCard {
     in property <CategoryItem> item;

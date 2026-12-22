@@ -1,5 +1,5 @@
 import { InlineWarning } from "../components/warning.slint";
-import { Motion, PageSurface } from "../components/motion.slint";
+import { Entrance, Motion, PageSurface } from "../components/motion.slint";
 import { PageTurn } from "../components/page-turn.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent, RuleItem } from "../state.slint";
@@ -178,6 +178,8 @@ export component RulesPage inherits PageSurface {
             }
         }
         if UiData.rule-dirty: ContentPanel {
+            entrance := Entrance { enabled: Motion.layout-active; }
+            opacity: entrance.progress;
             vertical-padding: 8px;
             HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                 Caption { text: @tr("● 修改尚未应用"); color: Theme.warning; }

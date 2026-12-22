@@ -109,10 +109,11 @@ export component NetworkToolEntry inherits Rectangle {
     min-width: 0px; horizontal-stretch: 1; vertical-stretch: 0;
     border-radius: 9px;
     background: root.selected && !root.descriptions ? Theme.accent-wash
-        : root.enabled && (area.has-hover || area.pressed) ? Theme.inset : transparent;
+        : root.enabled && area.pressed ? Theme.accent-wash
+        : root.enabled && area.has-hover ? Theme.inset : transparent;
     border-width: root.keyboard-focus && keys.has-focus ? 1px : 0px;
     border-color: Theme.accent;
-    animate background { duration: Motion.fast; enabled: Motion.active; }
+    animate background, border-color { duration: Motion.fast; enabled: Motion.active; }
     accessible-role: button;
     accessible-label: root.descriptions ? @tr("{}，{}", NetworkTools.titles[root.tool], NetworkTools.summaries[root.tool]) : NetworkTools.titles[root.tool];
     accessible-action-default => { if root.enabled { root.chosen(); } }
@@ -124,6 +125,7 @@ export component NetworkToolEntry inherits Rectangle {
             width: 17px; height: 17px; horizontal-stretch: 0; vertical-stretch: 0;
             source: NetworkTools.icons[root.tool];
             colorize: root.selected && !root.descriptions ? Theme.accent : Theme.ink;
+            animate colorize { duration: Motion.fast; enabled: Motion.active; }
         }
         copy := VerticalLayout {
             spacing: 3px; alignment: center;
@@ -191,9 +193,11 @@ export component NetworkToolHeading inherits HorizontalLayout {
     Rectangle {
         width: 36px; height: 36px; horizontal-stretch: 0; vertical-stretch: 0;
         border-radius: 10px; background: Theme.accent-wash;
+        animate background { duration: Motion.appearance; enabled: Motion.active; }
         Image {
             x: 9px; y: 9px; width: 18px; height: 18px;
             source: NetworkTools.icons[root.tool]; colorize: Theme.accent;
+            animate colorize { duration: Motion.appearance; enabled: Motion.active; }
         }
     }
     VerticalLayout {

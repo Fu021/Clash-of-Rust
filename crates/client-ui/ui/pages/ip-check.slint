@@ -11,6 +11,8 @@ component CategoryCard inherits ContentPanel {
     in property <CategoryItem> item;
     horizontal-stretch: 1; preferred-width: 0px; min-width: 0px;
     interactive: true;
+    border-color: root.pressed ? Theme.accent : root.hovered ? Theme.accent.with-alpha(0.45) : Theme.line;
+    background: root.pressed ? Theme.accent-wash : root.hovered ? Theme.inset : Theme.panel-fill;
     clicked => { UiActions.dispatch(Intent.site-open-category, root.item.id, ""); }
     HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
         Heading { text: IpStatusText.label(root.item.title); wrap: word-wrap; }

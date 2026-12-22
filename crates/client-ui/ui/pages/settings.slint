@@ -1,4 +1,4 @@
-import { PageSurface } from "../components/motion.slint";
+import { Disclosure, PageSurface, SmoothScroll } from "../components/motion.slint";
 import { Theme, AccentPalette } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
 import { PageScroll, Label, Caption, SettingsSection, ListPanel, FormRow, ActionButton, Divider, Field, Select, Toggle } from "../components/controls.slint";
@@ -41,13 +41,16 @@ export component SettingsPage inherits PageSurface {
         : root.section-offset >= kernel-section.y ? 2
         : root.section-offset >= network-section.y ? 1 : 0;
     public function go-to-section(index: int) {
-        UiData.scroll-settings = -clamp(
+        scroller.scroll-to(-(
             index == 0 ? 0px
             : index == 1 ? network-section.y
             : index == 2 ? kernel-section.y
             : index == 3 ? appearance-section.y
-            : index == 4 ? update-section.y : schedule-section.y,
-            0px, max(0px, settings-scroll.content-height - settings-scroll.visible-height));
+            : index == 4 ? update-section.y : schedule-section.y));
+    }
+    scroller := SmoothScroll {
+        scroll-y <=> UiData.scroll-settings;
+        bottom: min(0px, settings-scroll.visible-height - settings-scroll.content-height);
     }
     changed navigation-request => {
         if self.navigation-request >= 0 {
@@ -106,8 +109,11 @@ export component SettingsPage inherits PageSurface {
                         FormRow { title: @tr("混合端口");
                             Field { text <=> UiData.mixed-port; width: 96px; horizontal-stretch: 0; enabled: root.dns-locked; edited(value) => { UiActions.dispatch(Intent.mixed-port, value, ""); } }
                         }
-                        if UiData.ports-dirty: FormRow { title: @tr("端口已修改");
-                            ActionButton { text: @tr("保存并重启内核"); compact: true; primary: true; enabled: !UiData.working && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.save-ports, "", ""); } }
+                        ports-disclosure := Disclosure {
+                            expanded: UiData.ports-dirty;
+                            if ports-disclosure.mounted: FormRow { title: @tr("端口已修改");
+                                ActionButton { text: @tr("保存并重启内核"); compact: true; primary: true; enabled: !UiData.working && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.save-ports, "", ""); } }
+                            }
                         }
                         Divider { }
                         FormRow { title: @tr("DNS 覆盖");

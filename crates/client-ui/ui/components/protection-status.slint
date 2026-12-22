@@ -84,8 +84,10 @@ export component ProtectionAlert inherits Rectangle {
     min-height: max(38px, reason.preferred-height + 16px);
     preferred-height: self.min-height;
     vertical-stretch: 0;
-    border-radius: 10px; border-width: 1px; border-color: root.status-color.with-alpha(0.25);
+    border-radius: 10px; border-width: 1px;
+    border-color: root.status-color.with-alpha(keys.has-focus || (root.enabled && area.pressed) ? 0.85 : root.enabled && area.has-hover ? 0.5 : 0.25);
     background: root.health == 3 ? Theme.danger-wash : Theme.warning-wash;
+    animate background, border-color { duration: Motion.fast; enabled: Motion.active; }
     accessible-role: button;
     accessible-label: @tr("{}，查看保护详情", root.message);
     accessible-action-default => { if root.enabled { root.clicked(); } }
@@ -104,5 +106,5 @@ export component ProtectionAlert inherits Rectangle {
             return reject;
         }
     }
-    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { keys.focus(); root.clicked(); } }
+    area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { keys.focus(); root.clicked(); } }
 }

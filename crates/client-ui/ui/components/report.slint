@@ -1,4 +1,5 @@
 import { GeometryTarget } from "geometry.slint";
+import { Disclosure, Motion } from "motion.slint";
 import { ReportColumns, ReportColumn } from "report-columns.slint";
 import { ActionButton, Panel, Label, Caption, Paragraph, Badge } from "controls.slint";
 import { Theme } from "../theme/palette.slint";
@@ -52,9 +53,15 @@ component FindingRow inherits Rectangle {
                 }
                 Rectangle { horizontal-stretch: 1; }
             }
-            if (root.expanded || root.show-details) && root.item.detail != "": Paragraph { text: root.item.detail; color: Theme.secondary; font-size: root.detail-size; }
-            if (root.expanded || root.show-details) && root.item.source != "": Caption { text: @tr("来源：{}", root.item.source); wrap: word-wrap; color: Theme.muted; font-size: root.caption-size; }
-            if (root.expanded || root.show-details) && root.item.delay != "": Caption { text: root.item.delay; color: Theme.tone-color(root.item.delay-tone); font-size: root.caption-size; }
+            if root.item.detail != "" || root.item.source != "" || root.item.delay != "": detail-disclosure := Disclosure {
+                expanded: root.expanded || root.show-details;
+                if detail-disclosure.mounted: VerticalLayout {
+                    spacing: 5px;
+                    if root.item.detail != "": Paragraph { text: root.item.detail; color: Theme.secondary; font-size: root.detail-size; }
+                    if root.item.source != "": Caption { text: @tr("来源：{}", root.item.source); wrap: word-wrap; color: Theme.muted; font-size: root.caption-size; }
+                    if root.item.delay != "": Caption { text: root.item.delay; color: Theme.tone-color(root.item.delay-tone); font-size: root.caption-size; }
+                }
+            }
         }
         if root.item.tone == 3: Badge { text: @tr("需关注"); tone: 3; font-size: root.caption-size; }
     }
@@ -70,8 +77,13 @@ component FindingBlock inherits Panel {
     callback show-details();
     min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; vertical-stretch: 0;
     height: block-content.preferred-height; clip-content: true;
+    border-color: root.section.block-items > 0 && block-area.pressed ? Theme.accent
+        : root.section.block-items > 0 && block-area.has-hover ? Theme.accent.with-alpha(0.55) : Theme.line;
+    background: root.section.block-items > 0 && block-area.pressed ? Theme.accent-wash : Theme.panel-fill;
     GeometryTarget { key: "claude-card:" + root.section.id; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
-    if root.section.block-items > 0: TouchArea {
+    block-area := TouchArea {
+        visible: root.section.block-items > 0;
+        enabled: root.section.block-items > 0;
         mouse-cursor: pointer;
         clicked => { root.show-details(); }
     }

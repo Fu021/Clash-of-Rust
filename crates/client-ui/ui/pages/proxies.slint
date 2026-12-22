@@ -25,8 +25,8 @@ component NodeCard inherits ContentPanel {
     shadow-offset-y: 0px;
     interactive: UiData.running && !UiData.working && !UiData.protected && !UiData.protection-pending;
     clicked => { UiActions.dispatch(Intent.select-node, root.node.group, root.node.name); }
-    border-color: node.selected ? Theme.accent : Theme.line;
-    background: node.selected ? Theme.accent-wash : Theme.seasonal ? Theme.raised : Theme.canvas;
+    border-color: node.selected || root.pressed ? Theme.accent : root.hovered ? Theme.accent.with-alpha(0.45) : Theme.line;
+    background: node.selected || root.pressed ? Theme.accent-wash : root.hovered ? Theme.inset : Theme.seasonal ? Theme.raised : Theme.canvas;
     if root.list-view: HorizontalLayout { spacing: Theme.content-gap; cross-axis-alignment: center;
         Label { text: root.node.name; preferred-width: 0px; font-size: 14px * Theme.text-scale; font-weight: root.node.selected ? 600 : 500; }
         ActionButton { geometry-key: "node-delay:" + root.node.name; text: root.node.delay; width: root.delay-width; compact: true; quiet: true; spinner: root.node.testing; text-color: Theme.tone-color(root.node.tone); enabled: UiData.running && !UiData.working && !UiData.protection-pending && !root.node.testing;
@@ -62,10 +62,13 @@ component NodeCard inherits ContentPanel {
             clicked => { UiActions.dispatch(Intent.node-delay, root.node.name, ""); }
         }
     }
-    if root.detailed: VerticalLayout { spacing: Theme.content-gap;
-        Caption { text: @tr("完整名称：{}", root.node.name); wrap: word-wrap; }
-        Caption { text: @tr("协议：{}", root.node.kind); wrap: word-wrap; }
-        if root.node.details != "": Caption { text: @tr("当前链路：{}", root.node.details); wrap: word-wrap; }
+    node-detail := Disclosure {
+        expanded: root.detailed;
+        if node-detail.mounted: VerticalLayout { spacing: Theme.content-gap;
+            Caption { text: @tr("完整名称：{}", root.node.name); wrap: word-wrap; }
+            Caption { text: @tr("协议：{}", root.node.kind); wrap: word-wrap; }
+            if root.node.details != "": Caption { text: @tr("当前链路：{}", root.node.details); wrap: word-wrap; }
+        }
     }
 }
 export component ProxiesPage inherits PageSurface {
@@ -131,13 +134,16 @@ export component ProxiesPage inherits PageSurface {
                     header := Rectangle {
                         GeometryTarget { key: "group:" + group.id; bounds: [header.absolute-position.x, header.absolute-position.y, header.width, header.height]; }
                         min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; height: max(Theme.control-height, heading.preferred-height);
-                        heading := HorizontalLayout { spacing: Theme.content-gap; cross-axis-alignment: center;
+                        border-radius: 8px;
+                        background: header-area.pressed ? Theme.accent-wash : header-area.has-hover ? Theme.inset : transparent;
+                        animate background { duration: Motion.fast; enabled: Motion.active; }
+                        heading := HorizontalLayout { padding-left: 4px; padding-right: 4px; spacing: Theme.content-gap; cross-axis-alignment: center;
                             Chevron { expanded: group-card.expanded; }
                             Heading { text: group.title; preferred-width: 0px; font-size: Theme.body-size; }
                             Caption { text: group.detail; max-width: 150px * Theme.text-scale; }
                             if root.width > 720px: Caption { text: group.current; preferred-width: 0px; horizontal-alignment: right; }
                         }
-                        TouchArea { mouse-cursor: pointer; clicked => { group-card.toggle(); } }
+                        header-area := TouchArea { mouse-cursor: pointer; clicked => { group-card.toggle(); } }
                     }
                     ActionButton { text: group.testing ? @tr("测速中…") : @tr("组测速"); compact: true; quiet: true; busy: group.testing; enabled: UiData.running && !UiData.working && !UiData.protection-pending && !group.testing; clicked => { UiActions.dispatch(Intent.group-delay, group.id, ""); } }
                 }

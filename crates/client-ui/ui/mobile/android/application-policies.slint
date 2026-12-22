@@ -1,4 +1,4 @@
-import { PageSurface } from "../../components/motion.slint";
+import { Disclosure, Motion, PageSurface } from "../../components/motion.slint";
 import { Theme } from "../../theme/palette.slint";
 import { MobileTypography } from "../shared/typography.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent } from "../shared/state.slint";
@@ -15,6 +15,8 @@ component PolicyFilter inherits MButton {
 }
 
 export component AndroidApplicationPolicies inherits PageSurface {
+    motion-enabled: Motion.layout-active;
+    motion-revision: (AndroidData.policies-choosing ? 2 : 0) + (AndroidData.policies-editing ? 1 : 0);
     property <bool> protection-locked: MobileData.protected || MobileData.protection-pending;
     property <bool> observable: !MobileData.working && !MobileView.modal && !MobileView.notice-modal;
     property <bool> editable: AndroidData.policies-supported && !root.protection-locked && root.observable;
@@ -154,12 +156,15 @@ export component AndroidApplicationPolicies inherits PageSurface {
                             clicked => { root.delete-id = policy.id; }
                         }
                     }
-                    if root.delete-id == policy.id: VerticalLayout { spacing: 6px;
-                        MSmall { text: @tr("移除后，这些应用将跟随订阅规则。"); wrap: word-wrap; color: Theme.warning; }
-                        HorizontalLayout { spacing: 6px;
-                            MButton { text: @tr("取消"); compact: true; clicked => { root.delete-id = ""; } }
-                            MButton { text: @tr("确认移除"); compact: true; enabled: root.editable;
-                                clicked => { MobileActions.request(MobileIntent.application-policy, "delete", policy.id); root.delete-id = ""; }
+                    delete-confirm := Disclosure {
+                        expanded: root.delete-id == policy.id;
+                        if delete-confirm.mounted: VerticalLayout { spacing: 6px;
+                            MSmall { text: @tr("移除后，这些应用将跟随订阅规则。"); wrap: word-wrap; color: Theme.warning; }
+                            HorizontalLayout { spacing: 6px;
+                                MButton { text: @tr("取消"); compact: true; clicked => { root.delete-id = ""; } }
+                                MButton { text: @tr("确认移除"); compact: true; enabled: root.editable;
+                                    clicked => { MobileActions.request(MobileIntent.application-policy, "delete", policy.id); root.delete-id = ""; }
+                                }
                             }
                         }
                     }

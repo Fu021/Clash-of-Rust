@@ -1,4 +1,4 @@
-import { PageSurface } from "../../components/motion.slint";
+import { Disclosure, PageSurface, SmoothScroll } from "../../components/motion.slint";
 import { LanguageOptions } from "../../components/language-options.slint";
 import { MobileTypography } from "../shared/typography.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent } from "../shared/state.slint";
@@ -45,9 +45,12 @@ component AndroidNetwork inherits VerticalLayout {
             MText { text: @tr("混合端口"); }
             MField { width: 96px; horizontal-stretch: 0; text <=> MobileData.mixed-port; enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending; edited(value) => { AndroidData.ports-dirty = true; } }
         }
-        if AndroidData.ports-dirty: VerticalLayout { spacing: MobileTypography.small-gap;
-            MSmall { text: @tr("端口已修改"); }
-            MButton { text: @tr("保存并重启内核"); primary: true; enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.save-ports, MobileData.mixed-port, ""); } }
+        ports-disclosure := Disclosure {
+            expanded: AndroidData.ports-dirty;
+            if ports-disclosure.mounted: VerticalLayout { spacing: MobileTypography.small-gap;
+                MSmall { text: @tr("端口已修改"); }
+                MButton { text: @tr("保存并重启内核"); primary: true; enabled: !MobileData.working && !MobileData.protected && !MobileData.protection-pending; clicked => { MobileActions.request(MobileIntent.save-ports, MobileData.mixed-port, ""); } }
+            }
         }
         MDivider { }
         NetworkToggles { show-fake-ip-exclusions: true; ipv6-locked: AndroidData.ipv6-locked; }
@@ -124,7 +127,11 @@ export component AndroidSettings inherits PageSurface {
             : section == 2 ? network.absolute-position.y
             : section == 3 ? appearance.absolute-position.y
             : section == 4 ? updates.absolute-position.y : schedule.absolute-position.y;
-        scroll.content-y = clamp(scroll.content-y + scroll.absolute-position.y - top, min(0px, scroll.height - scroll.content-height), 0px);
+        scroller.scroll-to(scroll.content-y + scroll.absolute-position.y - top);
+    }
+    scroller := SmoothScroll {
+        scroll-y <=> MobileView.settings-scroll-y;
+        bottom: min(0px, scroll.height - scroll.content-height);
     }
     VerticalLayout { spacing: MobileTypography.small-gap;
         if root.width >= MobileTypography.font-size(15) * 36 && root.height >= 440px: HorizontalLayout {

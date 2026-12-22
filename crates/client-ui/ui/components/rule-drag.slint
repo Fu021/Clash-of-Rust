@@ -1,4 +1,5 @@
 import { Theme } from "../theme/palette.slint";
+import { Motion } from "motion.slint";
 
 export component RuleDragHandle inherits Rectangle {
     in property <length> row-height: 80px;
@@ -16,7 +17,9 @@ export component RuleDragHandle inherits Rectangle {
     callback dropped(int);
     callback cancelled();
     width: 24px; height: 40px; horizontal-stretch: 0;
-    background: root.tracking ? Theme.accent-wash : transparent; border-radius: 6px;
+    background: root.tracking ? Theme.accent-wash : root.interactive && area.has-hover ? Theme.inset : transparent;
+    border-radius: 6px;
+    animate background { duration: Motion.fast; enabled: Motion.active; }
     accessible-role: button; accessible-label: @tr("拖动调整规则顺序，方向键上下移动");
     changed interactive => {
         if !root.interactive && root.tracking { root.tracking = false; root.cancelled(); }
@@ -30,7 +33,9 @@ export component RuleDragHandle inherits Rectangle {
         triggered => { root.tracking = true; root.started(); }
     }
     Image {
-        source: @image-url("../icons/grip-vertical.svg"); colorize: Theme.secondary;
+        source: @image-url("../icons/grip-vertical.svg");
+        colorize: root.tracking ? Theme.accent : Theme.secondary;
+        animate colorize { duration: Motion.fast; enabled: Motion.active; }
         width: 12px; height: 18px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
     }
     keys := FocusScope {

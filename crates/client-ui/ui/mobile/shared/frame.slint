@@ -1,4 +1,4 @@
-import { Motion, MotionScope, Presence } from "../../components/motion.slint";
+import { Motion, MotionScope, Presence, Entrance } from "../../components/motion.slint";
 import { MobileTypography } from "typography.slint";
 // Responsive chrome only. Each platform supplies its own routes and pages.
 import { Theme } from "../../theme/palette.slint";
@@ -184,6 +184,7 @@ export component MobileFrame inherits Rectangle {
             x: MobileView.safe-left + root.nav-width; y: Theme.seasonal ? 0px : MobileView.safe-top;
             width: max(0px, root.width - self.x); height: max(0px, root.height - self.y);
             background: Theme.content-fill; border-top-left-radius: Theme.seasonal ? 0px : 18px;
+            animate background { duration: Motion.appearance; enabled: Motion.active; }
         }
         if Theme.seasonal: Rectangle {
             x: MobileView.safe-left + root.nav-width; y: MobileView.safe-top;
@@ -317,6 +318,7 @@ export component MobileFrame inherits Rectangle {
             x: header.x; y: protection-lock.y + protection-lock.height + (protection-lock.visible ? 8px : 0px);
             width: header.width; height: self.visible ? update-content.preferred-height : 0px;
             background: Theme.surface; border-width: 1px; border-color: Theme.line; border-radius: 12px;
+            animate background, border-color { duration: Motion.appearance; enabled: Motion.active; }
             update-content := VerticalLayout {
                 padding: 10px; spacing: 6px;
                 HorizontalLayout { spacing: 8px; cross-axis-alignment: center;
@@ -356,8 +358,14 @@ export component MobileFrame inherits Rectangle {
                         height: parent.height - (root.reserve-notice ? notice-panel.height + 24px : 0px);
                     }
                 }
-                if root.pane: Rectangle { width: 344px;
-                    VerticalLayout { spacing: MobileTypography.gap;
+                if root.pane: Rectangle {
+                    width: 344px; clip: true;
+                    pane-entrance := Entrance { revision: MobileView.detail; enabled: Motion.layout-active; }
+                    opacity: pane-entrance.progress;
+                    VerticalLayout {
+                        x: (1 - pane-entrance.progress) * 16px;
+                        width: parent.width; height: parent.height;
+                        spacing: MobileTypography.gap;
                         HorizontalLayout { spacing: MobileTypography.small-gap; cross-axis-alignment: center;
                             MHeading { text: root.detail-title; }
                             MButton { geometry-key: MobileView.detail == 5 ? "connection-detail-back" : ""; text: @tr("关闭"); width: max(64px, MobileTypography.font-size(15) * 2 + 16px); horizontal-stretch: 0; clicked => { MobileView.back(); } }

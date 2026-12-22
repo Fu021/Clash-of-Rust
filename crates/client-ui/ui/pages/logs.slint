@@ -1,4 +1,4 @@
-import { PageSurface } from "../components/motion.slint";
+import { Motion, PageSurface } from "../components/motion.slint";
 import { PageTurn } from "../components/page-turn.slint";
 import { Theme } from "../theme/palette.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
@@ -18,7 +18,8 @@ component LogRow inherits Rectangle {
     changed original => { keys.clear-focus(); }
     GeometryTarget { key: "log:" + root.entry.message; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
     height: max(34px, Theme.detail-size * 1.6 + 12px);
-    background: row-area.has-hover ? Theme.inset : root.entry.tone == 3 ? Theme.danger-wash : root.entry.tone == 2 ? Theme.warning-wash : transparent;
+    background: row-area.pressed ? Theme.accent-wash : row-area.has-hover ? Theme.inset : root.entry.tone == 3 ? Theme.danger-wash : root.entry.tone == 2 ? Theme.warning-wash : transparent;
+    animate background { duration: Motion.fast; enabled: Motion.active; }
     accessible-role: button;
     accessible-label: root.entry.message;
     accessible-action-default => { if root.current && UiData.modal == 0 { UiActions.dispatch(Intent.log-detail, root.original, ""); } }

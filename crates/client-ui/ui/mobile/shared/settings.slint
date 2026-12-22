@@ -27,7 +27,7 @@ component AppearanceAccentButton inherits MButton {
     text: ""; quiet: true; selected: Theme.accent-index == root.index;
     geometry-key: "appearance-accent:" + root.index;
     accessible-role: button; accessible-label: AccentPalette.accent-names[root.index];
-    CircleSwatch { x: (parent.width - 20px) / 2; y: (parent.height - 20px) / 2; width: 20px; height: 20px;
+    CircleSwatch { x: (parent.width - 20px) / 2; y: (parent.height - 20px) / 2 + root.press-offset; width: 20px; height: 20px;
         swatch: Theme.dark ? AccentPalette.dark-colors[root.index] : AccentPalette.accent-colors[root.index];
     }
     clicked => { Theme.accent-index = root.index; MobileActions.request(MobileIntent.accent, "" + root.index, ""); }

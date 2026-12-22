@@ -1,5 +1,6 @@
 import { OverviewItem } from "../models.slint";
 import { Theme } from "../theme/palette.slint";
+import { Motion } from "motion.slint";
 import { HomeSection, HomeSectionHeader } from "home-section.slint";
 import { Label, Caption, Paragraph, ActionButton, Divider } from "controls.slint";
 
@@ -42,7 +43,10 @@ component ServiceCell inherits HomeSection {
     background: Theme.inset;
     HorizontalLayout {
         spacing: 6px; cross-axis-alignment: center;
-        Rectangle { width: 7px; height: 7px; border-radius: 4px; background: OverviewTone.color(root.item.tone); }
+        Rectangle {
+            width: 7px; height: 7px; border-radius: 4px; background: OverviewTone.color(root.item.tone);
+            animate background { duration: Motion.control; enabled: Motion.active; }
+        }
         Label { text: root.item.title; font-size: root.body-size; font-weight: 600; }
         if Theme.text-scale <= 1.25: Label {
             text: root.item.value; color: root.item.delay != "" ? Theme.tone-color(root.item.delay-tone) : OverviewTone.color(root.item.tone);
@@ -78,7 +82,8 @@ export component NetworkInfo inherits HomeSection {
             Image {
                 source: root.hidden ? @image-url("../icons/eye-off.svg") : @image-url("../icons/eye.svg");
                 colorize: root.hidden ? Theme.accent : Theme.secondary;
-                width: 20px; height: 20px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                animate colorize { duration: Motion.fast; enabled: Motion.active; }
+                width: 20px; height: 20px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + parent.press-offset;
             }
             clicked => { root.privacy-requested(); }
         }
@@ -89,7 +94,8 @@ export component NetworkInfo inherits HomeSection {
             accessible-label: root.busy ? @tr("网络检测中") : @tr("重新检测网络");
             Image {
                 source: @image-url("../icons/refresh.svg"); colorize: Theme.secondary;
-                width: 20px; height: 20px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                animate colorize { duration: Motion.fast; enabled: Motion.active; }
+                width: 20px; height: 20px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + parent.press-offset;
             }
             clicked => { root.refresh-requested(); }
         }

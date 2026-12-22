@@ -1,4 +1,5 @@
 import { Theme, AccentPalette } from "../theme/palette.slint";
+import { Motion } from "motion.slint";
 import { Label, Caption, ActionButton, CircleSwatch } from "controls.slint";
 
 export component ChoiceBar inherits Rectangle {
@@ -8,17 +9,37 @@ export component ChoiceBar inherits Rectangle {
     in property <bool> enabled: true;
     in property <length> available-width: 220px;
     callback chosen(int);
+    property <bool> has-selection: root.selected >= 0 && root.selected < root.options.length;
+    property <float> indicator: max(0, root.selected);
+    animate indicator { duration: Motion.control; easing: ease-out; enabled: Motion.layout-active && root.has-selection; }
+    property <length> slot-width: max(0px, (root.available-width - 6px - 2px * max(0, root.options.length - 1)) / max(1, root.options.length));
     width: root.available-width;
     height: Theme.control-height;
     border-radius: 8px;
     background: Theme.inset;
+    animate background { duration: Motion.appearance; enabled: Motion.active; }
+    if root.has-selection: Rectangle {
+        x: 3px + root.indicator * (root.slot-width + 2px);
+        y: 3px;
+        width: root.slot-width;
+        height: parent.height - 6px;
+        border-radius: 7px;
+        border-width: 1px;
+        border-color: Theme.accent;
+        background: Theme.accent-wash;
+        opacity: root.enabled ? 1 : 0.5;
+        animate background, border-color, opacity { duration: Motion.fast; enabled: Motion.active; }
+    }
     HorizontalLayout {
         padding: 3px; spacing: 2px;
         for option[index] in root.options: ActionButton {
-            width: max(0px, (root.available-width - 6px - 2px * max(0, root.options.length - 1)) / max(1, root.options.length));
+            width: root.slot-width;
             height: parent.height - 6px;
             text: option; quiet: true; compact: true;
-            selected: root.selected == index; enabled: root.enabled;
+            selected: root.selected == index;
+            background: root.selected == index ? transparent : self.pressed ? Theme.accent-wash : self.enabled && self.has-hover ? Theme.surface.with-alpha(0.55) : transparent;
+            border-color: root.selected == index ? transparent : self.pressed ? Theme.accent : transparent;
+            enabled: root.enabled;
             geometry-key: root.geometry-prefix == "" ? "button:" + option : root.geometry-prefix + ":" + index;
             clicked => { root.chosen(index); }
         }
@@ -32,7 +53,11 @@ export component ToolHeading inherits HorizontalLayout {
     Rectangle {
         width: 34px; height: 34px; border-radius: 10px;
         background: Theme.inset;
-        Image { x: 8px; y: 8px; width: 18px; height: 18px; source: root.icon; colorize: Theme.secondary; }
+        animate background { duration: Motion.appearance; enabled: Motion.active; }
+        Image {
+            x: 8px; y: 8px; width: 18px; height: 18px; source: root.icon; colorize: Theme.secondary;
+            animate colorize { duration: Motion.appearance; enabled: Motion.active; }
+        }
     }
     Label { text: root.title; font-weight: 600; }
     @children
@@ -48,7 +73,7 @@ export component AccentSwatches inherits HorizontalLayout {
         selected: root.selected == index;
         accessible-role: button; accessible-label: AccentPalette.accent-names[index];
         CircleSwatch {
-            x: (parent.width - 18px) / 2; y: (parent.height - 18px) / 2;
+            x: (parent.width - 18px) / 2; y: (parent.height - 18px) / 2 + parent.press-offset;
             width: 18px; height: 18px;
             swatch: Theme.dark ? AccentPalette.dark-colors[index] : AccentPalette.accent-colors[index];
         }
@@ -59,6 +84,7 @@ export component AccentSwatches inherits HorizontalLayout {
 export component InsetResult inherits Rectangle {
     height: content.preferred-height;
     background: Theme.inset; border-radius: 8px;
+    animate background { duration: Motion.appearance; enabled: Motion.active; }
     content := VerticalLayout {
         padding: 12px; spacing: 6px;
         @children
@@ -73,8 +99,9 @@ export component SummaryMetric inherits Rectangle {
     callback clicked();
     min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
     height: content.preferred-height;
-    background: root.selected ? Theme.accent-wash : area.has-hover ? Theme.inset : transparent;
+    background: root.selected || area.pressed ? Theme.accent-wash : area.has-hover ? Theme.inset : transparent;
     border-radius: 8px;
+    animate background { duration: Motion.fast; enabled: Motion.active; }
     accessible-role: button; accessible-label: root.title + " " + root.value;
     accessible-action-default => { root.clicked(); }
     content := VerticalLayout {

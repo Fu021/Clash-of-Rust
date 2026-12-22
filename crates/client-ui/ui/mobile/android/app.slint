@@ -1,4 +1,5 @@
 import { MobileData, MobileView, MobileActions, MobileIntent } from "../shared/state.slint";
+import { Motion, PageSurface } from "../../components/motion.slint";
 import { AndroidData } from "state.slint";
 import { MobileFrame } from "../shared/frame.slint";
 import { MScroll } from "../shared/controls.slint";
@@ -64,14 +65,17 @@ export component AndroidSurface inherits MobileFrame {
     if root.standalone-detail && root.policies-visible: AndroidApplicationPolicies { }
     if MobileView.page == 10: MobileTools { protection-retry: AndroidData.protection-retry; }
     if YamlDocument.mode > 0: YamlDocumentPanel { compact: true; }
-    if root.theme-manager-visible: MScroll {
-        ThemeManager {
-            mobile: true; bottom-nav: root.narrow;
-            enabled: !MobileData.working && !AndroidData.update-busy;
-            choose(index) => { MobileActions.request(MobileIntent.theme-choice, "" + index, ""); }
-            import-pack => { MobileActions.request(MobileIntent.import-theme, "", ""); }
-            remove-pack => { MobileActions.request(MobileIntent.remove-theme, "", ""); }
-            export-prompt => { MobileActions.request(MobileIntent.export-theme-prompt, "", ""); }
+    if root.theme-manager-visible: PageSurface {
+        motion-enabled: Motion.layout-active;
+        MScroll {
+            ThemeManager {
+                mobile: true; bottom-nav: root.narrow;
+                enabled: !MobileData.working && !AndroidData.update-busy;
+                choose(index) => { MobileActions.request(MobileIntent.theme-choice, "" + index, ""); }
+                import-pack => { MobileActions.request(MobileIntent.import-theme, "", ""); }
+                remove-pack => { MobileActions.request(MobileIntent.remove-theme, "", ""); }
+                export-prompt => { MobileActions.request(MobileIntent.export-theme-prompt, "", ""); }
+            }
         }
     }
 }

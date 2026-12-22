@@ -81,6 +81,50 @@ export component Disclosure inherits Rectangle {
     if !root.expanded && presence.mounted: TouchArea { }
 }
 
+// Smoothly scroll a Flickable to a target offset without leaving an idle clock.
+// Any external scroll change (such as wheel or drag) cancels the animation.
+export component SmoothScroll {
+    in property <length> bottom;
+    in-out property <length> scroll-y;
+    property <bool> animating;
+    property <length> from-y;
+    property <length> to-y;
+    property <length> expected-y;
+    property <float> progress: root.animating ? 1 : 0;
+    animate progress { duration: Motion.reveal; easing: ease-out; enabled: root.animating && Motion.layout-active; }
+
+    public function scroll-to(offset: length) {
+        let target = clamp(offset, root.bottom, 0px);
+        if !Motion.layout-active || abs(root.scroll-y - target) <= 1px {
+            root.animating = false;
+            root.scroll-y = target;
+            return;
+        }
+        root.animating = false;
+        root.from-y = root.scroll-y;
+        root.to-y = target;
+        root.expected-y = root.scroll-y;
+        root.animating = true;
+    }
+
+    changed scroll-y => {
+        if root.animating && abs(root.scroll-y - root.expected-y) > 1px {
+            root.animating = false;
+        }
+    }
+
+    changed progress => {
+        if root.animating {
+            let next = clamp(root.from-y + (root.to-y - root.from-y) * root.progress, root.bottom, 0px);
+            root.expected-y = next;
+            root.scroll-y = next;
+            if root.progress >= 1 {
+                root.animating = false;
+            }
+        }
+    }
+}
+
 export component ProgressTrack inherits Rectangle {
     in property <float> value;
     in property <bool> indeterminate;

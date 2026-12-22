@@ -3,7 +3,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/palette.slint";
 import { ActionButton, Field, Caption, Panel, Toggle } from "controls.slint";
 import { GeometryTarget } from "geometry.slint";
-import { Entrance, Motion, PageSurface } from "motion.slint";
+import { Disclosure, Motion, PageSurface, Presence } from "motion.slint";
 
 export struct YamlHighlight { prefix: string, tone: int }
 
@@ -462,57 +462,60 @@ export component YamlDocumentPanel inherits PageSurface {
                 }
             }
             Rectangle { height: 1px; background: Theme.subtle-line; }
-            if YamlDocument.mode == 1 && root.editable && YamlDocument.templates-open: VerticalLayout {
-                Rectangle {
-                    height: template-row.preferred-height + 8px;
-                    background: Theme.inset;
-                    clip: true;
-                    Flickable {
-                        width: parent.width;
-                        height: parent.height;
-                        content-width: max(self.width, template-row.preferred-width + Theme.content-gap * 2);
-                        content-height: parent.height;
-                        template-row := HorizontalLayout {
-                            x: Theme.content-gap;
-                            y: 4px;
-                            width: self.preferred-width;
-                            height: self.preferred-height;
-                            spacing: 4px;
-                            cross-axis-alignment: center;
-                            ActionButton {
-                                text: @tr("排除网段"); geometry-key: "yaml-tpl-route-exclude";
-                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
-                                clicked => { YamlDocument.insert-template("route-exclude"); YamlDocument.templates-open = false; }
-                            }
-                            ActionButton {
-                                text: @tr("规则集"); geometry-key: "yaml-tpl-rule-set";
-                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
-                                clicked => { YamlDocument.insert-template("rule-set"); YamlDocument.templates-open = false; }
-                            }
-                            ActionButton {
-                                text: "Hosts"; geometry-key: "yaml-tpl-hosts";
-                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
-                                clicked => { YamlDocument.insert-template("hosts"); YamlDocument.templates-open = false; }
-                            }
-                            ActionButton {
-                                text: @tr("DNS 分流"); geometry-key: "yaml-tpl-dns";
-                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
-                                clicked => { YamlDocument.insert-template("dns"); YamlDocument.templates-open = false; }
-                            }
-                            ActionButton {
-                                text: @tr("自建节点"); geometry-key: "yaml-tpl-proxy";
-                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
-                                clicked => { YamlDocument.insert-template("proxy"); YamlDocument.templates-open = false; }
-                            }
-                            ActionButton {
-                                text: @tr("TUN / 嗅探"); geometry-key: "yaml-tpl-tun-sniffer";
-                                compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
-                                clicked => { YamlDocument.insert-template("tun-sniffer"); YamlDocument.templates-open = false; }
+            templates-disclosure := Disclosure {
+                expanded: YamlDocument.mode == 1 && root.editable && YamlDocument.templates-open;
+                if templates-disclosure.mounted: VerticalLayout {
+                    Rectangle {
+                        height: template-row.preferred-height + 8px;
+                        background: Theme.inset;
+                        clip: true;
+                        Flickable {
+                            width: parent.width;
+                            height: parent.height;
+                            content-width: max(self.width, template-row.preferred-width + Theme.content-gap * 2);
+                            content-height: parent.height;
+                            template-row := HorizontalLayout {
+                                x: Theme.content-gap;
+                                y: 4px;
+                                width: self.preferred-width;
+                                height: self.preferred-height;
+                                spacing: 4px;
+                                cross-axis-alignment: center;
+                                ActionButton {
+                                    text: @tr("排除网段"); geometry-key: "yaml-tpl-route-exclude";
+                                    compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                    clicked => { YamlDocument.insert-template("route-exclude"); YamlDocument.templates-open = false; }
+                                }
+                                ActionButton {
+                                    text: @tr("规则集"); geometry-key: "yaml-tpl-rule-set";
+                                    compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                    clicked => { YamlDocument.insert-template("rule-set"); YamlDocument.templates-open = false; }
+                                }
+                                ActionButton {
+                                    text: "Hosts"; geometry-key: "yaml-tpl-hosts";
+                                    compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                    clicked => { YamlDocument.insert-template("hosts"); YamlDocument.templates-open = false; }
+                                }
+                                ActionButton {
+                                    text: @tr("DNS 分流"); geometry-key: "yaml-tpl-dns";
+                                    compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                    clicked => { YamlDocument.insert-template("dns"); YamlDocument.templates-open = false; }
+                                }
+                                ActionButton {
+                                    text: @tr("自建节点"); geometry-key: "yaml-tpl-proxy";
+                                    compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                    clicked => { YamlDocument.insert-template("proxy"); YamlDocument.templates-open = false; }
+                                }
+                                ActionButton {
+                                    text: @tr("TUN / 嗅探"); geometry-key: "yaml-tpl-tun-sniffer";
+                                    compact: true; quiet: true; touch-height: root.touch-height; focus-on-click: false;
+                                    clicked => { YamlDocument.insert-template("tun-sniffer"); YamlDocument.templates-open = false; }
+                                }
                             }
                         }
                     }
+                    Rectangle { height: 1px; background: Theme.subtle-line; }
                 }
-                Rectangle { height: 1px; background: Theme.subtle-line; }
             }
           editor-viewport := Rectangle {
           clip: true; vertical-stretch: 1; min-height: 0px;
@@ -608,10 +611,10 @@ export component YamlDocumentPanel inherits PageSurface {
                 }
             }
           }
-          if root.search-open: Panel {
-              entrance := Entrance { enabled: Motion.layout-active; }
-              x: max(0px, parent.width - self.width - 6px); y: 6px - (1 - entrance.progress) * 4px;
-              opacity: entrance.progress;
+          find-presence := Presence { open: root.search-open; motion-enabled: Motion.layout-active; }
+          if find-presence.mounted: Panel {
+              x: max(0px, parent.width - self.width - 6px); y: 6px - (1 - find-presence.progress) * 4px;
+              opacity: find-presence.progress;
               width: max(0px, min(396px, parent.width - 12px));
               height: find-bar.preferred-height + 12px;
               background: Theme.raised;

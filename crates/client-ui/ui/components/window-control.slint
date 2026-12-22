@@ -1,4 +1,5 @@
 import { ActionButton } from "controls.slint";
+import { Motion } from "motion.slint";
 import { Theme } from "../theme/palette.slint";
 
 export component WindowControl inherits ActionButton {
@@ -11,9 +12,10 @@ export component WindowControl inherits ActionButton {
     accessible-label: root.action == 0 ? @tr("最小化") : root.action == 1 ? (root.restored ? @tr("还原窗口") : @tr("最大化")) : @tr("关闭窗口");
     geometry-key: root.action == 0 ? "window-minimize" : root.action == 1 ? "window-maximize" : "window-close";
     Path {
-        x: 13px; y: 9px; width: 14px; height: 14px;
+        x: 13px; y: 9px + root.press-offset; width: 14px; height: 14px;
         viewbox-width: 16; viewbox-height: 16;
         stroke: Theme.chrome-detail;
+        animate stroke { duration: Motion.fast; enabled: Motion.active; }
         stroke-width: 1.3px;
         commands: root.action == 0 ? "M2 8H14"
             : root.action == 2 ? "M3 3L13 13 M13 3L3 13"

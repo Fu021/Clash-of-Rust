@@ -182,11 +182,12 @@ export component AppDialog inherits Rectangle {
                                     GeometryTarget { key: "accent:" + (row * 3 + column); bounds: [swatch.absolute-position.x, swatch.absolute-position.y, swatch.width, swatch.height]; }
                                     width: (dialog.width - Theme.dialog-padding * 2 - Theme.content-gap - Theme.page-gap * 2) / 3; height: 76px;
                                     border-radius: 8px; border-width: 1px;
-                                    border-color: root.selected-accent == row * 3 + column ? Theme.accent : Theme.line;
-                                    background: root.selected-accent == row * 3 + column ? Theme.accent-wash : Theme.surface;
+                                    border-color: root.selected-accent == row * 3 + column || swatch-area.pressed ? Theme.accent : Theme.line;
+                                    background: root.selected-accent == row * 3 + column || swatch-area.pressed ? Theme.accent-wash : swatch-area.has-hover ? Theme.inset : Theme.surface;
+                                    animate background, border-color { duration: Motion.fast; enabled: Motion.active; }
                                     CircleSwatch { x: 12px; y: (parent.height - self.height) / 2; width: 24px; height: 24px; swatch: AccentPalette.accent-colors[row * 3 + column]; }
                                     Label { x: 44px; height: parent.height; width: parent.width - 48px; text: AccentPalette.accent-names[row * 3 + column]; }
-                                    TouchArea { mouse-cursor: pointer; clicked => { root.selected-accent = row * 3 + column; } }
+                                    swatch-area := TouchArea { mouse-cursor: pointer; clicked => { root.selected-accent = row * 3 + column; } }
                                 }
                             }
                         }
