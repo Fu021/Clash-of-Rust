@@ -103,7 +103,7 @@ jobs:
           if [[ "$CAPTURE_SCREENSHOTS" == true ]]; then args+=(--screenshots); fi
           if [[ "$VERIFY_APPLICATION_RULES" == true ]]; then args+=(--verify-application-rules); fi
           python3 scripts/android.py application-preview --arch x64 --api '${{ matrix.api }}' --build android-preview-input "${args[@]}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         if: always()
         with:
           name: android-${{ matrix.android }}-compatibility
@@ -125,7 +125,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ needs.resolve.outputs.ci_run_id }}
         run: python3 scripts/compatibility.py record --suite android --run-id "$SOURCE_RUN"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         with:
           name: android-compatibility-attempt-${{ github.run_attempt }}
           path: target/compatibility

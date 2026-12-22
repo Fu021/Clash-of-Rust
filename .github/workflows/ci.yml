@@ -79,7 +79,7 @@ jobs:
         if: steps.scope.outputs.check == 'true'
         working-directory: website
         run: npm run test:browser
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         if: ${{ !cancelled() && steps.scope.outputs.check == 'true' }}
         with:
           name: website-browser-report
@@ -143,7 +143,7 @@ jobs:
       - name: Resolve updated source lockfiles
         if: inputs.refresh_dependencies
         run: python3 scripts/build_inputs.py refresh --directory target/dependency-updates
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         if: inputs.refresh_dependencies
         with:
           name: dependency-updates
@@ -161,7 +161,7 @@ jobs:
       - name: Prepare shared Android source downloads
         if: ${{ !inputs.refresh_dependencies }}
         run: python3 scripts/build_inputs.py share-go --directory target/shared-go
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         if: ${{ !inputs.refresh_dependencies }}
         with:
           name: android-shared-dependencies
@@ -169,7 +169,7 @@ jobs:
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         if: ${{ !inputs.refresh_dependencies }}
         with:
           name: dependency-snapshot
@@ -274,7 +274,7 @@ jobs:
           from android import prepare_maven_cache
           prepare_maven_cache()
       - name: Share Maven dependencies with all Android ABIs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/upload-artifact-retry
         with:
           name: android-maven-dependencies
           path: ${{ env.GRADLE_USER_HOME }}/caches/modules-2
@@ -490,7 +490,7 @@ jobs:
           python3 scripts/android.py emulator --arch x64
       - name: Export Android compilation for candidate validation
         run: python3 scripts/android.py export --arch ${{ matrix.arch }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         id: android_build
         with:
           name: build-android-${{ matrix.arch }}
@@ -514,7 +514,7 @@ jobs:
               int(os.environ['BUILD_ARTIFACT_ID']), os.environ['BUILD_ARTIFACT_DIGEST'])
           subprocess.run([sys.executable, 'scripts/android.py', 'package', '--arch', '${{ matrix.arch }}',
               '--run-id', '${{ github.run_id }}', '--check', '--build', 'ci-build'], check=True)
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         with:
           name: package-android-${{ matrix.arch }}
           path: |
@@ -523,7 +523,7 @@ jobs:
             dist/package-receipt.json
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         if: always()
         with:
           name: android-report-${{ matrix.arch }}
@@ -648,7 +648,7 @@ jobs:
           elif '${{ matrix.system }}' == 'linux':
               command = [sys.executable, 'scripts/linux_ci.py', 'ci']
           subprocess.run(command, check=True)
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         id: native_build
         with:
           name: build-${{ matrix.system }}-${{ matrix.arch }}
@@ -684,7 +684,7 @@ jobs:
               subprocess.run([sys.executable, 'scripts/test-release-package.py',
                   '--system', '${{ matrix.system }}', '--arch', '${{ matrix.arch }}',
                   '--build', 'ci-build', '--ci-run-id', '${{ github.run_id }}'], check=True)
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         if: runner.os == 'Linux'
         with:
           name: linux-tun-test-${{ matrix.arch }}
@@ -701,14 +701,14 @@ jobs:
           from linux_native_package import rpm_candidate
           install(['rpm', 'binutils'], timeout=300, no_recommends=True)
           rpm_candidate()
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         if: matrix.system == 'linux'
         with:
           name: linux-rpm-${{ matrix.arch }}
           path: dist/linux-rpm
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         with:
           name: package-${{ matrix.system }}-${{ matrix.arch }}
           path: |
@@ -731,7 +731,7 @@ jobs:
           import subprocess, sys
           subprocess.run([sys.executable, 'scripts/macos_ci.py', 'diagnostics', '--arch', '${{ matrix.arch }}'], check=True)
       - name: Preserve macOS results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/upload-artifact-retry
         if: always() && runner.os == 'macOS'
         with:
           name: macos-ci-report-${{ matrix.arch }}
@@ -739,7 +739,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: Preserve Windows test results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/upload-artifact-retry
         if: always() && runner.os == 'Windows' && (needs.inputs.outputs.extended_tests == 'true' || needs.inputs.outputs.update_tests == 'true' || needs.inputs.outputs.desktop_ui_tests == 'true')
         with:
           name: windows-ci-report-${{ matrix.arch }}
@@ -750,7 +750,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
       - name: Preserve local proxy throughput measurements
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/upload-artifact-retry
         if: always() && needs.inputs.outputs.proxy_benchmark == 'true'
         with:
           name: proxy-benchmark-${{ matrix.system }}-${{ matrix.arch }}
@@ -758,7 +758,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
       - name: Preserve Linux package diagnostics
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/upload-artifact-retry
         if: always() && runner.os == 'Linux' && hashFiles('target/linux-report/**') != ''
         with:
           name: linux-package-report-${{ matrix.arch }}
@@ -787,7 +787,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PYTHONDONTWRITEBYTECODE: '1'
         run: python3 scripts/build_inputs.py audit --directory target/dependency-audit
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         with:
           name: dependency-audit
           path: target/dependency-audit

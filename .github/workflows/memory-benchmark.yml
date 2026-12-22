@@ -133,19 +133,19 @@ jobs:
           sys.path.insert(0, 'scripts')
           from action_cache import allow_completed_compiler_cache
           allow_completed_compiler_cache('source')
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         with:
           name: memory-inputs-${{ steps.prepare.outputs.digest }}
           path: dist/inputs
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         with:
           name: memory-seed-${{ steps.prepare.outputs.digest }}
           path: dist/seed
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         if: failure()
         with:
           name: memory-prepare-diagnostics-${{ github.run_attempt }}
@@ -192,13 +192,13 @@ jobs:
           dbus-run-session -- xvfb-run -a --server-args="-screen 0 1280x900x24 +extension GLX +render -noreset"
           python3 scripts/run-memory-benchmark.py --stage measure --inputs dist/inputs
           --shard "$SHARD" --digest "$INPUT_DIGEST" --output dist/scene
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         with:
           name: memory-scene-${{ needs.prepare.outputs.digest }}-${{ matrix.shard }}
           path: dist/scene
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         if: failure()
         with:
           name: memory-measure-diagnostics-${{ matrix.shard }}-${{ github.run_attempt }}
@@ -230,7 +230,7 @@ jobs:
         env:
           INPUT_DIGEST: ${{ needs.prepare.outputs.digest }}
         run: python3 scripts/run-memory-benchmark.py --stage merge --digest "$INPUT_DIGEST" --shards dist/shards --output dist/memory
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload-artifact-retry
         with:
           name: memory-results-${{ github.run_id }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: dist/memory

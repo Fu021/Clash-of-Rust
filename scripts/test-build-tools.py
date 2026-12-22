@@ -3787,6 +3787,19 @@ class BuildTests(unittest.TestCase):
                 with self.subTest(action=path.parent.name, property=entry[1]):
                     self.assertIn(entry[1], supported)
 
+    def test_artifact_uploads_use_retry_wrapper_with_wait_and_outputs(self):
+        action = (build.ROOT/'.github/actions/upload-artifact-retry/action.yml').read_text()
+        self.assertIn("default: '60'", action)
+        self.assertEqual(action.count('uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'), 3)
+        self.assertEqual(action.count('sleep "$RETRY_DELAY"'), 2)
+        self.assertEqual(action.count('overwrite: true'), 2)
+        for output in ('artifact-id', 'artifact-url', 'artifact-digest'):
+            self.assertIn(f'  {output}:\n', action)
+        for workflow in sorted((build.ROOT/'.github/workflows').glob('*.yml')):
+            text = workflow.read_text()
+            with self.subTest(workflow=workflow.name):
+                self.assertNotIn('uses: actions/upload-artifact@', text)
+
     def test_windows_crash_readiness_allows_native_suite_startup_budget(self):
         ready = MagicMock()
         ready.is_file.side_effect = [False, False, True]
