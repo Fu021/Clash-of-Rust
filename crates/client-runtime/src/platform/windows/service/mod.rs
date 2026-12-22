@@ -1,6 +1,6 @@
 //! A demand-start Windows service owns only a fixed, verified mihomo core.
 //! The GUI and its bridge retain the user's ordinary token across every launch.
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
     io::{BufRead, Read, Write},
