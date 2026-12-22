@@ -30,6 +30,7 @@ pub(super) enum Action {
     DelayInterval(u32),
     SubscriptionInterval(u32),
     UpdateInterval(u32),
+    MihomoUpdateInterval(u32),
     OxidepathUpdateInterval(u32),
     NodeSort(NodeSort),
     GroupPagination(bool),
@@ -108,6 +109,7 @@ pub(super) struct Reply {
     pub(super) notice: Result<String, String>,
     pub(super) running: bool,
     pub(super) geo_status: String,
+    pub(super) mihomo_status: clash_client_core::mihomo_core::MihomoStatus,
     pub(super) autostart: bool,
     pub(super) protection_changed: bool,
     pub(super) tray_nodes: Option<Option<tray::Nodes>>,
@@ -459,6 +461,14 @@ pub(super) async fn execute(
                 engine.save_settings(settings).await?;
                 Ok(messages::action_update_interval_saved(language).into())
             }
+            Action::MihomoUpdateInterval(minutes) => {
+                let settings = Settings {
+                    mihomo_update_interval_minutes: minutes,
+                    ..engine.settings.clone()
+                };
+                engine.save_settings(settings).await?;
+                Ok(messages::action_mihomo_interval_saved(language).into())
+            }
             Action::OxidepathUpdateInterval(minutes) => {
                 let settings = Settings {
                     oxidepath_update_interval_minutes: minutes,
@@ -613,6 +623,7 @@ pub(super) async fn execute(
         notice,
         running: engine.running(),
         geo_status: engine.geo_manifest.display_status(),
+        mihomo_status: engine.mihomo_status(),
         autostart: platform::autostart_enabled().unwrap_or(false),
         protection_changed,
     }
@@ -663,6 +674,7 @@ mod synchronization_tests {
             Action::DelayInterval(30),
             Action::SubscriptionInterval(360),
             Action::UpdateInterval(360),
+            Action::MihomoUpdateInterval(360),
             Action::Mode("rule".into()),
             Action::ProxyMode(ProxyMode::Tun),
             Action::Select("GLOBAL".into(), "DIRECT".into()),

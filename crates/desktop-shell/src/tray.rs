@@ -7,7 +7,7 @@ use std::{
 use tokio::sync::{Mutex, mpsc as async_channel, watch};
 use tray_icon::{
     Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent,
-    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, Submenu},
+    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu},
 };
 mod startup_diagnostics;
 
@@ -304,7 +304,6 @@ struct Checks {
     show: MenuItem,
     routing_mode: Submenu,
     modes: [(CheckMenuItem, &'static str); 3],
-    proxy_mode: Submenu,
     system_proxy: CheckMenuItem,
     tun: CheckMenuItem,
     off: CheckMenuItem,
@@ -331,8 +330,6 @@ impl Checks {
             ]) {
                 item.set_text(text);
             }
-            self.proxy_mode
-                .set_text(messages::tray_proxy_mode(language));
             self.system_proxy
                 .set_text(messages::tray_system_proxy(language));
             self.tun.set_text(messages::tray_tun(language));
@@ -568,6 +565,13 @@ fn create_native(
     let show = MenuItem::new(messages::tray_show(language), true, None);
     menu.append(&show)?;
     commands.push((show.id().clone(), Command::Show));
+    menu.append(&PredefinedMenuItem::separator())?;
+    let system_proxy =
+        CheckMenuItem::new(messages::tray_system_proxy(language), false, false, None);
+    let tun = CheckMenuItem::new(messages::tray_tun(language), false, false, None);
+    let off = CheckMenuItem::new(messages::tray_off(language), true, true, None);
+    menu.append_items(&[&system_proxy, &tun, &off])?;
+    menu.append(&PredefinedMenuItem::separator())?;
     let modes = Submenu::new(messages::tray_mode(language), true);
     let rule = CheckMenuItem::new(messages::tray_rule(language), false, false, None);
     let global = CheckMenuItem::new(messages::tray_global(language), false, false, None);
@@ -581,13 +585,6 @@ fn create_native(
         commands.push((item.id().clone(), command));
     }
     menu.append(&modes)?;
-    let proxy_modes = Submenu::new(messages::tray_proxy_mode(language), true);
-    let system_proxy =
-        CheckMenuItem::new(messages::tray_system_proxy(language), false, false, None);
-    let tun = CheckMenuItem::new(messages::tray_tun(language), false, false, None);
-    let off = CheckMenuItem::new(messages::tray_off(language), true, true, None);
-    proxy_modes.append_items(&[&system_proxy, &tun, &off])?;
-    menu.append(&proxy_modes)?;
     let nodes = Submenu::new(messages::tray_nodes(language), true);
     let refresh = MenuItem::new(messages::tray_load_nodes(language), true, None);
     nodes.append(&refresh)?;
@@ -606,7 +603,6 @@ fn create_native(
         show,
         routing_mode: modes,
         modes: [(rule, "rule"), (global, "global"), (direct, "direct")],
-        proxy_mode: proxy_modes,
         system_proxy,
         tun,
         off,

@@ -12,7 +12,7 @@ mod dns;
 fn launch() -> anyhow::Result<()> {
     use anyhow::{Context, ensure};
     use std::{os::unix::process::CommandExt, path::Path, process::Command};
-    use trusted::{CORE, LAUNCHER, NETWORK_CAPABILITIES, installed_resources, open_at};
+    use trusted::{LAUNCHER, NETWORK_CAPABILITIES, open_active_core};
 
     ensure!(
         // SAFETY: geteuid takes no pointers and only reads this process's credentials.
@@ -23,8 +23,7 @@ fn launch() -> anyhow::Result<()> {
         std::env::current_exe()? == Path::new(LAUNCHER),
         "请使用 DEB 安装的内核启动器"
     );
-    let resources = installed_resources()?;
-    let core = open_at(&resources, c"mihomo", CORE, false)?;
+    let (core, core_path) = open_active_core()?;
     let status = std::fs::read_to_string("/proc/self/status")?;
     let permitted = status
         .lines()
@@ -112,7 +111,7 @@ fn launch() -> anyhow::Result<()> {
     }
     // Keep user-supplied executables and loader settings out of the privileged
     // core's subprocess chain. Only execute the fixed, root-owned mihomo.
-    let error = Command::new(CORE)
+    let error = Command::new(core_path)
         .args(std::env::args_os().skip(1))
         .env_clear()
         .env(

@@ -93,14 +93,14 @@ cor claude watch</pre>
 cor config set theme_mode dark
 cor config set subscription_update_interval_minutes 720
 cor config set update_check_interval_minutes 0</pre>
-      <p>Subscription and update intervals use minutes: 0 disables, new profiles default to 60 (existing settings stay intact), maximum 10080. A pure CLI backend does not add an automatic software-check task. If desktop GPU rendering fails, run <code>cor config set hardware_acceleration false</code> to turn it off. <code>cor help config set</code> lists writable fields; shared validation still applies.</p>
+      <p>Subscription, software and desktop Mihomo core check intervals use minutes: 0 disables, maximum 10080 (<code>mihomo_update_interval_minutes</code> defaults to 0; new profiles default to 60 for subscriptions and app updates while existing settings stay intact). A pure CLI backend does not add an automatic software-check task. If desktop GPU rendering fails, run <code>cor config set hardware_acceleration false</code> to turn it off; appearance and DNS preferences such as <code>appearance_style</code>, <code>theme_pack_disabled</code> and <code>fake_ip_exclusions</code> are also writable. <code>cor help config set</code> lists writable fields; shared validation still applies.</p>
       <pre class="term" aria-label="Validate and export the effective configuration">cor config check
 cor config effective --output effective.yaml</pre>
       <p><code>check</code> validates the merged configuration. <code>effective</code> exports runtime YAML with overrides included and credentials redacted by default. The original profile stays intact. Sensitive values require an explicit <code>--show-secrets</code>.</p>
       <pre class="term" aria-label="Edit the global YAML override">cor config override edit
 cor config override check ./merge.yaml
 cor config override apply ./merge.yaml --state on</pre>
-      <p>Run <code>edit</code> in an interactive terminal to open the <a href="tui.html#yaml-override">multiline editor</a>. Scripts can use <code>check</code> to validate a file and <code>apply</code> to save it. Both accept <code>-</code> for stdin. Running <code>apply --state off</code> alone disables the override and keeps its text. <code>cor guide</code> prints the website guide address in the current language.</p>
+      <p>Run <code>edit</code> in an interactive terminal to open the <a href="tui.html#yaml-override">multiline editor</a> supporting rule providers, <code>hosts</code>, safe <code>dns</code> options, custom proxies/groups, <code>proxy-providers</code>, <code>sniffer</code>, <code>tun.mtu</code>/<code>tun.stack</code> and excluded CIDRs. Scripts can use <code>check</code> to validate a file and <code>apply</code> to save it. Both accept <code>-</code> for stdin. Running <code>apply --state off</code> alone disables the override and keeps its text. <code>cor guide</code> prints the website guide address in the current language.</p>
       <p>The same account shares GUI data by default. <code>--data-dir</code> and <code>--resources</code> choose separate data and resources; keep them for queries, updates and diagnostics. Linux root can select a user with <code>--user</code>; this does not make TUN a user-isolated network.</p>
     </section>
     <section id="updates">
@@ -130,6 +130,9 @@ cor --jsonl status --watch</pre>
       <p>The JSON envelope has <code>schema</code>, <code>command</code> and <code>data</code>. Results go to stdout; progress, authorization and errors go to stderr. Choose either <code>--json</code> or <code>--jsonl</code>, with the latter for continuous samples.</p>
       <div class="table-scroll"><table class="plain"><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody><tr><th>0</th><td>Success or a closed downstream pipe. Check report fields for actual availability.</td></tr><tr><th>1</th><td>Operation, validation or permission failure.</td></tr><tr><th>2</th><td>Invalid command or arguments.</td></tr><tr><th>3</th><td>Backend failed to start or is unreachable.</td></tr><tr><th>124</th><td>Request timeout.</td></tr><tr><th>130</th><td>Query interrupted.</td></tr></tbody></table></div>
       <p><code>completion bash</code>, <code>zsh</code>, <code>fish</code> and <code>powershell</code> print completion scripts. <code>--no-color</code> gives plain text. AI should read JSON and exit codes rather than guess screen coordinates.</p>
+      <pre class="term" aria-label="Print the built-in guide for AI Agents">cor agent guide
+cor agent guide --json</pre>
+      <p><code>cor agent guide</code> prints a concise handbook for AI Agents (localized Markdown, or wrapped with <code>--json</code>) covering read-only diagnosis, global overrides, credential redaction, GPU fallback recovery and the theme-pack prompt specification.</p>
     </section>
     <section id="diagnostics">
       <h2>Export diagnostics</h2>

@@ -473,6 +473,45 @@ impl App {
             set_hardware_acceleration,
             self.settings.hardware_acceleration
         );
+        set!(
+            get_mihomo_installed,
+            set_mihomo_installed,
+            self.mihomo_status.installed_version.is_some()
+        );
+        set!(
+            get_mihomo_checking,
+            set_mihomo_checking,
+            self.mihomo_checking
+        );
+        set!(
+            get_mihomo_updating,
+            set_mihomo_updating,
+            self.mihomo_updating
+        );
+        set!(
+            get_mihomo_update_available,
+            set_mihomo_update_available,
+            self.mihomo_available.is_some()
+        );
+        let mihomo_banner = if self.mihomo_updating {
+            match self.mihomo_available.as_ref() {
+                Some((_, latest)) => messages::mihomo_updating_version(language, &latest.tag),
+                None => messages::mihomo_updating(language).to_owned(),
+            }
+        } else if let Some((current, latest)) = self.mihomo_available.as_ref() {
+            messages::mihomo_update_available(language, current, &latest.tag)
+        } else {
+            String::new()
+        };
+        text!(get_mihomo_banner, set_mihomo_banner, mihomo_banner);
+        let mihomo_status = if self.mihomo_checking {
+            messages::mihomo_checking(language).to_owned()
+        } else if self.mihomo_updating {
+            messages::mihomo_updating(language).to_owned()
+        } else {
+            self.mihomo_status.display_status(language)
+        };
+        text!(get_mihomo_status, set_mihomo_status, mihomo_status);
         let oxidepath_preview = clash_client_core::config::oxidepath_preview_enabled(
             &self.settings,
             self.installation_root.as_deref(),
@@ -509,11 +548,41 @@ impl App {
             oxidepath_installed.is_some()
         );
         set!(
+            get_oxidepath_checking,
+            set_oxidepath_checking,
+            self.oxidepath_checking
+        );
+        set!(
             get_oxidepath_updating,
             set_oxidepath_updating,
             self.oxidepath_updating
         );
-        let oxidepath_status = if let Some(root) = self.installation_root.as_deref() {
+        set!(
+            get_oxidepath_update_available,
+            set_oxidepath_update_available,
+            self.oxidepath_available.is_some()
+        );
+        let oxidepath_banner = if self.oxidepath_updating {
+            match self.oxidepath_available.as_ref() {
+                Some((_, latest)) => messages::oxidepath_updating_version(language, &latest.tag),
+                None => messages::oxidepath_updating(language).to_owned(),
+            }
+        } else if let Some((current, latest)) = self.oxidepath_available.as_ref() {
+            match current {
+                Some(current) => {
+                    messages::oxidepath_update_available(language, current, &latest.tag)
+                }
+                None => messages::oxidepath_download_available(language, &latest.tag),
+            }
+        } else {
+            String::new()
+        };
+        text!(get_oxidepath_banner, set_oxidepath_banner, oxidepath_banner);
+        let oxidepath_status = if self.oxidepath_checking {
+            messages::oxidepath_checking(language).to_owned()
+        } else if self.oxidepath_updating {
+            messages::oxidepath_updating(language).to_owned()
+        } else if let Some(root) = self.installation_root.as_deref() {
             clash_client_core::oxidepath::status_text(root, language)
         } else {
             String::new()
@@ -678,6 +747,11 @@ impl App {
             get_update_interval,
             set_update_interval,
             &self.update_interval_input
+        );
+        text!(
+            get_mihomo_update_interval,
+            set_mihomo_update_interval,
+            &self.mihomo_update_interval_input
         );
         text!(
             get_oxidepath_update_interval,

@@ -109,8 +109,7 @@ pub(super) fn run() -> Result<()> {
         uid != 0 && unsafe { libc::geteuid() } == 0,
         "DNS 助手需要一次 TUN 授权"
     );
-    let resources = trusted::installed_resources()?;
-    let expected = trusted::open_at(&resources, c"mihomo", trusted::CORE, false)?;
+    let (expected, _) = trusted::open_active_core()?;
     let parent = unsafe { libc::getppid() };
     // Pin the process and its proc directory, then recheck the parent after all
     // reads. PID recycling or reparenting cannot substitute an unrelated caller.

@@ -182,6 +182,19 @@ fn legacy_message(message: &str, language: Language) -> Option<&'static str> {
         "路由排除不能覆盖 VPN 的 DNS 地址或产生超过 1024 条路由" => {
             messages::tun_vpn_limit(language)
         }
+        "Mihomo 自动更新间隔应为 0–10080 分钟，0 表示关闭" => {
+            "Mihomo auto-update interval must be 0–10080 minutes (0 disables it)"
+        }
+        "Mihomo 内核正在更新，请稍候" => "Mihomo core update is already in progress",
+        "当前平台不支持自动更新 Mihomo 内核" => {
+            "Automatic Mihomo core updates are not supported on this platform"
+        }
+        "尚未下载可同步的新版 Mihomo 内核" => {
+            "No downloaded Mihomo core update to sync"
+        }
+        "已取消内核同步管理员授权，原 TUN 内核保持不变" => {
+            "Administrator authorization was cancelled; the existing TUN core was kept"
+        }
         "全局覆写 YAML 格式错误" => "Invalid global override YAML",
         "覆写草稿不是普通文件" => "The override draft is not a regular file",
         "全局覆写不能超过 128 KiB" | "全局覆写不能超过 131072 字节" => {

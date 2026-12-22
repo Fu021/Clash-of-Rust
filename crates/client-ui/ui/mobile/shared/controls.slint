@@ -1,6 +1,6 @@
 import { AlertMark } from "../../components/warning.slint";
 import { Motion, Entrance, ProgressTrack, BusySpinner, CopyFeedback, NoticeCountdown } from "../../components/motion.slint";
-import { Chevron } from "../../components/controls.slint";
+import { Chevron, CircleSwatch } from "../../components/controls.slint";
 import { BrandIcon } from "../../components/brand.slint";
 import { GeometryTarget } from "../../components/geometry.slint";
 import { ScrollingInput } from "../../components/scrolling-input.slint";
@@ -211,9 +211,9 @@ export component MButton inherits Rectangle {
             fill: root.primary ? Theme.primary-ink : Theme.accent;
         }
     }
-    if root.show-swatch: Rectangle {
+    if root.show-swatch: CircleSwatch {
         x: 12px; y: (parent.height - 16px) / 2 + root.press-offset; width: 16px; height: 16px;
-        border-radius: 8px; background: root.swatch;
+        swatch: root.swatch;
     }
     label := MText { visible: !root.spinner; y: root.press-offset; width: parent.width - root.label-insets; x: root.show-swatch ? 32px : 6px; height: parent.height;
         text: root.text; horizontal-alignment: center;
@@ -336,7 +336,7 @@ export component MRow inherits Rectangle {
             MText { text: root.title; color: root.title-color; }
             if root.subtitle != "": MSmall { text: root.subtitle; wrap: word-wrap; }
         }
-        if root.show-swatch: Rectangle { width: 16px; height: 16px; horizontal-stretch: 0; border-radius: 8px; background: root.swatch; }
+        if root.show-swatch: CircleSwatch { width: 16px; height: 16px; horizontal-stretch: 0; swatch: root.swatch; }
         if root.value != "": MSmall {
             text: root.value; color: root.value-color;
             max-width: MobileTypography.font-size(14) * 6; horizontal-stretch: 0;
@@ -388,9 +388,24 @@ export component MSwitch inherits Rectangle {
     animate opacity { duration: Motion.control; enabled: Motion.active; }
     content := HorizontalLayout { spacing: MobileTypography.gap; cross-axis-alignment: center;
         if root.title != "" || root.subtitle != "": VerticalLayout { spacing: 6px; MText { text: root.title; wrap: word-wrap; } if root.subtitle != "": MSmall { text: root.subtitle; wrap: word-wrap; } }
-        Rectangle { width: 44px; height: 26px; horizontal-stretch: 0; border-radius: 13px; background: root.checked ? Theme.primary : Theme.muted;
-            animate background { duration: Motion.control; enabled: Motion.active; }
-            Rectangle { x: root.checked ? 21px : 3px; animate x { duration: Motion.control; easing: ease-out; enabled: Motion.active; } y: 3px; width: 20px; height: 20px; border-radius: 10px; background: #ffffff; }
+        Rectangle {
+            width: 44px; height: 26px; horizontal-stretch: 0;
+            property <color> track-color: root.checked ? Theme.primary : Theme.muted;
+            animate track-color { duration: Motion.control; enabled: Motion.active; }
+            Path {
+                width: parent.width; height: parent.height;
+                viewbox-width: 44; viewbox-height: 26;
+                fill: parent.track-color;
+                commands: "M 13 0 H 31 A 13 13 0 0 1 31 26 H 13 A 13 13 0 0 1 13 0 Z";
+            }
+            Path {
+                x: root.checked ? 21px : 3px;
+                animate x { duration: Motion.control; easing: ease-out; enabled: Motion.active; }
+                y: 3px; width: 20px; height: 20px;
+                viewbox-width: 20; viewbox-height: 20;
+                fill: #ffffff;
+                commands: "M 10 0 A 10 10 0 1 0 10 20 A 10 10 0 1 0 10 0 Z";
+            }
         }
     }
     switch-focus := FocusScope {

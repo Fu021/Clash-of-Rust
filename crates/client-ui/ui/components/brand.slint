@@ -44,23 +44,39 @@ export component ConnectionPower inherits Rectangle {
     in property <bool> enabled: true;
     in property <string> label;
     callback clicked();
+    property <color> fill-color: Theme.seasonal ? (root.connected ? Theme.pack-palette.primary-bottom : Theme.accent-wash)
+        : root.connected ? Theme.primary : Theme.surface;
+    property <color> ring-color: Theme.seasonal ? (keys.has-focus ? Theme.ink : root.connected ? Theme.trim : Theme.muted)
+        : keys.has-focus ? Theme.ink : root.connected ? Theme.primary : Theme.line;
+    animate fill-color, ring-color, opacity { duration: Motion.control; enabled: Motion.active; }
     width: 56px; height: 56px;
     horizontal-stretch: 0; vertical-stretch: 0;
-    border-radius: self.width / 2;
-    background: Theme.seasonal ? (root.connected ? Theme.pack-palette.primary-bottom : Theme.accent-wash)
-        : root.connected ? Theme.primary : Theme.surface;
-    border-width: Theme.seasonal ? 2px : 1px;
-    border-color: Theme.seasonal ? (keys.has-focus ? Theme.ink : root.connected ? Theme.trim : Theme.muted)
-        : keys.has-focus ? Theme.ink : root.connected ? Theme.primary : Theme.line;
     opacity: root.enabled ? 1 : 0.45;
-    drop-shadow-blur: root.connected ? 16px : 4px;
-    drop-shadow-offset-y: 3px;
-    drop-shadow-color: root.connected ? Theme.primary.transparentize(0.75) : #00000010;
-    animate background, opacity { duration: Motion.control; enabled: Motion.active; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     forward-focus: keys;
+    // Soft shadow sits inset under the anti-aliased vector circle so the
+    // software renderer's unsmoothed Rectangle corners stay completely hidden.
+    Rectangle {
+        x: 2px; y: 2px;
+        width: max(0px, parent.width - 4px); height: max(0px, parent.height - 4px);
+        border-radius: self.width / 2;
+        background: root.fill-color;
+        drop-shadow-blur: root.connected ? 16px : 4px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: root.connected ? Theme.primary.transparentize(0.75) : #00000010;
+    }
+    Path {
+        width: parent.width; height: parent.height;
+        viewbox-width: 56; viewbox-height: 56;
+        fill: root.fill-color;
+        stroke: root.ring-color;
+        stroke-width: Theme.seasonal ? 2px : 1px;
+        commands: Theme.seasonal
+            ? "M 28 1 A 27 27 0 1 0 28 55 A 27 27 0 1 0 28 1 Z"
+            : "M 28 0.5 A 27.5 27.5 0 1 0 28 55.5 A 27.5 27.5 0 1 0 28 0.5 Z";
+    }
     if Theme.seasonal: Path {
         x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
         viewbox-width: 52; viewbox-height: 52;
@@ -69,9 +85,12 @@ export component ConnectionPower inherits Rectangle {
         stroke: root.connected ? Theme.trim : Theme.muted; stroke-width: 1px;
         commands: "M25 1C35-1 43 5 47 11Q54 21 50 33C48 44 39 46 32 50C22 56 9 49 5 42Q-1 35 2 24C0 15 7 8 13 5Q19 1 25 1Z";
     }
-    if Theme.seasonal: Rectangle {
+    if Theme.seasonal: Path {
         x: parent.width * 0.15; y: self.x; width: parent.width - self.x * 2; height: self.width;
-        border-radius: self.width / 2; border-width: 1px; border-color: Theme.ink.with-alpha(0.49);
+        viewbox-width: 40; viewbox-height: 40;
+        stroke: Theme.ink.with-alpha(0.49);
+        stroke-width: 1px;
+        commands: "M 20 0.5 A 19.5 19.5 0 1 0 20 39.5 A 19.5 19.5 0 1 0 20 0.5 Z";
     }
     PowerGlyph {
         width: parent.width * 0.42; height: self.width;

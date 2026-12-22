@@ -10,6 +10,18 @@ macOS 内核程序和运行数据分别固定在 root 私有临时目录。数�
 
 Mihomo 路径限制仍是边界的一部分。特权启动清空继承环境，不设置 `SAFE_PATHS` 或 `SKIP_SAFE_PATH_CHECK`，固定工作与临时目录；上游语义见 [v1.19.35 的 `constant/path.go`](https://github.com/MetaCubeX/mihomo/blob/v1.19.35/constant/path.go)。这不是所有内核字段的允许列表，也不隔离已取得控制密钥的同用户进程或内核自身漏洞。
 
+### Mihomo 内核更新与特权同步边界
+
+桌面端支持从 `MetaCubeX/mihomo` 官方正式 Release 手动或按计划检查更新，发现新版本时在界面顶部提示条提供一键更新入口；下载阶段优先核验 GitHub `digest` 并回退至校验文件验证 SHA256，解压后复核可执行头（ELF/Mach-O/PE 64 位目标架构）。普通模式下原子落盘至用户数据目录 `<data_dir>/cores/mihomo/` 并直接热重启生效，支持一键恢复随包内置版本。
+
+若已启用或安装特权 TUN 服务，点击「立即更新」后采用先暂存、再管理员授权同步至受保护目录、最后原子提交用户目录的两阶段流程，不原地覆盖发行版打包路径或 macOS `.app` 包内容（避免破坏包校验与 `.app` 签名），授权取消或失败时保持原版本一致不分裂；首次授权开启 TUN 时也会自动同步用户目录中已更新的内核。后台定时任务仅检查新版本并展示顶部更新条，不主动弹出提权窗口。Android 端内核以 gomobile 静态绑定在 `mihomo.aar` 内且受 `targetSdk 36` W^X 约束，随 APK 版本更新。
+
+| 平台 | 受保护同步路径 | 校验与回退边界 |
+| --- | --- | --- |
+| Linux | `/var/lib/clash-of-rust/core/{mihomo, core.json}` | 通过 `pkexec` 提权安装；启动器沿固定路径逐级 `O_PATH \| O_NOFOLLOW` 核验 `root:root`、不可他写及 SHA256，不存在时回退 `/opt/clash-of-rust/resources/mihomo` |
+| macOS | `/Library/PrivilegedHelperTools/org.clashofrust.network.<uid>/resources/{mihomo, core.json}` | 管理员授权核验 SHA256 与 Mach-O 架构后原子替换并重启助手；`.app` 内置签名保持不变，恢复内置时仅回写包内副本 |
+| Windows | `%ProgramData%\ClashOfRust\service\{mihomo.exe, core.json}` | UAC 提权核验管理员身份、PE 架构与 SHA256，停服备份原子替换并在失败时回滚，完成后重启受保护服务 |
+
 ### Linux 原生调用
 
 安装路径校验使用描述符逐级打开 `/opt/clash-of-rust` 固定路径：目录以 `O_PATH | O_NOFOLLOW | O_CLOEXEC | O_DIRECTORY` 打开，不再要求目录读权限，同时保持 `fstat` 核验 `uid == 0`、不可写与目录类型；文件保留 `O_RDONLY | O_NOFOLLOW | O_CLOEXEC` 以支持哈希、`fgetxattr` 与 `fchmod`。打开或元数据校验失败时先捕获 `last_os_error()`，并在报错中附带目标路径与可读取的当前权限/属主。

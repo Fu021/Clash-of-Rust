@@ -16,6 +16,8 @@ use std::os::unix::fs::MetadataExt;
 use trusted::{CORE, LAUNCHER, NETWORK_CAPABILITIES, installed_resources, open_at};
 const EXECUTABLE: &str = "/opt/clash-of-rust/clash-of-rust";
 const HELPER_ARGUMENT: &str = "--authorize-tun";
+const SYNC_CORE_ARGUMENT: &str = "--sync-mihomo-core";
+const RESET_CORE_ARGUMENT: &str = "--reset-mihomo-core";
 
 fn status_number(status: &str, key: &str, radix: u32) -> Result<u64> {
     let value = status
@@ -171,10 +173,227 @@ fn grant_installed_core() -> Result<()> {
 pub fn core_launcher(core: &Path) -> &Path {
     // The capability launcher intentionally rejects root. A root CLI already
     // has its caller's privileges and must execute mihomo directly.
-    if core == Path::new(CORE) && unsafe { libc::geteuid() } != 0 {
+    if (core == Path::new(CORE) || core == Path::new(trusted::UPDATED_CORE))
+        && unsafe { libc::geteuid() } != 0
+    {
         Path::new(LAUNCHER)
     } else {
         core
+    }
+}
+
+pub fn tun_service_installed() -> bool {
+    installed_authorized().unwrap_or(false)
+}
+
+pub fn privileged_mihomo_info() -> Option<clash_client_core::mihomo_core::BundledMihomo> {
+    let core = Path::new(trusted::UPDATED_CORE);
+    let info = std::fs::symlink_metadata(core).ok()?;
+    if !info.is_file() || info.uid() != 0 || info.mode() & 0o022 != 0 {
+        return None;
+    }
+    clash_client_core::mihomo_core::read_bundled_info(Path::new(trusted::VAR_CORE_DIR))
+}
+
+fn ensure_root_dir(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            trusted::trusted_metadata(&meta, &path.to_string_lossy(), true)?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir(path)?;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
+        }
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
+}
+
+fn install_synced_core(source: &Path, expected_sha256: &str, version: &str) -> Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+
+    ensure!(
+        unsafe { libc::geteuid() } == 0,
+        "同步 TUN 内核需要管理员权限"
+    );
+    ensure!(
+        std::env::current_exe()? == Path::new(EXECUTABLE),
+        "请使用已安装的客户端同步 TUN 内核"
+    );
+    ensure!(
+        clash_client_core::mihomo_core::valid_sha256_hex(expected_sha256),
+        "待同步内核的 SHA256 格式无效"
+    );
+    ensure!(
+        !version.trim().is_empty() && version.len() <= 64 && !version.chars().any(char::is_control),
+        "待同步内核的版本号无效"
+    );
+    let _resources = installed_resources()?;
+    let meta = std::fs::symlink_metadata(source).context("找不到待同步的 Mihomo 内核")?;
+    ensure!(meta.is_file(), "待同步的 Mihomo 内核不是普通文件");
+    let (os, arch) = clash_client_core::mihomo_core::platform_target()
+        .context("当前平台不支持同步 Mihomo 内核")?;
+    clash_client_core::mihomo_core::validate_binary_header(source, os, arch)?;
+    let (actual_sha256, _) = clash_client_core::file_hash::hash_file(source)?;
+    ensure!(
+        actual_sha256.eq_ignore_ascii_case(expected_sha256),
+        "待同步的 Mihomo 内核 SHA256 校验失败"
+    );
+
+    ensure_root_dir(Path::new(trusted::VAR))?;
+    ensure_root_dir(Path::new(trusted::VAR_LIB))?;
+    ensure_root_dir(Path::new(trusted::VAR_APP))?;
+    ensure_root_dir(Path::new(trusted::VAR_CORE_DIR))?;
+
+    let dir = Path::new(trusted::VAR_CORE_DIR);
+    let mut staged_bin = tempfile::NamedTempFile::new_in(dir)?;
+    let mut src = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(source)?;
+    std::io::copy(&mut src, staged_bin.as_file_mut())?;
+    staged_bin.as_file_mut().flush()?;
+    staged_bin.as_file_mut().sync_all()?;
+    std::fs::set_permissions(staged_bin.path(), std::fs::Permissions::from_mode(0o755))?;
+    let (copied_sha256, _) = clash_client_core::file_hash::hash_file(staged_bin.path())?;
+    ensure!(
+        copied_sha256.eq_ignore_ascii_case(expected_sha256),
+        "复制期间内核文件发生变化"
+    );
+
+    let manifest_bytes = serde_json::to_vec_pretty(&serde_json::json!({
+        "system": "linux",
+        "arch": clash_client_core::mihomo_core::arch_label(arch),
+        "version": version,
+        "exe_sha256": copied_sha256,
+    }))?;
+    let mut staged_manifest = tempfile::NamedTempFile::new_in(dir)?;
+    staged_manifest.as_file_mut().write_all(&manifest_bytes)?;
+    staged_manifest.as_file_mut().flush()?;
+    staged_manifest.as_file_mut().sync_all()?;
+    std::fs::set_permissions(
+        staged_manifest.path(),
+        std::fs::Permissions::from_mode(0o644),
+    )?;
+
+    staged_bin
+        .persist(trusted::UPDATED_CORE)
+        .map_err(|error| error.error)
+        .context("无法落盘 TUN 内核")?;
+    staged_manifest
+        .persist(trusted::UPDATED_CORE_MANIFEST)
+        .map_err(|error| error.error)
+        .context("无法落盘 TUN 内核校验清单")?;
+    Ok(())
+}
+
+fn remove_synced_core() -> Result<()> {
+    ensure!(
+        unsafe { libc::geteuid() } == 0,
+        "恢复内置 TUN 内核需要管理员权限"
+    );
+    ensure!(
+        std::env::current_exe()? == Path::new(EXECUTABLE),
+        "请使用已安装的客户端恢复内置 TUN 内核"
+    );
+    let _resources = installed_resources()?;
+    if Path::new(trusted::VAR_CORE_DIR).exists() {
+        trusted::trusted_metadata(
+            &std::fs::symlink_metadata(trusted::VAR_CORE_DIR)?,
+            trusted::VAR_CORE_DIR,
+            true,
+        )?;
+        for path in [trusted::UPDATED_CORE, trusted::UPDATED_CORE_MANIFEST] {
+            match std::fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn sync_privileged_mihomo(
+    _resources: &Path,
+    staged: &Path,
+    expected_sha256: &str,
+    version: &str,
+) -> Result<()> {
+    if unsafe { libc::geteuid() } == 0 {
+        return install_synced_core(staged, expected_sha256, version);
+    }
+    ensure!(
+        matches!(std::env::current_exe()?.as_path(), path if path == Path::new(EXECUTABLE) || path == Path::new("/opt/clash-of-rust/cor")),
+        "同步 TUN 内核仅支持系统安装的客户端"
+    );
+    ensure!(
+        Path::new("/usr/bin/pkexec").is_file(),
+        "缺少 pkexec，无法获取管理员授权同步 TUN 内核"
+    );
+    let output = Command::new("/usr/bin/pkexec")
+        .arg("--disable-internal-agent")
+        .arg(EXECUTABLE)
+        .arg(SYNC_CORE_ARGUMENT)
+        .arg(staged)
+        .arg(expected_sha256)
+        .arg(version)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .output()
+        .context("无法启动 TUN 内核同步授权")?;
+    match output.status.code() {
+        Some(0) => Ok(()),
+        Some(126) => bail!("已取消内核同步管理员授权，原 TUN 内核保持不变"),
+        Some(127) => bail!("无法获得管理员授权，请检查 polkit 与桌面认证代理"),
+        _ => {
+            let detail = String::from_utf8_lossy(&output.stderr);
+            bail!(
+                "同步 TUN 内核失败：{}",
+                detail.chars().take(500).collect::<String>().trim()
+            );
+        }
+    }
+}
+
+pub fn reset_privileged_mihomo(_resources: &Path) -> Result<()> {
+    if privileged_mihomo_info().is_none() {
+        return Ok(());
+    }
+    if unsafe { libc::geteuid() } == 0 {
+        return remove_synced_core();
+    }
+    ensure!(
+        matches!(std::env::current_exe()?.as_path(), path if path == Path::new(EXECUTABLE) || path == Path::new("/opt/clash-of-rust/cor")),
+        "恢复内置 TUN 内核仅支持系统安装的客户端"
+    );
+    ensure!(
+        Path::new("/usr/bin/pkexec").is_file(),
+        "缺少 pkexec，无法获取管理员授权恢复内置 TUN 内核"
+    );
+    let output = Command::new("/usr/bin/pkexec")
+        .arg("--disable-internal-agent")
+        .arg(EXECUTABLE)
+        .arg(RESET_CORE_ARGUMENT)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .output()
+        .context("无法启动恢复内置内核授权")?;
+    match output.status.code() {
+        Some(0) => Ok(()),
+        Some(126) => bail!("已取消内核同步管理员授权，原 TUN 内核保持不变"),
+        Some(127) => bail!("无法获得管理员授权，请检查 polkit 与桌面认证代理"),
+        _ => {
+            let detail = String::from_utf8_lossy(&output.stderr);
+            bail!(
+                "恢复内置 TUN 内核失败：{}",
+                detail.chars().take(500).collect::<String>().trim()
+            );
+        }
     }
 }
 
@@ -292,14 +511,42 @@ fn authorize(core: &Path, terminal: bool) -> Result<()> {
 
 pub fn tun_helper_main() -> bool {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
-    if !arguments.iter().any(|arg| arg == HELPER_ARGUMENT) {
-        return false;
+    if arguments.iter().any(|arg| arg == HELPER_ARGUMENT) {
+        let result = if arguments.len() == 1 && arguments[0] == HELPER_ARGUMENT {
+            grant_installed_core()
+        } else {
+            Err(anyhow::anyhow!("TUN 授权助手不接受其他参数"))
+        };
+        return finish_helper(result);
     }
-    let result = if arguments.len() == 1 && arguments[0] == HELPER_ARGUMENT {
-        grant_installed_core()
-    } else {
-        Err(anyhow::anyhow!("TUN 授权助手不接受其他参数"))
-    };
+    if arguments
+        .first()
+        .is_some_and(|arg| arg == SYNC_CORE_ARGUMENT)
+    {
+        let result = match arguments.as_slice() {
+            [_, source, sha, version] => match (sha.to_str(), version.to_str()) {
+                (Some(sha), Some(version)) => install_synced_core(Path::new(source), sha, version),
+                _ => Err(anyhow::anyhow!("同步 TUN 内核参数编码无效")),
+            },
+            _ => Err(anyhow::anyhow!("同步 TUN 内核参数无效")),
+        };
+        return finish_helper(result);
+    }
+    if arguments
+        .first()
+        .is_some_and(|arg| arg == RESET_CORE_ARGUMENT)
+    {
+        let result = if arguments.len() == 1 {
+            remove_synced_core()
+        } else {
+            Err(anyhow::anyhow!("恢复内置 TUN 内核不接受其他参数"))
+        };
+        return finish_helper(result);
+    }
+    false
+}
+
+fn finish_helper(result: Result<()>) -> bool {
     match result {
         Ok(()) => true,
         Err(error) => {

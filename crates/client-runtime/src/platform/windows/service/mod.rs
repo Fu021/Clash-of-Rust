@@ -43,6 +43,84 @@ struct Event {
 pub fn installed() -> bool {
     scm::exists()
 }
+pub fn tun_service_installed() -> bool {
+    scm::exists()
+}
+
+pub fn privileged_mihomo_info() -> Option<clash_client_core::mihomo_core::BundledMihomo> {
+    if !scm::exists() {
+        return None;
+    }
+    let root = security::installed_directory().ok()?;
+    if !root.join("mihomo.exe").is_file() {
+        return None;
+    }
+    clash_client_core::mihomo_core::read_bundled_info(&root)
+}
+
+fn quote_windows_arg(value: &str) -> String {
+    let escaped = value.replace('"', "\\\"");
+    format!("\"{escaped}\"")
+}
+
+fn run_elevated_launcher(resources: &Path, parameters: &str) -> Result<()> {
+    let source = resources
+        .parent()
+        .context("无法定位安装目录")?
+        .join("clash-tun-launcher.exe");
+    ensure!(source.is_file(), "网络助手程序缺失，请修复安装");
+    let file = security::wide(&source);
+    let verb = security::wide("runas");
+    let params = security::wide(parameters);
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of_val(&info) as u32;
+    info.fMask = SEE_MASK_NOCLOSEPROCESS;
+    info.lpVerb = verb.as_ptr();
+    info.lpFile = file.as_ptr();
+    info.lpParameters = params.as_ptr();
+    info.nShow = 0;
+    if unsafe { ShellExecuteExW(&mut info) } == 0 {
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() == Some(1223) {
+            bail!("已取消内核同步管理员授权，原 TUN 内核保持不变");
+        }
+        bail!("网络助手授权未完成：{error}");
+    }
+    let process = security::Handle::new(info.hProcess)?;
+    ensure!(
+        unsafe { WaitForSingleObject(process.raw(), 60_000) } == 0,
+        "TUN 内核同步未完成，请稍后重试"
+    );
+    let mut code = 1;
+    unsafe {
+        windows_sys::Win32::System::Threading::GetExitCodeProcess(process.raw(), &mut code);
+    }
+    ensure!(code == 0, "TUN 内核同步失败（错误 {code}）");
+    Ok(())
+}
+
+pub fn sync_privileged_mihomo(
+    resources: &Path,
+    staged: &Path,
+    expected_sha256: &str,
+    version: &str,
+) -> Result<()> {
+    let parameters = format!(
+        "--windows-service-sync-core {} {} {}",
+        quote_windows_arg(&staged.to_string_lossy()),
+        quote_windows_arg(expected_sha256),
+        quote_windows_arg(version),
+    );
+    run_elevated_launcher(resources, &parameters)
+}
+
+pub fn reset_privileged_mihomo(resources: &Path) -> Result<()> {
+    if !scm::exists() {
+        return Ok(());
+    }
+    run_elevated_launcher(resources, "--windows-service-reset-core")
+}
+
 pub fn installed_directory() -> Result<PathBuf> {
     security::installed_directory()
 }
@@ -290,6 +368,13 @@ pub fn helper_main() -> Result<i32> {
     match args.first().and_then(|s| s.to_str()) {
         Some("--windows-service-install") if args.len() == 1 => scm::install()?,
         Some("--windows-service-uninstall") if args.len() == 1 => scm::uninstall()?,
+        Some("--windows-service-sync-core") if args.len() == 4 => {
+            let source = Path::new(&args[1]);
+            let sha = args[2].to_str().context("待同步内核 SHA256 编码无效")?;
+            let version = args[3].to_str().context("待同步内核版本编码无效")?;
+            scm::sync_core(source, sha, version)?;
+        }
+        Some("--windows-service-reset-core") if args.len() == 1 => scm::reset_core()?,
         Some("--windows-cli-path-add") if args.len() == 1 => cli_path::set(true)?,
         Some("--windows-cli-path-remove") if args.len() == 1 => cli_path::set(false)?,
         Some("--windows-service-stop") if args.len() == 1 => {

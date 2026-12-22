@@ -145,6 +145,39 @@ pub(super) async fn execute(
         Engine::update_geo_cancellable(shared, disconnected).await?;
         return Ok(Value::Null.into());
     }
+    if matches!(&operation, Command::MihomoCheck) {
+        let outcome = Engine::check_mihomo_update_cancellable(shared, disconnected).await?;
+        return json_payload(outcome);
+    }
+    if matches!(&operation, Command::MihomoUpdate) {
+        let outcome = Engine::update_mihomo_cancellable(shared, disconnected).await?;
+        return json_payload(match outcome {
+            clash_client_core::mihomo_core::UpdateOutcome::BundledUpToDate { version } => json!({
+                "status": "bundled-up-to-date",
+                "version": version,
+            }),
+            clash_client_core::mihomo_core::UpdateOutcome::UpToDate(installed) => json!({
+                "status": "up-to-date",
+                "installed": installed,
+            }),
+            clash_client_core::mihomo_core::UpdateOutcome::Installed {
+                installed,
+                previous_version,
+            } => json!({
+                "status": "installed",
+                "installed": installed,
+                "previous_version": previous_version,
+            }),
+        });
+    }
+    if matches!(&operation, Command::MihomoReset) {
+        Engine::reset_mihomo_cancellable(shared, disconnected).await?;
+        return Ok(Value::Null.into());
+    }
+    if matches!(&operation, Command::OxidepathCheck) {
+        let outcome = Engine::check_oxidepath_update_cancellable(shared, disconnected).await?;
+        return json_payload(outcome);
+    }
     if matches!(&operation, Command::OxidepathUpdate) {
         let outcome = Engine::update_oxidepath_cancellable(shared, disconnected).await?;
         return json_payload(match outcome {
@@ -401,7 +434,13 @@ pub(super) async fn execute(
         Command::ExportLogs => return json_payload(engine.export_logs()?),
         Command::RecordFailure { message } => engine.record_failure(&message),
         Command::GeoUpdate => unreachable!("handled before locking the owner"),
-        Command::OxidepathUpdate => unreachable!("handled before locking the owner"),
+        Command::MihomoCheck
+        | Command::MihomoUpdate
+        | Command::MihomoReset
+        | Command::OxidepathCheck
+        | Command::OxidepathUpdate => {
+            unreachable!("handled before locking the owner")
+        }
         Command::GeoInstall { path } => engine.install_geo(&path).await?,
         Command::GlobalOverrideDocument => {
             return json_payload(engine.global_override_document().await?);

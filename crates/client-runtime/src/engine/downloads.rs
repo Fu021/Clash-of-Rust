@@ -329,6 +329,239 @@ impl Engine {
         engine.install_geo_staged(staged.path()).await
     }
 
+    pub async fn check_mihomo_update_shared(
+        shared: &Arc<tokio::sync::Mutex<Self>>,
+    ) -> Result<clash_client_core::mihomo_core::CheckOutcome> {
+        Self::check_mihomo_update_cancellable(shared, None).await
+    }
+
+    pub(crate) async fn check_mihomo_update_cancellable(
+        shared: &Arc<tokio::sync::Mutex<Self>>,
+        mut disconnected: Option<watch::Receiver<bool>>,
+    ) -> Result<clash_client_core::mihomo_core::CheckOutcome> {
+        let remote = shared.lock().await.remote.clone();
+        if let Some(remote) = remote {
+            let value: Value = remote.request(ControlCommand::MihomoCheck).await?;
+            return serde_json::from_value(value).context("Mihomo 检查更新结果无效");
+        }
+        let (root, bundled, routes) = {
+            let engine = shared.lock().await;
+            engine.settings.require_mutable()?;
+            let port = engine.running().then_some(engine.settings.download_ports());
+            let routes = crate::network::available_routes(port, "https");
+            let bundled = clash_client_core::mihomo_core::read_bundled_info(&engine.resources);
+            (engine.store.root.clone(), bundled, routes)
+        };
+        let fut = clash_client_core::mihomo_core::check_update(&root, bundled.as_ref(), &routes);
+        if let Some(ref mut rx) = disconnected {
+            tokio::select! {
+                res = fut => res,
+                _ = rx.changed() => bail!("连接已断开"),
+            }
+        } else {
+            fut.await
+        }
+    }
+
+    pub async fn update_mihomo_shared(
+        shared: &Arc<tokio::sync::Mutex<Self>>,
+    ) -> Result<clash_client_core::mihomo_core::UpdateOutcome> {
+        Self::update_mihomo_cancellable(shared, None).await
+    }
+
+    pub(crate) async fn update_mihomo_cancellable(
+        shared: &Arc<tokio::sync::Mutex<Self>>,
+        mut disconnected: Option<watch::Receiver<bool>>,
+    ) -> Result<clash_client_core::mihomo_core::UpdateOutcome> {
+        let remote = shared.lock().await.remote.clone();
+        if let Some(remote) = remote {
+            let value: Value = remote.request(ControlCommand::MihomoUpdate).await?;
+            let mut engine = shared.lock().await;
+            engine.apply_meta(remote.request(ControlCommand::Meta).await?)?;
+            return match value["status"].as_str() {
+                Some("bundled-up-to-date") => Ok(
+                    clash_client_core::mihomo_core::UpdateOutcome::BundledUpToDate {
+                        version: value["version"].as_str().unwrap_or_default().to_owned(),
+                    },
+                ),
+                Some("up-to-date") => {
+                    let installed: clash_client_core::mihomo_core::InstalledMihomo =
+                        serde_json::from_value(value["installed"].clone())
+                            .context("Mihomo 更新结果无效")?;
+                    Ok(clash_client_core::mihomo_core::UpdateOutcome::UpToDate(
+                        installed,
+                    ))
+                }
+                _ => {
+                    let installed: clash_client_core::mihomo_core::InstalledMihomo =
+                        serde_json::from_value(value["installed"].clone())
+                            .context("Mihomo 更新结果无效")?;
+                    Ok(clash_client_core::mihomo_core::UpdateOutcome::Installed {
+                        installed,
+                        previous_version: value["previous_version"].as_str().map(str::to_owned),
+                    })
+                }
+            };
+        }
+        let (mut job, root, resources, bundled, routes, need_privileged_sync) = {
+            let engine = shared.lock().await;
+            engine.settings.require_mutable()?;
+            let job = engine.mihomo_updates.begin("Mihomo 内核正在更新，请稍候")?;
+            let port = engine.running().then_some(engine.settings.download_ports());
+            let routes = crate::network::available_routes(port, "https");
+            let bundled = clash_client_core::mihomo_core::read_bundled_info(&engine.resources);
+            let need_privileged_sync = engine.is_tun_active() || platform::tun_service_installed();
+            append(&engine.logs, "[客户端] 开始下载并更新最新 Mihomo 内核");
+            (
+                job,
+                engine.store.root.clone(),
+                engine.resources.clone(),
+                bundled,
+                routes,
+                need_privileged_sync,
+            )
+        };
+        let staged = job
+            .download(
+                clash_client_core::mihomo_core::stage_latest(&root, bundled.as_ref(), &routes),
+                &mut disconnected,
+            )
+            .await?;
+        let outcome = match staged {
+            clash_client_core::mihomo_core::StageOutcome::UpToDate(installed) => {
+                clash_client_core::mihomo_core::UpdateOutcome::UpToDate(installed)
+            }
+            clash_client_core::mihomo_core::StageOutcome::BundledUpToDate { version } => {
+                clash_client_core::mihomo_core::UpdateOutcome::BundledUpToDate { version }
+            }
+            clash_client_core::mihomo_core::StageOutcome::Staged(staged) => {
+                if need_privileged_sync {
+                    let staged_path = staged.binary_path().to_path_buf();
+                    let sha256 = staged.record.sha256.clone();
+                    let tag = staged.record.tag.clone();
+                    let resources_clone = resources.clone();
+                    tokio::task::spawn_blocking(move || {
+                        platform::sync_privileged_mihomo(
+                            &resources_clone,
+                            &staged_path,
+                            &sha256,
+                            &tag,
+                        )
+                    })
+                    .await??;
+                }
+                staged.commit(&root)?
+            }
+        };
+        let mut engine = shared.lock().await;
+        job.ensure_current(&disconnected)?;
+        if let clash_client_core::mihomo_core::UpdateOutcome::Installed {
+            ref installed,
+            ref previous_version,
+        } = outcome
+        {
+            append(
+                &engine.logs,
+                match previous_version {
+                    Some(prev) => {
+                        format!("[客户端] Mihomo 内核已从 {prev} 更新至 {}", installed.tag)
+                    }
+                    None => format!("[客户端] Mihomo 内核已更新至 {}", installed.tag),
+                },
+            );
+            if engine.effective_core_engine() == crate::config::CoreEngine::Mihomo
+                && engine.running()
+                && let Some(state) = engine.restart_state().await?
+            {
+                engine.stop().await?;
+                engine.resume(&state).await?;
+            }
+            engine.invalidate_views();
+        }
+        Ok(outcome)
+    }
+
+    pub async fn reset_mihomo_shared(shared: &Arc<tokio::sync::Mutex<Self>>) -> Result<()> {
+        Self::reset_mihomo_cancellable(shared, None).await
+    }
+
+    pub(crate) async fn reset_mihomo_cancellable(
+        shared: &Arc<tokio::sync::Mutex<Self>>,
+        disconnected: Option<watch::Receiver<bool>>,
+    ) -> Result<()> {
+        let remote = shared.lock().await.remote.clone();
+        if let Some(remote) = remote {
+            let _: Value = remote.request(ControlCommand::MihomoReset).await?;
+            let mut engine = shared.lock().await;
+            return engine.apply_meta(remote.request(ControlCommand::Meta).await?);
+        }
+        let (job, resources, root, need_privileged_reset) = {
+            let engine = shared.lock().await;
+            engine.settings.require_mutable()?;
+            let job = engine.mihomo_updates.begin("Mihomo 内核正在更新，请稍候")?;
+            let bundled_sha = clash_client_core::mihomo_core::read_bundled_info(&engine.resources)
+                .map(|item| item.exe_sha256);
+            let privileged_sha = platform::privileged_mihomo_info().map(|item| item.exe_sha256);
+            let need_privileged_reset = privileged_sha.is_some() && privileged_sha != bundled_sha;
+            (
+                job,
+                engine.resources.clone(),
+                engine.store.root.clone(),
+                need_privileged_reset,
+            )
+        };
+        if need_privileged_reset {
+            tokio::task::spawn_blocking(move || platform::reset_privileged_mihomo(&resources))
+                .await??;
+        }
+        clash_client_core::mihomo_core::remove_installed(&root)?;
+        let mut engine = shared.lock().await;
+        job.ensure_current(&disconnected)?;
+        append(&engine.logs, "[客户端] 已恢复随包内置的 Mihomo 内核");
+        if engine.effective_core_engine() == crate::config::CoreEngine::Mihomo
+            && engine.running()
+            && let Some(state) = engine.restart_state().await?
+        {
+            engine.stop().await?;
+            engine.resume(&state).await?;
+        }
+        engine.invalidate_views();
+        Ok(())
+    }
+
+    pub async fn check_oxidepath_update_shared(
+        shared: &Arc<tokio::sync::Mutex<Self>>,
+    ) -> Result<clash_client_core::oxidepath::CheckOutcome> {
+        Self::check_oxidepath_update_cancellable(shared, None).await
+    }
+
+    pub(crate) async fn check_oxidepath_update_cancellable(
+        shared: &Arc<tokio::sync::Mutex<Self>>,
+        mut disconnected: Option<watch::Receiver<bool>>,
+    ) -> Result<clash_client_core::oxidepath::CheckOutcome> {
+        let remote = shared.lock().await.remote.clone();
+        if let Some(remote) = remote {
+            let value: Value = remote.request(ControlCommand::OxidepathCheck).await?;
+            return serde_json::from_value(value).context("Oxidepath 检查更新结果无效");
+        }
+        let (root, routes) = {
+            let engine = shared.lock().await;
+            engine.settings.require_mutable()?;
+            let port = engine.running().then_some(engine.settings.download_ports());
+            let routes = crate::network::available_routes(port, "https");
+            (engine.store.root.clone(), routes)
+        };
+        let fut = clash_client_core::oxidepath::check_update(&root, &routes);
+        if let Some(ref mut rx) = disconnected {
+            tokio::select! {
+                res = fut => res,
+                _ = rx.changed() => bail!("连接已断开"),
+            }
+        } else {
+            fut.await
+        }
+    }
+
     pub async fn update_oxidepath_shared(
         shared: &Arc<tokio::sync::Mutex<Self>>,
     ) -> Result<clash_client_core::oxidepath::UpdateOutcome> {

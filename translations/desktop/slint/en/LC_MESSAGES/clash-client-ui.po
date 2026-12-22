@@ -7,6 +7,21 @@ msgstr ""
 msgid "全局覆写"
 msgstr "Global override"
 
+msgid "内核"
+msgstr "Core"
+
+msgid "Mihomo 内核"
+msgstr "Mihomo core"
+
+msgid "立即更新"
+msgstr "Update now"
+
+msgid "恢复内置"
+msgstr "Restore bundled"
+
+msgid "Mihomo 自动检查更新"
+msgstr "Auto-check Mihomo updates"
+
 msgid "模板"
 msgstr "Templates"
 
@@ -1241,11 +1256,8 @@ msgstr "Proxy core (preview)"
 msgid "Oxidepath 内核"
 msgstr "Oxidepath core"
 
-msgid "更新 Oxidepath"
-msgstr "Update Oxidepath"
-
 msgid "下载 Oxidepath"
 msgstr "Download Oxidepath"
 
-msgid "Oxidepath 自动更新"
-msgstr "Auto-update Oxidepath"
+msgid "Oxidepath 自动检查更新"
+msgstr "Auto-check Oxidepath updates"

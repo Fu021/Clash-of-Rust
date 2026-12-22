@@ -229,6 +229,7 @@ pub struct Engine {
     pub api: Api,
     pub geo_manifest: GeoManifest,
     geo_updates: downloads::UpdateGate,
+    mihomo_updates: downloads::UpdateGate,
     oxidepath_updates: downloads::UpdateGate,
     app_updates: downloads::UpdateGate,
     subscription_updates: downloads::UpdateGate,
@@ -395,6 +396,7 @@ impl Engine {
             resources,
             geo_manifest,
             geo_updates: Default::default(),
+            mihomo_updates: Default::default(),
             oxidepath_updates: Default::default(),
             app_updates: Default::default(),
             subscription_updates: Default::default(),
@@ -447,9 +449,44 @@ impl Engine {
         crate::config::effective_core_engine(&self.settings, Some(&self.store.root))
     }
 
+    pub(crate) fn is_tun_active(&self) -> bool {
+        #[cfg(windows)]
+        if self.windows_tun {
+            return true;
+        }
+        #[cfg(target_os = "macos")]
+        if self.mac_tun.is_some() {
+            return true;
+        }
+        self.settings.proxy_mode == ProxyMode::Tun
+    }
+
+    pub fn mihomo_status(&self) -> clash_client_core::mihomo_core::MihomoStatus {
+        let bundled = clash_client_core::mihomo_core::read_bundled_info(&self.resources);
+        let installed = clash_client_core::mihomo_core::installed(&self.store.root);
+        clash_client_core::mihomo_core::MihomoStatus {
+            bundled_version: bundled.map(|item| item.version),
+            installed_version: installed.as_ref().map(|item| item.tag.clone()),
+            installed_sha256: installed.as_ref().map(|item| item.sha256.clone()),
+            installed_at: installed.map(|item| item.installed_at),
+        }
+    }
+
     fn core(&self) -> Result<PathBuf> {
+        self.core_for_launch(false)
+    }
+
+    fn core_for_launch(&self, privileged_tun: bool) -> Result<PathBuf> {
         match self.effective_core_engine() {
-            crate::config::CoreEngine::Mihomo => assets::core_path(&self.resources),
+            crate::config::CoreEngine::Mihomo => {
+                if !privileged_tun
+                    && let Some(updated) =
+                        clash_client_core::mihomo_core::installed_binary(&self.store.root)
+                {
+                    return Ok(updated);
+                }
+                assets::core_path(&self.resources)
+            }
             crate::config::CoreEngine::Oxidepath => {
                 clash_client_core::oxidepath::installed_binary(&self.store.root)
                     .context("本地未安装 Oxidepath 内核，请先下载或在启动时自动获取")
@@ -497,13 +534,17 @@ impl Engine {
             command.kill_on_drop(true);
             return Ok(command);
         }
-        let core = self.core()?;
+        let want_privileged_tun = cfg!(target_os = "linux")
+            && engine_kind == crate::config::CoreEngine::Mihomo
+            && self.is_tun_active();
+        let core = self.core_for_launch(want_privileged_tun)?;
         #[cfg(target_os = "linux")]
-        let executable = if engine_kind == crate::config::CoreEngine::Oxidepath {
-            core.as_path()
-        } else {
-            platform::core_launcher(&core)
-        };
+        let executable =
+            if engine_kind == crate::config::CoreEngine::Oxidepath || !want_privileged_tun {
+                core.as_path()
+            } else {
+                platform::core_launcher(&core)
+            };
         #[cfg(not(target_os = "linux"))]
         let executable = &core;
         #[cfg(target_os = "macos")]
@@ -968,6 +1009,7 @@ impl Engine {
             return Ok(());
         }
         self.geo_updates.cancel();
+        self.mihomo_updates.cancel();
         self.oxidepath_updates.cancel();
         self.app_updates.cancel();
         self.subscription_updates.cancel();
@@ -2104,6 +2146,7 @@ impl Engine {
         recovery: Option<RestartState>,
     ) -> Result<()> {
         self.geo_updates.cancel();
+        self.mihomo_updates.cancel();
         self.oxidepath_updates.cancel();
         self.app_updates.cancel();
         self.subscription_updates.cancel();
@@ -2723,6 +2766,23 @@ impl Engine {
         }
         self.mac_tun = None;
         let session = Self::open_mac_tun(interactive, None).await?;
+        if interactive
+            && let Some(item) = clash_client_core::mihomo_core::installed(&self.store.root)
+            && platform::privileged_mihomo_info()
+                .is_none_or(|priv_info| priv_info.exe_sha256 != item.sha256)
+        {
+            let override_binary = clash_client_core::mihomo_core::binary_path(&self.store.root);
+            let resources = self.resources.clone();
+            tokio::task::spawn_blocking(move || {
+                platform::sync_privileged_mihomo(
+                    &resources,
+                    &override_binary,
+                    &item.sha256,
+                    &item.tag,
+                )
+            })
+            .await??;
+        }
         let previous = self.restart_state().await?.context("请先启动内核")?;
         self.stop().await?;
         self.mac_tun = Some(session);
@@ -2758,6 +2818,23 @@ impl Engine {
         }
         // Complete installation/repair before interrupting the current route.
         self.ensure_windows_service(interactive).await?;
+        if interactive
+            && let Some(item) = clash_client_core::mihomo_core::installed(&self.store.root)
+            && platform::privileged_mihomo_info()
+                .is_none_or(|priv_info| priv_info.exe_sha256 != item.sha256)
+        {
+            let override_binary = clash_client_core::mihomo_core::binary_path(&self.store.root);
+            let resources = self.resources.clone();
+            tokio::task::spawn_blocking(move || {
+                platform::sync_privileged_mihomo(
+                    &resources,
+                    &override_binary,
+                    &item.sha256,
+                    &item.tag,
+                )
+            })
+            .await??;
+        }
         let previous = self.restart_state().await?.context("请先启动内核")?;
         self.stop().await?;
         self.windows_tun = true;
@@ -2792,8 +2869,26 @@ impl Engine {
         }
         let previous = self.restart_state().await?.context("请先启动内核")?;
         // Authorize before interrupting the old core. Cancellation leaves routing intact.
-        let core = self.core()?;
-        tokio::task::spawn_blocking(move || platform::authorize_tun(&core)).await??;
+        let core = assets::core_path(&self.resources)?;
+        let installed_override = clash_client_core::mihomo_core::installed(&self.store.root);
+        let override_binary = clash_client_core::mihomo_core::binary_path(&self.store.root);
+        let resources = self.resources.clone();
+        tokio::task::spawn_blocking(move || {
+            platform::authorize_tun(&core)?;
+            if let Some(item) = installed_override
+                && platform::privileged_mihomo_info()
+                    .is_none_or(|priv_info| priv_info.exe_sha256 != item.sha256)
+            {
+                platform::sync_privileged_mihomo(
+                    &resources,
+                    &override_binary,
+                    &item.sha256,
+                    &item.tag,
+                )?;
+            }
+            Ok::<_, anyhow::Error>(())
+        })
+        .await??;
         let result = async {
             self.stop().await?;
             self.resume(&previous).await?;

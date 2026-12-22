@@ -55,7 +55,7 @@ impl InstalledOxidepath {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OxidepathRelease {
     pub tag: String,
     pub version: String,
@@ -65,6 +65,17 @@ pub struct OxidepathRelease {
     pub asset_url: String,
     pub asset_size: u64,
     pub sha256_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CheckOutcome {
+    UpToDate {
+        current: String,
+    },
+    Available {
+        current: Option<String>,
+        latest: OxidepathRelease,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -681,6 +692,35 @@ pub async fn install_latest(
 pub async fn check_latest(routes: &[crate::network::Route]) -> Result<OxidepathRelease> {
     let (os, arch) = platform_target().context("当前平台暂不支持 Oxidepath 预编译内核")?;
     check_latest_from(routes, RELEASES_URL, os, arch).await
+}
+
+pub async fn check_update(root: &Path, routes: &[crate::network::Route]) -> Result<CheckOutcome> {
+    let release = check_latest(routes).await?;
+    let current = installed(root);
+    if let Some(existing) = current.as_ref() {
+        if existing.tag == release.tag {
+            return Ok(CheckOutcome::UpToDate {
+                current: existing.tag.clone(),
+            });
+        }
+        if let (Ok(cur), Ok(latest)) = (
+            Version::parse(existing.version.trim().trim_start_matches('v')),
+            Version::parse(release.version.trim().trim_start_matches('v')),
+        ) && cur >= latest
+        {
+            return Ok(CheckOutcome::UpToDate {
+                current: existing.tag.clone(),
+            });
+        }
+        return Ok(CheckOutcome::Available {
+            current: Some(existing.tag.clone()),
+            latest: release,
+        });
+    }
+    Ok(CheckOutcome::Available {
+        current: None,
+        latest: release,
+    })
 }
 
 #[cfg(test)]

@@ -99,6 +99,89 @@ pub fn network_helper_log() -> Option<std::path::PathBuf> {
     None
 }
 
+pub fn tun_service_installed() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        linux_tun::tun_service_installed()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::service::tun_service_installed()
+    }
+    #[cfg(windows)]
+    {
+        windows_service::tun_service_installed()
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        false
+    }
+}
+
+pub fn privileged_mihomo_info() -> Option<clash_client_core::mihomo_core::BundledMihomo> {
+    #[cfg(target_os = "linux")]
+    {
+        linux_tun::privileged_mihomo_info()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::service::privileged_mihomo_info()
+    }
+    #[cfg(windows)]
+    {
+        windows_service::privileged_mihomo_info()
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        None
+    }
+}
+
+pub fn sync_privileged_mihomo(
+    resources: &Path,
+    staged: &Path,
+    expected_sha256: &str,
+    version: &str,
+) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        linux_tun::sync_privileged_mihomo(resources, staged, expected_sha256, version)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::service::sync_privileged_mihomo(resources, staged, expected_sha256, version)
+    }
+    #[cfg(windows)]
+    {
+        windows_service::sync_privileged_mihomo(resources, staged, expected_sha256, version)
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        let _ = (resources, staged, expected_sha256, version);
+        bail!("当前平台不支持同步 TUN 内核")
+    }
+}
+
+pub fn reset_privileged_mihomo(resources: &Path) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        linux_tun::reset_privileged_mihomo(resources)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::service::reset_privileged_mihomo(resources)
+    }
+    #[cfg(windows)]
+    {
+        windows_service::reset_privileged_mihomo(resources)
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        let _ = resources;
+        Ok(())
+    }
+}
+
 /// Configure Linux GUI integration before any other initialization.
 ///
 /// # Safety

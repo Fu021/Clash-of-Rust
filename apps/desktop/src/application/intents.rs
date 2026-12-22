@@ -356,6 +356,8 @@ impl App {
             Intent::SaveSubscriptionInterval => Message::SaveSubscriptionInterval,
             Intent::UpdateIntervalInput => Message::UpdateIntervalInput(a.into()),
             Intent::SaveUpdateInterval => Message::SaveUpdateInterval,
+            Intent::MihomoUpdateIntervalInput => Message::MihomoUpdateIntervalInput(a.into()),
+            Intent::SaveMihomoUpdateInterval => Message::SaveMihomoUpdateInterval,
             Intent::OxidepathUpdateIntervalInput => Message::OxidepathUpdateIntervalInput(a.into()),
             Intent::SaveOxidepathUpdateInterval => Message::SaveOxidepathUpdateInterval,
             Intent::UpdateGeo => Message::UpdateGeo,
@@ -365,6 +367,10 @@ impl App {
                 };
                 Message::Action(Action::CoreEngine(engine))
             }
+            Intent::CheckMihomoUpdate => Message::CheckMihomoUpdate,
+            Intent::UpdateMihomo => Message::UpdateMihomo,
+            Intent::ResetMihomo => Message::ResetMihomo,
+            Intent::CheckOxidepathUpdate => Message::CheckOxidepathUpdate,
             Intent::UpdateOxidepath => Message::UpdateOxidepath,
             Intent::CheckUpdate => Message::CheckUpdate,
             Intent::UpdatePrereleases => Message::Action(Action::UpdatePrereleases(boolean(a))),

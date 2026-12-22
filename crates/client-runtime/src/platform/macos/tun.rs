@@ -548,6 +548,10 @@ pub fn launcher_main() -> Result<i32> {
             super::service::install(args[1].parse()?)?;
             Ok(0)
         }
+        Some("--macos-sync-core") if args.len() == 5 => {
+            super::service::sync_core(args[1].parse()?, Path::new(&args[2]), &args[3], &args[4])?;
+            Ok(0)
+        }
         Some("--macos-network-service") if args.len() == 2 => {
             super::service::serve(args[1].parse()?)?;
             Ok(0)

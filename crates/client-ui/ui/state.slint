@@ -27,8 +27,9 @@ export enum Intent {
     fake-ip-editor, fake-ip-input, fake-ip-add, fake-ip-remove, fake-ip-restore-defaults, ipv6, udp,
     autostart, mixed-port, save-ports, window-width, window-height,
     reset-window, interval-input, save-interval, subscription-interval-input, save-subscription-interval, update-geo,
-    core-engine, update-oxidepath,
+    core-engine, check-mihomo-update, update-mihomo, reset-mihomo, check-oxidepath-update, update-oxidepath,
     update-interval-input, save-update-interval,
+    mihomo-update-interval-input, save-mihomo-update-interval,
     oxidepath-update-interval-input, save-oxidepath-update-interval,
     check-update, install-update, cancel-update, open-release, update-prereleases, open-guide,
     confirm, cancel-confirm, close-detail, copy, escape, focus-search, quit, rule-drop,
@@ -217,13 +218,23 @@ export global UiData {
     in-out property <string> interval;
     in-out property <string> subscription-interval;
     in-out property <string> update-interval;
+    in-out property <string> mihomo-update-interval;
     in-out property <string> oxidepath-update-interval;
     in-out property <string> geo-status;
+    in-out property <bool> mihomo-installed;
+    in-out property <bool> mihomo-checking;
+    in-out property <bool> mihomo-updating;
+    in-out property <bool> mihomo-update-available;
+    in-out property <string> mihomo-banner;
+    in-out property <string> mihomo-status;
     in-out property <bool> oxidepath-preview;
     in-out property <string> core-engine: "mihomo";
     in-out property <string> core-engine-hint;
     in-out property <bool> oxidepath-installed;
+    in-out property <bool> oxidepath-checking;
     in-out property <bool> oxidepath-updating;
+    in-out property <bool> oxidepath-update-available;
+    in-out property <string> oxidepath-banner;
     in-out property <string> oxidepath-status;
     in-out property <string> update-status;
     in-out property <bool> update-checking;

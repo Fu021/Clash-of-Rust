@@ -5,11 +5,11 @@
   <div class="banner scene"><picture><source media="(max-width: 640px)" srcset="{{root}}assets/manual-small.webp"><img src="{{root}}assets/manual.webp" width="2172" height="724" alt="蓝猫在铁路调度室里翻看线路手册。"></picture></div>
 </section>
 <div class="wrap doc with-toc" id="gui">
-  <nav class="toc" aria-label="本页目录"><p class="label">本页目录</p><a href="#first">首页与连接</a><a href="#subscriptions">订阅</a><a href="#modes">节点与模式</a><a href="#rules">规则</a><a href="#android">Android 分流</a><a href="#connections">连接与日志</a><a href="#checks">检测与工具</a><a href="#protection">Claude 保护</a><a href="#settings">设置与计划任务</a><a href="#updates">更新与自启动</a><a href="#trouble">错误与恢复</a><a href="#other">其他操作方式</a></nav>
+  <nav class="toc" aria-label="本页目录"><p class="label">本页目录</p><a href="#first">首页与连接</a><a href="#subscriptions">订阅</a><a href="#modes">节点与模式</a><a href="#rules">规则</a><a href="#android">Android 分流</a><a href="#connections">连接与日志</a><a href="#checks">检测与工具</a><a href="#protection">Claude 保护</a><a href="#settings">设置与计划任务</a><a href="#themes">自定义主题</a><a href="#updates">更新、内核与自启动</a><a href="#trouble">错误与恢复</a><a href="#other">其他操作方式</a></nav>
   <div>
     <section id="first">
       <h2>首页与连接</h2>
-      <p>首页展示内核运行状态、当前订阅、参考节点、流量与网络信息。连接按钮启停内核；切换代理方式决定哪些程序的连接进入内核。</p>
+      <p>首页展示内核运行状态、当前订阅、参考节点、流量与网络信息。连接按钮启停内核；切换代理方式决定哪些程序的连接进入内核。桌面端也可直接在托盘右键一级菜单切换系统代理、TUN 模式或关闭代理。</p>
       <ul class="dots"><li><b>系统代理：</b>接管遵守系统代理设置的程序；终端和部分应用可能不使用它。</li><li><b>TUN：</b>从网络层接管，桌面首次使用需要系统授权；Android 由系统确认 VPN。</li><li><b>关闭：</b>停止当前实例的系统代理或 TUN 接管，不代表其他 VPN 也已关闭。</li></ul>
       {{shot:home}}
       <p>首页延迟属于服务检查，节点延迟属于测速目标，不能直接比较。参考节点也不是所有连接的实际出口，到“连接”页核对逐条线路。</p>
@@ -22,8 +22,8 @@
       <p>支持按名称或来源搜索，并在宫格、列表和全部显示、分页之间切换。手机把编辑、更新和删除收在详情里。自动更新间隔见<a href="#settings">计划任务</a>。Claude 保护期间暂停订阅修改和更新。</p>
       <p>在订阅详情点“订阅源码”，可查看原始 YAML 和运行 YAML。运行视图标明配置已由内核应用，还是根据已保存设置生成的预览。截图或分享前，用眼睛图标隐藏识别到的凭据。</p>
       <h3 id="yaml-override">全局 YAML 覆写</h3>
-      <p>在订阅页打开“全局覆写”，为各订阅共用规则集、前置与追加规则，以及桌面 TUN / Android VPN 排除网段。打开启用开关，校验草稿后应用。启用后也可从规则页进入。订阅刷新会重新合并覆写，并保留规则页为对应订阅保存的自定义规则。Claude 保护开启时覆写只读。</p>
-      <p>编辑器支持多行粘贴、查找和撤销，按一次 <kbd>Tab</kbd> 插入四个空格。桌面可从工具栏用系统默认的 YAML 应用编辑临时副本，保存后切回内置编辑或直接应用并关闭。应用成功或确认弃稿后清理副本。<a href="{{docs}}/subscriptions.md#全局-yaml-覆写">覆写格式 ↗</a></p>
+      <p>在订阅页打开“全局覆写”，为各订阅共用规则集、前置与追加规则、<code>hosts</code>、安全 <code>dns</code> 子项、自建节点与策略组、<code>proxy-providers</code>、<code>sniffer</code> 域名列表、<code>tun.mtu</code>/<code>tun.stack</code> 以及桌面 TUN / Android VPN 排除网段。打开启用开关，校验草稿后应用。启用后也可从规则页进入。订阅刷新会重新合并覆写，并保留规则页为对应订阅保存的自定义规则。Claude 保护开启时覆写只读。</p>
+      <p>编辑器支持多行粘贴、查找、撤销与折叠式快捷模板条，按一次 <kbd>Tab</kbd> 插入四个空格。桌面可从工具栏用系统默认的 YAML 应用编辑临时副本，保存后切回内置编辑或直接应用并关闭。应用成功或确认弃稿后清理副本。<a href="{{docs}}/subscriptions.md#全局-yaml-覆写">覆写格式 ↗</a></p>
     </section>
     <section id="modes">
       <h2>节点与模式</h2>
@@ -74,13 +74,25 @@
       <h2>设置与计划任务</h2>
       <p>“设置”可选择跟随系统、简体中文或英文，保存后界面立即切换。外观提供主题、自定义主题包、强调色、字号以及桌面可选“硬件加速”开关（默认关闭；环境不支持时提示并自动回退软件渲染，也可用 <code>cor config set hardware_acceleration false</code> 或 <code>cor ui</code> 关闭）。窗口与托盘选项用于桌面；网络提供端口、IPv6、UDP、DNS 和 Fake-IP，修改后按界面反馈确认生效。</p>
       <p>设置最上方的“官网使用指南”可打开当前语言的手册。</p>
-      <p>订阅自动更新和软件更新检查各自设置，单位为分钟，新配置默认 60，最大 10080，填 0 关闭自动任务（已有配置保持原值）。手动检查软件更新后，从该次尝试重新计时。保护期间暂停相关任务。</p>
+      <p>订阅自动更新、软件更新检查和桌面 Mihomo 内核自动检查更新各自设置，单位为分钟，最大 10080，填 0 关闭自动任务（新配置订阅与软件更新默认 60、Mihomo 检查默认 0，已有配置保持原值）。手动检查后从该次尝试重新计时。保护期间暂停相关任务。</p>
       <p>Fake-IP 排除项使用独立编辑入口，不需要修改原订阅。手机、平板与桌面尽量保持相同的字段，空间不足时操作收进详情。</p>
       <p>开启 DNS 覆盖时，客户端保留订阅已启用的 DNS 上游与解析策略，订阅未启用 DNS 时补上默认上游，并让微信常用域名优先按 IPv4 解析而无需全局关闭 IPv6。若订阅的 <code>tun.dns-hijack</code> 中只有 IP 而没有端口，运行配置会补上端口 <code>53</code>。可在“订阅源码”对照原始和运行 YAML。</p>
     </section>
+    <section id="themes">
+      <h2>自定义主题</h2>
+      <p>桌面与 Android 在“设置 → 外观 → 外观主题 → 管理”共用主题管理页，以首页缩略卡片预览并切换跟随系统、浅色、深色、内置节日主题以及导入的 <code>.cor-theme</code> 主题包。</p>
+      <ul class="dots">
+        <li><b>导入与切换：</b>选择本地 <code>.cor-theme</code> 文件即可校验并立即应用，跨重启保持；客户端保留一个自定义主题槽位，切回内置主题时保留已导入包以便随时重新启用，也可替换或移除并自动恢复原内置外观。</li>
+        <li><b>导出 Agent 提示词：</b>点击“导出 Agent 提示词”可保存完整的主题包制作规范与色板模板，将风格描述连同提示词交给 AI 即可生成合规的 <code>.cor-theme</code> 压缩包。</li>
+        <li><b>安全与画质边界：</b>主题包仅包含 <code>theme.json</code> 清单和五份纯矢量 SVG 槽位（不包含脚本、CSS、外链或嵌入式位图），导入时自动校验文件大小上限（压缩包 ≤ 2 MiB、解压 ≤ 3 MiB）、节点复杂度和文字 4.5:1 对比度；校验失败保留当前主题。</li>
+      </ul>
+      <p>强调色与字号在“设置 → 外观”中独立调节；Claude 保护期间仍可随时切换外观与主题。<a href="{{docs}}/ui-theme-extensions.md#主题包">主题包格式与校验说明 ↗</a></p>
+    </section>
     <section id="updates">
-      <h2>更新与自启动</h2>
+      <h2>更新、内核与自启动</h2>
       <p>设置 → 更新，默认只检查正式版，开启“包含预发布版本”后才纳入更高版本的预发布。安装前验证 SHA256；Android 还需系统确认，不能降回低版本安装包。</p>
+      <h3 id="core-updates">Mihomo 内核更新</h3>
+      <p>桌面端在“设置 → 内核”可手动检查 <code>MetaCubeX/mihomo</code> 官方正式版更新，或在计划任务中按分钟自动检查；发现新版本时窗口顶部会弹出更新条，点击“立即更新”即校验 SHA256 与目标架构并直接替换生效，随时可一键“恢复内置”。已启用或安装 TUN 服务时同一步经管理员授权更新受保护内核，不破坏系统包校验或 macOS 应用签名。Android 端内核通过 gomobile 静态打包在应用内，随 APK 版本更新。<a href="{{docs}}/security-boundaries.md#mihomo-内核更新与特权同步边界">内核更新边界 ↗</a></p>
       <p>开启预发布通道且预发布列表暂不可用时，客户端会提示检查未完成，避免先推荐旧正式版再弹预发布。旧版应用无法检查更新时，可在<a href="download.html">下载页</a>手动获取安装包。</p>
       <p>官方 Arch 包支持在应用内下载和安装更新。Fedora 与 openSUSE 的 RPM 更新使用对应的包管理器。</p>
       <p>Geo 更新校验整组数据后替换，失败保留原数据。升级后冷启动会比较本机与随包数据的上游发布时间，优先保留较新且通过校验的一套。Claude 保护开启或 Android 保护恢复未完成时，保留有效的本机数据。本机数据损坏或缺失时仍可用有效的随包数据修复。遇到下载、权限或安装失败，可按可恢复提示处理或<a href="download.html">手动下载</a>，保留原配置。</p>

@@ -14,6 +14,7 @@ pub(crate) fn fixture(store: Store) -> Engine {
             files: Vec::new(),
         },
         geo_updates: Default::default(),
+        mihomo_updates: Default::default(),
         oxidepath_updates: Default::default(),
         app_updates: Default::default(),
         subscription_updates: Default::default(),

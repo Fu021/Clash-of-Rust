@@ -360,6 +360,14 @@ export component Badge inherits Rectangle {
     }
 }
 
+export component CircleSwatch inherits Path {
+    in property <color> swatch;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fill: root.swatch;
+    commands: "M 12 0 A 12 12 0 1 0 12 24 A 12 12 0 1 0 12 0 Z";
+}
+
 export component AccentChoice inherits Rectangle {
     GeometryTarget { key: "accent-picker"; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
     in property <bool> modal-control: false;
@@ -374,7 +382,7 @@ export component AccentChoice inherits Rectangle {
     border-width: 1px;
     border-color: Theme.line;
     background: area.has-hover ? Theme.inset : Theme.surface;
-    Rectangle { x: 12px; y: (parent.height - self.height) / 2; width: 18px; height: 18px; border-radius: 9px; background: root.swatch; }
+    CircleSwatch { x: 12px; y: (parent.height - self.height) / 2; width: 18px; height: 18px; swatch: root.swatch; }
     Label { x: 40px; y: 0px; width: parent.width - 67px; height: parent.height; text: root.text; }
     Chevron { x: parent.width - 24px; y: (parent.height - self.height) / 2; }
     area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
@@ -506,22 +514,31 @@ export component Toggle inherits Rectangle {
     in property <bool> checked;
     in property <bool> enabled: true;
     callback toggled(bool);
+    property <color> track-color: root.checked ? Theme.primary : Theme.muted;
+    animate track-color, opacity { duration: Motion.control; enabled: Motion.active; }
     width: 40px;
     height: 24px;
     horizontal-stretch: 0;
     vertical-stretch: 0;
-    border-radius: 12px;
-    background: root.checked ? Theme.primary : Theme.muted;
-    animate background, opacity { duration: Motion.control; enabled: Motion.active; }
     opacity: root.enabled ? 1 : 0.5;
-    Rectangle {
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 40;
+        viewbox-height: 24;
+        fill: root.track-color;
+        commands: "M 12 0 H 28 A 12 12 0 0 1 28 24 H 12 A 12 12 0 0 1 12 0 Z";
+    }
+    Path {
         x: root.checked ? 19px : 3px;
         animate x { duration: Motion.control; easing: ease-out; enabled: Motion.active; }
         y: 3px;
         width: 18px;
         height: 18px;
-        border-radius: 9px;
-        background: #ffffff;
+        viewbox-width: 18;
+        viewbox-height: 18;
+        fill: #ffffff;
+        commands: "M 9 0 A 9 9 0 1 0 9 18 A 9 9 0 1 0 9 0 Z";
     }
     toggle-focus := FocusScope {
         enabled: root.enabled && (!ControlAccess.modal-blocked() || root.modal-control) && !ControlAccess.notice-blocked();

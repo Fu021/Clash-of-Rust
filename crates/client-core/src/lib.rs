@@ -24,6 +24,7 @@ pub mod messages {
     use crate::config::Language;
     include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 }
+pub mod mihomo_core;
 pub mod model;
 #[path = "subscription/routes.rs"]
 pub mod network;

@@ -1,5 +1,5 @@
 import { Theme, AccentPalette } from "../theme/palette.slint";
-import { Label, Caption, ActionButton } from "controls.slint";
+import { Label, Caption, ActionButton, CircleSwatch } from "controls.slint";
 
 export component ChoiceBar inherits Rectangle {
     in property <[string]> options;
@@ -47,10 +47,10 @@ export component AccentSwatches inherits HorizontalLayout {
         geometry-key: "accent-inline:" + index; enabled: root.enabled;
         selected: root.selected == index;
         accessible-role: button; accessible-label: AccentPalette.accent-names[index];
-        Rectangle {
+        CircleSwatch {
             x: (parent.width - 18px) / 2; y: (parent.height - 18px) / 2;
-            width: 18px; height: 18px; border-radius: 9px;
-            background: Theme.dark ? AccentPalette.dark-colors[index] : AccentPalette.accent-colors[index];
+            width: 18px; height: 18px;
+            swatch: Theme.dark ? AccentPalette.dark-colors[index] : AccentPalette.accent-colors[index];
         }
         clicked => { root.chosen(index); }
     }

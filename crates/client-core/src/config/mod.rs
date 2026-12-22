@@ -56,6 +56,7 @@ pub const READABLE_SETTINGS: &[&str] = &[
     "tray_speed",
     "update_prereleases",
     "update_check_interval_minutes",
+    "mihomo_update_interval_minutes",
     "oxidepath_update_interval_minutes",
     "dns_override",
     "fake_ip",
@@ -96,6 +97,7 @@ pub const MUTABLE_SETTINGS: &[&str] = &[
     "tray_speed",
     "update_prereleases",
     "update_check_interval_minutes",
+    "mihomo_update_interval_minutes",
     "oxidepath_update_interval_minutes",
     "dns_override",
     "fake_ip",
@@ -253,6 +255,10 @@ pub fn effective_core_engine(settings: &Settings, root: Option<&Path>) -> CoreEn
     }
 }
 
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
+
 fn default_oxidepath_update_interval() -> u32 {
     60
 }
@@ -285,6 +291,8 @@ pub struct Settings {
     pub tray_speed: bool,
     pub update_prereleases: bool,
     pub update_check_interval_minutes: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub mihomo_update_interval_minutes: u32,
     #[serde(
         default = "default_oxidepath_update_interval",
         skip_serializing_if = "is_default_oxidepath_update_interval"
@@ -345,6 +353,7 @@ impl Default for Settings {
             tray_speed: false,
             update_prereleases: false,
             update_check_interval_minutes: 60,
+            mihomo_update_interval_minutes: 0,
             oxidepath_update_interval_minutes: default_oxidepath_update_interval(),
             dns_override: true,
             fake_ip: true,
@@ -531,6 +540,9 @@ impl Settings {
             .entry("core_engine")
             .or_insert(serde_json::to_value(self.core_engine)?);
         object
+            .entry("mihomo_update_interval_minutes")
+            .or_insert(serde_json::Value::from(self.mihomo_update_interval_minutes));
+        object
             .entry("oxidepath_update_interval_minutes")
             .or_insert(serde_json::Value::from(
                 self.oxidepath_update_interval_minutes,
@@ -604,6 +616,10 @@ impl Settings {
         ensure!(
             self.update_check_interval_minutes <= 10080,
             "更新检查间隔应为 0–10080 分钟，0 表示关闭"
+        );
+        ensure!(
+            self.mihomo_update_interval_minutes <= 10080,
+            "Mihomo 自动更新间隔应为 0–10080 分钟，0 表示关闭"
         );
         ensure!(
             self.oxidepath_update_interval_minutes <= 10080,
@@ -1232,6 +1248,7 @@ mod tests {
             ("ipv6", json!(false)),
             ("udp", json!(false)),
             ("core_engine", json!("oxidepath")),
+            ("mihomo_update_interval_minutes", json!(60)),
             ("oxidepath_update_interval_minutes", json!(0)),
             ("claude_protection", json!(null)),
             ("delay_interval_minutes", json!(0)),
@@ -1314,6 +1331,7 @@ mod tests {
             theme_pack_disabled: true,
             hardware_acceleration: true,
             core_engine: CoreEngine::Oxidepath,
+            mihomo_update_interval_minutes: 180,
             oxidepath_update_interval_minutes: 120,
             global_override_enabled: true,
             ..Settings::default()
@@ -1347,6 +1365,7 @@ mod tests {
         );
         assert_eq!(default_readable["hardware_acceleration"], false);
         assert_eq!(default_readable["core_engine"], "mihomo");
+        assert_eq!(default_readable["mihomo_update_interval_minutes"], 0);
         assert_eq!(default_readable["oxidepath_update_interval_minutes"], 60);
         assert_eq!(default_readable["appearance_style"], "automatic");
         assert_eq!(default_readable["theme_pack_disabled"], false);

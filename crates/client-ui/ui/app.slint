@@ -268,6 +268,26 @@ export component AppWindow inherits Window {
                 }
                 if UiData.update-downloading: ProgressTrack { value: UiData.update-fraction; track: Theme.subtle-line; fill: Theme.accent; }
             }
+            if UiData.mihomo-updating || (UiData.mihomo-update-available && !UiData.protected && !UiData.protection-pending): ContentPanel {
+                HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
+                    Label { text: UiData.mihomo-banner; wrap: word-wrap; }
+                    if !UiData.mihomo-updating: ActionButton {
+                        text: @tr("立即更新"); primary: true; enabled: UiData.ready && !UiData.working && !UiData.mihomo-checking;
+                        clicked => { UiActions.dispatch(Intent.update-mihomo, "", ""); }
+                    }
+                }
+                if UiData.mihomo-updating: ProgressTrack { indeterminate: true; track: Theme.subtle-line; fill: Theme.accent; }
+            }
+            if UiData.oxidepath-preview && (UiData.oxidepath-updating || (UiData.oxidepath-update-available && !UiData.protected && !UiData.protection-pending)): ContentPanel {
+                HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
+                    Label { text: UiData.oxidepath-banner; wrap: word-wrap; }
+                    if !UiData.oxidepath-updating: ActionButton {
+                        text: UiData.oxidepath-installed ? @tr("立即更新") : @tr("下载安装"); primary: true; enabled: UiData.ready && !UiData.working && !UiData.oxidepath-checking;
+                        clicked => { UiActions.dispatch(Intent.update-oxidepath, "", ""); }
+                    }
+                }
+                if UiData.oxidepath-updating: ProgressTrack { indeterminate: true; track: Theme.subtle-line; fill: Theme.accent; }
+            }
             page-host := Rectangle {
                 vertical-stretch: 1; min-height: 0px; clip: true;
                 GeometryTarget { key: "content"; bounds: [page-host.absolute-position.x, page-host.absolute-position.y, page-host.width, page-host.height]; }

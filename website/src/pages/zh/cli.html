@@ -93,14 +93,14 @@ cor claude watch</pre>
 cor config set theme_mode dark
 cor config set subscription_update_interval_minutes 720
 cor config set update_check_interval_minutes 0</pre>
-      <p>订阅和更新间隔单位为分钟，0 关闭，新配置默认 60，最大 10080（已有配置保持原值）。纯 CLI 后台不额外启动软件自动检查任务。桌面渲染异常时可用 <code>cor config set hardware_acceleration false</code> 关闭硬件加速。字段清单与可写范围由 <code>cor help config set</code> 提供；修改仍经共享校验。</p>
+      <p>订阅、软件和桌面 Mihomo 内核自动检查间隔单位为分钟，0 关闭，最大 10080（<code>mihomo_update_interval_minutes</code> 默认 0，新配置订阅与软件更新默认 60，已有配置保持原值）。纯 CLI 后台不额外启动软件自动检查任务。桌面渲染异常时可用 <code>cor config set hardware_acceleration false</code> 关闭硬件加速，外观与主题包状态也可通过 <code>appearance_style</code>、<code>theme_pack_disabled</code>、<code>fake_ip_exclusions</code> 等键管理。字段清单与可写范围由 <code>cor help config set</code> 提供；修改仍经共享校验。</p>
       <pre class="term" aria-label="校验并导出运行配置">cor config check
 cor config effective --output effective.yaml</pre>
       <p><code>check</code> 校验实际合并配置，<code>effective</code> 导出包含覆盖项的运行 YAML，默认移除凭据；不会改写原订阅。完整敏感内容仅在显式使用 <code>--show-secrets</code> 时提供。</p>
       <pre class="term" aria-label="编辑全局 YAML 覆写">cor config override edit
 cor config override check ./merge.yaml
 cor config override apply ./merge.yaml --state on</pre>
-      <p>在交互终端用 <code>edit</code> 打开多行编辑器，按键见<a href="tui.html#yaml-override">终端手册</a>。脚本可用 <code>check</code> 校验文件及 <code>apply</code> 应用，两者都接受 <code>-</code> 从标准输入读取。只执行 <code>apply --state off</code> 会停用覆写并保留文本。<code>cor guide</code> 显示当前语言的官网指南地址。</p>
+      <p>在交互终端用 <code>edit</code> 打开多行编辑器，支持规则集、<code>hosts</code>、安全 <code>dns</code> 子项、自建节点/策略组、<code>proxy-providers</code>、<code>sniffer</code>、<code>tun.mtu</code>/<code>tun.stack</code> 与排除网段，按键见<a href="tui.html#yaml-override">终端手册</a>。脚本可用 <code>check</code> 校验文件及 <code>apply</code> 应用，两者都接受 <code>-</code> 从标准输入读取。只执行 <code>apply --state off</code> 会停用覆写并保留文本。<code>cor guide</code> 显示当前语言的官网指南地址。</p>
       <p>同一账户默认与 GUI 共用数据。<code>--data-dir</code>、<code>--resources</code> 指定独立目录与资源；查询、更新和诊断要沿用原参数。Linux root 可用 <code>--user</code> 显式选择用户，TUN 不因此变成用户隔离网络。</p>
     </section>
     <section id="updates">
@@ -130,6 +130,9 @@ cor --jsonl status --watch</pre>
       <p>JSON 外层包含 <code>schema</code>、<code>command</code>、<code>data</code>。结果写 stdout，进度、授权和错误写 stderr。<code>--json</code> 与 <code>--jsonl</code> 二选一，后者适合持续采样。</p>
       <div class="table-scroll"><table class="plain"><thead><tr><th>退出码</th><th>含义</th></tr></thead><tbody><tr><th>0</th><td>成功或下游管道关闭；检测可用性仍看报告字段。</td></tr><tr><th>1</th><td>操作、校验或权限失败。</td></tr><tr><th>2</th><td>命令或参数格式错误。</td></tr><tr><th>3</th><td>后台启动失败或不可达。</td></tr><tr><th>124</th><td>请求超时。</td></tr><tr><th>130</th><td>查询被中断。</td></tr></tbody></table></div>
       <p><code>completion bash</code>、<code>zsh</code>、<code>fish</code>、<code>powershell</code> 输出补全脚本；<code>--no-color</code> 输出纯文本。AI 优先读取 JSON 和退出码，不猜屏幕坐标。</p>
+      <pre class="term" aria-label="输出面向 AI Agent 的操作指南">cor agent guide
+cor agent guide --json</pre>
+      <p><code>cor agent guide</code> 输出面向 AI Agent 的简洁操作手册（按当前语言输出 Markdown，或用 <code>--json</code> 封装），涵盖先排查再改动、全局覆写、凭据脱敏、硬件加速恢复及主题包提示词入口。</p>
     </section>
     <section id="diagnostics">
       <h2>诊断导出</h2>

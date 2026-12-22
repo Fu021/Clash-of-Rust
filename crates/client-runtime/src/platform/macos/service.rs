@@ -244,11 +244,151 @@ fn bundled_core() -> Result<(PathBuf, String)> {
     super::tun::core_path()
 }
 
+pub fn tun_service_installed() -> bool {
+    let (_, directory, _) = paths(unsafe { libc::getuid() });
+    directory.join("resources/mihomo").is_file()
+}
+
+pub fn privileged_mihomo_info() -> Option<clash_client_core::mihomo_core::BundledMihomo> {
+    let (_, directory, _) = paths(unsafe { libc::getuid() });
+    let core = directory.join("resources/mihomo");
+    let info = fs::symlink_metadata(&core).ok()?;
+    if !info.is_file() || info.uid() != 0 || info.mode() & 0o022 != 0 {
+        return None;
+    }
+    clash_client_core::mihomo_core::read_bundled_info(&directory.join("resources"))
+}
+
+pub fn sync_core(uid: u32, source: &Path, expected_sha256: &str, version: &str) -> Result<()> {
+    ensure!(
+        unsafe { libc::geteuid() } == 0 && uid != 0,
+        "同步 TUN 内核需要管理员授权"
+    );
+    ensure!(
+        clash_client_core::mihomo_core::valid_sha256_hex(expected_sha256),
+        "待同步内核的 SHA256 格式无效"
+    );
+    ensure!(
+        !version.trim().is_empty() && version.len() <= 64 && !version.chars().any(char::is_control),
+        "待同步内核的版本号无效"
+    );
+    let (label, directory, _) = paths(uid);
+    root_owned(&directory, true)?;
+    let resources = directory.join("resources");
+    root_owned(&resources, true)?;
+    let meta = fs::symlink_metadata(source).context("找不到待同步的 Mihomo 内核")?;
+    ensure!(meta.is_file(), "待同步的 Mihomo 内核不是普通文件");
+    let (os, arch) = clash_client_core::mihomo_core::platform_target()
+        .context("当前平台不支持同步 Mihomo 内核")?;
+    clash_client_core::mihomo_core::validate_binary_header(source, os, arch)?;
+    let (actual_sha256, _) = crate::assets::hash_file(source)?;
+    ensure!(
+        actual_sha256.eq_ignore_ascii_case(expected_sha256),
+        "待同步的 Mihomo 内核 SHA256 校验失败"
+    );
+    let staged_bin = tempfile::NamedTempFile::new_in(&resources)?;
+    copy_contents(source, staged_bin.path())?;
+    fs::set_permissions(staged_bin.path(), fs::Permissions::from_mode(0o755))?;
+    let (copied_sha256, _) = crate::assets::hash_file(staged_bin.path())?;
+    ensure!(
+        copied_sha256.eq_ignore_ascii_case(expected_sha256),
+        "复制期间内核文件发生变化"
+    );
+    let manifest_bytes = serde_json::to_vec_pretty(&serde_json::json!({
+        "system": "macos",
+        "arch": clash_client_core::mihomo_core::arch_label(arch),
+        "version": version,
+        "exe_sha256": copied_sha256,
+    }))?;
+    let mut staged_manifest = tempfile::NamedTempFile::new_in(&resources)?;
+    staged_manifest.write_all(&manifest_bytes)?;
+    staged_manifest.as_file().sync_all()?;
+    fs::set_permissions(staged_manifest.path(), fs::Permissions::from_mode(0o644))?;
+
+    staged_bin
+        .persist(resources.join("mihomo"))
+        .map_err(|error| error.error)?;
+    staged_manifest
+        .persist(resources.join("core.json"))
+        .map_err(|error| error.error)?;
+    let _ = super::run_command(
+        Command::new("/bin/launchctl").args(["kickstart", "-k", &format!("system/{label}")]),
+        "重载网络助手",
+        Duration::from_secs(15),
+    );
+    Ok(())
+}
+
+pub fn sync_privileged_mihomo(
+    _resources: &Path,
+    staged: &Path,
+    expected_sha256: &str,
+    version: &str,
+) -> Result<()> {
+    ensure_available(true)?;
+    let launcher = std::env::current_exe()?
+        .canonicalize()?
+        .parent()
+        .context("无法定位网络助手")?
+        .join("clash-tun-launcher");
+    ensure!(
+        launcher.is_file(),
+        "网络助手缺失，请使用完整的 macOS 安装包"
+    );
+    super::administrator(&format!(
+        "{} --macos-sync-core {} {} {} {}",
+        super::shell_quote(&launcher.to_string_lossy()),
+        unsafe { libc::getuid() },
+        super::shell_quote(&staged.to_string_lossy()),
+        super::shell_quote(expected_sha256),
+        super::shell_quote(version),
+    ))
+    .map_err(|error| {
+        if error.to_string().contains("已取消") {
+            anyhow::anyhow!("已取消内核同步管理员授权，原 TUN 内核保持不变")
+        } else {
+            error
+        }
+    })
+}
+
+pub fn reset_privileged_mihomo(_resources: &Path) -> Result<()> {
+    if !tun_service_installed() {
+        return Ok(());
+    }
+    let launcher = std::env::current_exe()?
+        .canonicalize()?
+        .parent()
+        .context("无法定位网络助手")?
+        .join("clash-tun-launcher");
+    ensure!(
+        launcher.is_file(),
+        "网络助手缺失，请使用完整的 macOS 安装包"
+    );
+    super::administrator(&format!(
+        "{} --macos-install-service {}",
+        super::shell_quote(&launcher.to_string_lossy()),
+        unsafe { libc::getuid() }
+    ))
+    .map_err(|error| {
+        if error.to_string().contains("已取消") {
+            anyhow::anyhow!("已取消内核同步管理员授权，原 TUN 内核保持不变")
+        } else {
+            error
+        }
+    })
+}
+
 pub fn ensure_available(interactive: bool) -> Result<()> {
     let (_, expected) = bundled_core()?;
+    let synced_expected = privileged_mihomo_info().map(|item| item.exe_sha256);
     let check = || -> Result<()> {
         let status = exchange(&Request::Status {})?;
-        if status.core_sha256 != expected {
+        let digest_ok = status.core_sha256 == expected
+            || synced_expected
+                .as_deref()
+                .is_some_and(|synced| status.core_sha256 == synced);
+        if !digest_ok {
             return Err(
                 anyhow::anyhow!("助手内核快照与当前应用不一致").context(ExchangeStage {
                     operation: "status",

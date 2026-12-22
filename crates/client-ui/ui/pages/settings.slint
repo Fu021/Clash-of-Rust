@@ -20,7 +20,7 @@ export component SettingsNavigation inherits Flickable {
     navigation := HorizontalLayout {
         x: 0px; y: 0px; width: self.preferred-width; height: parent.height;
         spacing: 4px; alignment: start;
-        for title[index] in [@tr("常规"), @tr("网络"), @tr("外观"), @tr("更新"), @tr("计划任务")]: ActionButton {
+        for title[index] in [@tr("常规"), @tr("网络"), @tr("内核"), @tr("外观"), @tr("更新"), @tr("计划任务")]: ActionButton {
             geometry-key: "settings-section:" + index;
             text: title; quiet: true; compact: true;
             selected: root.active-section == index;
@@ -34,14 +34,19 @@ export component SettingsPage inherits PageSurface {
     in-out property <int> navigation-request: -1;
     out property <int> active-section: UiData.scroll-settings < 0px
         && settings-scroll.content-height > settings-scroll.visible-height
-        && root.section-offset >= settings-scroll.content-height - settings-scroll.visible-height ? 4
-        : root.section-offset >= schedule-section.y ? 4
-        : root.section-offset >= update-section.y ? 3
-        : root.section-offset >= appearance-section.y ? 2
+        && root.section-offset >= settings-scroll.content-height - settings-scroll.visible-height ? 5
+        : root.section-offset >= schedule-section.y ? 5
+        : root.section-offset >= update-section.y ? 4
+        : root.section-offset >= appearance-section.y ? 3
+        : root.section-offset >= kernel-section.y ? 2
         : root.section-offset >= network-section.y ? 1 : 0;
     public function go-to-section(index: int) {
         UiData.scroll-settings = -clamp(
-            index == 0 ? 0px : index == 1 ? network-section.y : index == 2 ? appearance-section.y : index == 3 ? update-section.y : schedule-section.y,
+            index == 0 ? 0px
+            : index == 1 ? network-section.y
+            : index == 2 ? kernel-section.y
+            : index == 3 ? appearance-section.y
+            : index == 4 ? update-section.y : schedule-section.y,
             0px, max(0px, settings-scroll.content-height - settings-scroll.visible-height));
     }
     changed navigation-request => {
@@ -126,6 +131,75 @@ export component SettingsPage inherits PageSurface {
                         }
                     }
                 }
+                kernel-section := SettingsSection {
+                    title: @tr("内核");
+                    ListPanel {
+                        FormRow {
+                            title: @tr("Mihomo 内核");
+                            hint: UiData.mihomo-status;
+                            if UiData.mihomo-installed: ActionButton {
+                                geometry-key: "reset-mihomo";
+                                text: @tr("恢复内置");
+                                compact: true;
+                                quiet: true;
+                                enabled: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.mihomo-updating && !UiData.protected && !UiData.protection-pending;
+                                clicked => { UiActions.dispatch(Intent.reset-mihomo, "", ""); }
+                            }
+                            ActionButton {
+                                geometry-key: "check-mihomo-update";
+                                text: @tr("检查更新");
+                                compact: true;
+                                busy: UiData.mihomo-checking;
+                                enabled: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.mihomo-updating && !UiData.protected && !UiData.protection-pending;
+                                clicked => { UiActions.dispatch(Intent.check-mihomo-update, "", ""); }
+                            }
+                            if UiData.mihomo-update-available && !UiData.mihomo-updating: ActionButton {
+                                geometry-key: "update-mihomo";
+                                text: @tr("立即更新");
+                                compact: true;
+                                primary: true;
+                                enabled: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.protected && !UiData.protection-pending;
+                                clicked => { UiActions.dispatch(Intent.update-mihomo, "", ""); }
+                            }
+                        }
+                        if UiData.oxidepath-preview: Divider { }
+                        if UiData.oxidepath-preview: FormRow {
+                            title: @tr("代理内核（预览）");
+                            hint: UiData.core-engine-hint;
+                            Select {
+                                geometry-key: "core-engine";
+                                width: 148px * Theme.text-scale; horizontal-stretch: 0;
+                                options: ["mihomo", "oxidepath"];
+                                value: UiData.core-engine;
+                                display-value(tag) => { tag == "oxidepath" ? "Oxidepath" : "mihomo" }
+                                enabled: UiData.ready && !UiData.working && !UiData.mihomo-updating && !UiData.oxidepath-updating && !UiData.protected && !UiData.protection-pending;
+                                selected(index, value) => { UiActions.dispatch(Intent.core-engine, value, ""); }
+                            }
+                        }
+                        if UiData.oxidepath-preview: Divider { }
+                        if UiData.oxidepath-preview: FormRow {
+                            title: @tr("Oxidepath 内核");
+                            hint: UiData.oxidepath-status;
+                            ActionButton {
+                                geometry-key: "check-oxidepath-update";
+                                text: @tr("检查更新");
+                                compact: true;
+                                busy: UiData.oxidepath-checking;
+                                enabled: UiData.ready && !UiData.working && !UiData.oxidepath-checking && !UiData.oxidepath-updating && !UiData.protected && !UiData.protection-pending;
+                                clicked => { UiActions.dispatch(Intent.check-oxidepath-update, "", ""); }
+                            }
+                            if UiData.oxidepath-update-available || !UiData.oxidepath-installed: ActionButton {
+                                geometry-key: "update-oxidepath";
+                                text: UiData.oxidepath-installed ? @tr("立即更新") : @tr("下载 Oxidepath");
+                                compact: true;
+                                primary: UiData.oxidepath-update-available;
+                                busy: UiData.oxidepath-updating;
+                                enabled: UiData.ready && !UiData.working && !UiData.oxidepath-checking && !UiData.oxidepath-updating && !UiData.protected && !UiData.protection-pending;
+                                clicked => { UiActions.dispatch(Intent.update-oxidepath, "", ""); }
+                            }
+                        }
+                    }
+                }
                 appearance-section := SettingsSection {
                     title: @tr("外观");
                     ListPanel {
@@ -181,33 +255,6 @@ export component SettingsPage inherits PageSurface {
                         FormRow { title: @tr("Geo 数据"); hint: UiData.geo-status;
                             ActionButton { text: @tr("更新 Geo 数据"); compact: true; busy: UiData.geo-updating; enabled: UiData.ready && !UiData.working && !UiData.geo-updating && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.update-geo, "", ""); } }
                         }
-                        if UiData.oxidepath-preview: Divider { }
-                        if UiData.oxidepath-preview: FormRow {
-                            title: @tr("代理内核（预览）");
-                            hint: UiData.core-engine-hint;
-                            Select {
-                                geometry-key: "core-engine";
-                                width: 148px * Theme.text-scale; horizontal-stretch: 0;
-                                options: ["mihomo", "oxidepath"];
-                                value: UiData.core-engine;
-                                display-value(tag) => { tag == "oxidepath" ? "Oxidepath" : "mihomo" }
-                                enabled: UiData.ready && !UiData.working && !UiData.oxidepath-updating && !UiData.protected && !UiData.protection-pending;
-                                selected(index, value) => { UiActions.dispatch(Intent.core-engine, value, ""); }
-                            }
-                        }
-                        if UiData.oxidepath-preview: Divider { }
-                        if UiData.oxidepath-preview: FormRow {
-                            title: @tr("Oxidepath 内核");
-                            hint: UiData.oxidepath-status;
-                            ActionButton {
-                                geometry-key: "update-oxidepath";
-                                text: UiData.oxidepath-installed ? @tr("更新 Oxidepath") : @tr("下载 Oxidepath");
-                                compact: true;
-                                busy: UiData.oxidepath-updating;
-                                enabled: UiData.ready && !UiData.working && !UiData.oxidepath-updating && !UiData.protected && !UiData.protection-pending;
-                                clicked => { UiActions.dispatch(Intent.update-oxidepath, "", ""); }
-                            }
-                        }
                     }
                 }
                 schedule-section := SettingsSection {
@@ -217,6 +264,12 @@ export component SettingsPage inherits PageSurface {
                             Field { text <=> UiData.update-interval; width: 76px; horizontal-stretch: 0; enabled: !UiData.protected && !UiData.protection-pending; edited(value) => { UiActions.dispatch(Intent.update-interval-input, value, ""); } }
                             Caption { text: @tr("分钟"); horizontal-stretch: 0; }
                             ActionButton { text: @tr("保存"); compact: true; enabled: !UiData.working && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.save-update-interval, "", ""); } }
+                        }
+                        Divider { }
+                        FormRow { title: @tr("Mihomo 自动检查更新"); hint: @tr("0 表示关闭");
+                            Field { text <=> UiData.mihomo-update-interval; width: 76px; horizontal-stretch: 0; enabled: !UiData.protected && !UiData.protection-pending; edited(value) => { UiActions.dispatch(Intent.mihomo-update-interval-input, value, ""); } }
+                            Caption { text: @tr("分钟"); horizontal-stretch: 0; }
+                            ActionButton { text: @tr("保存"); compact: true; enabled: !UiData.working && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.save-mihomo-update-interval, "", ""); } }
                         }
                         Divider { }
                         FormRow { title: @tr("订阅自动更新"); hint: @tr("0 表示关闭");
@@ -231,7 +284,7 @@ export component SettingsPage inherits PageSurface {
                             ActionButton { text: @tr("保存"); compact: true; enabled: !UiData.working && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.save-interval, "", ""); } }
                         }
                         if UiData.oxidepath-preview && UiData.oxidepath-installed: Divider { }
-                        if UiData.oxidepath-preview && UiData.oxidepath-installed: FormRow { title: @tr("Oxidepath 自动更新"); hint: @tr("0 表示关闭");
+                        if UiData.oxidepath-preview && UiData.oxidepath-installed: FormRow { title: @tr("Oxidepath 自动检查更新"); hint: @tr("0 表示关闭");
                             Field { text <=> UiData.oxidepath-update-interval; width: 76px; horizontal-stretch: 0; enabled: !UiData.protected && !UiData.protection-pending; edited(value) => { UiActions.dispatch(Intent.oxidepath-update-interval-input, value, ""); } }
                             Caption { text: @tr("分钟"); horizontal-stretch: 0; }
                             ActionButton { text: @tr("保存"); compact: true; enabled: !UiData.working && !UiData.protected && !UiData.protection-pending; clicked => { UiActions.dispatch(Intent.save-oxidepath-update-interval, "", ""); } }

@@ -160,6 +160,115 @@ impl Drop for Replacement {
     }
 }
 
+pub fn sync_core(source: &std::path::Path, expected_sha256: &str, version: &str) -> Result<()> {
+    ensure!(
+        security::administrator()?,
+        "同步 Windows TUN 内核需要管理员授权"
+    );
+    ensure!(
+        clash_client_core::mihomo_core::valid_sha256_hex(expected_sha256),
+        "待同步内核的 SHA256 格式无效"
+    );
+    ensure!(
+        !version.trim().is_empty() && version.len() <= 64 && !version.chars().any(char::is_control),
+        "待同步内核的版本号无效"
+    );
+    let root = security::installed_directory()?;
+    ensure!(
+        root.is_dir(),
+        "尚未安装 Windows 网络助手，请先开启 TUN 模式授权"
+    );
+    ensure!(
+        std::os::windows::fs::MetadataExt::file_attributes(&std::fs::symlink_metadata(&root)?)
+            & 0x400
+            == 0,
+        "网络助手目录不能是链接"
+    );
+    ensure!(source.is_file(), "找不到待同步的 Mihomo 内核");
+    let (os, arch) = clash_client_core::mihomo_core::platform_target()
+        .context("当前平台不支持同步 Mihomo 内核")?;
+    clash_client_core::mihomo_core::validate_binary_header(source, os, arch)?;
+    let (actual_sha256, _) = crate::file_hash::hash_file(source)?;
+    ensure!(
+        actual_sha256.eq_ignore_ascii_case(expected_sha256),
+        "待同步的 Mihomo 内核 SHA256 校验失败"
+    );
+    let staged = tempfile::Builder::new()
+        .prefix("sync-core-")
+        .tempdir_in(&root)?;
+    security::protect(staged.path(), false)?;
+    let staged_exe = staged.path().join("mihomo.exe");
+    std::fs::copy(source, &staged_exe)?;
+    security::protect(&staged_exe, true)?;
+    let (copied_sha256, _) = crate::file_hash::hash_file(&staged_exe)?;
+    ensure!(
+        copied_sha256.eq_ignore_ascii_case(expected_sha256),
+        "复制期间内核文件发生变化"
+    );
+    let manifest_bytes = serde_json::to_vec_pretty(&serde_json::json!({
+        "system": "windows",
+        "arch": clash_client_core::mihomo_core::arch_label(arch),
+        "version": version,
+        "exe_sha256": copied_sha256,
+    }))?;
+    let staged_manifest = staged.path().join("core.json");
+    std::fs::write(&staged_manifest, &manifest_bytes)?;
+    security::protect(&staged_manifest, true)?;
+    drop(runtime::verify_core(staged.path())?);
+
+    stop()?;
+    let backup = tempfile::Builder::new()
+        .prefix("backup-core-")
+        .tempdir_in(&root)?;
+    security::protect(backup.path(), false)?;
+    let mut replacement = Replacement {
+        root: root.clone(),
+        backup,
+        files: Vec::new(),
+        committed: false,
+    };
+    for name in ["mihomo.exe", "core.json"] {
+        let to = root.join(name);
+        let existed = to.exists();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        if existed {
+            loop {
+                match std::fs::rename(&to, replacement.backup.path().join(name)) {
+                    Ok(()) => break,
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::PermissionDenied
+                            && Instant::now() < deadline =>
+                    {
+                        std::thread::sleep(Duration::from_millis(100))
+                    }
+                    Err(error) => return Err(error).context("无法替换旧 TUN 内核"),
+                }
+            }
+        }
+        replacement.files.push((name, existed));
+        std::fs::rename(staged.path().join(name), to)?;
+    }
+    replacement.committed = true;
+    start()
+}
+
+pub fn reset_core() -> Result<()> {
+    ensure!(
+        security::administrator()?,
+        "恢复内置 Windows TUN 内核需要管理员授权"
+    );
+    let source = std::env::current_exe()?;
+    let bundle = source.parent().context("无法定位安装资源")?;
+    let bundled_exe = bundle.join("resources/mihomo.exe");
+    let bundled_info = clash_client_core::mihomo_core::read_bundled_info(&bundle.join("resources"))
+        .context("安装包内核校验信息缺失")?;
+    sync_core(
+        &bundled_exe,
+        &bundled_info.exe_sha256,
+        &bundled_info.version,
+    )
+}
+
 pub fn install() -> Result<()> {
     ensure!(
         security::administrator()?,

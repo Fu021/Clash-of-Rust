@@ -811,6 +811,7 @@ mod tests {
             notice: Ok("Claude 保护已关闭".into()),
             running: true,
             geo_status: String::new(),
+            mihomo_status: Default::default(),
             autostart: false,
             protection_changed: true,
             tray_nodes: None,

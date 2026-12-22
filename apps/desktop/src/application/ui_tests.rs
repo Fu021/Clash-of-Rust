@@ -1557,6 +1557,7 @@ fn connection_sort_clicks_redraw_the_header_immediately_and_third_click_restores
                 notice: Ok(String::new()),
                 running: true,
                 geo_status: String::new(),
+                mihomo_status: Default::default(),
                 autostart: false,
                 protection_changed: false,
                 tray_nodes: None,
@@ -1634,6 +1635,7 @@ fn connection_detail_exposes_all_fields_and_copies_the_same_values() {
         notice: Ok(String::new()),
         running: true,
         geo_status: String::new(),
+        mihomo_status: Default::default(),
         autostart: false,
         protection_changed: false,
         tray_nodes: None,
@@ -2849,7 +2851,7 @@ fn appearance_remains_interactive_while_geo_owns_the_engine_and_late_reply_canno
     let events = pointer_events(&window);
     window.show().unwrap();
     let _ = window.window().take_snapshot().unwrap();
-    click_target(&window, "settings-section:2");
+    click_target(&window, "settings-section:3");
     let _ = window.window().take_snapshot().unwrap();
     click_target(&window, "accent-inline:1");
     let chosen = events
@@ -2884,6 +2886,7 @@ fn appearance_remains_interactive_while_geo_owns_the_engine_and_late_reply_canno
         notice: Ok("Geo 数据已更新".into()),
         running: true,
         geo_status: "更新完成".into(),
+        mihomo_status: Default::default(),
         autostart: false,
         protection_changed: false,
         tray_nodes: None,
@@ -2911,7 +2914,7 @@ fn font_popup_changes_the_saved_request_and_rendered_font_at_fractional_scale() 
     let events = pointer_events(&window);
     window.show().unwrap();
     let _ = window.window().take_snapshot().unwrap();
-    click_target(&window, "settings-section:2");
+    click_target(&window, "settings-section:3");
     let _ = window.window().take_snapshot().unwrap();
     let before = window.global::<Theme>().get_body_size();
     click_target(&window, "text-scale");
@@ -5487,6 +5490,7 @@ fn synchronized_reply(app: &App) -> Reply {
         notice: Ok(String::new()),
         running: app.snapshot.running,
         geo_status: app.geo_status.clone(),
+        mihomo_status: app.mihomo_status.clone(),
         autostart: false,
         protection_changed: false,
         tray_nodes: None,

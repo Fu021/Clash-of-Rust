@@ -66,11 +66,21 @@ export component Preview inherits AppWindow {
     in-out property <int> preview-protection-health <=> UiData.protection-health;
     in-out property <string> preview-protection-message <=> UiData.protection-message;
     in-out property <bool> preview-update-prereleases <=> UiData.update-prereleases;
+    in-out property <bool> preview-mihomo-installed <=> UiData.mihomo-installed;
+    in-out property <bool> preview-mihomo-checking <=> UiData.mihomo-checking;
+    in-out property <bool> preview-mihomo-updating <=> UiData.mihomo-updating;
+    in-out property <bool> preview-mihomo-update-available <=> UiData.mihomo-update-available;
+    in-out property <string> preview-mihomo-banner <=> UiData.mihomo-banner;
+    in-out property <string> preview-mihomo-status <=> UiData.mihomo-status;
+    in-out property <string> preview-mihomo-update-interval <=> UiData.mihomo-update-interval;
     in-out property <bool> preview-oxidepath-preview <=> UiData.oxidepath-preview;
     in-out property <string> preview-core-engine <=> UiData.core-engine;
     in-out property <string> preview-core-engine-hint <=> UiData.core-engine-hint;
     in-out property <bool> preview-oxidepath-installed <=> UiData.oxidepath-installed;
+    in-out property <bool> preview-oxidepath-checking <=> UiData.oxidepath-checking;
     in-out property <bool> preview-oxidepath-updating <=> UiData.oxidepath-updating;
+    in-out property <bool> preview-oxidepath-update-available <=> UiData.oxidepath-update-available;
+    in-out property <string> preview-oxidepath-banner <=> UiData.oxidepath-banner;
     in-out property <string> preview-oxidepath-status <=> UiData.oxidepath-status;
     in-out property <string> preview-oxidepath-update-interval <=> UiData.oxidepath-update-interval;
     in-out property <bool> preview-sites-report <=> UiData.sites-report;
@@ -127,7 +137,7 @@ export component Preview inherits AppWindow {
     init => {
         Motion.enabled = root.preview-motion;
         UiData.fake-ip-editor = root.preview-fake-ip-editor;
-        UiData.version = "0.7.7-dev.1.global-override";
+        UiData.version = "0.7.7-dev.2.core-update";
         UiData.ready = true; UiData.running = true;
         UiData.profile = root.preview-long-names ? root.long-name : "我的订阅"; UiData.node = root.preview-long-names ? root.long-name : "🇩🇪 德国 01 · IPv6";
         UiData.download-rate = "1.24 MiB/s"; UiData.upload-rate = "28.6 KiB/s";

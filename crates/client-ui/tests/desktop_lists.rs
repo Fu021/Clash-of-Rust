@@ -1628,7 +1628,7 @@ fn settings_navigation_tracks_scroll_and_preserves_drafts() {
         let selected = settings.get_selected_color();
         let selected = slint::Rgb8Pixel::new(selected.red(), selected.green(), selected.blue());
         let bounds = targets.borrow();
-        let highlighted: Vec<_> = ["常规", "网络", "外观", "更新", "计划任务"]
+        let highlighted: Vec<_> = ["常规", "网络", "内核", "外观", "更新", "计划任务"]
             .iter()
             .enumerate()
             .filter_map(|(index, _)| {
@@ -1642,7 +1642,10 @@ fn settings_navigation_tracks_scroll_and_preserves_drafts() {
         highlighted[0]
     };
     assert_eq!(active_section(&frame(&adapter, 740, 360)), 0);
-    for (delta_y, expected) in [(-48., vec![0, 1, 2, 3, 4]), (48., vec![4, 3, 2, 1, 0])] {
+    for (delta_y, expected) in [
+        (-48., vec![0, 1, 2, 3, 4, 5]),
+        (48., vec![5, 4, 3, 2, 1, 0]),
+    ] {
         let mut visited = vec![active_section(&frame(&adapter, 740, 360))];
         for _ in 0..80 {
             let previous = settings.get_offset();
