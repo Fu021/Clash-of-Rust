@@ -2,7 +2,7 @@
 
 ## 客户端兼容与格式
 
-桌面 GUI、`cor` 与 Android 共用订阅下载器。请求的 User-Agent 为 `clash.meta mihomo ClashMeta clash-verge ClashVerge ClashMetaForAndroid clash-of-rust`，本客户端标识不携带版本号；同时接受 YAML 响应。标识只参与服务端格式识别，不转换节点协议。
+桌面 GUI、`cor` 与 Android 共用订阅下载器。请求的 User-Agent 为 `clash-verge/v2.6.0 FlClash/v0.9.7 clash-of-rust`，依次为 Clash Verge Rev、FlClash 的名称和版本，以及本客户端名称（不带版本号）；同时接受 YAML 响应。标识只参与服务端格式识别，不转换节点协议。
 
 每条可用路线使用同一 User-Agent 请求，单条路线最多等待 30 秒；响应不兼容、HTTP 错误或网络故障可尝试其他可用代理及[内核直连入口](agent-failures/downloads.md#tun-下的更新直连)，不重复发送相同的客户端标识。直连回退不要求切换节点、规则模式或订阅；最后的系统网络仍可能受其他 VPN/TUN 影响。仅含复制同一 SS 配置的“不支持本机场协议”提示节点时拒绝更新；提示旁仍有真实节点或非空 provider 时保留配置，避免误拒可用订阅。
 
@@ -10,7 +10,7 @@
 
 遇到节点链接、Base64、sing-box/Xray 等其他内核配置，或 `proxies` / `proxy-providers` 结构错误时，桌面与 Android 顶部通知会明确提示“订阅格式不兼容，请选择 Mihomo/Clash Meta YAML 订阅”；`cor` 返回相同原因及失败退出码。不转换订阅，也不显示响应原文、节点凭据或订阅令牌。其他路线获取有效 YAML 时不报错，HTTP 拒绝和网络故障不冒充格式问题。定时更新的格式错误同样通知并记日志，桌面按事件去重，刷新不重复弹出；订阅已改变或关闭定时更新时，丢弃迟到的格式通知。
 
-实现参考 Clash Verge Rev 的[默认 UA 与自定义入口](https://github.com/clash-verge-rev/clash-verge-rev/blob/4337bd85758d54d7b9044b2da3c9ac1176eae1f3/src-tauri/src/utils/network.rs#L244)。服务端实际匹配规则及用户订阅仍需现场验证，不能仅凭截图认定故意封禁。
+标识格式参考 Clash Verge Rev 的[默认 UA](https://github.com/clash-verge-rev/clash-verge-rev/blob/4337bd85758d54d7b9044b2da3c9ac1176eae1f3/src-tauri/src/utils/network.rs#L244)和 FlClash 的 [`PackageInfoExtension.ua`](https://github.com/chen08209/FlClash/blob/main/lib/common/package.dart)，版本取自两者 2026-12 的正式版。服务端实际匹配规则及用户订阅仍需现场验证，不能仅凭截图认定故意封禁。
 
 运行配置保留节点、规则、provider 和 DNS 上游语义；控制器、代理入口与 TUN 启用由应用管理。订阅提供的 `listeners`、`tunnels`、外部控制器变体、面板、DoH 服务和 `iptables` 均被清除，`ntp.write-to-system` 强制关闭，DNS 覆盖关闭时也不保留订阅的 `dns.listen`。原始订阅不被改写。特权内核复用[共享入口校验](../crates/client-core/src/config/ingress.rs)，仅接受带密钥的本机控制器、本机 DNS 及受限 TCP 下载入口；这不是对所有未知 Mihomo 字段的允许列表。
 

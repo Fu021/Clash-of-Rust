@@ -3,8 +3,8 @@ use anyhow::{Result, bail};
 use std::fmt;
 use yaml_serde::Value;
 
-pub(super) const USER_AGENT: &str =
-    "clash.meta mihomo ClashMeta clash-verge ClashVerge ClashMetaForAndroid clash-of-rust";
+/// Providers match client names and may reject a name without a version.
+pub(super) const USER_AGENT: &str = "clash-verge/v2.6.0 FlClash/v0.9.7 clash-of-rust";
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Incompatible {

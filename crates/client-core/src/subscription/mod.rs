@@ -238,7 +238,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn subscription_request_uses_unversioned_mihomo_aliases() {
+    async fn subscription_request_identifies_known_clients_and_this_app() {
         let (url, task) = server(response()).await;
         let url = Url::parse(&format!("{url}/private-subscription?token=secret")).unwrap();
         let (raw, usage) = download_routes(&url, &routes(None, None)).await.unwrap();
@@ -248,7 +248,7 @@ mod tests {
         assert!(request.starts_with("GET /private-subscription?token=secret HTTP/1.1"));
         assert_eq!(
             agent(&request),
-            "clash.meta mihomo ClashMeta clash-verge ClashVerge ClashMetaForAndroid clash-of-rust"
+            "clash-verge/v2.6.0 FlClash/v0.9.7 clash-of-rust"
         );
         assert!(request.contains("application/yaml"));
     }
