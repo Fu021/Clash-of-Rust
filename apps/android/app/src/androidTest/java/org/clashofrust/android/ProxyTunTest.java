@@ -411,17 +411,22 @@ public class ProxyTunTest {
     private static int[] windowOrigin() throws Exception {
         java.util.concurrent.atomic.AtomicReference<int[]> origin=new java.util.concurrent.atomic.AtomicReference<>();
         await("Slint activity did not regain focus",()-> {
-            MainActivity activity=resumedActivity();
-            if (activity==null) return false;
-            InstrumentationRegistry.getInstrumentation().runOnMainSync(()-> {
-                android.view.View decor=activity.getWindow().getDecorView();
-                if (activity.hasWindowFocus() && decor.isAttachedToWindow() && decor.isShown()) {
-                    int[] position=new int[2];
-                    decor.getLocationOnScreen(position);
-                    origin.set(position);
-                }
-            });
+            origin.set(focusedWindowOrigin());
             return origin.get()!=null;
+        });
+        return origin.get();
+    }
+    private static int[] focusedWindowOrigin() {
+        MainActivity activity=resumedActivity();
+        if (activity==null) return null;
+        java.util.concurrent.atomic.AtomicReference<int[]> origin=new java.util.concurrent.atomic.AtomicReference<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()-> {
+            android.view.View decor=activity.getWindow().getDecorView();
+            if (activity.hasWindowFocus() && decor.isAttachedToWindow() && decor.isShown()) {
+                int[] position=new int[2];
+                decor.getLocationOnScreen(position);
+                origin.set(position);
+            }
         });
         return origin.get();
     }
@@ -2928,7 +2933,10 @@ public class ProxyTunTest {
                 || ui.optBoolean("working") || bounds == null || bounds.length() != 4
                 || bounds.optDouble(2) <= 0 || bounds.optDouble(3) <= 0) return false;
         float scale = (float) ui.getDouble("scale");
-        int[] origin = windowOrigin();
+        // An earlier tap may open another window at any time. Let the caller check
+        // its result instead of waiting for focus behind that window.
+        int[] origin = focusedWindowOrigin();
+        if (origin == null) return false;
         return tryTap(origin[0] + (float) (bounds.getDouble(0) + bounds.getDouble(2) / 2) * scale,
             origin[1] + (float) (bounds.getDouble(1) + bounds.getDouble(3) / 2) * scale);
     }
