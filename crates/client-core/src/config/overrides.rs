@@ -129,7 +129,10 @@ dns:
   nameserver-policy:
     '+.corp.example.invalid': 192.0.2.53
   fake-ip-filter:
-    - '+.corp.example.invalid'"
+    - '+.corp.example.invalid'
+  proxy-server-nameserver:
+    - https://doh.pub/dns-query
+    - https://dns.alidns.com/dns-query"
         }
         "proxy" => {
             "\
