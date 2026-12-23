@@ -171,6 +171,21 @@ fn legacy_message(message: &str, language: Language) -> Option<&'static str> {
         "dns.nameserver-policy 值必须是字符串或非空字符串列表" => {
             "dns.nameserver-policy values must be a string or a non-empty list of strings"
         }
+        "dns.proxy-server-nameserver-policy 不支持 YAML 合并键" => {
+            "dns.proxy-server-nameserver-policy does not support YAML merge keys"
+        }
+        "dns.proxy-server-nameserver-policy 必须是配置对象" => {
+            "dns.proxy-server-nameserver-policy must be a mapping"
+        }
+        "dns.proxy-server-nameserver-policy 键必须是非空字符串" => {
+            "dns.proxy-server-nameserver-policy keys must be non-empty strings"
+        }
+        "dns.proxy-server-nameserver-policy 上游地址不能为空" => {
+            "dns.proxy-server-nameserver-policy upstream addresses cannot be empty"
+        }
+        "dns.proxy-server-nameserver-policy 值必须是字符串或非空字符串列表" => {
+            "dns.proxy-server-nameserver-policy values must be a string or a non-empty list of strings"
+        }
         "proxy-providers 必须是配置对象" => "proxy-providers must be a mapping",
         "订阅 proxies 必须是节点列表" => "Subscription proxies must be a list",
         "订阅 proxy-groups 必须是策略组列表" => {

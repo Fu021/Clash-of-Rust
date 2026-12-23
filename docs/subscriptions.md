@@ -37,7 +37,7 @@ DNS 覆盖开启时，订阅的 `dns.enable: true` 会保留其主解析器、�
 覆写通过 `deny_unknown_fields` 白名单支持以下字段：
 
 - `hosts`：自定义静态域名解析（键为合法域名/通配/`geosite:`/`rule-set:`，值为单个合法 IP 或非空 IP 列表），与订阅原有 `hosts` 按键合并（覆写优先）并开启 `use-hosts: true`。
-- `dns`（安全子项）：支持 `nameserver-policy`（合并并覆盖同名键，兼容微信 AAAA 过滤）、`fake-ip-filter`（追加去重，兼容 `blacklist` / `whitelist` / `rule` 模式并与设置页排除项共存），以及非空覆盖的 `nameserver`、`default-nameserver`、`direct-nameserver`；拒绝 `dns.listen`、`dns.enable`、`dns.ipv6`、`dns.enhanced-mode` 等客户端托管字段。
+- `dns`（安全子项）：支持 `nameserver-policy`（合并并覆盖同名键，兼容微信 AAAA 过滤）、`fake-ip-filter`（追加去重，兼容 `blacklist` / `whitelist` / `rule` 模式并与设置页排除项共存），以及非空覆盖的 `nameserver`、`default-nameserver`、`direct-nameserver`、`proxy-server-nameserver`，和按键合并的 `proxy-server-nameserver-policy`（见[节点域名解析](#节点域名解析)）；拒绝 `dns.listen`、`dns.enable`、`dns.ipv6`、`dns.enhanced-mode` 等客户端托管字段。
 - `proxy-providers`、`prepend-proxies`、`append-proxies`、`prepend-proxy-groups`、`append-proxy-groups`：支持补充自建节点、代理集合与策略组。校验类型合法、无 YAML 合并键 `<<`、不与订阅或保留策略同名，且策略组引用的节点/组/代理集合存在；代理集合显式 `path` 须位于运行目录子目录。运行 YAML 源码遮盖与故障诊断导出会自动脱敏 `merge.yaml` 中的节点凭据、URL 及请求头。
 - `sniffer`（安全子项）：支持 `skip-domain`、`force-domain`（合并去重，不破坏 Claude 保护嗅探）。
 - `tun`（排障子项）：支持 `route-exclude-address`（按网络前缀去重追加）、`mtu`（`576..=65535`）和 `stack`（仅 `system` / `gvisor` / `mixed`）。
@@ -63,6 +63,19 @@ tun:
 桌面工具栏的外部打开图标用系统为 `.yaml` 关联的默认应用打开当前草稿，Linux 也可回退到纯文本默认应用。客户端约每 1.5 秒同步一次系统临时目录内 `cor-override-*/merge.yaml` 的已保存修改，可以重新打开同一副本。外部编辑期间，内置编辑区可查看、复制和查找。保存并关闭外部应用后，选「切回内置编辑」继续写，或选「应用并关闭」直接应用。切回会读入最后保存的内容并结束同步，应用成功或确认弃稿会清理副本。校验、读取或保存失败会保留草稿；应用期间有新保存时，外部编辑会话会保持打开。Android 使用内置编辑器，终端入口见[全局覆写操作](cli/tui.md#设置与管理表单)。
 
 桌面内置编辑区拖动选择时可用滚轮滚动，选区随指针延伸；指针拖出文本区后按越界距离限速滚动，不会一次跳过整段内容。
+
+### 节点域名解析
+
+订阅的 DNS 返回过期的入口地址时，所有节点会一起超时。可在全局覆写里只更换节点域名的解析器，其他域名仍按订阅的 DNS 解析。
+
+```yaml
+dns:
+  proxy-server-nameserver:
+    - https://doh.pub/dns-query
+    - https://dns.alidns.com/dns-query
+```
+
+客户端默认不更换节点解析器，因为部分节点域名只能由订阅指定的 DNS 解析。订阅没有单独设置节点解析器时，覆写会把 `nameserver-policy` 带入 `proxy-server-nameserver-policy`，保留节点域名原有的分流解析；只写 policy 时，其余节点沿用主 DNS。订阅已有节点解析器时只替换或合并填写的字段。Claude 保护沿用这里的节点解析器，查询固定走直连。
 
 主动离开时，如有未应用的修改或正在外部编辑，客户端会打开弃稿确认弹窗。选择继续编辑会保留草稿，确认放弃会退出并清理编辑会话。校验及应用成功沿用普通状态栏提示。
 

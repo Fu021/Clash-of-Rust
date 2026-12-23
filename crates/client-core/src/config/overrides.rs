@@ -1223,6 +1223,74 @@ dns:
     }
 
     #[test]
+    fn node_dns_override_only_changes_node_resolution() {
+        let render = |dns: &str, overlay: &str| -> Value {
+            let overlay = GlobalOverride::parse(overlay).unwrap();
+            let raw = super::super::runtime_config_with_override(
+                &format!("proxies: []\ndns: {dns}\n"),
+                &super::super::Settings::default(),
+                None,
+                false,
+                Some(&overlay),
+            )
+            .unwrap();
+            yaml_serde::from_str::<Value>(&raw).unwrap()["dns"].clone()
+        };
+        let yaml = |raw: &str| yaml_serde::from_str::<Value>(raw).unwrap();
+        let plain = "{enable: true, nameserver: [223.5.5.5], nameserver-policy: {'+.node.example': 192.0.2.53}}";
+        let baseline = render(plain, "{}");
+        assert!(baseline.get("proxy-server-nameserver").is_none());
+        assert!(baseline.get("proxy-server-nameserver-policy").is_none());
+
+        // The subscription's split DNS keeps applying to node names.
+        let mut dns = render(
+            plain,
+            "dns: {proxy-server-nameserver: ['https://doh.example/dns-query']}",
+        );
+        assert_eq!(
+            dns["proxy-server-nameserver"],
+            yaml("['https://doh.example/dns-query']")
+        );
+        assert_eq!(
+            dns["proxy-server-nameserver-policy"],
+            yaml("{'+.node.example': 192.0.2.53}")
+        );
+        // Every other DNS setting matches the output without the override.
+        let fields = dns.as_mapping_mut().unwrap();
+        fields.remove("proxy-server-nameserver");
+        fields.remove("proxy-server-nameserver-policy");
+        assert_eq!(dns, baseline);
+
+        // A policy on its own still needs a resolver for the remaining nodes.
+        let dns = render(
+            plain,
+            "dns: {proxy-server-nameserver-policy: {'+.other.example': ['https://doh.example/dns-query']}}",
+        );
+        assert_eq!(dns["proxy-server-nameserver"], yaml("[223.5.5.5]"));
+        assert_eq!(
+            dns["proxy-server-nameserver-policy"],
+            yaml(
+                "{'+.node.example': 192.0.2.53, '+.other.example': ['https://doh.example/dns-query']}"
+            )
+        );
+
+        // A dedicated subscription resolver never used the general policy.
+        let dedicated = "{enable: true, nameserver: [223.5.5.5], nameserver-policy: {'+.node.example': 192.0.2.53}, proxy-server-nameserver: [192.0.2.54]}";
+        let dns = render(dedicated, "dns: {proxy-server-nameserver: [192.0.2.55]}");
+        assert_eq!(dns["proxy-server-nameserver"], yaml("[192.0.2.55]"));
+        assert!(dns.get("proxy-server-nameserver-policy").is_none());
+        let dns = render(
+            dedicated,
+            "dns: {proxy-server-nameserver-policy: {'+.other.example': 192.0.2.56}}",
+        );
+        assert_eq!(dns["proxy-server-nameserver"], yaml("[192.0.2.54]"));
+        assert_eq!(
+            dns["proxy-server-nameserver-policy"],
+            yaml("{'+.other.example': 192.0.2.56}")
+        );
+    }
+
+    #[test]
     fn claude_protection_overrides_hosts_dns_sniffer_and_tun_exclusions() {
         let profile_id = uuid::Uuid::new_v4().to_string();
         let source = "\
@@ -1240,6 +1308,7 @@ dns:
   nameserver-policy:
     '+.claude.ai': '198.51.100.53'
   direct-nameserver: ['223.5.5.5']
+  proxy-server-nameserver: ['https://node.example/dns-query#SafeNode']
 sniffer:
   force-domain: ['+.claude.ai']
   skip-domain: ['+.anthropic.com']
@@ -1290,6 +1359,11 @@ tun:
                 .contains(&Value::from("+.anthropic.com"))
         );
         assert!(rendered["dns"].get("direct-nameserver").is_none());
+        // Node lookups keep the chosen resolver but never depend on the node.
+        assert_eq!(
+            rendered["dns"]["proxy-server-nameserver"],
+            yaml_serde::to_value(["https://node.example/dns-query#DIRECT"]).unwrap()
+        );
         assert!(
             rendered["dns"]["nameserver-policy"]
                 .get("+.claude.ai")
@@ -1322,6 +1396,9 @@ tun:
             "hosts: {'<<': '192.0.2.1'}",
             "dns: {nameserver-policy: {'+.a.example': ''}}",
             "dns: {nameserver: ['']}",
+            "dns: {proxy-server-nameserver: ['']}",
+            "dns: {proxy-server-nameserver-policy: {'+.a.example': []}}",
+            "dns: {proxy-server-nameserver-policy: {'<<': '192.0.2.53'}}",
             "sniffer: {skip-domain: ['has space']}",
             "proxy-providers:\n  p: {type: file, path: /etc/passwd}",
             "proxy-providers:\n  p: {type: file, path: ../outside.yaml}",

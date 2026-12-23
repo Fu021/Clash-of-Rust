@@ -11,50 +11,80 @@ pub(super) struct Override {
     pub(super) nameserver: Vec<String>,
     pub(super) default_nameserver: Vec<String>,
     pub(super) direct_nameserver: Vec<String>,
+    pub(super) proxy_server_nameserver: Vec<String>,
+    pub(super) proxy_server_nameserver_policy: Mapping,
 }
 
 fn valid_dns_entry(value: &str) -> bool {
     !value.trim().is_empty() && !value.chars().any(char::is_control)
 }
 
+fn validate_policy(field: &str, policy: &Mapping) -> Result<()> {
+    ensure!(!policy.contains_key("<<"), "{field} 不支持 YAML 合并键");
+    for (key, value) in policy {
+        ensure!(
+            key.as_str().is_some_and(valid_dns_entry),
+            "{field} 键必须是非空字符串"
+        );
+        match value {
+            Value::String(server) => {
+                ensure!(valid_dns_entry(server), "{field} 上游地址不能为空")
+            }
+            Value::Sequence(servers) if !servers.is_empty() => {
+                for server in servers {
+                    let server = server
+                        .as_str()
+                        .with_context(|| format!("{field} 上游列表项必须是字符串"))?;
+                    ensure!(valid_dns_entry(server), "{field} 上游地址不能为空");
+                }
+            }
+            _ => bail!("{field} 值必须是字符串或非空字符串列表"),
+        }
+    }
+    Ok(())
+}
+
+fn merge_policy(dns: &mut Mapping, field: &str, overrides: &Mapping) -> Result<()> {
+    if overrides.is_empty() {
+        return Ok(());
+    }
+    let policy = dns
+        .entry(Value::from(field))
+        .or_insert(Value::Mapping(Mapping::new()));
+    if policy.is_null() {
+        *policy = Value::Mapping(Mapping::new());
+    }
+    let policy = policy
+        .as_mapping_mut()
+        .with_context(|| format!("dns.{field} 必须是配置对象"))?;
+    for (key, value) in overrides {
+        policy.insert(key.clone(), value.clone());
+    }
+    Ok(())
+}
+
+fn is_configured(value: Option<&Value>) -> bool {
+    match value {
+        Some(Value::String(text)) => !text.trim().is_empty(),
+        Some(Value::Sequence(items)) => !items.is_empty(),
+        Some(Value::Mapping(items)) => !items.is_empty(),
+        _ => false,
+    }
+}
+
 impl Override {
     pub(super) fn validate(&self) -> Result<()> {
-        ensure!(
-            !self.nameserver_policy.contains_key("<<"),
-            "dns.nameserver-policy 不支持 YAML 合并键"
-        );
-        for (key, value) in &self.nameserver_policy {
-            let name = key
-                .as_str()
-                .context("dns.nameserver-policy 键必须是非空字符串")?;
-            ensure!(
-                valid_dns_entry(name),
-                "dns.nameserver-policy 键必须是非空字符串"
-            );
-            match value {
-                Value::String(server) => ensure!(
-                    valid_dns_entry(server),
-                    "dns.nameserver-policy 上游地址不能为空"
-                ),
-                Value::Sequence(servers) if !servers.is_empty() => {
-                    for server in servers {
-                        let server = server
-                            .as_str()
-                            .context("dns.nameserver-policy 上游列表项必须是字符串")?;
-                        ensure!(
-                            valid_dns_entry(server),
-                            "dns.nameserver-policy 上游地址不能为空"
-                        );
-                    }
-                }
-                _ => bail!("dns.nameserver-policy 值必须是字符串或非空字符串列表"),
-            }
-        }
+        validate_policy("dns.nameserver-policy", &self.nameserver_policy)?;
+        validate_policy(
+            "dns.proxy-server-nameserver-policy",
+            &self.proxy_server_nameserver_policy,
+        )?;
         for (field, entries) in [
             ("dns.fake-ip-filter", &self.fake_ip_filter),
             ("dns.nameserver", &self.nameserver),
             ("dns.default-nameserver", &self.default_nameserver),
             ("dns.direct-nameserver", &self.direct_nameserver),
+            ("dns.proxy-server-nameserver", &self.proxy_server_nameserver),
         ] {
             for entry in entries {
                 ensure!(valid_dns_entry(entry), "{field} 条目必须是非空字符串");
@@ -69,6 +99,8 @@ impl Override {
             && self.nameserver.is_empty()
             && self.default_nameserver.is_empty()
             && self.direct_nameserver.is_empty()
+            && self.proxy_server_nameserver.is_empty()
+            && self.proxy_server_nameserver_policy.is_empty()
         {
             return Ok(());
         }
@@ -79,20 +111,7 @@ impl Override {
             *dns = Value::Mapping(Mapping::new());
         }
         let dns = dns.as_mapping_mut().context("订阅 dns 必须是配置对象")?;
-        if !self.nameserver_policy.is_empty() {
-            let policy = dns
-                .entry(Value::from("nameserver-policy"))
-                .or_insert(Value::Mapping(Mapping::new()));
-            if policy.is_null() {
-                *policy = Value::Mapping(Mapping::new());
-            }
-            let policy = policy
-                .as_mapping_mut()
-                .context("dns.nameserver-policy 必须是配置对象")?;
-            for (key, value) in &self.nameserver_policy {
-                policy.insert(key.clone(), value.clone());
-            }
-        }
+        merge_policy(dns, "nameserver-policy", &self.nameserver_policy)?;
         if !self.fake_ip_filter.is_empty() {
             let filters = dns
                 .entry(Value::from("fake-ip-filter"))
@@ -126,7 +145,40 @@ impl Override {
                 dns.insert(Value::from(key), yaml_serde::to_value(entries)?);
             }
         }
-        Ok(())
+        self.merge_node_dns(dns)
+    }
+
+    /// Runs last: missing node settings inherit the merged main DNS settings.
+    fn merge_node_dns(&self, dns: &mut Mapping) -> Result<()> {
+        if self.proxy_server_nameserver.is_empty() && self.proxy_server_nameserver_policy.is_empty()
+        {
+            return Ok(());
+        }
+        // Without a dedicated node resolver, mihomo resolves node names through
+        // the main resolver and its policy. Adding one bypasses that policy, so
+        // carry it over or split-DNS nodes stop resolving.
+        if !is_configured(dns.get("proxy-server-nameserver")) {
+            if !is_configured(dns.get("proxy-server-nameserver-policy"))
+                && let Some(policy) = dns.get("nameserver-policy").cloned()
+            {
+                dns.insert("proxy-server-nameserver-policy".into(), policy);
+            }
+            // mihomo rejects a node policy that has no node resolver.
+            if let Some(servers) = dns.get("nameserver").cloned() {
+                dns.insert("proxy-server-nameserver".into(), servers);
+            }
+        }
+        if !self.proxy_server_nameserver.is_empty() {
+            dns.insert(
+                "proxy-server-nameserver".into(),
+                yaml_serde::to_value(&self.proxy_server_nameserver)?,
+            );
+        }
+        merge_policy(
+            dns,
+            "proxy-server-nameserver-policy",
+            &self.proxy_server_nameserver_policy,
+        )
     }
 }
 
