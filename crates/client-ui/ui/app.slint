@@ -101,7 +101,7 @@ export component AppWindow inherits Window {
     out property <string> page-title: root.titles[UiData.page];
     property <[int]> sidebar-pages: [0, 1, 2, 3, 4, 5, 6, 7, 8];
     property <[image]> icons: [@image-url("icons/home.svg"), @image-url("icons/proxies.svg"), @image-url("icons/subscriptions.svg"), @image-url("icons/connections.svg"), @image-url("icons/rules.svg"), @image-url("icons/logs.svg"), @image-url("icons/network.svg"), @image-url("icons/ip.svg"), @image-url("icons/ai.svg"), @image-url("icons/settings.svg")];
-    property <string> route-key: UiData.page + "/" + (UiData.fake-ip-editor ? "1" : "0") + "/" + (root.theme-manager-open ? "1" : "0") + "/" + (UiData.sites-report ? "1" : "0") + "/" + UiData.claude-filter + "/" + YamlDocument.mode;
+    property <string> route-key: UiData.page + "/" + (UiData.fake-ip-editor ? "1" : UiData.lan-editor ? "2" : "0") + "/" + (root.theme-manager-open ? "1" : "0") + "/" + (UiData.sites-report ? "1" : "0") + "/" + UiData.claude-filter + "/" + YamlDocument.mode;
     changed route-key => {
         if UiData.modal == 0 && !root.rule-shortcuts-open { keys.focus(); }
     }
@@ -124,6 +124,9 @@ export component AppWindow inherits Window {
             }
             if UiData.page == 9 && UiData.fake-ip-editor && UiData.modal == 0 && event.text == Key.Escape {
                 UiActions.dispatch(Intent.fake-ip-editor, "false", ""); return accept;
+            }
+            if UiData.page == 9 && UiData.lan-editor && UiData.modal == 0 && event.text == Key.Escape {
+                UiActions.dispatch(Intent.lan-editor, "false", ""); return accept;
             }
             if UiData.page == 7 && !UiData.sites-report && UiData.modal == 0 && event.text == Key.Escape {
                 UiActions.dispatch(Intent.site-report, "", ""); return accept;
@@ -220,6 +223,12 @@ export component AppWindow inherits Window {
                         icon-only: true; quiet: true; compact: true;
                         clicked => { UiActions.dispatch(Intent.fake-ip-editor, "false", ""); }
                     }
+                    if UiData.page == 9 && UiData.lan-editor && !root.theme-manager-open: ActionButton {
+                        text: @tr("返回"); geometry-key: "lan-back";
+                        icon: @image-url("icons/chevron-left.svg");
+                        icon-only: true; quiet: true; compact: true;
+                        clicked => { UiActions.dispatch(Intent.lan-editor, "false", ""); }
+                    }
                     if UiData.page == 7 && !UiData.sites-report: ActionButton {
                         text: @tr("返回"); geometry-key: "ip-check-back";
                         icon: @image-url("icons/chevron-left.svg");
@@ -235,6 +244,7 @@ export component AppWindow inherits Window {
                     Label {
                         text: root.theme-manager-open ? @tr("外观主题")
                             : UiData.page == 9 && UiData.fake-ip-editor ? @tr("Fake-IP 排除项")
+                            : UiData.page == 9 && UiData.lan-editor ? @tr("局域网共享")
                             : YamlDocument.mode == 1 ? @tr("全局覆写")
                             : YamlDocument.mode >= 2 ? @tr("订阅源码")
                             : UiData.page == 7 && !UiData.sites-report ? (UiData.site-category == "" || UiData.site-category == "全部分类" ? @tr("全部检测结果") : IpStatusText.label(UiData.site-category))
@@ -242,7 +252,7 @@ export component AppWindow inherits Window {
                             : root.page-title;
                         font-size: Theme.body-size; font-weight: 600; horizontal-stretch: 0;
                     }
-                    if UiData.page == 9 && !UiData.fake-ip-editor && !root.theme-manager-open && root.settings-header-navigation: SettingsNavigation {
+                    if UiData.page == 9 && !UiData.fake-ip-editor && !UiData.lan-editor && !root.theme-manager-open && root.settings-header-navigation: SettingsNavigation {
                         active-section: root.settings-active-section;
                         chosen(index) => { root.settings-navigation-request = index; }
                     }

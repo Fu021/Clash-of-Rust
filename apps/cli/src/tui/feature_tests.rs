@@ -250,8 +250,14 @@ fn settings_and_operations_follow_the_shared_command_catalogue() {
             assert!(state.form.is_none());
             continue;
         }
-        let form = state.form.take().unwrap();
+        let mut form = state.form.take().unwrap();
         assert_eq!(form.setting.as_deref(), Some(*key));
+        if *key == "lan_password" {
+            // Generated when sharing is first turned on, so there is nothing to
+            // resubmit yet, and the list hint must not become the password.
+            assert!(form.fields[1].value.is_empty());
+            form.fields[1].value = "chosen-password".into();
+        }
         let args = form.args(&context()).unwrap();
         assert!(
             crate::args::COMMANDS

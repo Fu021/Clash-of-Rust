@@ -701,6 +701,15 @@ fn settings_show_effective_fake_ip_and_empty_list_counts_instead_of_blank_values
         settings::display(&poll, "fake_ip_disabled_defaults", SimplifiedChinese)
             .starts_with("0 项已停用")
     );
+    assert_eq!(
+        settings::display(&poll, "lan_password", SimplifiedChinese),
+        "开启共享后自动生成"
+    );
+    poll.meta.settings.set_lan_sharing(true);
+    assert_eq!(
+        settings::display(&poll, "lan_password", SimplifiedChinese),
+        poll.meta.settings.lan_password
+    );
     poll.meta.settings.dns_override = false;
     assert_eq!(
         settings::display(&poll, "fake_ip", SimplifiedChinese),

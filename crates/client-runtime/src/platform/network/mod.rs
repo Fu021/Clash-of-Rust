@@ -60,6 +60,11 @@ pub fn host_info() -> Result<HostInfo> {
     host::read(&snapshot()?)
 }
 
+/// Private IPv4 addresses that devices on the same network can connect to.
+pub fn lan_addresses() -> Vec<std::net::IpAddr> {
+    host::lan_addresses()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

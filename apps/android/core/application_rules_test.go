@@ -115,6 +115,11 @@ func TestOwnerLookupUsesOriginalTupleAfterFakeIPMetadataWasRewritten(t *testing.
 	if _, err := applicationPackage(metadata); err == nil {
 		t.Fatal("owner failure was silently accepted")
 	}
+	failures := ownerFailures.Load()
+	metadata.InName = lanListener
+	if result, err := applicationPackage(metadata); err != nil || result != "" || ownerFailures.Load() != failures {
+		t.Fatalf("a device sharing the proxy was reported as a lookup failure: %q %v", result, err)
+	}
 }
 
 func TestApplicationTargetNeverFallsThroughForUnsupportedUDP(t *testing.T) {

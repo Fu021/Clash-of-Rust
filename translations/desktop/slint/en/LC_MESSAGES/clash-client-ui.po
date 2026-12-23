@@ -519,6 +519,54 @@ msgstr "Start in background at login"
 msgid "托盘显示上传与下载速度"
 msgstr "Show transfer rates in tray"
 
+msgid "局域网共享"
+msgstr "LAN sharing"
+
+msgid "Claude 保护期间暂停共享"
+msgstr "Sharing is paused during Claude protection"
+
+msgid "代理地址"
+msgstr "Proxy address"
+
+msgid "共享端口"
+msgstr "Sharing port"
+
+msgid "需要密码"
+msgstr "Require a password"
+
+msgid "已关闭密码，同一网络中的任何人都能使用此代理"
+msgstr "The password is off. Anyone on the same network can use this proxy"
+
+msgid "用户名"
+msgstr "Username"
+
+msgid "密码"
+msgstr "Password"
+
+msgid "让同一 Wi-Fi、热点或局域网中的设备使用代理"
+msgstr "Let devices on the same Wi-Fi, hotspot, or local network use the proxy"
+
+msgid "未找到局域网地址，请先连接 Wi-Fi、网线或开启热点"
+msgstr "No local network address found. Connect to Wi-Fi or Ethernet, or turn on a hotspot"
+
+msgid "在其他设备的 HTTP 或 SOCKS5 代理中填写。无法连接时，检查系统防火墙是否放行此端口"
+msgstr "Enter this as the HTTP or SOCKS5 proxy on other devices. If they cannot connect, check that the system firewall allows this port"
+
+msgid "共享设置已修改"
+msgstr "Unsaved sharing changes"
+
+msgid "未开启"
+msgstr "Off"
+
+msgid "已开启 · {}"
+msgstr "On · {}"
+
+msgid "已开启"
+msgstr "On"
+
+msgid "启用共享"
+msgstr "Enable sharing"
+
 msgid "混合端口"
 msgstr "Mixed port"
 
@@ -1247,8 +1295,8 @@ msgstr "No matching connections"
 msgid "硬件加速"
 msgstr "Hardware acceleration"
 
-msgid "使用 GPU 渲染以提升高刷屏滚动流畅度，驱动不兼容时自动回退软件渲染"
-msgstr "Use GPU rendering for smoother high-refresh scrolling; falls back to software rendering if unsupported"
+msgid "使用 GPU 渲染，高刷屏滚动更流畅；打开窗口时会额外占用内存和显存"
+msgstr "Use GPU rendering for smoother high-refresh scrolling. Uses extra memory and video memory while the window is open"
 
 msgid "代理内核（预览）"
 msgstr "Proxy core (preview)"

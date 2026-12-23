@@ -41,7 +41,7 @@ The table lists supported installs and tested environments for **stable release 
 | 🌐 Network diagnostics | Check exit IPs and connectivity to GitHub, AI services, and streaming platforms. Filter, rerun, and export reports to a chosen location. |
 | 🛡️ Claude protection | Check region, DNS, WebRTC, and project configuration. Protection locks node and network changes, enables TUN and encrypted DNS, and blocks anomalous connections. Disabling it restores settings. |
 | 📦 Bundled resources and updates | Includes mihomo and Geo data. Update checks default to stable releases and can include prereleases. Downloads show progress and can be canceled. The client verifies installer SHA256, and Android prompts for installation approval. |
-| ⚙️ Everyday use | Switch nodes and view speeds in the tray. Supports autostart, a single instance, and window position recall. Closing the window ends the UI process. DNS overrides let you manage Fake-IP and exclusions. |
+| ⚙️ Everyday use | Switch nodes and view speeds in the tray. Supports autostart, a single instance, and window position recall. Closing the window ends the UI process. DNS overrides let you manage Fake-IP and exclusions. The proxy can be shared with devices on the same local network or phone hotspot; sharing is off by default and password-protected. |
 | 📝 Profile source and overrides | View original or runtime profile YAML. A global override shares rule providers, prepend or append rules, and TUN/VPN subnet exclusions across profiles, editable on desktop, Android, TUI, and CLI. |
 
 ## Interface Preview

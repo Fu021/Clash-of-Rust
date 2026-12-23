@@ -513,6 +513,16 @@ fn legacy_message(message: &str, language: Language) -> Option<&'static str> {
         "控制端口与代理端口必须非零且不能相同" => {
             "Control and proxy ports must be nonzero and different"
         }
+        "局域网共享端口应为 1024–65535" => "The LAN sharing port must be 1024–65535",
+        "局域网共享端口不能与混合端口或内部端口相同" => {
+            "The LAN sharing port must differ from the mixed port and internal ports"
+        }
+        "局域网共享用户名应为 1–64 个英文字母、数字或符号，不能包含冒号和空格" => {
+            "The LAN sharing username must be 1–64 ASCII letters, digits, or symbols, without colons or spaces"
+        }
+        "局域网共享密码应为 6–64 个英文字母、数字或符号，不能包含空格" => {
+            "The LAN sharing password must be 6–64 ASCII letters, digits, or symbols, without spaces"
+        }
         "代理端口必须非零" => "Proxy port must be nonzero",
         "已有客户端使用这个数据目录，请关闭另一个实例" => {
             "Another client is using this data directory; close it first"
@@ -801,6 +811,12 @@ pub fn localize(message: &str, language: Language) -> Cow<'_, str> {
         reqwest::StatusCode::from_bytes(number.as_bytes()).is_ok()
     }) {
         return messages::update_check_github_status(language, status).into();
+    }
+    if let Some(port) = message
+        .strip_prefix("端口 ")
+        .and_then(|rest| rest.strip_suffix(" 已被占用，设置未改变"))
+    {
+        return format!("Port {port} is already in use; settings were not changed").into();
     }
     if let Some(status) = message
         .strip_prefix("内核启动后退出：")

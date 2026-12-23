@@ -9,6 +9,7 @@ mod claude;
 mod format;
 mod intents;
 mod interaction;
+mod lan;
 mod logs;
 #[cfg(any(target_os = "macos", all(unix, test)))]
 #[path = "../platform/macos/cli_path.rs"]
@@ -366,6 +367,14 @@ enum Message {
     ProfileSource(String),
     MixedPort(String),
     SavePorts,
+    LanEditor(bool),
+    LanSharing(bool),
+    LanAuth(bool),
+    LanPort(String),
+    LanUsername(String),
+    LanPassword(String),
+    SaveLan,
+    LanAddresses(Vec<std::net::IpAddr>),
     Rules(rules_view::Event),
     WindowWidth(String),
     WindowHeight(String),
@@ -618,6 +627,7 @@ struct App {
     profile_name: String,
     profile_source: String,
     mixed_port: String,
+    lan: lan::Draft,
     window_width: String,
     window_height: String,
     size_revision: u64,
@@ -806,6 +816,7 @@ impl App {
             fake_ip_error: String::new(),
             periodic_testing: false,
             mixed_port: settings.mixed_port.to_string(),
+            lan: lan::Draft::new(&settings),
             window_width: format!("{:.0}", DEFAULT_WINDOW_SIZE.width),
             window_height: format!("{:.0}", DEFAULT_WINDOW_SIZE.height),
             size_revision: 0,
@@ -1276,6 +1287,9 @@ impl App {
                 | Action::FakeIpRestoreDefaults
                 | Action::Ipv6(_)
                 | Action::Udp(_)
+                | Action::LanSharing(_)
+                | Action::LanAuth(_)
+                | Action::SaveLan(..)
                 | Action::ClaudeProtection(_)
                 | Action::SaveRules(..)
                 | Action::Activate(_)
@@ -1638,6 +1652,7 @@ impl App {
                             self.geo_status = engine.geo_manifest.display_status();
                             self.mihomo_status = engine.mihomo_status();
                             self.mixed_port = self.settings.mixed_port.to_string();
+                            self.lan = lan::Draft::new(&self.settings);
                             self.interval_input = self.settings.delay_interval_minutes.to_string();
                             self.subscription_interval_input = self
                                 .settings
@@ -1874,6 +1889,7 @@ impl App {
                 {
                     self.rule_state.release_document();
                 }
+                self.lan.editor = false;
                 self.fake_ip_editor = false;
                 self.fake_ip_input.clear();
                 self.fake_ip_error.clear();
@@ -1980,6 +1996,19 @@ impl App {
             Message::ProfileName(value) => self.profile_name = value,
             Message::ProfileSource(value) => self.profile_source = value,
             Message::MixedPort(value) => self.mixed_port = value,
+            Message::LanEditor(open) => self.lan.editor = open,
+            Message::LanSharing(enabled) => {
+                if !enabled {
+                    self.lan.discard(&self.settings);
+                }
+                return self.dispatch(Action::LanSharing(enabled));
+            }
+            Message::LanAuth(required) => return self.set_lan_auth(required),
+            Message::LanPort(value) => self.lan.port = value,
+            Message::LanUsername(value) => self.lan.username = value,
+            Message::LanPassword(value) => self.lan.password = value,
+            Message::LanAddresses(addresses) => self.lan.addresses = addresses,
+            Message::SaveLan => return self.save_lan(),
             Message::Rules(event) => return self.update_rules(event),
             Message::WindowWidth(value) => {
                 self.window_width = value;
@@ -3085,7 +3114,7 @@ impl App {
                 }
                 // The console can start a stopped core or change preferences.
                 // A stopped owner returns metadata without querying mihomo.
-                let overview = self.overview_tick();
+                let overview = Task::batch([self.overview_tick(), self.lan_tick()]);
                 if self.engine.is_some() && !self.busy {
                     let scope = if !self.visible {
                         Scope::Other
@@ -3180,6 +3209,7 @@ impl App {
                     }
                 }
                 // Refresh clean fields, retaining text the user is still editing.
+                self.lan.refresh(&self.settings, &reply.settings);
                 if self.mixed_port.trim().parse::<u16>() == Ok(self.settings.mixed_port) {
                     self.mixed_port = reply.settings.mixed_port.to_string();
                 }

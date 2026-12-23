@@ -473,6 +473,7 @@ impl Session {
             self.settings = settings;
             return Ok(());
         }
+        self.settings.check_lan_port(&settings)?;
         self.apply_settings(settings, None)
     }
 

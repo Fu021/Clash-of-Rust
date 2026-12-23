@@ -297,12 +297,12 @@ export component MobileModal inherits Rectangle {
             key-pressed(event) => {
                 if event.text == Key.Escape {
                     if root.kind == 20 { YamlDocument.continue-editing(); }
-                    else { MobileView.detail = root.kind == 12 ? MobileView.pending-detail : 0; }
+                    else { MobileView.detail = root.kind == 12 ? MobileView.pending-detail : root.kind == 21 ? 22 : 0; }
                     return accept;
                 }
                 return reject;
             }
-            Timer { running: MobileView.modal && root.kind == 8 && root.seconds > 0; interval: 1s; triggered => { root.seconds -= 1; } }
+            Timer { running: MobileView.modal && (root.kind == 8 || root.kind == 21) && root.seconds > 0; interval: 1s; triggered => { root.seconds -= 1; } }
             dialog := Rectangle {
                 width: min(parent.width - 32px - MobileView.safe-left - MobileView.safe-right, 480px);
                 height: min(content.preferred-height, max(0px, parent.height - MobileView.safe-top - MobileView.safe-bottom - 24px));
@@ -315,13 +315,14 @@ export component MobileModal inherits Rectangle {
                     content-key: "" + root.kind;
                     width: parent.width; height: parent.height;
                 content := VerticalLayout { alignment: start; spacing: MobileTypography.padding; padding: 24px;
-                    MHeading { text: root.kind == 20 ? YamlDocument.discard-title() : root.kind == 4 ? @tr("删除此订阅？") : root.kind == 8 ? @tr("开启 Claude 保护？") : root.kind == 12 ? @tr("放弃未保存的修改？") : @tr("安装预发布版 {}？", MobileData.update-version); }
+                    MHeading { text: root.kind == 20 ? YamlDocument.discard-title() : root.kind == 4 ? @tr("删除此订阅？") : root.kind == 8 ? @tr("开启 Claude 保护？") : root.kind == 12 ? @tr("放弃未保存的修改？") : root.kind == 21 ? @tr("关闭共享密码？") : @tr("安装预发布版 {}？", MobileData.update-version); }
                     MParagraph {
                         text: root.kind == 4 ? @tr("将删除“{}”及其配置文件。", MobileView.profile-name)
                                 + (MobileView.profile-active ? @tr("此订阅正在使用，将先切换到默认直连；新连接将不再通过此订阅。") : "")
                                 + @tr("此操作无法撤销。")
                             : root.kind == 8 ? @tr("将锁定当前节点及模式，启用 VPN、广泛规则、代理 DNS 和实时拦截，并关闭已有内核连接。全局 DIRECT 无法开启；直连模式将改为规则模式。可能影响其他应用，关闭后恢复。")
                             : root.kind == 13 ? @tr("预发布版本可能存在尚未发现的风险与 Bug，可能导致程序崩溃、网络异常或配置兼容问题。建议先备份配置，确认后再下载安装。")
+                            : root.kind == 21 ? @tr("关闭后，同一 Wi-Fi、热点或局域网中的任何人都能使用此代理，消耗你的流量，还可能访问本机服务。由此产生的流量费用、隐私泄露和法律风险由你自行承担。")
                             : root.kind == 20 ? root.yaml-detail : @tr("尚有未保存的内容，离开后将丢弃本次编辑。");
                     }
                     if root.kind == 13: InlineWarning {
@@ -330,11 +331,12 @@ export component MobileModal inherits Rectangle {
                     }
                     MButton {
                         geometry-key: root.kind == 20 ? "yaml-discard-confirm" : root.kind == 12 ? "preview-discard" : "mobile-modal-confirm";
-                        modal-control: true; primary: root.kind == 8 || root.kind == 13; danger: root.kind == 4 || root.kind == 12 || root.kind == 20;
-                        enabled: root.kind == 20 ? YamlDocument.confirm-close : !MobileData.profile-busy && !MobileData.protected && !MobileData.protection-pending && (root.kind != 8 || root.seconds == 0) && (root.kind != 13 || MobileData.update-confirm-wait == 0);
+                        modal-control: true; primary: root.kind == 8 || root.kind == 13; danger: root.kind == 4 || root.kind == 12 || root.kind == 20 || root.kind == 21;
+                        enabled: root.kind == 20 ? YamlDocument.confirm-close : !MobileData.profile-busy && !MobileData.protected && !MobileData.protection-pending && ((root.kind != 8 && root.kind != 21) || root.seconds == 0) && (root.kind != 13 || MobileData.update-confirm-wait == 0);
                         busy: root.kind == 4 && MobileData.profile-busy;
                         text: root.kind == 4 ? (MobileData.profile-busy ? @tr("正在删除…") : @tr("删除订阅")) : root.kind == 12 || root.kind == 20 ? @tr("放弃修改")
                             : root.kind == 13 ? (MobileData.update-confirm-wait > 0 ? @tr("继续安装（{} 秒）", MobileData.update-confirm-wait) : @tr("继续安装"))
+                            : root.kind == 21 ? (root.seconds > 0 ? @tr("自担风险并关闭（{} 秒）", root.seconds) : @tr("自担风险并关闭"))
                             : root.seconds > 0 ? @tr("开启保护（{} 秒）", root.seconds) : @tr("开启保护");
                         clicked => {
                             if root.kind == 20 { YamlDocument.discard-and-leave(); }
@@ -342,6 +344,10 @@ export component MobileModal inherits Rectangle {
                             else if root.kind == 8 {
                                 MobileActions.request(MobileIntent.claude-protection, "true", "");
                                 MobileView.detail = 0;
+                            }
+                            else if root.kind == 21 {
+                                MobileActions.request(MobileIntent.lan-auth, "false", "");
+                                MobileView.detail = 22;
                             }
                             else if root.kind == 13 {
                                 MobileActions.request(MobileIntent.install-update, "", "confirmed");
@@ -360,7 +366,7 @@ export component MobileModal inherits Rectangle {
                             if root.kind == 20 { YamlDocument.continue-editing(); }
                             else {
                                 if root.kind == 13 { MobileActions.request(MobileIntent.install-update, "", "cancel"); }
-                                MobileView.detail = root.kind == 12 ? MobileView.pending-detail : 0;
+                                MobileView.detail = root.kind == 12 ? MobileView.pending-detail : root.kind == 21 ? 22 : 0;
                             }
                         }
                     }

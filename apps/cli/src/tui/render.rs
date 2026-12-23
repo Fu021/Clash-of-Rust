@@ -518,6 +518,12 @@ fn notice(state: &State) -> (String, Tone) {
                     format!("Save {title} as {value}? Enter confirm · Esc cancel{authorization}")
                 }
             };
+            let text = if key == "lan_password_required" && form.fields[field].value == "false" {
+                let detail = clash_client_core::messages::lan_password_off_detail(state.language);
+                format!("{detail} {text}")
+            } else {
+                text
+            };
             return (text, Tone::Warning);
         }
         if let Some((action, target, group)) = state

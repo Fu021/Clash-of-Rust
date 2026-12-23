@@ -72,7 +72,7 @@ pub enum Command {
     Shutdown,
     Quit,
     Settings {
-        settings: Settings,
+        settings: Box<Settings>,
         expected: Option<Value>,
     },
     RuleOverrides {
@@ -405,7 +405,7 @@ mod tests {
         next.text_scale = 125;
         assert!(
             Command::Settings {
-                settings: next.clone(),
+                settings: next.clone().into(),
                 expected: None
             }
             .check_protection(&settings)
@@ -422,7 +422,7 @@ mod tests {
         );
         assert!(
             Command::Settings {
-                settings: next,
+                settings: next.into(),
                 expected: None
             }
             .check_protection(&settings)
@@ -551,7 +551,7 @@ mod tests {
                 expected: None,
             },
             Command::Settings {
-                settings: Settings::default(),
+                settings: Settings::default().into(),
                 expected: None,
             },
             Command::Select {

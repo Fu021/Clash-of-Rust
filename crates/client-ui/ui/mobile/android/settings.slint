@@ -3,7 +3,7 @@ import { LanguageOptions } from "../../components/language-options.slint";
 import { MobileTypography } from "../shared/typography.slint";
 import { MobileData, MobileView, MobileActions, MobileIntent } from "../shared/state.slint";
 import { AndroidData, AndroidActions, AndroidIntent } from "state.slint";
-import { MText, MSmall, MHeading, MCard, MButton, MRow, MDivider, MSwitch, MField, MSelect, MScroll, MProgress } from "../shared/controls.slint";
+import { MText, MSmall, MHeading, MCard, MButton, MCopyButton, MRow, MDivider, MSwitch, MField, MSelect, MScroll, MProgress } from "../shared/controls.slint";
 import { AppearanceSettings, NetworkToggles, ScheduleSettings, CurrentVersion, GeoSettingsContents } from "../shared/settings.slint";
 
 component AndroidHelp inherits VerticalLayout {
@@ -37,6 +37,55 @@ component AndroidGeneral inherits VerticalLayout {
         }
     }
 }
+export component AndroidLanSharing inherits VerticalLayout {
+    property <bool> editable: !MobileData.working && !MobileData.protected && !MobileData.protection-pending;
+    alignment: start; spacing: MobileTypography.small-gap;
+    MSwitch { geometry-key: "lan-sharing"; title: @tr("启用共享"); checked: AndroidData.lan-sharing; enabled: root.editable;
+        subtitle: MobileData.protected && AndroidData.lan-sharing ? @tr("Claude 保护期间暂停共享") : @tr("让同一 Wi-Fi、热点或局域网中的设备使用代理");
+        toggled(value) => { AndroidData.lan-dirty = false; MobileActions.request(MobileIntent.lan-sharing, value ? "true" : "false", ""); }
+    }
+    lan-disclosure := Disclosure {
+        expanded: AndroidData.lan-sharing;
+        if lan-disclosure.mounted: VerticalLayout { spacing: MobileTypography.small-gap;
+            MDivider { }
+            MText { text: @tr("代理地址"); }
+            for address in AndroidData.lan-addresses: HorizontalLayout { spacing: MobileTypography.gap; cross-axis-alignment: center;
+                MText { text: address; font-weight: 600; horizontal-stretch: 1; }
+                MCopyButton { value: address; compact: true; width: max(88px, self.natural-width + 16px); horizontal-stretch: 0; }
+            }
+            MSmall { wrap: word-wrap;
+                text: AndroidData.lan-addresses.length == 0 ? @tr("未找到局域网地址，请先连接 Wi-Fi 或开启热点")
+                    : !MobileData.vpn-connected ? @tr("请先连接 VPN，再让其他设备使用此地址")
+                    : @tr("在其他设备的 HTTP 或 SOCKS5 代理中填写");
+            }
+            MDivider { }
+            HorizontalLayout { spacing: MobileTypography.gap; cross-axis-alignment: center;
+                MText { text: @tr("共享端口"); }
+                MField { width: 96px; horizontal-stretch: 0; text <=> AndroidData.lan-port; enabled: root.editable; edited(value) => { AndroidData.lan-dirty = true; } }
+            }
+            MDivider { }
+            MSwitch { title: @tr("需要密码"); checked: AndroidData.lan-auth; enabled: root.editable;
+                subtitle: AndroidData.lan-auth ? "" : @tr("已关闭密码，同一网络中的任何人都能使用此代理");
+                toggled(value) => { if value { MobileActions.request(MobileIntent.lan-auth, "true", ""); } else { MobileView.detail = 21; } }
+            }
+            auth-disclosure := Disclosure {
+                expanded: AndroidData.lan-auth;
+                if auth-disclosure.mounted: VerticalLayout { spacing: MobileTypography.small-gap;
+                    MSmall { text: @tr("用户名"); }
+                    MField { text <=> AndroidData.lan-username; enabled: root.editable; edited(value) => { AndroidData.lan-dirty = true; } }
+                    MSmall { text: @tr("密码"); }
+                    MField { text <=> AndroidData.lan-password; enabled: root.editable; edited(value) => { AndroidData.lan-dirty = true; } }
+                }
+            }
+            save-disclosure := Disclosure {
+                expanded: AndroidData.lan-dirty;
+                if save-disclosure.mounted: MButton { text: @tr("保存共享设置"); primary: true; enabled: root.editable;
+                    clicked => { MobileActions.request(MobileIntent.save-lan, AndroidData.lan-port, AndroidData.lan-username + "\n" + AndroidData.lan-password); }
+                }
+            }
+        }
+    }
+}
 component AndroidNetwork inherits VerticalLayout {
     alignment: start; spacing: 10px;
     MSmall { text: @tr("网络"); font-weight: 600; }
@@ -54,6 +103,22 @@ component AndroidNetwork inherits VerticalLayout {
         }
         MDivider { }
         NetworkToggles { show-fake-ip-exclusions: true; ipv6-locked: AndroidData.ipv6-locked; }
+        MDivider { }
+        HorizontalLayout { spacing: MobileTypography.gap; cross-axis-alignment: center;
+            VerticalLayout { spacing: 4px; min-width: 0px; horizontal-stretch: 1;
+                MText { text: @tr("局域网共享"); }
+                MSmall { wrap: word-wrap;
+                    text: !AndroidData.lan-sharing ? @tr("未开启")
+                        : MobileData.protected ? @tr("Claude 保护期间暂停共享")
+                        : AndroidData.lan-addresses.length > 0 ? @tr("已开启 · {}", AndroidData.lan-addresses[0]) : @tr("已开启");
+                }
+            }
+            MButton { geometry-key: "lan-manage";
+                text: @tr("管理"); compact: true;
+                width: max(72px, self.natural-width + 16px); horizontal-stretch: 0;
+                clicked => { MobileView.detail = 22; }
+            }
+        }
     }
 }
 component AndroidConnection inherits VerticalLayout {

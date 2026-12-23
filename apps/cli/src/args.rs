@@ -1425,6 +1425,8 @@ fn setting_values(key: &str) -> &'static [&'static str] {
         | "fake_ip"
         | "ipv6"
         | "udp"
+        | "lan_sharing"
+        | "lan_password_required"
         | "proxy_groups_paginated"
         | "profiles_paginated" => &["false", "true"],
         "theme_mode" => &["system", "light", "dark"],

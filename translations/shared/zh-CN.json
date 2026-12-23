@@ -224,6 +224,7 @@
   "subscription_usage_total": "总量 {traffic}",
   "subscription_usage_upload": "上传 {traffic}",
   "subscription_usage_used": "已用 {traffic}",
+  "lan_password_off_detail": "关闭后，同一 Wi-Fi、热点或局域网中的任何人都能使用此代理，消耗你的流量，还可能访问本机服务。由此产生的流量费用、隐私泄露和法律风险由你自行承担。",
   "system_authorization_cancelled": "已取消系统授权，原设置未改变",
   "system_authorization_failed": "管理员授权失败",
   "system_authorization_start_failed": "无法启动系统授权",

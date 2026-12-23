@@ -1,0 +1,77 @@
+import { Disclosure, Motion, PageSurface } from "../components/motion.slint";
+import { Theme } from "../theme/palette.slint";
+import { UiData, UiActions, Intent } from "../state.slint";
+import { PageScroll, ListPanel, FormRow, ActionButton, Divider, Field, Paragraph, Toggle } from "../components/controls.slint";
+import { CopyButton } from "../components/desktop-copy.slint";
+
+component LanSharing inherits VerticalLayout {
+    in property <bool> editable;
+    property <length> field-width: 176px * Theme.text-scale;
+    alignment: start;
+    Divider { }
+    FormRow { title: @tr("代理地址");
+        hint: UiData.lan-addresses.length == 0
+            ? @tr("未找到局域网地址，请先连接 Wi-Fi、网线或开启热点")
+            : @tr("在其他设备的 HTTP 或 SOCKS5 代理中填写。无法连接时，检查系统防火墙是否放行此端口");
+    }
+    for address in UiData.lan-addresses: HorizontalLayout {
+        padding-left: Theme.card-padding; padding-right: Theme.card-padding; padding-bottom: 13px;
+        spacing: Theme.content-gap; cross-axis-alignment: center;
+        Paragraph { text: address; font-weight: 500; horizontal-stretch: 1; }
+        CopyButton { value: address; compact: true; horizontal-stretch: 0; }
+    }
+    Divider { }
+    FormRow { title: @tr("共享端口");
+        Field { text <=> UiData.lan-port; width: 96px; horizontal-stretch: 0; enabled: root.editable; edited(value) => { UiActions.dispatch(Intent.lan-port, value, ""); } }
+    }
+    Divider { }
+    FormRow { title: @tr("需要密码");
+        hint: UiData.lan-auth ? "" : @tr("已关闭密码，同一网络中的任何人都能使用此代理");
+        Toggle { checked: UiData.lan-auth; enabled: root.editable; toggled(value) => { UiActions.dispatch(Intent.lan-auth, value ? "true" : "false", ""); } }
+    }
+    auth-disclosure := Disclosure {
+        expanded: UiData.lan-auth;
+        if auth-disclosure.mounted: VerticalLayout {
+            alignment: start;
+            Divider { }
+            FormRow { title: @tr("用户名");
+                Field { text <=> UiData.lan-username; width: root.field-width; horizontal-stretch: 0; enabled: root.editable; edited(value) => { UiActions.dispatch(Intent.lan-username, value, ""); } }
+            }
+            Divider { }
+            FormRow { title: @tr("密码");
+                Field { text <=> UiData.lan-password; width: root.field-width; horizontal-stretch: 0; enabled: root.editable; edited(value) => { UiActions.dispatch(Intent.lan-password, value, ""); } }
+            }
+        }
+    }
+    save-disclosure := Disclosure {
+        expanded: UiData.lan-dirty;
+        if save-disclosure.mounted: VerticalLayout {
+            alignment: start;
+            Divider { }
+            FormRow { title: @tr("共享设置已修改");
+                ActionButton { text: @tr("保存"); compact: true; primary: true; enabled: root.editable; clicked => { UiActions.dispatch(Intent.save-lan, "", ""); } }
+            }
+        }
+    }
+}
+
+export component LanSharingPage inherits PageSurface {
+    motion-enabled: Motion.layout-active;
+    property <bool> editable: !UiData.working && !UiData.update-busy && !UiData.protected && !UiData.protection-pending;
+    PageScroll {
+        VerticalLayout {
+            alignment: start;
+            padding-right: Theme.content-gap; padding-bottom: Theme.card-padding;
+            ListPanel {
+                FormRow { title: @tr("启用共享");
+                    hint: UiData.protected && UiData.lan-sharing ? @tr("Claude 保护期间暂停共享") : @tr("让同一 Wi-Fi、热点或局域网中的设备使用代理");
+                    Toggle { checked: UiData.lan-sharing; enabled: root.editable; toggled(value) => { UiActions.dispatch(Intent.lan-sharing, value ? "true" : "false", ""); } }
+                }
+                lan-disclosure := Disclosure {
+                    expanded: UiData.lan-sharing;
+                    if lan-disclosure.mounted: LanSharing { editable: root.editable; }
+                }
+            }
+        }
+    }
+}

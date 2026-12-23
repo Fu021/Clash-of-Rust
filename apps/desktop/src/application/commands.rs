@@ -25,6 +25,9 @@ pub(super) enum Action {
     FakeIpRestoreDefaults,
     Ipv6(bool),
     Udp(bool),
+    LanSharing(bool),
+    LanAuth(bool),
+    SaveLan(String, String, String),
     ClaudeProtection(bool),
     Autostart(bool),
     DelayInterval(u32),
@@ -219,6 +222,9 @@ pub(super) async fn execute(
             | Action::FakeIpRestoreDefaults
             | Action::Ipv6(_)
             | Action::Udp(_)
+            | Action::LanSharing(_)
+            | Action::LanAuth(_)
+            | Action::SaveLan(..)
             | Action::ClaudeProtection(_)
             | Action::SaveRules(..)
             | Action::Activate(_)
@@ -418,6 +424,32 @@ pub(super) async fn execute(
                 };
                 engine.save_settings(settings).await?;
                 Ok(messages::action_udp_saved(language).into())
+            }
+            Action::LanSharing(enabled) => {
+                let mut settings = engine.settings.clone();
+                settings.set_lan_sharing(enabled);
+                engine.save_settings(settings).await?;
+                Ok(if enabled {
+                    messages::action_lan_sharing_enabled(language)
+                } else {
+                    messages::action_lan_sharing_disabled(language)
+                }
+                .into())
+            }
+            Action::LanAuth(lan_password_required) => {
+                let settings = Settings {
+                    lan_password_required,
+                    ..engine.settings.clone()
+                };
+                engine.save_settings(settings).await?;
+                Ok(messages::action_lan_sharing_saved(language).into())
+            }
+            Action::SaveLan(port, username, password) => {
+                let settings = engine
+                    .settings
+                    .with_lan_details(&port, &username, &password)?;
+                engine.save_settings(settings).await?;
+                Ok(messages::action_lan_sharing_saved(language).into())
             }
             Action::ClaudeProtection(enabled) => {
                 engine.claude_protection(enabled).await?;
@@ -663,6 +695,9 @@ mod synchronization_tests {
             Action::FakeIpRestoreDefaults,
             Action::Ipv6(true),
             Action::Udp(true),
+            Action::LanSharing(true),
+            Action::LanAuth(false),
+            Action::SaveLan("7898".into(), "cor".into(), "fixture".into()),
             Action::Import("fixture".into(), "https://example.test".into()),
             Action::EditProfile(
                 "fixture".into(),

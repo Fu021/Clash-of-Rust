@@ -7,7 +7,7 @@ use std::path::Path;
 pub mod host_network;
 pub mod memory;
 pub(crate) mod network;
-pub use network::{HostInfo, host_info};
+pub use network::{HostInfo, host_info, lan_addresses};
 pub mod notification;
 mod proxy_state;
 pub use proxy_state::{ProxyState, ProxyValue};

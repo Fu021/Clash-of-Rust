@@ -640,6 +640,28 @@ impl App {
             self.settings.claude_protection.is_some()
         );
         set!(get_ports_dirty, set_ports_dirty, self.ports_dirty());
+        set!(get_lan_editor, set_lan_editor, self.lan.editor);
+        set!(get_lan_sharing, set_lan_sharing, self.settings.lan_sharing);
+        set!(
+            get_lan_auth,
+            set_lan_auth,
+            self.settings.lan_password_required
+        );
+        set!(get_lan_dirty, set_lan_dirty, self.lan.dirty(&self.settings));
+        text!(get_lan_port, set_lan_port, &self.lan.port);
+        text!(get_lan_username, set_lan_username, &self.lan.username);
+        text!(get_lan_password, set_lan_password, &self.lan.password);
+        set!(
+            get_lan_addresses,
+            set_lan_addresses,
+            strings(
+                data.get_lan_addresses(),
+                self.lan
+                    .addresses
+                    .iter()
+                    .map(|address| format!("{address}:{}", self.settings.lan_port)),
+            )
+        );
         set!(get_retry_core, set_retry_core, self.ready_to_retry());
         set!(get_notice_error, set_notice_error, self.error);
         set!(

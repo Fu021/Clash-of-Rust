@@ -13,6 +13,7 @@ mod wechat;
 pub use dns::{DEFAULT_DNS_NAMESERVERS, DEFAULT_FAKE_IP_EXCLUSIONS};
 pub mod documents;
 pub mod ingress;
+pub mod lan;
 mod locale;
 pub mod overrides;
 pub mod preview;
@@ -42,6 +43,11 @@ pub const SUBSCRIPTION_RULES: [&str; 5] = [
 /// the runtime reserves itself.
 pub const READABLE_SETTINGS: &[&str] = &[
     "mixed_port",
+    "lan_sharing",
+    "lan_port",
+    "lan_password_required",
+    "lan_username",
+    "lan_password",
     "direct_download_port",
     "secret",
     "dark",
@@ -84,6 +90,11 @@ pub const READABLE_SETTINGS: &[&str] = &[
 /// commands so their validation and rollback cannot be bypassed.
 pub const MUTABLE_SETTINGS: &[&str] = &[
     "mixed_port",
+    "lan_sharing",
+    "lan_port",
+    "lan_password_required",
+    "lan_username",
+    "lan_password",
     "secret",
     "dark",
     "theme_mode",
@@ -272,6 +283,11 @@ fn is_default_oxidepath_update_interval(minutes: &u32) -> bool {
 pub struct Settings {
     pub controller_port: u16,
     pub mixed_port: u16,
+    pub lan_sharing: bool,
+    pub lan_port: u16,
+    pub lan_password_required: bool,
+    pub lan_username: String,
+    pub lan_password: String,
     pub direct_download_port: u16,
     pub secret: String,
     pub dark: bool,
@@ -339,6 +355,11 @@ impl Default for Settings {
         Self {
             controller_port: defaults.controller_port,
             mixed_port: defaults.mixed_port,
+            lan_sharing: false,
+            lan_port: lan::DEFAULT_PORT,
+            lan_password_required: true,
+            lan_username: lan::DEFAULT_USERNAME.into(),
+            lan_password: String::new(),
             direct_download_port: 0,
             secret: uuid::Uuid::new_v4().to_string(),
             dark: defaults.dark,
@@ -554,6 +575,7 @@ impl Settings {
     }
 
     pub fn normalize(&mut self) {
+        self.normalize_lan();
         if !self.dns_override {
             self.fake_ip = false;
         }
@@ -635,6 +657,7 @@ impl Settings {
         {
             bail!("控制端口与代理端口必须非零且不能相同");
         }
+        self.validate_lan()?;
         if self.secret.is_empty() {
             bail!("控制接口密钥不能为空");
         }
@@ -964,6 +987,7 @@ pub fn runtime_config_with_override(
             })])?,
         );
     }
+    lan::apply(&mut map, settings)?;
     map.insert(Value::from("allow-lan"), Value::from(false));
     map.insert(Value::from("bind-address"), Value::from("127.0.0.1"));
     map.insert(Value::from("mode"), Value::from(settings.run_mode.clone()));
@@ -1237,6 +1261,11 @@ mod tests {
         for (key, value) in [
             ("controller_port", json!(before.controller_port + 1)),
             ("mixed_port", json!(before.mixed_port + 1)),
+            ("lan_sharing", json!(true)),
+            ("lan_port", json!(12346)),
+            ("lan_password_required", json!(false)),
+            ("lan_username", json!("changed")),
+            ("lan_password", json!("changed-fixture")),
             ("direct_download_port", json!(12345)),
             ("secret", json!("changed-fixture")),
             ("update_prereleases", json!(true)),

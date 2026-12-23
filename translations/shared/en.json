@@ -224,6 +224,7 @@
   "subscription_usage_total": "Total {traffic}",
   "subscription_usage_upload": "Upload {traffic}",
   "subscription_usage_used": "Used {traffic}",
+  "lan_password_off_detail": "Anyone on the same Wi-Fi, hotspot, or local network will be able to use this proxy, consume your data, and possibly reach services on this device. You are responsible for any resulting data charges, privacy leaks, and legal risks.",
   "system_authorization_cancelled": "System authorization cancelled. Settings were kept.",
   "system_authorization_failed": "Administrator authorization failed",
   "system_authorization_start_failed": "Could not start system authorization",

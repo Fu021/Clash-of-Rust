@@ -1,4 +1,4 @@
-use super::{Mapping, Value};
+use super::{Mapping, Value, lan};
 use anyhow::{Context, Result, ensure};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Component, Path, PathBuf};
@@ -13,6 +13,8 @@ const FORBIDDEN: &[&str] = &[
     "external-doh-server",
     "tunnels",
     "authentication",
+    "skip-auth-prefixes",
+    "lan-disallowed-ips",
     "cor-application-rules",
     "iptables",
 ];
@@ -56,14 +58,20 @@ pub fn privileged(map: &mut Mapping) -> Result<()> {
     }
     map.insert(Value::from("allow-lan"), Value::from(false));
     map.insert(Value::from("bind-address"), Value::from("127.0.0.1"));
+    lan::restrict_sources(map)?;
     if let Some(value) = map.remove(Value::from("listeners"))
         && let Some(items) = value.as_sequence()
     {
         let listeners: Vec<_> = items
             .iter()
-            .filter(|item| safe_listener(item))
+            .filter_map(|item| {
+                if safe_listener(item) {
+                    Some(item.clone())
+                } else {
+                    lan::privileged(item)
+                }
+            })
             .take(4)
-            .cloned()
             .collect();
         if !listeners.is_empty() {
             map.insert(Value::from("listeners"), Value::Sequence(listeners));
@@ -162,7 +170,8 @@ mod tests {
                  - {name: public, type: mixed, listen: 0.0.0.0, port: 42132}\n\
                  - {name: udp, type: socks, listen: 127.0.0.1, port: 42133, udp: true}\n\
                  - {name: coerced-udp, type: socks, listen: 127.0.0.1, port: 42134, udp: 'true'}\n\
-                 - {name: privileged, type: http, listen: 127.0.0.1, port: 80}\n",
+                 - {name: privileged, type: http, listen: 127.0.0.1, port: 80}\n\
+                 - {name: cor-lan, type: mixed, listen: 0.0.0.0, port: 7898, udp: false, proxy: DIRECT, users: [{username: cor, password: fixture}]}\n",
             )
             .unwrap(),
         );
@@ -176,8 +185,11 @@ mod tests {
         privileged(&mut map).unwrap();
         let result = Value::Mapping(map);
         let listeners = result["listeners"].as_sequence().unwrap();
-        assert_eq!(listeners.len(), 1);
+        assert_eq!(listeners.len(), 2);
         assert_eq!(listeners[0]["name"], "direct");
+        assert_eq!(listeners[1]["name"], "cor-lan");
+        assert_eq!(listeners[1]["users"][0]["password"], "fixture");
+        assert!(listeners[1]["proxy"].is_null());
         assert_eq!(result["allow-lan"], false);
         assert_eq!(result["bind-address"], "127.0.0.1");
         assert!(result["tunnels"].is_null());

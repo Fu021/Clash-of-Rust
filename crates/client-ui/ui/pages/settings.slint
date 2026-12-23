@@ -6,6 +6,7 @@ import { AccentSwatches } from "../components/sections.slint";
 import { ThemeChoices } from "../components/theme-manager.slint";
 import { FakeIpPage } from "fake-ip.slint";
 import { LanguageOptions } from "../components/language-options.slint";
+import { LanSharingPage } from "lan-sharing.slint";
 
 export component SettingsNavigation inherits Flickable {
     in property <int> active-section;
@@ -33,7 +34,7 @@ export component SettingsPage inherits PageSurface {
     in property <bool> theme-manager-open;
     callback open-theme-manager();
     in-out property <int> navigation-request: -1;
-    property <bool> subpage-open: root.theme-manager-open || UiData.fake-ip-editor;
+    property <bool> subpage-open: root.theme-manager-open || UiData.fake-ip-editor || UiData.lan-editor;
     property <int> return-revision;
     changed subpage-open => {
         if !self.subpage-open { root.return-revision += 1; }
@@ -69,8 +70,9 @@ export component SettingsPage inherits PageSurface {
     property <length> section-offset: max(0px, -UiData.scroll-settings) + 1px;
     property <bool> dns-locked: !UiData.working && !UiData.update-busy && !UiData.protected && !UiData.protection-pending;
     if UiData.fake-ip-editor: FakeIpPage { }
+    if UiData.lan-editor: LanSharingPage { }
     VerticalLayout {
-        visible: !UiData.fake-ip-editor;
+        visible: !UiData.fake-ip-editor && !UiData.lan-editor;
         settings-scroll := PageScroll {
             horizontal-stretch: 1;
             content-y <=> UiData.scroll-settings;
@@ -142,6 +144,13 @@ export component SettingsPage inherits PageSurface {
                         Divider { }
                         FormRow { title: @tr("启用 UDP");
                             Toggle { checked: UiData.udp || UiData.protected; enabled: root.dns-locked; toggled(value) => { UiActions.dispatch(Intent.udp, value ? "true" : "false", ""); } }
+                        }
+                        Divider { }
+                        FormRow { title: @tr("局域网共享");
+                            hint: !UiData.lan-sharing ? @tr("未开启")
+                                : UiData.protected ? @tr("Claude 保护期间暂停共享")
+                                : UiData.lan-addresses.length > 0 ? @tr("已开启 · {}", UiData.lan-addresses[0]) : @tr("已开启");
+                            ActionButton { text: @tr("管理"); compact: true; enabled: root.dns-locked; clicked => { UiActions.dispatch(Intent.lan-editor, "true", ""); } }
                         }
                     }
                 }
@@ -234,7 +243,7 @@ export component SettingsPage inherits PageSurface {
                         Divider { }
                         FormRow {
                             title: @tr("硬件加速");
-                            hint: @tr("使用 GPU 渲染以提升高刷屏滚动流畅度，驱动不兼容时自动回退软件渲染");
+                            hint: @tr("使用 GPU 渲染，高刷屏滚动更流畅；打开窗口时会额外占用内存和显存");
                             Toggle {
                                 checked: UiData.hardware-acceleration;
                                 enabled: !UiData.exiting && !UiData.working;

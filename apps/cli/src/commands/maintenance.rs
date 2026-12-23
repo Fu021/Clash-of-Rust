@@ -29,6 +29,9 @@ pub(super) async fn execute(args: &Args) -> Result<()> {
         "config set" => {
             let raw = &args.positional[1];
             let value = serde_json::from_str(raw).unwrap_or_else(|_| json!(raw));
+            if args.positional[0] == "lan_password_required" && value == json!(false) {
+                output::confirm(args, &lan_password_off(args.language())).await?;
+            }
             let _: Value = backend::request(
                 args,
                 Command::ConfigSet {
@@ -113,6 +116,14 @@ pub(super) async fn execute(args: &Args) -> Result<()> {
             args.language().text("未知命令：", "Unknown command: "),
             args.path
         ),
+    }
+}
+
+fn lan_password_off(language: clash_client_core::config::Language) -> String {
+    let detail = clash_client_core::messages::lan_password_off_detail(language);
+    match language {
+        clash_client_core::config::Language::SimplifiedChinese => format!("{detail}继续关闭密码？"),
+        _ => format!("{detail} Turn off the password?"),
     }
 }
 

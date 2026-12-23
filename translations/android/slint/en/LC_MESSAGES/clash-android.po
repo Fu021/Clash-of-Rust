@@ -337,6 +337,69 @@ msgstr "Update all Geo data"
 msgid "网络"
 msgstr "Network"
 
+msgid "局域网共享"
+msgstr "LAN sharing"
+
+msgid "Claude 保护期间暂停共享"
+msgstr "Sharing is paused during Claude protection"
+
+msgid "代理地址"
+msgstr "Proxy address"
+
+msgid "共享端口"
+msgstr "Sharing port"
+
+msgid "需要密码"
+msgstr "Require a password"
+
+msgid "已关闭密码，同一网络中的任何人都能使用此代理"
+msgstr "The password is off. Anyone on the same network can use this proxy"
+
+msgid "用户名"
+msgstr "Username"
+
+msgid "密码"
+msgstr "Password"
+
+msgid "让同一 Wi-Fi、热点或局域网中的设备使用代理"
+msgstr "Let devices on the same Wi-Fi, hotspot, or local network use the proxy"
+
+msgid "未找到局域网地址，请先连接 Wi-Fi 或开启热点"
+msgstr "No local network address found. Connect to Wi-Fi or turn on the hotspot"
+
+msgid "请先连接 VPN，再让其他设备使用此地址"
+msgstr "Connect the VPN before using this address on other devices"
+
+msgid "在其他设备的 HTTP 或 SOCKS5 代理中填写"
+msgstr "Enter this as the HTTP or SOCKS5 proxy on other devices"
+
+msgid "保存共享设置"
+msgstr "Save sharing settings"
+
+msgid "关闭共享密码？"
+msgstr "Turn off the sharing password?"
+
+msgid "关闭后，同一 Wi-Fi、热点或局域网中的任何人都能使用此代理，消耗你的流量，还可能访问本机服务。由此产生的流量费用、隐私泄露和法律风险由你自行承担。"
+msgstr "Anyone on the same Wi-Fi, hotspot, or local network will be able to use this proxy, consume your data, and possibly reach services on this device. You are responsible for any resulting data charges, privacy leaks, and legal risks."
+
+msgid "自担风险并关闭（{} 秒）"
+msgstr "Accept the risk ({}s)"
+
+msgid "自担风险并关闭"
+msgstr "Accept the risk"
+
+msgid "未开启"
+msgstr "Off"
+
+msgid "已开启 · {}"
+msgstr "On · {}"
+
+msgid "已开启"
+msgstr "On"
+
+msgid "启用共享"
+msgstr "Enable sharing"
+
 msgid "混合端口"
 msgstr "Mixed port"
 

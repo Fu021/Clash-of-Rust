@@ -4614,3 +4614,71 @@ fn android_settings_navigation_tracks_scroll_in_single_and_two_column_layouts() 
     assert_eq!(right_visited, vec![3, 4, 5], "two-column right track");
     probe.hide().unwrap();
 }
+
+#[test]
+fn turning_off_the_sharing_password_waits_three_seconds() {
+    let (adapter, clock) = headless(393, 852);
+    let probe = AndroidPreview::new().unwrap();
+    let confirm = Rc::new(RefCell::new(Vec::<f32>::new()));
+    let observed = confirm.clone();
+    probe
+        .global::<UiGeometry>()
+        .on_measured(move |key, bounds| {
+            if key == "mobile-modal-confirm" {
+                *observed.borrow_mut() = bounds.iter().collect();
+            }
+        });
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let recorded = events.clone();
+    probe
+        .global::<MobileActions>()
+        .on_request(move |intent, value, _| {
+            recorded.borrow_mut().push((intent, value.to_string()));
+        });
+    probe.global::<UiGeometry>().set_enabled(true);
+    probe.set_preview_page(9);
+    probe.show().unwrap();
+    let click = || {
+        for _ in 0..2 {
+            let geometry = probe.global::<UiGeometry>();
+            geometry.set_revision(geometry.get_revision().wrapping_add(1));
+            advance(&clock, Duration::from_millis(300));
+            frame(&adapter, 393, 852);
+        }
+        let bounds = confirm.borrow().clone();
+        let position = LogicalPosition::new(bounds[0] + bounds[2] / 2., bounds[1] + bounds[3] / 2.);
+        probe.window().dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        });
+        advance(&clock, Duration::from_millis(50));
+        probe.window().dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        });
+    };
+    let wait = || {
+        for _ in 0..4 {
+            advance(&clock, Duration::from_millis(1000));
+            frame(&adapter, 393, 852);
+        }
+    };
+    // Reopening the dialog must restart the wait.
+    for _ in 0..2 {
+        probe.global::<MobileView>().set_detail(21);
+        frame(&adapter, 393, 852);
+        events.borrow_mut().clear();
+        click();
+        assert!(events.borrow().is_empty());
+        assert_eq!(probe.global::<MobileView>().get_detail(), 21);
+        wait();
+        click();
+        assert_eq!(
+            *events.borrow(),
+            [(MobileIntent::LanAuth, "false".to_string())]
+        );
+        assert_eq!(probe.global::<MobileView>().get_detail(), 22);
+        advance(&clock, Duration::from_millis(500));
+        frame(&adapter, 393, 852);
+    }
+}

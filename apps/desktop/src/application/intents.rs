@@ -85,7 +85,7 @@ fn allowed_during_protection(intent: Intent, value: &str) -> bool {
             | Intent::OverviewRefresh
             | Intent::OverviewPrivacy
     ) || (intent == Intent::ClaudeProtection && value == "false")
-        || (intent == Intent::FakeIpEditor && value == "false")
+        || (matches!(intent, Intent::FakeIpEditor | Intent::LanEditor) && value == "false")
 }
 
 impl App {
@@ -347,6 +347,13 @@ impl App {
             Intent::Autostart => Message::Action(Action::Autostart(boolean(a))),
             Intent::MixedPort => Message::MixedPort(a.into()),
             Intent::SavePorts => Message::SavePorts,
+            Intent::LanEditor => Message::LanEditor(boolean(a)),
+            Intent::LanSharing => Message::LanSharing(boolean(a)),
+            Intent::LanAuth => Message::LanAuth(boolean(a)),
+            Intent::LanPort => Message::LanPort(a.into()),
+            Intent::LanUsername => Message::LanUsername(a.into()),
+            Intent::LanPassword => Message::LanPassword(a.into()),
+            Intent::SaveLan => Message::SaveLan,
             Intent::WindowWidth => Message::WindowWidth(a.into()),
             Intent::WindowHeight => Message::WindowHeight(a.into()),
             Intent::ResetWindow => Message::ResetWindowSize,

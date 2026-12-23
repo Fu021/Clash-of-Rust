@@ -38,6 +38,7 @@ pub(crate) enum Pending {
     Exit,
     NotificationSettings,
     InstallUpdate(String),
+    LanWithoutPassword,
 }
 
 pub(crate) struct Confirmation {
@@ -344,6 +345,7 @@ impl App {
                         self.update(Message::InstallUpdateConfirmed(version))
                     }
                     Some(Pending::Delete(id)) => self.dispatch(Action::DeleteProfile(id)),
+                    Some(Pending::LanWithoutPassword) => self.dispatch(Action::LanAuth(false)),
                     Some(Pending::CloseImport) => {
                         self.import_open = false;
                         self.profile_name.clear();
@@ -561,6 +563,9 @@ impl App {
                             none()
                         } else if self.claude.guide.is_some() {
                             self.claude.guide = None;
+                            none()
+                        } else if self.lan.editor {
+                            self.lan.editor = false;
                             none()
                         } else if self.fake_ip_editor {
                             self.fake_ip_editor = false;

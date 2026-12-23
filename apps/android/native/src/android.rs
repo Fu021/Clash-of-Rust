@@ -1326,6 +1326,7 @@ async fn run_loop(
                     | MobileIntent::SavePorts | MobileIntent::ClaudeProtection | MobileIntent::DnsOverride
                     | MobileIntent::FakeIp | MobileIntent::FakeIpAdd | MobileIntent::FakeIpRemove
                     | MobileIntent::FakeIpRestoreDefaults | MobileIntent::Ipv6 | MobileIntent::Udp
+                    | MobileIntent::LanSharing | MobileIntent::LanAuth | MobileIntent::SaveLan
                     | MobileIntent::RuleApply) {
                     state.overview_epoch = state.overview_epoch.wrapping_add(1);
                 }
@@ -1339,7 +1340,8 @@ async fn run_loop(
                     | MobileIntent::ActivateProfile | MobileIntent::UpdateProfile | MobileIntent::SaveProfile
                     | MobileIntent::ClaudeProtection | MobileIntent::DnsOverride | MobileIntent::FakeIp
                     | MobileIntent::FakeIpAdd | MobileIntent::FakeIpRemove | MobileIntent::FakeIpRestoreDefaults
-                    | MobileIntent::Ipv6 | MobileIntent::Udp | MobileIntent::SavePorts | MobileIntent::RuleApply) {
+                    | MobileIntent::Ipv6 | MobileIntent::Udp | MobileIntent::SavePorts | MobileIntent::RuleApply
+                    | MobileIntent::LanSharing | MobileIntent::LanAuth | MobileIntent::SaveLan) {
                     network_generation = network_generation.wrapping_add(1);
                     if let Some(job) = network_job.take() { job.abort(); }
                     state.probe = Default::default();
@@ -1663,6 +1665,7 @@ async fn run_loop(
                             if matches!(intent,MobileIntent::SelectNode|MobileIntent::ActivateProfile|MobileIntent::UpdateProfile
                                 |MobileIntent::SaveProfile|MobileIntent::DeleteProfile|MobileIntent::RestartCore|MobileIntent::Mode
                                 |MobileIntent::DnsOverride|MobileIntent::FakeIp|MobileIntent::FakeIpAdd|MobileIntent::FakeIpRemove|MobileIntent::FakeIpRestoreDefaults|MobileIntent::Ipv6|MobileIntent::Udp|MobileIntent::SavePorts
+                                |MobileIntent::LanSharing|MobileIntent::LanAuth|MobileIntent::SaveLan
                                 |MobileIntent::RuleApply|MobileIntent::ClaudeProtection) {
                                 cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
                             }
@@ -3499,6 +3502,9 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                     | MobileIntent::DnsOverride
                     | MobileIntent::FakeIp
                     | MobileIntent::Udp
+                    | MobileIntent::LanSharing
+                    | MobileIntent::LanAuth
+                    | MobileIntent::SaveLan
                     | MobileIntent::ClaudeProtection
             ),
         "{}",
@@ -4094,6 +4100,23 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 .request(json!({"op": "open-url", "url": url}))?;
         }
         MobileIntent::Ipv6 => settings_input::save_ipv6(session, a.parse()?, language)?,
+        MobileIntent::LanSharing | MobileIntent::LanAuth | MobileIntent::SaveLan => {
+            let mut next = session.settings.clone();
+            match intent {
+                MobileIntent::LanSharing => next.set_lan_sharing(a == "true"),
+                MobileIntent::LanAuth => next.lan_password_required = a == "true",
+                _ => {
+                    let (username, password) = b.split_once('\n').unwrap_or_default();
+                    next = next.with_lan_details(&a, username, password)?;
+                }
+            }
+            session.commit_settings(next)?;
+            if intent == MobileIntent::SaveLan {
+                state.notice = language
+                    .text("局域网共享设置已保存", "LAN sharing settings saved")
+                    .into();
+            }
+        }
         MobileIntent::DnsOverride | MobileIntent::Udp => {
             let mut next = session.settings.clone();
             match intent {
@@ -4529,6 +4552,7 @@ struct Projection {
     connection_detail: Option<ConnectionDetailProjection>,
     rates: (String, String),
     platform: Value,
+    lan_addresses: Vec<String>,
     rule_profile: String,
     rule_profile_label: String,
     completed: Option<MobileIntent>,
@@ -5109,6 +5133,14 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
             format!("{}/s", bytes(s.rates.1)),
         ),
         platform: s.platform.clone(),
+        lan_addresses: if s.settings.lan_sharing && state.page == 9 {
+            config::lan::addresses()
+                .into_iter()
+                .map(|address| format!("{address}:{}", s.settings.lan_port))
+                .collect()
+        } else {
+            Vec::new()
+        },
         rule_profile: s.rule_profile.clone(),
         rule_profile_label: s
             .profiles
@@ -5687,6 +5719,18 @@ fn apply(ui: &AndroidWindow, p: Projection) {
     if !android.get_ports_dirty() {
         data.set_mixed_port(p.settings.mixed_port.to_string().into());
     }
+    android.set_lan_sharing(p.settings.lan_sharing);
+    android.set_lan_auth(p.settings.lan_password_required);
+    if !android.get_lan_dirty() || p.completed == Some(MobileIntent::SaveLan) {
+        android.set_lan_dirty(false);
+        android.set_lan_port(p.settings.lan_port.to_string().into());
+        android.set_lan_username(p.settings.lan_username.as_str().into());
+        android.set_lan_password(p.settings.lan_password.as_str().into());
+    }
+    android.set_lan_addresses(stable(
+        android.get_lan_addresses(),
+        rows(p.lan_addresses.into_iter().map(Into::into).collect()),
+    ));
     if !ui.global::<MobileView>().get_interval_dirty() {
         data.set_interval(p.settings.delay_interval_minutes.to_string().into());
     }

@@ -70,6 +70,11 @@ export component AndroidPreview inherits Window {
     }
     init => {
         AndroidData.authorization-status = "已允许";
+        AndroidData.lan-sharing = true;
+        AndroidData.lan-port = "7898";
+        AndroidData.lan-username = "cor";
+        AndroidData.lan-password = "k7mwq2xhd9ra";
+        AndroidData.lan-addresses = ["192.168.43.1:7898"];
         MobileData.protection-supported = true;
         AndroidData.applications-loaded = true;
         AndroidData.policies-supported = true;

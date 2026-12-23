@@ -184,7 +184,7 @@ async fn protected_display_patch_persists_without_starting_or_changing_protectio
     let error = execute(
         &shared,
         Command::Settings {
-            settings: mixed,
+            settings: mixed.into(),
             expected: None,
         },
         Owner::Daemon,

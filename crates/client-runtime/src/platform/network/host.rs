@@ -117,33 +117,51 @@ pub(super) fn read(routes: &Routes) -> Result<HostInfo> {
 }
 
 #[cfg(windows)]
-pub(super) fn read(routes: &Routes) -> Result<HostInfo> {
+use windows_sys::Win32::{
+    NetworkManagement::IpHelper::IP_ADAPTER_ADDRESSES_LH,
+    Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6},
+};
+
+#[cfg(windows)]
+fn ip(socket: *const SOCKADDR) -> Option<IpAddr> {
+    use std::ptr;
+    if socket.is_null() {
+        return None;
+    }
+    // The family selects the structure that was actually written.
+    match unsafe { (*socket).sa_family } {
+        AF_INET => {
+            let socket = unsafe { ptr::read_unaligned(socket.cast::<SOCKADDR_IN>()) };
+            Some(IpAddr::from(
+                unsafe { socket.sin_addr.S_un.S_addr }.to_ne_bytes(),
+            ))
+        }
+        AF_INET6 => {
+            let socket = unsafe { ptr::read_unaligned(socket.cast::<SOCKADDR_IN6>()) };
+            Some(IpAddr::from(unsafe { socket.sin6_addr.u.Byte }))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(windows)]
+fn unicast(adapter: &IP_ADAPTER_ADDRESSES_LH) -> Vec<IpAddr> {
+    let mut addresses = Vec::new();
+    let mut unicast = adapter.FirstUnicastAddress;
+    while !unicast.is_null() {
+        let item = unsafe { &*unicast };
+        addresses.extend(ip(item.Address.lpSockaddr));
+        unicast = item.Next;
+    }
+    addresses
+}
+
+#[cfg(windows)]
+fn visit_adapters(mut visit: impl FnMut(&IP_ADAPTER_ADDRESSES_LH)) -> Result<()> {
     use std::{ffi::c_void, ptr};
-    use windows_sys::Win32::{
-        NetworkManagement::IpHelper::{GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH},
-        Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6},
-    };
+    use windows_sys::Win32::NetworkManagement::IpHelper::GetAdaptersAddresses;
     const SKIP_ANYCAST_MULTICAST: u32 = 0x0002 | 0x0004;
     const ERROR_BUFFER_OVERFLOW: u32 = 111;
-    fn ip(socket: *const SOCKADDR) -> Option<IpAddr> {
-        if socket.is_null() {
-            return None;
-        }
-        // The family selects the structure that was actually written.
-        match unsafe { (*socket).sa_family } {
-            AF_INET => {
-                let socket = unsafe { ptr::read_unaligned(socket.cast::<SOCKADDR_IN>()) };
-                Some(IpAddr::from(
-                    unsafe { socket.sin_addr.S_un.S_addr }.to_ne_bytes(),
-                ))
-            }
-            AF_INET6 => {
-                let socket = unsafe { ptr::read_unaligned(socket.cast::<SOCKADDR_IN6>()) };
-                Some(IpAddr::from(unsafe { socket.sin6_addr.u.Byte }))
-            }
-            _ => None,
-        }
-    }
     let mut size = 16 * 1024_u32;
     let mut buffer: Vec<u64> = Vec::new();
     let mut status = ERROR_BUFFER_OVERFLOW;
@@ -163,31 +181,76 @@ pub(super) fn read(routes: &Routes) -> Result<HostInfo> {
         }
     }
     anyhow::ensure!(status == 0, "读取网卡地址失败：{status}");
-    let mut info = HostInfo::default();
     let mut adapter = buffer.as_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
     let mut visited = 0;
     while !adapter.is_null() && visited < 1024 {
         visited += 1;
         let entry = unsafe { &*adapter };
         adapter = entry.Next;
+        visit(entry);
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(super) fn read(routes: &Routes) -> Result<HostInfo> {
+    let mut info = HostInfo::default();
+    visit_adapters(|entry| {
         let luid = unsafe { entry.Luid.Value }.to_string();
         if !routes.iter().any(|route| route.interface == luid) {
-            continue;
+            return;
         }
-        let mut unicast = entry.FirstUnicastAddress;
-        while !unicast.is_null() {
-            let item = unsafe { &*unicast };
-            info.addresses.extend(ip(item.Address.lpSockaddr));
-            unicast = item.Next;
-        }
+        info.addresses.extend(unicast(entry));
         let mut server = entry.FirstDnsServerAddress;
         while !server.is_null() {
             let item = unsafe { &*server };
             info.dns.extend(ip(item.Address.lpSockaddr));
             server = item.Next;
         }
-    }
+    })?;
     Ok(tidy(info))
+}
+
+/// Every address other devices can use, including a hotspot without a default
+/// route of its own.
+#[cfg(windows)]
+pub(super) fn lan_addresses() -> Vec<IpAddr> {
+    use clash_client_core::config::lan;
+    const IF_OPER_STATUS_UP: i32 = 1;
+    let mut addresses = Vec::new();
+    let result = visit_adapters(|entry| {
+        if entry.OperStatus != IF_OPER_STATUS_UP || entry.FriendlyName.is_null() {
+            return;
+        }
+        let mut length = 0;
+        // Windows returns a NUL-terminated name; its documented limit is 256.
+        while length < 256 && unsafe { *entry.FriendlyName.add(length) } != 0 {
+            length += 1;
+        }
+        let name = String::from_utf16_lossy(unsafe {
+            std::slice::from_raw_parts(entry.FriendlyName, length)
+        });
+        addresses.extend(
+            unicast(entry)
+                .into_iter()
+                .filter(|address| lan::reachable(&name, *address)),
+        );
+    });
+    // The settings page shows its "no network" hint when nothing can be read.
+    if result.is_err() {
+        addresses.clear();
+    }
+    lan::sort_addresses(addresses)
+}
+
+#[cfg(unix)]
+pub(super) fn lan_addresses() -> Vec<IpAddr> {
+    clash_client_core::config::lan::addresses()
+}
+
+#[cfg(not(any(unix, windows)))]
+pub(super) fn lan_addresses() -> Vec<IpAddr> {
+    Vec::new()
 }
 
 #[cfg(not(any(unix, windows)))]

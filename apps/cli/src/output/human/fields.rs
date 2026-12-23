@@ -54,11 +54,27 @@ pub(super) fn scalar_in(key: &str, value: &Value, language: Language) -> String 
             ("running", true) => messages::output_value_running(language),
             ("running", false) => messages::output_value_stopped(language),
             (
-                "enabled" | "protected" | "dns_override" | "ipv6" | "udp" | "tray_speed" | "dark",
+                "enabled"
+                | "protected"
+                | "dns_override"
+                | "lan_sharing"
+                | "lan_password_required"
+                | "ipv6"
+                | "udp"
+                | "tray_speed"
+                | "dark",
                 true,
             ) => messages::output_value_on(language),
             (
-                "enabled" | "protected" | "dns_override" | "ipv6" | "udp" | "tray_speed" | "dark",
+                "enabled"
+                | "protected"
+                | "dns_override"
+                | "lan_sharing"
+                | "lan_password_required"
+                | "ipv6"
+                | "udp"
+                | "tray_speed"
+                | "dark",
                 false,
             ) => messages::output_value_off(language),
             (_, true) => messages::output_value_yes(language),
@@ -244,6 +260,11 @@ pub(super) fn label_in(key: &str, language: Language) -> &str {
         "resolution_error" => messages::output_label_resolution_error(language),
         "controller_port" => messages::output_label_controller_port(language),
         "mixed_port" => messages::output_label_mixed_port(language),
+        "lan_sharing" => messages::tui_setting_title_lan_sharing(language),
+        "lan_port" => messages::tui_setting_title_lan_port(language),
+        "lan_password_required" => messages::tui_setting_title_lan_password_required(language),
+        "lan_username" => messages::tui_setting_title_lan_username(language),
+        "lan_password" => messages::tui_setting_title_lan_password(language),
         "secret" => messages::output_label_secret(language),
         "dark" => messages::output_label_dark(language),
         "theme_mode" => messages::output_label_theme_mode(language),

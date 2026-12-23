@@ -19,6 +19,9 @@ type ConnectionOwner interface {
 	PackageUID(packageName string) (int32, error)
 }
 
+// Matches config::lan::LISTENER in client-core.
+const lanListener = "cor-lan"
+
 type ownerHolder struct{ value ConnectionOwner }
 type applicationRule struct {
 	Package       string `yaml:"package"`
@@ -147,6 +150,10 @@ func applicationPackage(metadata *C.Metadata) (string, error) {
 		}
 	}
 	if err != nil || uid <= 0 {
+		// Devices sharing the proxy have no application on this phone.
+		if metadata.InName == lanListener {
+			return "", nil
+		}
 		ownerFailures.Add(1)
 		now := time.Now().Unix()
 		last := lastOwnerWarning.Load()

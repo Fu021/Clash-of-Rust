@@ -3229,6 +3229,10 @@ fn setting_and_toolbar_intents_preserve_their_values_in_the_command_queue() {
         Some(Action::FakeIpRemove(domain)) if domain == "existing.test"
     ));
     let mut app = fixture(Page::Settings);
+    let _ = app.ui_intent(Intent::LanEditor, "true", "");
+    assert!(app.lan.editor);
+    let _ = app.ui_intent(Intent::LanEditor, "false", "");
+    assert!(!app.lan.editor);
     let _ = app.ui_intent(Intent::FakeIpEditor, "true", "");
     assert!(app.fake_ip_editor);
     let _ = app.ui_intent(Intent::FakeIpEditor, "false", "");
@@ -6113,6 +6117,10 @@ fn protection_locks_rule_controls_and_proxy_mode_without_a_warning_or_draft_chan
         Intent::Udp,
         Intent::MixedPort,
         Intent::SavePorts,
+        Intent::LanSharing,
+        Intent::LanAuth,
+        Intent::LanPassword,
+        Intent::SaveLan,
         Intent::Mode,
         Intent::SubscriptionIntervalInput,
         Intent::SaveSubscriptionInterval,

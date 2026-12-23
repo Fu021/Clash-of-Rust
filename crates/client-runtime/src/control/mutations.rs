@@ -56,6 +56,9 @@ pub(super) fn setting(settings: &Settings, key: &str, value: Value) -> Result<Se
     if key == "dns_override" && !next.dns_override {
         next.fake_ip = false;
     }
+    if key == "lan_sharing" {
+        next.set_lan_sharing(next.lan_sharing);
+    }
     next.normalize();
     next.validate()?;
     Ok(next)

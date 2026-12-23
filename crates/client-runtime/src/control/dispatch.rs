@@ -310,7 +310,7 @@ pub(super) async fn execute(
                     .is_ok_and(|current| current == expected)),
                 "设置已被另一客户端修改，请刷新后重试"
             );
-            engine.save_settings(settings).await?;
+            engine.save_settings(*settings).await?;
         }
         Command::RuleOverrides { overrides } => engine.save_rule_overrides(overrides).await?,
         Command::ConfigSet { key, value } => {

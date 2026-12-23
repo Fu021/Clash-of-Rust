@@ -11,7 +11,7 @@ export enum MobileIntent {
     rule-select, rule-edit, rule-add, rule-save, rule-move, rule-drop, rule-enable, rule-restore, rule-filter, rule-delete, rule-apply, rule-discard,
     rule-shortcut, log-level, clear-logs, export-logs, export-diagnostics, copy-diagnostics, report-issue, probe, network-tool, probe-cancel,
     site-start, site-cancel, site-category, site-filter, site-retest, site-probe, site-detail, claude-start, claude-browser-retry, claude-cancel, claude-protection, export-report,
-    appearance, appearance-style, theme-choice, accent, text-scale, language, dns-override, ipv6, udp, save-ports, interval, subscription-interval, update-interval, update-geo, check-update, install-update, cancel-update, open-release, update-prereleases, fake-ip, fake-ip-add, fake-ip-remove, fake-ip-restore-defaults, open-guide,
+    appearance, appearance-style, theme-choice, accent, text-scale, language, dns-override, ipv6, udp, save-ports, lan-sharing, lan-auth, save-lan, interval, subscription-interval, update-interval, update-geo, check-update, install-update, cancel-update, open-release, update-prereleases, fake-ip, fake-ip-add, fake-ip-remove, fake-ip-restore-defaults, open-guide,
     import-theme, remove-theme, export-theme-prompt,
 }
 export global MobileActions {
@@ -152,9 +152,10 @@ export global MobileView {
     in-out property <int> page;
     in-out property <bool> network-open;
     // 1 risks, 2 rule editor, 3 profile editor, 4 delete, 5 connection,
-    // 14 Fake-IP, 15 rule actions, 16 IP result, 17 Android detection options.
+    // 14 Fake-IP, 15 rule actions, 16 IP result, 17 Android detection options,
+    // 21 LAN sharing without a password, 22 LAN sharing.
     in-out property <int> detail;
-    out property <bool> modal: self.detail == 4 || self.detail == 8 || self.detail == 12 || self.detail == 13 || YamlDocument.confirm-close;
+    out property <bool> modal: self.detail == 4 || self.detail == 8 || self.detail == 12 || self.detail == 13 || self.detail == 21 || YamlDocument.confirm-close;
     in-out property <string> selected-id;
     in-out property <int> connection-detail-request;
     in-out property <string> query;

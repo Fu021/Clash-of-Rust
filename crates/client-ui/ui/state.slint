@@ -25,7 +25,7 @@ export enum Intent {
     claude-import, claude-export,
     appearance, theme-choice, text-scale, hardware-acceleration, accent-picker, accent-color, tray-speed, language, dns-override, fake-ip,
     fake-ip-editor, fake-ip-input, fake-ip-add, fake-ip-remove, fake-ip-restore-defaults, ipv6, udp,
-    autostart, mixed-port, save-ports, window-width, window-height,
+    autostart, mixed-port, save-ports, lan-editor, lan-sharing, lan-auth, lan-port, lan-username, lan-password, save-lan, window-width, window-height,
     reset-window, interval-input, save-interval, subscription-interval-input, save-subscription-interval, update-geo,
     core-engine, check-mihomo-update, update-mihomo, reset-mihomo, check-oxidepath-update, update-oxidepath,
     update-interval-input, save-update-interval,
@@ -212,6 +212,14 @@ export global UiData {
     in-out property <bool> ipv6;
     in-out property <bool> udp;
     in-out property <string> mixed-port;
+    in-out property <bool> lan-editor;
+    in-out property <bool> lan-sharing;
+    in-out property <bool> lan-auth: true;
+    in-out property <bool> lan-dirty;
+    in-out property <string> lan-port;
+    in-out property <string> lan-username;
+    in-out property <string> lan-password;
+    in-out property <[string]> lan-addresses;
     in-out property <bool> ports-dirty;
     in-out property <string> window-width;
     in-out property <string> window-height;

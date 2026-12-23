@@ -225,7 +225,7 @@ fn disabled_defaults_remain_visible_and_restore_keeps_custom_domains() {
     assert_eq!(settings.fake_ip_disabled_defaults, [domain]);
     settings.fake_ip_exclusions = vec!["kept.example.test".into()];
     let mut poll = demo_poll();
-    poll.meta.settings = settings;
+    poll.meta.settings = *settings;
     state.accept(Some(poll));
     let editor = state.fake_ip.as_ref().unwrap();
     assert_eq!(editor.entries[editor.selected - 2].domain, domain);

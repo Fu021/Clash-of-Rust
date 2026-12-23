@@ -6,7 +6,7 @@
 
 | 系列 | 正式版文案 | 预发布文案 |
 | --- | --- | --- |
-| 0.7.7 | — | [dev.1 全局 YAML 覆写扩展](0.7.7-dev.1.global-override.md) · [dev.2 托盘代理切换、矢量抗锯齿与内核更新](0.7.7-dev.2.core-update.md) · [dev.3 交互动效、子页统一与 Linux 升级自启](0.7.7-dev.3.ui-motion.md) · [dev.4 Linux 更新自启隔离与 KillMode 修复](0.7.7-dev.4.linux-update.md) · [dev.5 节点域名解析覆写](0.7.7-dev.5.node-dns.md) |
+| 0.7.7 | — | [dev.1 全局 YAML 覆写扩展](0.7.7-dev.1.global-override.md) · [dev.2 托盘代理切换、矢量抗锯齿与内核更新](0.7.7-dev.2.core-update.md) · [dev.3 交互动效、子页统一与 Linux 升级自启](0.7.7-dev.3.ui-motion.md) · [dev.4 Linux 更新自启隔离与 KillMode 修复](0.7.7-dev.4.linux-update.md) · [dev.5 节点域名解析覆写](0.7.7-dev.5.node-dns.md) · [dev.6 局域网共享](0.7.7-dev.6.lan-sharing.md) |
 | 0.7.6 | [0.7.6](0.7.6.md) | [dev.1 客户端交互与策略组链路](0.7.6-dev.1.client-interactions.md) · [dev.2 策略组手动展开](0.7.6-dev.2.group-expansion.md) · [dev.3 测速](0.7.6-dev.3.delay-testing.md) · [dev.4 测速并发与稳定性](0.7.6-dev.4.delay-stability.md) · [dev.5 更新提示与子组测速](0.7.6-dev.5.update-and-delay.md) · [dev.6 诊断与错误反馈](0.7.6-dev.6.diagnostics.md) · [dev.7 跨端界面与规则分页](0.7.6-dev.7.cross-platform.md) · [dev.8 网络与安装](0.7.6-dev.8.network.md) · [dev.9 滚轮滚动修复](0.7.6-dev.9.scroll-fix.md) · [dev.10 滚动像素对齐](0.7.6-dev.10.scroll-grid.md) · [dev.11 硬件加速与安装修复](0.7.6-dev.11.hw-accel.md) |
 | 0.7.5 | [0.7.5](0.7.5.md) | [fix.1 更新查询](0.7.5-fix.1.update-check.md) · [fix.2 TUN DNS 端口补全](0.7.5-fix.2.dns-hijack.md) · [fix.3 终端操作与报告布局](0.7.5-fix.3.platform.md) · [fix.4 订阅 DNS 兼容](0.7.5-fix.4.dns-compat.md) |
 | 0.7.4 | [0.7.4](0.7.4.md) | [dev.1 YAML 覆写](0.7.4-dev.1.yaml-overrides.md) · [dev.2 终端同步](0.7.4-dev.2.terminal-sync.md) · [dev.3 终端编辑](0.7.4-dev.3.terminal-editor.md) |

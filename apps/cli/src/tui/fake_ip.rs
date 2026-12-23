@@ -177,7 +177,7 @@ impl Editor {
         next.validate()?;
         Ok((
             Command::Settings {
-                settings: next,
+                settings: next.into(),
                 expected: Some(serde_json::to_value(settings).map_err(Error::from)?),
             },
             description,

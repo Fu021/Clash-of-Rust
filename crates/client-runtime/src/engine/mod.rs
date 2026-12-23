@@ -1503,7 +1503,7 @@ impl Engine {
         settings.direct_download_port = self.settings.direct_download_port;
         if self.remote.is_some() {
             self.remote_mutate(ControlCommand::Settings {
-                settings: settings.clone(),
+                settings: settings.clone().into(),
                 expected: Some(serde_json::to_value(&self.settings)?),
             })
             .await?;
@@ -1530,6 +1530,7 @@ impl Engine {
             );
             self.ensure_oxidepath_installed().await?;
         }
+        self.settings.check_lan_port(&settings)?;
         let previous_engine = self.effective_core_engine();
         let next_engine = crate::config::effective_core_engine(&settings, Some(&self.store.root));
         if settings.controller_port == self.settings.controller_port
@@ -1542,7 +1543,12 @@ impl Engine {
                 || settings.fake_ip_exclusions != self.settings.fake_ip_exclusions
                 || settings.fake_ip_disabled_defaults != self.settings.fake_ip_disabled_defaults
                 || settings.ipv6 != self.settings.ipv6
-                || settings.udp != self.settings.udp)
+                || settings.udp != self.settings.udp
+                || settings.lan_sharing != self.settings.lan_sharing
+                || settings.lan_port != self.settings.lan_port
+                || settings.lan_password_required != self.settings.lan_password_required
+                || settings.lan_username != self.settings.lan_username
+                || settings.lan_password != self.settings.lan_password)
                 && let Some(id) = settings.active_profile.as_deref()
             {
                 let raw = read_profile(&self.store.profile_path(id)?)?;

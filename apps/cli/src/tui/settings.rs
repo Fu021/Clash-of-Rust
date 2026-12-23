@@ -18,6 +18,11 @@ pub(super) const KEYS: &[&str] = &[
     "language",
     "hardware_acceleration",
     "mixed_port",
+    "lan_sharing",
+    "lan_port",
+    "lan_password_required",
+    "lan_username",
+    "lan_password",
     "dns_override",
     "fake_ip",
     "fake_ip_exclusions",
@@ -39,6 +44,11 @@ pub(super) const RULE_KEYS: &[&str] = &[
 
 const NETWORK_KEYS: &[&str] = &[
     "mixed_port",
+    "lan_sharing",
+    "lan_port",
+    "lan_password_required",
+    "lan_username",
+    "lan_password",
     "dns_override",
     "fake_ip",
     "fake_ip_exclusions",
@@ -234,6 +244,9 @@ pub(super) fn display(poll: &Poll, key: &str, language: Language) -> String {
             let disabled = poll.meta.settings.fake_ip_disabled_defaults.len();
             let defaults = clash_client_core::config::DEFAULT_FAKE_IP_EXCLUSIONS.len();
             messages::tui_fake_ip_disabled_count(language, defaults, disabled)
+        }
+        "lan_password" if poll.meta.settings.lan_password.is_empty() => {
+            messages::tui_settings_lan_password_unset(language).into()
         }
         "run_mode" => routing_mode_label(value.as_str().unwrap_or(""), language).into(),
         "proxy_mode" => {

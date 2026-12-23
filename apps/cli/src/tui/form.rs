@@ -33,6 +33,11 @@ pub(super) fn commands() -> impl Iterator<Item = &'static Spec> {
 pub(super) fn setting_title(key: &str, language: Language) -> &str {
     match key {
         "mixed_port" => messages::tui_setting_title_mixed_port(language),
+        "lan_sharing" => messages::tui_setting_title_lan_sharing(language),
+        "lan_port" => messages::tui_setting_title_lan_port(language),
+        "lan_password_required" => messages::tui_setting_title_lan_password_required(language),
+        "lan_username" => messages::tui_setting_title_lan_username(language),
+        "lan_password" => messages::tui_setting_title_lan_password(language),
         "direct_download_port" => messages::tui_setting_title_direct_download_port(language),
         "secret" => messages::tui_setting_title_secret(language),
         "dark" => messages::tui_setting_title_dark(language),
@@ -331,6 +336,11 @@ pub(super) fn setting_value(
     use serde_json::json;
     match key {
         "mixed_port" => json!(settings.mixed_port),
+        "lan_sharing" => json!(settings.lan_sharing),
+        "lan_port" => json!(settings.lan_port),
+        "lan_password_required" => json!(settings.lan_password_required),
+        "lan_username" => json!(settings.lan_username),
+        "lan_password" => json!(settings.lan_password),
         "direct_download_port" => json!(settings.direct_download_port),
         "secret" => json!(messages::tui_setting_hidden_secret(language)),
         "dark" => json!(settings.dark),

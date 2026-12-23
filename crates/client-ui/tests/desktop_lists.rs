@@ -1856,6 +1856,27 @@ fn subpages_share_header_back_button_and_escape_return() {
         "clicking fake-ip-back must leave Fake-IP editor"
     );
 
+    // LAN sharing uses the same header slot.
+    intents.borrow_mut().clear();
+    data.set_fake_ip_editor(false);
+    data.set_lan_editor(true);
+    render();
+    let lan_back = targets.borrow()["lan-back"].clone();
+    for index in 0..4 {
+        assert!(
+            (lan_back[index] - theme_back[index]).abs() <= 1.0,
+            "lan-back {lan_back:?} != theme-manager-back {theme_back:?}"
+        );
+    }
+    click_bounds(&lan_back);
+    assert!(
+        intents.borrow().iter().any(|(intent, subject, _)| *intent
+            == desktop::Intent::LanEditor
+            && subject == "false"),
+        "clicking lan-back must leave LAN sharing"
+    );
+    data.set_lan_editor(false);
+
     // IP check detail subpage shares the same header back button.
     intents.borrow_mut().clear();
     data.set_fake_ip_editor(false);
