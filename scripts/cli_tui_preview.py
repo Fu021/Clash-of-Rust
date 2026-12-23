@@ -414,6 +414,13 @@ def verify_desktop(console, command, report):
                          if line.strip().startswith('设置 · '))
             gallery.editor(terminal, '设置', title)
             terminal.send(b'\r')
+            if title == '设置 · 局域网共享密码':
+                # The password is generated when sharing is first turned on.
+                terminal.wait('此项不能为空，请填写后再保存')
+                gallery.capture(terminal, '设置', title+' · 尚未生成')
+                terminal.send(ESCAPE+DOWN)
+                settle(terminal)
+                continue
             terminal.wait('保存'+title.removeprefix('设置 · ')+'为')
             gallery.capture(terminal, '设置', title+' · 保存确认')
             terminal.send(ESCAPE)

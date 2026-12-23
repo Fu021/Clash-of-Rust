@@ -325,6 +325,7 @@
   "tui_form_boolean": "{label} (true to enable, empty to disable)",
   "tui_form_contents_too_large": "Form contents are too large",
   "tui_form_invalid_boolean": "--{key} must be true, false, or empty",
+  "tui_form_empty_setting": "This setting cannot be empty. Enter a value before saving.",
   "tui_form_missing_earlier_argument": "Fill arguments in order without skipping an earlier argument",
   "tui_form_optional": "{label} (optional)",
   "tui_form_required": "{label} (required)",

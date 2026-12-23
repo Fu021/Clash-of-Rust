@@ -325,6 +325,7 @@
   "tui_form_boolean": "{label}（true 开启，留空关闭）",
   "tui_form_contents_too_large": "表单内容过大",
   "tui_form_invalid_boolean": "--{key} 请填 true、false 或留空",
+  "tui_form_empty_setting": "此项不能为空，请填写后再保存",
   "tui_form_missing_earlier_argument": "请按顺序填写参数，不能跳过前一个参数",
   "tui_form_optional": "{label}（可选）",
   "tui_form_required": "{label}（必填）",

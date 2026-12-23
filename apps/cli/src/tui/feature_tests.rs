@@ -256,6 +256,8 @@ fn settings_and_operations_follow_the_shared_command_catalogue() {
             // Generated when sharing is first turned on, so there is nothing to
             // resubmit yet, and the list hint must not become the password.
             assert!(form.fields[1].value.is_empty());
+            let error = form.args(&context()).err().unwrap().to_string();
+            assert_eq!(error, "此项不能为空，请填写后再保存");
             form.fields[1].value = "chosen-password".into();
         }
         let args = form.args(&context()).unwrap();

@@ -281,6 +281,11 @@ impl Form {
             .enumerate()
         {
             if field.value.is_empty() {
+                ensure!(
+                    self.setting.is_none(),
+                    "{}",
+                    messages::tui_form_empty_setting(self.language)
+                );
                 missing = true;
             } else {
                 ensure!(
