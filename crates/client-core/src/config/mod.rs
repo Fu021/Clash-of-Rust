@@ -76,6 +76,7 @@ pub const READABLE_SETTINGS: &[&str] = &[
     "active_profile",
     "run_mode",
     "proxy_mode",
+    "proxy_off_direct",
     "node_sort",
     "proxy_groups_paginated",
     "profiles_paginated",
@@ -326,6 +327,11 @@ pub struct Settings {
     pub active_profile: Option<String>,
     pub run_mode: String,
     pub proxy_mode: crate::model::ProxyMode,
+    /// Set when the desktop app turns the proxy off: apps that still use the
+    /// local port then connect directly. Turning it off from the CLI leaves
+    /// the port routing by `run_mode`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub proxy_off_direct: bool,
     pub node_sort: crate::proxy_order::NodeSort,
     pub proxy_groups_paginated: bool,
     pub profiles_paginated: bool,
@@ -388,6 +394,7 @@ impl Default for Settings {
             active_profile: None,
             run_mode: "rule".into(),
             proxy_mode: crate::model::ProxyMode::Off,
+            proxy_off_direct: false,
             node_sort: crate::proxy_order::NodeSort::default(),
             proxy_groups_paginated: false,
             profiles_paginated: false,
@@ -432,6 +439,23 @@ impl Settings {
             crate::protection::READ_ONLY_NOTICE
         );
         Ok(())
+    }
+
+    /// Whether everything entering the running core bypasses the proxy nodes.
+    pub fn routes_direct(&self) -> bool {
+        self.proxy_off_direct
+            && self.proxy_mode == crate::model::ProxyMode::Off
+            && self.claude_protection.is_none()
+    }
+
+    /// The mode the core runs in. `run_mode` stays the user's choice and comes
+    /// back when the system proxy or TUN is turned on again.
+    pub fn core_mode(&self) -> &str {
+        if self.routes_direct() {
+            "direct"
+        } else {
+            &self.run_mode
+        }
     }
 
     pub fn download_ports(&self) -> crate::network::DownloadPorts {
@@ -568,6 +592,9 @@ impl Settings {
             .or_insert(serde_json::Value::from(
                 self.oxidepath_update_interval_minutes,
             ));
+        object
+            .entry("proxy_off_direct")
+            .or_insert(serde_json::Value::Bool(self.proxy_off_direct));
         object
             .entry("global_override_enabled")
             .or_insert(serde_json::Value::Bool(self.global_override_enabled));
@@ -990,7 +1017,7 @@ pub fn runtime_config_with_override(
     lan::apply(&mut map, settings)?;
     map.insert(Value::from("allow-lan"), Value::from(false));
     map.insert(Value::from("bind-address"), Value::from("127.0.0.1"));
-    map.insert(Value::from("mode"), Value::from(settings.run_mode.clone()));
+    map.insert(Value::from("mode"), Value::from(settings.core_mode()));
     map.insert(Value::from("log-level"), Value::from("info"));
     // Process discovery is not used by this client's connection view.
     map.insert(Value::from("find-process-mode"), Value::from("off"));
@@ -1362,6 +1389,7 @@ mod tests {
             core_engine: CoreEngine::Oxidepath,
             mihomo_update_interval_minutes: 180,
             oxidepath_update_interval_minutes: 120,
+            proxy_off_direct: true,
             global_override_enabled: true,
             ..Settings::default()
         };
@@ -2429,6 +2457,36 @@ dns:
         };
         assert!(store.save_settings(&invalid).is_err());
         assert_eq!(store.load_settings().unwrap().run_mode, "direct");
+    }
+
+    #[test]
+    fn turning_the_proxy_off_in_the_app_runs_the_core_direct_and_keeps_the_mode() {
+        use crate::model::ProxyMode;
+        let old: Settings = serde_json::from_str(r#"{"proxy_mode":"off"}"#).unwrap();
+        assert!(!old.routes_direct(), "the CLI keeps a routed local port");
+        for run_mode in ["rule", "global", "direct"] {
+            for (proxy_mode, direct) in [
+                (ProxyMode::Off, true),
+                (ProxyMode::System, false),
+                (ProxyMode::Tun, false),
+            ] {
+                let saved = Settings {
+                    run_mode: run_mode.into(),
+                    proxy_mode,
+                    proxy_off_direct: true,
+                    ..Settings::default()
+                };
+                let settings: Settings =
+                    serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+                let expected = if direct { "direct" } else { run_mode };
+                assert_eq!(settings.routes_direct(), direct);
+                assert_eq!(settings.run_mode, run_mode);
+                let config: Value =
+                    yaml_serde::from_str(&runtime_config("proxies: []", &settings).unwrap())
+                        .unwrap();
+                assert_eq!(config["mode"].as_str(), Some(expected));
+            }
+        }
     }
 
     #[test]

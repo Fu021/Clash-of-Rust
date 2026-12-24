@@ -378,6 +378,7 @@ pub(super) fn setting_value(
         "node_sort" => json!(settings.node_sort),
         "tui_node_sort" => json!(settings.tui_node_sort),
         "language" => json!(settings.language),
+        "proxy_off_direct" => json!(settings.proxy_off_direct),
         "proxy_groups_paginated" => json!(settings.proxy_groups_paginated),
         "profiles_paginated" => json!(settings.profiles_paginated),
         "rule_overrides" => json!(settings.rule_overrides),

@@ -557,7 +557,11 @@ pub(super) async fn execute(
                 Ok(messages::action_routing_mode_changed(language).into())
             }
             Action::ProxyMode(mode) => {
-                engine.select_proxy_mode(mode).await?;
+                if mode == ProxyMode::Off {
+                    engine.disconnect_proxy().await?;
+                } else {
+                    engine.select_proxy_mode(mode).await?;
+                }
                 Ok(match mode {
                     ProxyMode::System => messages::action_system_proxy_enabled(language),
                     ProxyMode::Tun => messages::action_tun_enabled(language),

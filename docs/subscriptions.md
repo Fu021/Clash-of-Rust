@@ -10,7 +10,7 @@
 
 遇到节点链接、Base64、sing-box/Xray 等其他内核配置，或 `proxies` / `proxy-providers` 结构错误时，桌面与 Android 顶部通知会明确提示“订阅格式不兼容，请选择 Mihomo/Clash Meta YAML 订阅”；`cor` 返回相同原因及失败退出码。不转换订阅，也不显示响应原文、节点凭据或订阅令牌。其他路线获取有效 YAML 时不报错，HTTP 拒绝和网络故障不冒充格式问题。定时更新的格式错误同样通知并记日志，桌面按事件去重，刷新不重复弹出；订阅已改变或关闭定时更新时，丢弃迟到的格式通知。
 
-标识格式参考 Clash Verge Rev 的[默认 UA](https://github.com/clash-verge-rev/clash-verge-rev/blob/4337bd85758d54d7b9044b2da3c9ac1176eae1f3/src-tauri/src/utils/network.rs#L244)和 FlClash 的 [`PackageInfoExtension.ua`](https://github.com/chen08209/FlClash/blob/main/lib/common/package.dart)，版本取自两者 2026-12 的正式版。服务端实际匹配规则及用户订阅仍需现场验证，不能仅凭截图认定故意封禁。
+标识格式参考 Clash Verge Rev 的[默认 UA](https://github.com/clash-verge-rev/clash-verge-rev/blob/4337bd85758d54d7b9044b2da3c9ac1176eae1f3/src-tauri/src/utils/network.rs#L244)和 FlClash 的 [`PackageInfoExtension.ua`](https://github.com/chen08209/FlClash/blob/main/lib/common/package.dart)，版本取自两者的正式版，随本项目正式版按[循环审查](loop-workflow.md#每轮怎么做)更新。服务端实际匹配规则及用户订阅仍需现场验证，不能仅凭截图认定故意封禁。
 
 运行配置保留节点、规则、provider 和 DNS 上游语义；控制器、代理入口与 TUN 启用由应用管理。订阅提供的 `listeners`、`tunnels`、外部控制器变体、面板、DoH 服务和 `iptables` 均被清除，`ntp.write-to-system` 强制关闭，DNS 覆盖关闭时也不保留订阅的 `dns.listen`。原始订阅不被改写。特权内核复用[共享入口校验](../crates/client-core/src/config/ingress.rs)，仅接受带密钥的本机控制器、本机 DNS 及受限 TCP 下载入口；这不是对所有未知 Mihomo 字段的允许列表。
 

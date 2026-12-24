@@ -695,6 +695,28 @@ pub struct ConnectionRates {
     pub upload: u64,
     pub download: u64,
 }
+/// Only what is needed to find connections that use a proxy node.
+#[derive(Default, Deserialize)]
+struct ProxiedConnections {
+    #[serde(default, deserialize_with = "compact_vec")]
+    connections: Vec<ConnectionExit>,
+}
+#[derive(Deserialize)]
+struct ConnectionExit {
+    id: Box<str>,
+    #[serde(default, deserialize_with = "compact_vec")]
+    chains: Vec<Box<str>>,
+}
+impl ConnectionExit {
+    fn proxied(&self) -> bool {
+        !self.chains.iter().any(|name| {
+            matches!(
+                name.as_ref(),
+                "DIRECT" | "REJECT" | "REJECT-DROP" | "PASS" | "COMPATIBLE"
+            )
+        })
+    }
+}
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Connection {
     pub id: Box<str>,
@@ -1777,6 +1799,15 @@ impl Api {
         .await?;
         Ok(())
     }
+    /// Close the connections that leave through a proxy node; direct and
+    /// rejected ones are unaffected by turning the proxy off.
+    pub async fn close_proxied_connections(&self) -> Result<()> {
+        let open: ProxiedConnections = self.get("connections").await?;
+        for connection in open.connections.iter().filter(|c| c.proxied()) {
+            self.close_connection(&connection.id).await?;
+        }
+        Ok(())
+    }
     pub async fn close_connection(&self, id: &str) -> Result<()> {
         Self::checked(
             self.request(Method::DELETE, self.url(&["connections", id])?)
@@ -2547,6 +2578,22 @@ rules: ['MATCH,group']\n";
                 .unwrap();
         assert_eq!(proxy.delay, None);
         assert!(proxy.all.is_empty());
+    }
+    #[test]
+    fn only_connections_through_a_node_are_closed_with_the_proxy() {
+        let open: ProxiedConnections = serde_json::from_str(
+            r#"{"connections":[{"id":"node","metadata":{},"chains":["hk","Auto"]},{"id":"direct","chains":["DIRECT","Auto"]},{"id":"rejected","chains":["REJECT"]},{"id":"unknown","chains":null}]}"#,
+        )
+        .unwrap();
+        let closed: Vec<_> = open
+            .connections
+            .iter()
+            .filter(|connection| connection.proxied())
+            .map(|connection| connection.id.as_ref())
+            .collect();
+        assert_eq!(closed, ["node", "unknown"]);
+        let idle: ProxiedConnections = serde_json::from_str(r#"{"connections":null}"#).unwrap();
+        assert!(idle.connections.is_empty());
     }
     #[test]
     fn home_stats_count_connections_without_metadata() {

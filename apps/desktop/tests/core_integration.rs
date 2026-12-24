@@ -384,6 +384,98 @@ async fn check_macos_proxy_bypass_edits(engine: &mut Engine, store: &Store) {
     println!("PASS: macOS proxy status and helper restoration preserve later bypass edits");
 }
 
+/// Turning the proxy off in the app must also cover programs that keep using
+/// the local port, while the CLI's `proxy off` leaves that port routed.
+async fn check_proxy_off_connects_directly(engine: &mut Engine, target: tokio::net::TcpListener) {
+    use clash_of_rust::engine::ProxyMode;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    async fn reaches(engine: &Engine, url: &str) -> bool {
+        // A new client per request avoids reusing an earlier connection.
+        let port = engine.settings.mixed_port;
+        let reply = reqwest::Client::builder()
+            .no_proxy()
+            .proxy(reqwest::Proxy::all(format!("socks5h://127.0.0.1:{port}")).unwrap())
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .unwrap()
+            .get(url)
+            .send()
+            .await;
+        match reply {
+            Ok(reply) => reply.text().await.is_ok_and(|text| text == "direct"),
+            Err(_) => false,
+        }
+    }
+    async fn core_mode(engine: &Engine) -> String {
+        let config: serde_json::Value = engine.api.get("configs").await.unwrap();
+        config["mode"].as_str().unwrap().into()
+    }
+    let url = format!("http://{}/", target.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = target.accept().await.unwrap();
+            let mut request = [0; 4096];
+            if socket.read(&mut request).await.unwrap_or(0) > 0 {
+                let _ = socket
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\ndirect",
+                    )
+                    .await;
+            }
+        }
+    });
+    assert_eq!(core_mode(engine).await, "rule");
+    assert!(!reaches(engine, &url).await, "the rule must apply");
+
+    engine.disconnect_proxy().await.unwrap();
+    let state = engine.poll(Scope::Home).await.unwrap();
+    assert!(state.running && !state.system_proxy && !state.tun);
+    assert_eq!(state.mode, "rule", "the user's routing mode stays visible");
+    assert_eq!(core_mode(engine).await, "direct");
+    assert!(reaches(engine, &url).await, "the local port must be direct");
+
+    // Choosing a mode or reloading the subscription must not reconnect.
+    engine.select_mode("global").await.unwrap();
+    assert_eq!(core_mode(engine).await, "direct");
+    engine.select_mode("rule").await.unwrap();
+    let active = engine.settings.active_profile.clone().unwrap();
+    engine.activate(active).await.unwrap();
+    assert_eq!(core_mode(engine).await, "direct");
+    engine.stop().await.unwrap();
+    engine.start_with_proxy_mode().await.unwrap();
+    assert_eq!(core_mode(engine).await, "direct");
+    assert!(reaches(engine, &url).await, "a restart must stay direct");
+
+    engine.select_proxy_mode(ProxyMode::Off).await.unwrap();
+    assert_eq!(core_mode(engine).await, "rule");
+    assert!(
+        !reaches(engine, &url).await,
+        "the CLI keeps routing the port"
+    );
+
+    engine.disconnect_proxy().await.unwrap();
+    engine.select_proxy_mode(ProxyMode::System).await.unwrap();
+    assert_eq!(core_mode(engine).await, "rule");
+    assert!(
+        !reaches(engine, &url).await,
+        "turning it on restores routing"
+    );
+    assert!(engine.poll(Scope::Home).await.unwrap().system_proxy);
+
+    engine.select_proxy_mode(ProxyMode::Tun).await.unwrap();
+    assert!(engine.poll(Scope::Home).await.unwrap().tun);
+    assert!(!reaches(engine, &url).await, "TUN keeps rule routing");
+    engine.disconnect_proxy().await.unwrap();
+    let state = engine.poll(Scope::Home).await.unwrap();
+    assert!(state.running && !state.system_proxy && !state.tun);
+    assert_eq!(core_mode(engine).await, "direct");
+    assert!(reaches(engine, &url).await, "leaving TUN must be direct");
+    engine.select_proxy_mode(ProxyMode::System).await.unwrap();
+    assert_eq!(core_mode(engine).await, "rule");
+    server.abort();
+    println!("PASS: turning the proxy off makes the local port direct until it is turned on again");
+}
+
 #[tokio::test]
 #[ignore = "Requires the disposable native proxy/TUN CI wrapper"]
 async fn basic_system_proxy_and_tun() {
@@ -500,7 +592,10 @@ async fn basic_system_proxy_and_tun() {
         "proxies: []".into()
     };
     let untrusted_port = free_port();
-    std::fs::write(&profile, format!("{proxies}\nrules: ['IP-CIDR,203.0.113.0/24,REJECT,no-resolve', 'MATCH,DIRECT']\nlog-level: debug\ntunnels: ['tcp/udp,0.0.0.0:{untrusted_port},127.0.0.1:9,DIRECT']\ndns: {{enable: true, enhanced-mode: redir-host, nameserver: ['{dns_address}'], listen: '0.0.0.0:{untrusted_port}'}}\ntun:\n  device: {device}\n  stack: system\n{tun_routes}  dns-hijack: []\n")).unwrap();
+    // A rejecting rule tells rule routing apart from direct connections.
+    let routed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let routed_port = routed.local_addr().unwrap().port();
+    std::fs::write(&profile, format!("{proxies}\nrules: ['DST-PORT,{routed_port},REJECT', 'IP-CIDR,203.0.113.0/24,REJECT,no-resolve', 'MATCH,DIRECT']\nlog-level: debug\ntunnels: ['tcp/udp,0.0.0.0:{untrusted_port},127.0.0.1:9,DIRECT']\ndns: {{enable: true, enhanced-mode: redir-host, nameserver: ['{dns_address}'], listen: '0.0.0.0:{untrusted_port}'}}\ntun:\n  device: {device}\n  stack: system\n{tun_routes}  dns-hijack: []\n")).unwrap();
     engine
         .import("Proxy smoke".into(), profile.display().to_string(), None)
         .await
@@ -610,6 +705,7 @@ async fn basic_system_proxy_and_tun() {
     );
     server.await.unwrap();
     println!("PASS: changing mixed port updates native proxy endpoints and SOCKS forwards traffic");
+    check_proxy_off_connects_directly(&mut engine, routed).await;
     check_network_refresh(&mut engine, &store).await;
     engine.select_proxy_mode(ProxyMode::Tun).await.unwrap();
     assert!(std::net::TcpListener::bind(("0.0.0.0", untrusted_port)).is_ok());
@@ -1031,7 +1127,13 @@ async fn basic_system_proxy_and_tun() {
     )
     .await;
     for mode in [ProxyMode::System, ProxyMode::Tun, ProxyMode::Off] {
-        let _: serde_json::Value = remote.request(Control::Proxy { mode }).await.unwrap();
+        let _: serde_json::Value = remote
+            .request(Control::Proxy {
+                mode,
+                direct: false,
+            })
+            .await
+            .unwrap();
         let meta: Meta = remote.request(Control::Meta).await.unwrap();
         assert!(meta.running);
         assert_eq!(meta.settings.proxy_mode, mode);

@@ -134,7 +134,14 @@ pub async fn execute(args: &Args) -> Result<()> {
                 if mode == ProxyMode::Tun {
                     maintenance::authorize_tun(args).await?;
                 }
-                let _: Value = backend::request(args, Command::Proxy { mode }).await?;
+                let _: Value = backend::request(
+                    args,
+                    Command::Proxy {
+                        mode,
+                        direct: false,
+                    },
+                )
+                .await?;
             }
             let poll = current_snapshot(args, Scope::Other, false).await?;
             let proxy = poll
@@ -208,7 +215,7 @@ async fn status(args: &Args) -> Result<()> {
             let value = json!({"running":poll.snapshot.running,"owner":poll.meta.owner,"version":poll.meta.version,
                 "profile":profile.map(|p|&p.name),"node":poll.snapshot.active_node,
                 "route":poll.snapshot.active_route,"mode":poll.snapshot.mode,
-                "proxy":poll.snapshot.proxy_mode(),"protected":poll.meta.settings.claude_protection.is_some(),
+                "proxy":poll.snapshot.proxy_mode(),"port_direct":poll.meta.settings.routes_direct(),"protected":poll.meta.settings.claude_protection.is_some(),
                 "connections":poll.snapshot.connection_count,"upload_rate":poll.snapshot.upload_rate,
                 "download_rate":poll.snapshot.download_rate});
             network_settings = Some(poll.meta.settings);

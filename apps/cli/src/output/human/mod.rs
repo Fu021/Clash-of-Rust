@@ -736,7 +736,11 @@ fn status(out: &mut dyn Write, value: &Value, language: Language) -> Result<()> 
     }
     let proxy = text_in(value, "proxy", language);
     let mode = text_in(value, "mode", language);
-    let proxy_status = messages::output_status_proxy_mode(language, mode, proxy);
+    let proxy_status = if value["port_direct"] == true {
+        messages::output_status_port_direct(language).into()
+    } else {
+        messages::output_status_proxy_mode(language, mode, proxy)
+    };
     field_in(
         out,
         messages::output_proxy(language),

@@ -388,7 +388,7 @@ pub(super) async fn execute(
                 engine.save_settings(settings).await?;
             }
         }
-        Command::Proxy { mode } => {
+        Command::Proxy { mode, direct } => {
             if mode == crate::engine::ProxyMode::Off && !engine.running() {
                 anyhow::ensure!(
                     engine.settings.claude_protection.is_none(),
@@ -397,12 +397,17 @@ pub(super) async fn execute(
                 engine.proxy_mode(mode).await?;
                 let settings = Settings {
                     proxy_mode: mode,
+                    proxy_off_direct: direct,
                     ..engine.settings.clone()
                 };
                 engine.save_settings(settings).await?;
             } else {
                 start(&mut engine).await?;
-                engine.select_proxy_mode(mode).await?;
+                if direct {
+                    engine.disconnect_proxy().await?;
+                } else {
+                    engine.select_proxy_mode(mode).await?;
+                }
             }
         }
         Command::Protect { enabled } => {

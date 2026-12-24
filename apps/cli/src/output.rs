@@ -961,6 +961,23 @@ mod tests {
     }
 
     #[test]
+    fn status_tells_a_direct_local_port_from_a_routed_one() {
+        let status = |direct: bool| {
+            render(
+                &["status"],
+                json!({"running":true,"owner":"gui","proxy":"off","mode":"rule",
+                    "port_direct":direct,"protected":false,"host_routes":{"warnings":[]}}),
+            )
+        };
+        assert!(status(true).contains("本地端口直连"), "{}", status(true));
+        assert!(
+            status(false).contains("仅本地代理端口"),
+            "{}",
+            status(false)
+        );
+    }
+
+    #[test]
     fn routine_status_omits_unavailable_samples_and_stop_does_not_claim_global_recovery() {
         let host_routes = json!({
             "scope":"current_network_namespace",

@@ -301,6 +301,7 @@
   "output_status_and_proxy_hint": "接管状态：cor status · 关闭代理：cor proxy off",
   "output_status_current_route": "当前线路",
   "output_status_protected_node": "保护节点",
+  "output_status_port_direct": "代理已关闭 · 本地端口直连",
   "output_status_proxy_mode": "{proxy} · {mode}模式",
   "output_status_reference_route": "规则参考线路",
   "output_status_reference_route_hint": "实际连接可能使用其他规则；可用 cor connection list 查看",

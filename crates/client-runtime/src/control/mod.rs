@@ -142,6 +142,10 @@ pub enum Command {
     },
     Proxy {
         mode: ProxyMode,
+        /// With `Off`: connect directly instead of keeping the local port
+        /// routed through the nodes.
+        #[serde(default)]
+        direct: bool,
     },
     Protect {
         enabled: bool,
@@ -563,6 +567,7 @@ mod tests {
             },
             Command::Proxy {
                 mode: ProxyMode::Off,
+                direct: true,
             },
             Command::Protect { enabled: true },
             Command::Close { id: None },

@@ -1690,7 +1690,7 @@ impl Engine {
         }
         let config: ConfigStatus = self.api.get("configs").await?;
         let root = self.default_route()?;
-        let mut name = crate::active_route::start(&config.mode, &root).to_owned();
+        let mut name = crate::active_route::start(self.chosen_mode(&config.mode), &root).to_owned();
         let mut visited = std::collections::BTreeSet::new();
         for _ in 0..crate::active_route::MAX_DEPTH {
             if crate::active_route::terminal(&name) || !visited.insert(name.clone()) {
@@ -2046,10 +2046,9 @@ impl Engine {
             .restart_state()
             .await?
             .context("请先启动内核并选择代理节点")?;
-        let mode = if previous.mode == "direct" {
-            "rule"
-        } else {
-            &previous.mode
+        let mode = match self.chosen_mode(&previous.mode) {
+            "direct" => "rule",
+            mode => mode,
         };
         let root = self.default_route()?;
         let mut node = crate::active_route::start(mode, &root).to_owned();
@@ -2123,7 +2122,7 @@ impl Engine {
                 .context("请先选择订阅")?,
             node,
             Previous {
-                mode: previous.mode.clone(),
+                mode: self.chosen_mode(&previous.mode).into(),
                 proxy_mode: if previous.tun {
                     ProxyMode::Tun
                 } else if previous.system_proxy {
@@ -2197,7 +2196,11 @@ impl Engine {
                 .context("Claude 保护恢复记录缺失")?
                 .previous;
             RestartState {
-                mode: saved.mode.clone(),
+                mode: if candidate.routes_direct() {
+                    candidate.core_mode().into()
+                } else {
+                    saved.mode.clone()
+                },
                 tun: saved.proxy_mode == ProxyMode::Tun,
                 system_proxy: saved.proxy_mode == ProxyMode::System,
                 selectors: saved.selectors.clone(),
@@ -2573,6 +2576,16 @@ impl Engine {
         self.api.select(group, node).await
     }
 
+    /// The routing mode to show and pick nodes for. Turning the proxy off runs
+    /// the core in direct mode without giving up the user's choice.
+    fn chosen_mode<'a>(&'a self, core: &'a str) -> &'a str {
+        if self.settings.routes_direct() {
+            &self.settings.run_mode
+        } else {
+            core
+        }
+    }
+
     pub async fn select_mode(&mut self, mode: &str) -> Result<()> {
         if self.remote.is_some() {
             self.remote_mutate(ControlCommand::Mode { mode: mode.into() })
@@ -2589,7 +2602,7 @@ impl Engine {
         };
         let mut transaction = self.stage_mode_settings(&settings)?;
         let result = async {
-            self.mode(mode).await?;
+            self.mode(settings.core_mode()).await?;
             transaction.commit()?;
             Ok::<_, anyhow::Error>(())
         }
@@ -2607,12 +2620,25 @@ impl Engine {
         Ok(())
     }
 
+    /// Turn the proxy off for every app, including those that keep using the
+    /// local port: the port stays open but connects directly.
+    pub async fn disconnect_proxy(&mut self) -> Result<()> {
+        self.change_proxy_mode(ProxyMode::Off, true).await
+    }
+
+    /// `Off` only stops taking over the system; the local port keeps routing
+    /// by the selected mode for apps that were pointed at it on purpose.
     pub async fn select_proxy_mode(&mut self, mode: ProxyMode) -> Result<()> {
+        self.change_proxy_mode(mode, false).await
+    }
+
+    async fn change_proxy_mode(&mut self, mode: ProxyMode, direct: bool) -> Result<()> {
         if mode == ProxyMode::System {
             platform::ensure_system_proxy_supported()?;
         }
         if self.remote.is_some() {
-            self.remote_mutate(ControlCommand::Proxy { mode }).await?;
+            self.remote_mutate(ControlCommand::Proxy { mode, direct })
+                .await?;
             return Ok(());
         }
         if self.settings.claude_protection.is_some() {
@@ -2640,19 +2666,37 @@ impl Engine {
             self.prepare_mac_tun(true).await?;
         }
         let previous = crate::proxy::current(self).await?;
+        let current: ConfigStatus = self.api.get("configs").await?;
         let settings = Settings {
             proxy_mode: mode,
+            proxy_off_direct: direct,
             ..self.settings.clone()
         };
+        // Leave the core alone unless this switch enters or leaves direct
+        // routing, so an unrelated live mode is not overwritten.
+        let routing_changes = settings.routes_direct() || self.settings.routes_direct();
         let mut transaction = self.stage_mode_settings(&settings)?;
         let result = async {
+            // Restore routing before the system sends traffic to the core.
+            if routing_changes && !settings.routes_direct() {
+                self.mode(settings.core_mode()).await?;
+            }
             self.proxy_mode(mode).await?;
+            if settings.routes_direct() {
+                self.mode(settings.core_mode()).await?;
+            }
             transaction.commit()?;
             Ok::<_, anyhow::Error>(())
         }
         .await;
         if let Err(error) = result {
-            let runtime = self.proxy_mode(previous).await;
+            let runtime = async {
+                if routing_changes {
+                    self.mode(&current.mode).await?;
+                }
+                self.proxy_mode(previous).await
+            }
+            .await;
             let disk = transaction.rollback();
             return Err(error.context(format!(
                 "代理模式保存失败；运行状态恢复：{}；文件恢复：{}",
@@ -2661,6 +2705,15 @@ impl Engine {
             )));
         }
         self.settings = settings;
+        if self.settings.routes_direct()
+            && let Err(error) = self.api.close_proxied_connections().await
+        {
+            // New connections are already direct, so the switch itself stands.
+            append(
+                &self.logs,
+                format!("[客户端] 代理已关闭，但部分已有的节点连接未能断开：{error:#}"),
+            );
+        }
         Ok(())
     }
 
@@ -2956,6 +3009,7 @@ impl Engine {
                     } else {
                         ProxyMode::Off
                     },
+                    direct: false,
                 })
                 .await;
         }
@@ -2976,6 +3030,7 @@ impl Engine {
                     } else {
                         ProxyMode::Off
                     },
+                    direct: false,
                 })
                 .await;
         }
@@ -2988,7 +3043,12 @@ impl Engine {
 
     pub async fn proxy_mode(&self, mode: ProxyMode) -> Result<()> {
         if let Some(remote) = &self.remote {
-            return remote.request(ControlCommand::Proxy { mode }).await;
+            return remote
+                .request(ControlCommand::Proxy {
+                    mode,
+                    direct: false,
+                })
+                .await;
         }
         if mode == ProxyMode::Off && !self.running() {
             platform::restore(&self.journal())?;
@@ -3369,7 +3429,7 @@ impl Engine {
         snapshot.mode = if config.mode.is_empty() {
             "rule".into()
         } else {
-            config.mode
+            self.chosen_mode(&config.mode).into()
         };
         snapshot.tun = config.tun.enable;
         if self.settings.claude_protection.is_some() {
