@@ -8,7 +8,7 @@
 - [Android 使用与兼容范围](../apps/android/README.md) · [应用分流](android-application-routing.md) · [Linux 用户与授权](cli/linux-users.md)
 - [网络工具箱](network-tools.md) · [Claude 保护](claude-protection.md) · [A÷ 地区检测](claude-region-detection.md)
 - [导出诊断与反馈问题](cli/runtime.md#故障反馈与诊断报告) · [错误分级](error-feedback.md) · [诊断字段和错误码](diagnostics.md)
-- [更新、Geo 与跨用户 TUN 链路](network-paths.md) · [IPv6 判定与网络切换](ipv6-tun.md)
+- [更新、Geo 与跨用户 TUN 链路](network-paths.md) · [IPv6 判定与网络切换](ipv6-tun.md) · [内存占用](memory-usage.md)
 
 ## 开发与界面
 
