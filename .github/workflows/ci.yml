@@ -56,7 +56,7 @@ jobs:
           try:
               selected = any(path.startswith(('website/', 'resources/appearance/')) or path in (
                   '.github/workflows/ci.yml', 'resources/icons/app.png', 'resources/icons/wordmark-light.svg',
-                  'resources/icons/wordmark-dark.svg',
+                  'resources/icons/wordmark-dark.svg', 'README.md', 'README.en.md', 'docs/memory-usage.md',
               ) for path in changed_paths())
           except Exception:
               selected = True

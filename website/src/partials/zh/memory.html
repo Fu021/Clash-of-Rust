@@ -22,7 +22,7 @@
     </div>
     <details class="benchmark-details">
       <summary>测试条件与来源</summary>
-      <div class="benchmark-body"><p>默认软件渲染为 Release 构建，GUI 运行于 Xvfb/X11，内核为 Mihomo 1.19.35。配置含 100 个节点、5 个策略组、1,000 条规则，无业务流量。客户端 PSS 统计后台和当前 GUI/TUI 进程，合计另纳入内核。前台取 10 秒内的观测峰值，后台取场景开始后约 60 秒的驻留值。<a href="{{repo}}/actions/runs/{{memory:run}}">原始基准 ↗</a></p><p>硬件加速仅作用于独立窗口进程，后台与内核不加载图形库。上栏托盘驻留取自同批次无头基准；带显存的两项取自 Ubuntu 24.04 Intel 核显实机对照（同机关闭硬件加速小窗客户端为 55.05 MiB PSS），完整对照见 <a href="{{repo}}#内存占用">README ↗</a>。</p></div>
+      <div class="benchmark-body"><p>默认软件渲染为 Release 构建，GUI 运行于 Xvfb/X11，内核为 Mihomo 1.19.35。配置含 100 个节点、5 个策略组、1,000 条规则，无业务流量。客户端 PSS 统计后台和当前 GUI/TUI 进程，合计另纳入内核。前台取 10 秒内的观测峰值，后台取场景开始后约 60 秒的驻留值。<a href="{{repo}}/actions/runs/{{memory:run}}">原始基准 ↗</a></p><p>硬件加速仅作用于独立窗口进程，后台与内核不加载图形库。上栏托盘驻留取自同批次无头基准；带显存的两项取自 Ubuntu 24.04 Intel 核显实机对照（同机关闭硬件加速小窗客户端为 55.05 MiB PSS），完整对照见 <a href="{{repo}}/blob/main/docs/memory-usage.md#开启硬件加速可选">内存实测 ↗</a>。</p></div>
     </details>
   </div>
 </section>

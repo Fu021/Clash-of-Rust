@@ -74,14 +74,20 @@ class SiteTests(unittest.TestCase):
         memory = json.loads((build.SRC/"content/memory.json").read_text(encoding="utf-8"))
         self.assertEqual("v" + memory["version"], self.data["downloads"]["stable"]["tag"])
         source = f'{build.REPO_URL}/actions/runs/{memory["run"]}'
-        for directory, readme_name, heading in (
-            ("", "README.md", "内存占用"),
-            ("en", "README.en.md", "Memory Usage"),
+        details = (REPO_ROOT/"docs/memory-usage.md").read_text(encoding="utf-8").split("\n## Memory Usage\n")
+        self.assertEqual(len(details), 2)
+        for directory, readme_name, heading, section in (
+            ("", "README.md", "内存占用", details[0]),
+            ("en", "README.en.md", "Memory Usage", details[1]),
         ):
             with self.subTest(readme=readme_name):
                 homepage = (build.DIST/directory/"index.html").read_text(encoding="utf-8")
                 readme = (REPO_ROOT/readme_name).read_text(encoding="utf-8")
-                section = readme.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+                summary = readme.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+                self.assertIn("(docs/memory-usage.md", summary)
+                self.assertIn(f"{build.REPO_URL}/blob/main/docs/memory-usage.md#", homepage)
+                for scenario in ("cli", "tray", "gui"):
+                    self.assertIn(f'| {memory[scenario]["client"]} | {memory[scenario]["total"]} |', summary)
                 memory_rows = re.findall(r"\| \d+\.\d+ \| (\d+\.\d+) \| (\d+\.\d+) \|", section)
                 self.assertIn(source, section)
                 self.assertIn(source, homepage)
@@ -433,7 +439,7 @@ class SiteTests(unittest.TestCase):
                 self.assertIn(f'(website/src/assets/{filename})', readme)
             suffix = '' if language == 'zh' else '-en'
             terminal_image = f'docs/images/tui{suffix}-{stable_version}.png'
-            self.assertIn(f'({terminal_image})', readme)
+            self.assertIn(f'src="{terminal_image}"', readme)
             self.assertTrue((REPO_ROOT/terminal_image).is_file(), terminal_image)
         self.assertEqual(len(source_commits), 1)
         english_home = '\n'.join(line['text'] for line in terminal['en']['home']['lines'])
