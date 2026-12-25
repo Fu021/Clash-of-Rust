@@ -295,36 +295,48 @@ pub fn sync_core(uid: u32, source: &Path, expected_sha256: &str, version: &str) 
         actual_sha256.eq_ignore_ascii_case(expected_sha256),
         "待同步的 Mihomo 内核 SHA256 校验失败"
     );
-    let staged_bin = tempfile::NamedTempFile::new_in(&resources)?;
-    copy_contents(source, staged_bin.path())?;
-    fs::set_permissions(staged_bin.path(), fs::Permissions::from_mode(0o755))?;
-    let (copied_sha256, _) = crate::assets::hash_file(staged_bin.path())?;
-    ensure!(
-        copied_sha256.eq_ignore_ascii_case(expected_sha256),
-        "复制期间内核文件发生变化"
-    );
-    let manifest_bytes = serde_json::to_vec_pretty(&serde_json::json!({
-        "system": "macos",
-        "arch": clash_client_core::mihomo_core::arch_label(arch),
-        "version": version,
-        "exe_sha256": copied_sha256,
-    }))?;
-    let mut staged_manifest = tempfile::NamedTempFile::new_in(&resources)?;
-    staged_manifest.write_all(&manifest_bytes)?;
-    staged_manifest.as_file().sync_all()?;
-    fs::set_permissions(staged_manifest.path(), fs::Permissions::from_mode(0o644))?;
-
-    staged_bin
-        .persist(resources.join("mihomo"))
-        .map_err(|error| error.error)?;
-    staged_manifest
-        .persist(resources.join("core.json"))
-        .map_err(|error| error.error)?;
+    replace_installed_core(source, &resources, expected_sha256, version, arch)?;
     let _ = super::run_command(
         Command::new("/bin/launchctl").args(["kickstart", "-k", &format!("system/{label}")]),
         "重载网络助手",
         Duration::from_secs(15),
     );
+    Ok(())
+}
+
+/// Copy a verified core and its manifest beside the installed ones, then rename
+/// both into place.
+fn replace_installed_core(
+    source: &Path,
+    resources: &Path,
+    expected_sha256: &str,
+    version: &str,
+    arch: &str,
+) -> Result<()> {
+    // `copy_contents` only creates new files, so stage in a private directory.
+    let staged = tempfile::Builder::new()
+        .prefix(".core-")
+        .tempdir_in(resources)?;
+    let core = staged.path().join("mihomo");
+    copy_contents(source, &core)?;
+    fs::set_permissions(&core, fs::Permissions::from_mode(0o755))?;
+    let (copied_sha256, _) = crate::assets::hash_file(&core)?;
+    ensure!(
+        copied_sha256.eq_ignore_ascii_case(expected_sha256),
+        "复制期间内核文件发生变化"
+    );
+    let manifest = staged.path().join("core.json");
+    let mut file = fs::File::create_new(&manifest)?;
+    file.write_all(&serde_json::to_vec_pretty(&serde_json::json!({
+        "system": "macos",
+        "arch": clash_client_core::mihomo_core::arch_label(arch),
+        "version": version,
+        "exe_sha256": copied_sha256,
+    }))?)?;
+    file.sync_all()?;
+    fs::set_permissions(&manifest, fs::Permissions::from_mode(0o644))?;
+    fs::rename(&core, resources.join("mihomo"))?;
+    fs::rename(&manifest, resources.join("core.json"))?;
     Ok(())
 }
 
@@ -1196,6 +1208,29 @@ mod tests {
             },
             1
         ));
+    }
+    #[test]
+    fn replacing_the_installed_core_keeps_only_the_new_core_and_manifest() {
+        let directory = tempfile::tempdir().unwrap();
+        let resources = directory.path().join("resources");
+        fs::create_dir(&resources).unwrap();
+        for name in ["mihomo", "core.json"] {
+            fs::write(resources.join(name), b"old").unwrap();
+        }
+        let source = directory.path().join("downloaded");
+        fs::write(&source, b"new core").unwrap();
+        let sha256 = crate::assets::hash_file(&source).unwrap().0;
+        assert!(
+            replace_installed_core(&source, &resources, &"0".repeat(64), "v2", "arm64").is_err()
+        );
+        assert_eq!(fs::read(resources.join("mihomo")).unwrap(), b"old");
+        replace_installed_core(&source, &resources, &sha256, "v2", "arm64").unwrap();
+        assert_eq!(fs::read(resources.join("mihomo")).unwrap(), b"new core");
+        let info = clash_client_core::mihomo_core::read_bundled_info(&resources).unwrap();
+        assert_eq!((info.version.as_str(), info.exe_sha256), ("v2", sha256));
+        let mode = |name| fs::metadata(resources.join(name)).unwrap().mode() & 0o777;
+        assert_eq!((mode("mihomo"), mode("core.json")), (0o755, 0o644));
+        assert_eq!(fs::read_dir(&resources).unwrap().count(), 2);
     }
     #[test]
     fn copying_helper_contents_creates_a_private_inode_without_source_metadata() {
