@@ -8,6 +8,7 @@ use std::{
 };
 use yaml_serde::{Mapping, Value};
 
+mod direct;
 mod dns;
 mod wechat;
 pub use dns::{DEFAULT_DNS_NAMESERVERS, DEFAULT_FAKE_IP_EXCLUSIONS};
@@ -1104,6 +1105,9 @@ pub fn runtime_config_with_override(
         &mut map,
         settings.udp || settings.claude_protection.is_some(),
     )?;
+    if settings.routes_direct() {
+        direct::apply(&mut map)?;
+    }
     Ok(yaml_serde::to_string(&map)?)
 }
 
@@ -2486,6 +2490,50 @@ dns:
                         .unwrap();
                 assert_eq!(config["mode"].as_str(), Some(expected));
             }
+        }
+    }
+
+    #[test]
+    fn turning_the_proxy_off_in_the_app_resolves_names_like_the_system() {
+        let raw = "proxies: []\ninterface-name: eth9\nrouting-mark: 7\nhosts: {site.example: 192.0.2.1}\ndns:\n  enable: true\n  use-system-hosts: false\n  nameserver: ['https://192.0.2.2/dns-query#Node']\n  direct-nameserver: ['tls://192.0.2.3#Node']\n  direct-nameserver-follow-policy: true\n  proxy-server-nameserver: [192.0.2.4]\n  nameserver-policy: {site.example: 'tcp://192.0.2.5#Node'}\n";
+        let config = |raw: &str, proxy_off_direct, dns_override| -> Value {
+            let settings = Settings {
+                proxy_mode: crate::model::ProxyMode::Off,
+                proxy_off_direct,
+                dns_override,
+                ipv6: false,
+                ..Settings::default()
+            };
+            yaml_serde::from_str(&runtime_config(raw, &settings).unwrap()).unwrap()
+        };
+        let system: Value = yaml_serde::from_str("[system]").unwrap();
+        for dns_override in [false, true] {
+            let routed = config(raw, false, dns_override);
+            assert_eq!(routed["hosts"]["site.example"], "192.0.2.1");
+            assert_eq!(
+                routed["dns"]["direct-nameserver"][0],
+                "tls://192.0.2.3#Node"
+            );
+            assert_eq!(routed["ipv6"], false);
+
+            let direct = config(raw, true, dns_override);
+            for key in ["hosts", "interface-name", "routing-mark"] {
+                assert!(direct[key].is_null(), "{key}");
+            }
+            assert_eq!(direct["dns"]["direct-nameserver"], system);
+            assert_eq!(direct["dns"]["direct-nameserver-follow-policy"], false);
+            assert_eq!(direct["dns"]["use-system-hosts"], true);
+            assert_eq!(direct["dns"]["ipv6"], true);
+            assert_eq!(direct["ipv6"], true);
+            // Latency tests keep finding the nodes through the profile's DNS.
+            for key in ["nameserver", "proxy-server-nameserver"] {
+                assert_eq!(direct["dns"][key], routed["dns"][key], "{key}");
+            }
+        }
+        for raw in ["proxies: []", "proxies: []\ndns: {enable: false}"] {
+            let direct = config(raw, true, false);
+            assert_eq!(direct["dns"]["enable"], true, "{raw}");
+            assert_eq!(direct["dns"]["direct-nameserver"], system, "{raw}");
         }
     }
 

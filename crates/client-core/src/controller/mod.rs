@@ -1011,9 +1011,14 @@ impl Api {
         Ok(())
     }
     /// Reapply only the current runtime configuration after the host reconnects.
-    /// The core flushes its interface cache and resets resolver connections on
-    /// reload. Keep inbound listeners, fake-IP mappings and live user choices.
     pub async fn refresh_network(&self, payload: &str) -> Result<()> {
+        self.reload_in_place(payload).await?;
+        self.close_connections().await
+    }
+    /// Load a configuration without interrupting open connections. The core
+    /// flushes its interface cache and resets resolver connections on reload.
+    /// Keep inbound listeners, fake-IP mappings and live user choices.
+    pub async fn reload_in_place(&self, payload: &str) -> Result<()> {
         let config: Value = self.get("configs").await?;
         let mode = config["mode"].as_str().unwrap_or_default();
         ensure!(
@@ -1059,7 +1064,7 @@ impl Api {
                 .await?,
         )
         .await?;
-        self.close_connections().await
+        Ok(())
     }
     /// Query addresses through the controller with the core's DNS policy.
     pub async fn resolve_domain(&self, host: &str) -> Result<Vec<std::net::IpAddr>> {

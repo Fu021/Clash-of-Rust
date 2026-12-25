@@ -2548,6 +2548,7 @@ impl Engine {
     fn stage_mode_settings(
         &self,
         settings: &Settings,
+        config: Option<&str>,
     ) -> Result<crate::profile_transaction::Transaction> {
         settings.validate()?;
         let mut transaction = crate::profile_transaction::Transaction::new(&self.store.root)?;
@@ -2555,6 +2556,9 @@ impl Engine {
             &self.store.root.join("settings.json"),
             &serde_json::to_vec_pretty(settings)?,
         )?;
+        if let Some(config) = config {
+            transaction.stage(&self.store.runtime().join("config.yaml"), config.as_bytes())?;
+        }
         transaction.prepare()?;
         Ok(transaction)
     }
@@ -2600,7 +2604,7 @@ impl Engine {
             run_mode: mode.into(),
             ..self.settings.clone()
         };
-        let mut transaction = self.stage_mode_settings(&settings)?;
+        let mut transaction = self.stage_mode_settings(&settings, None)?;
         let result = async {
             self.mode(settings.core_mode()).await?;
             transaction.commit()?;
@@ -2675,15 +2679,32 @@ impl Engine {
         // Leave the core alone unless this switch enters or leaves direct
         // routing, so an unrelated live mode is not overwritten.
         let routing_changes = settings.routes_direct() || self.settings.routes_direct();
-        let mut transaction = self.stage_mode_settings(&settings)?;
+        let configs = if routing_changes {
+            let id = settings.active_profile.as_deref().context("请先选择订阅")?;
+            let raw = read_profile(&self.store.profile_path(id)?)?;
+            let next = self.profile_payload(&raw, &settings, id)?;
+            let previous = read_runtime_config(&self.store.runtime().join("config.yaml"))?;
+            Some((previous, next))
+        } else {
+            None
+        };
+        let mut transaction =
+            self.stage_mode_settings(&settings, configs.as_ref().map(|(_, next)| next.as_str()))?;
         let result = async {
             // Restore routing before the system sends traffic to the core.
-            if routing_changes && !settings.routes_direct() {
+            if let Some((_, next)) = &configs
+                && !settings.routes_direct()
+            {
+                self.api.reload_in_place(next).await?;
                 self.mode(settings.core_mode()).await?;
             }
             self.proxy_mode(mode).await?;
-            if settings.routes_direct() {
+            // Read the system's resolvers only after TUN has released them.
+            if let Some((_, next)) = &configs
+                && settings.routes_direct()
+            {
                 self.mode(settings.core_mode()).await?;
+                self.api.reload_in_place(next).await?;
             }
             transaction.commit()?;
             Ok::<_, anyhow::Error>(())
@@ -2691,7 +2712,8 @@ impl Engine {
         .await;
         if let Err(error) = result {
             let runtime = async {
-                if routing_changes {
+                if let Some((previous, _)) = &configs {
+                    self.api.reload_in_place(previous).await?;
                     self.mode(&current.mode).await?;
                 }
                 self.proxy_mode(previous).await

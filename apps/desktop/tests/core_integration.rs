@@ -411,6 +411,7 @@ async fn check_proxy_off_connects_directly(engine: &mut Engine, target: tokio::n
         config["mode"].as_str().unwrap().into()
     }
     let url = format!("http://{}/", target.local_addr().unwrap());
+    let mapped = url.replace("127.0.0.1", "proxy-off.test");
     let server = tokio::spawn(async move {
         loop {
             let (mut socket, _) = target.accept().await.unwrap();
@@ -427,12 +428,23 @@ async fn check_proxy_off_connects_directly(engine: &mut Engine, target: tokio::n
     assert_eq!(core_mode(engine).await, "rule");
     assert!(!reaches(engine, &url).await, "the rule must apply");
 
+    engine.select_mode("direct").await.unwrap();
+    assert!(
+        reaches(engine, &mapped).await,
+        "the profile must resolve names while the port is routed"
+    );
+    engine.select_mode("rule").await.unwrap();
+
     engine.disconnect_proxy().await.unwrap();
     let state = engine.poll(Scope::Home).await.unwrap();
     assert!(state.running && !state.system_proxy && !state.tun);
     assert_eq!(state.mode, "rule", "the user's routing mode stays visible");
     assert_eq!(core_mode(engine).await, "direct");
     assert!(reaches(engine, &url).await, "the local port must be direct");
+    assert!(
+        !reaches(engine, &mapped).await,
+        "a direct port must ignore names from the profile"
+    );
 
     // Choosing a mode or reloading the subscription must not reconnect.
     engine.select_mode("global").await.unwrap();
@@ -452,6 +464,12 @@ async fn check_proxy_off_connects_directly(engine: &mut Engine, target: tokio::n
         !reaches(engine, &url).await,
         "the CLI keeps routing the port"
     );
+    engine.select_mode("direct").await.unwrap();
+    assert!(
+        reaches(engine, &mapped).await,
+        "leaving direct routing restores the profile's names"
+    );
+    engine.select_mode("rule").await.unwrap();
 
     engine.disconnect_proxy().await.unwrap();
     engine.select_proxy_mode(ProxyMode::System).await.unwrap();
@@ -595,7 +613,7 @@ async fn basic_system_proxy_and_tun() {
     // A rejecting rule tells rule routing apart from direct connections.
     let routed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let routed_port = routed.local_addr().unwrap().port();
-    std::fs::write(&profile, format!("{proxies}\nrules: ['DST-PORT,{routed_port},REJECT', 'IP-CIDR,203.0.113.0/24,REJECT,no-resolve', 'MATCH,DIRECT']\nlog-level: debug\ntunnels: ['tcp/udp,0.0.0.0:{untrusted_port},127.0.0.1:9,DIRECT']\ndns: {{enable: true, enhanced-mode: redir-host, nameserver: ['{dns_address}'], listen: '0.0.0.0:{untrusted_port}'}}\ntun:\n  device: {device}\n  stack: system\n{tun_routes}  dns-hijack: []\n")).unwrap();
+    std::fs::write(&profile, format!("{proxies}\nrules: ['DST-PORT,{routed_port},REJECT', 'IP-CIDR,203.0.113.0/24,REJECT,no-resolve', 'MATCH,DIRECT']\nhosts: {{proxy-off.test: 127.0.0.1}}\nlog-level: debug\ntunnels: ['tcp/udp,0.0.0.0:{untrusted_port},127.0.0.1:9,DIRECT']\ndns: {{enable: true, enhanced-mode: redir-host, nameserver: ['{dns_address}'], listen: '0.0.0.0:{untrusted_port}'}}\ntun:\n  device: {device}\n  stack: system\n{tun_routes}  dns-hijack: []\n")).unwrap();
     engine
         .import("Proxy smoke".into(), profile.display().to_string(), None)
         .await
