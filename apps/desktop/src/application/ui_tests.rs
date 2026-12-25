@@ -226,7 +226,20 @@ fn english_update_results_localize_projection_without_changing_failure_state() {
         data.get_update_status(),
         "Updated to 0.6.7; background process and core started"
     );
-    app.updates.outcome = None;
+    app.updates.finish(Err("offline".into()));
+    app.present_slint(&data, &mut models);
+    assert!(data.get_update_status().starts_with("Updated to 0.6.7"));
+    app.updates.finish(Ok(Some(update::Available {
+        version: "99.0.0".into(),
+        url: String::new(),
+        preview: false,
+        package: None,
+        package_manager: None,
+    })));
+    app.present_slint(&data, &mut models);
+    assert!(data.get_update_available());
+    assert!(data.get_update_status().contains("99.0.0"));
+    assert!(!data.get_update_status().contains("0.6.7"));
     app.updates.finish(Ok(None));
     app.present_slint(&data, &mut models);
     assert!(data.get_update_status().ends_with("No updates found"));

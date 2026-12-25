@@ -353,6 +353,8 @@ impl State {
         self.checking = false;
         let description = match result {
             Ok(check) => {
+                // The last install's success message must not label a newer release.
+                self.outcome = None;
                 self.available = check.available;
                 let description = match &self.available {
                     Some(update) => {
