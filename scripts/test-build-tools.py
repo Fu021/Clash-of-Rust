@@ -200,6 +200,17 @@ class TunDnsFixtureTests(unittest.TestCase):
             self.assertFalse(directory.parent.exists())
             self.assertEqual(list((Path(root)/'bin').iterdir()), [])
 
+    def test_downloaded_core_can_be_fetched_beforehand_for_a_container(self):
+        import downloaded_core
+        with tempfile.TemporaryDirectory() as root, \
+                patch.object(downloaded_core, 'host_system', return_value='linux'), \
+                patch.object(downloaded_core, 'host_arch', return_value='x64'), \
+                patch.object(downloaded_core, 'download') as download:
+            archive = downloaded_core.fetch(root)
+        name, digest = downloaded_core.ARCHIVES['linux', 'x64']
+        self.assertEqual(archive, Path(root)/'bin'/name)
+        self.assertEqual(download.call_args.kwargs, {'digest': digest})
+
     def test_fixture_uses_the_guest_system_ca_bundle(self):
         debian = '/etc/ssl/certs/ca-certificates.crt'
         fedora = '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem'

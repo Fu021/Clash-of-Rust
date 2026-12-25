@@ -26,6 +26,7 @@ from urllib.error import HTTPError, URLError
 import urllib.request
 import uuid
 
+import downloaded_core
 from build_support import ROOT, download as download_original, host_arch, opener, read_json, run, sha256, write_json
 from linux_compatibility_targets import DEB_CONTAINER_INPUTS, TARGETS, UBUNTU_BASELINE, target_for
 
@@ -899,6 +900,9 @@ def container_test(package_run_id, target, image):
             distribution_inputs = DEB_CONTAINER_INPUTS.get((target.family, target.release), {})
             for filename, record in distribution_inputs.items():
                 download(record, directory/filename)
+            # Installing the package can point the container's DNS at a resolver
+            # that is not running there, so fetch the second core beforehand.
+            downloaded_core.fetch(directory)
             REPORT.mkdir(parents=True, exist_ok=True)
             if not Path('/dev/net/tun').is_char_device():
                 run(['sudo', 'modprobe', 'tun'], timeout=30)

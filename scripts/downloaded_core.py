@@ -28,14 +28,20 @@ ARCHIVES = {
 }
 
 
+def fetch(root=None):
+    """Download and verify this platform's archive; an existing copy is reused."""
+    name, digest = ARCHIVES[host_system(), host_arch()]
+    archive = Path(root or ROOT)/'bin'/name
+    download(f'https://github.com/MetaCubeX/mihomo/releases/download/{VERSION}/{name}',
+             archive, digest=digest)
+    return archive
+
+
 @contextlib.contextmanager
 def fixture():
     """Yield a directory laid out like one version in the application's data."""
-    system, arch = host_system(), host_arch()
-    name, digest = ARCHIVES[system, arch]
-    archive = ROOT/'bin'/name
-    download(f'https://github.com/MetaCubeX/mihomo/releases/download/{VERSION}/{name}',
-             archive, digest=digest)
+    system = host_system()
+    archive = fetch()
     temporary = Path(tempfile.mkdtemp(prefix='clash-downloaded-core-')).resolve()
     try:
         # The ordinary test user reads files prepared by the runner account.
@@ -46,7 +52,7 @@ def fixture():
         extract_core(archive, core, system)
         manifest = directory/'manifest.json'
         manifest.write_text(json.dumps({
-            'tag': VERSION, 'version': VERSION.removeprefix('v'), 'asset': name,
+            'tag': VERSION, 'version': VERSION.removeprefix('v'), 'asset': archive.name,
             'sha256': sha256(core), 'installed_at': 0}))
         manifest.chmod(0o644)
         if system == 'windows':
