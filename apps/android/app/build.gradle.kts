@@ -1,6 +1,6 @@
 plugins { id("com.android.application") }
 
-val appVersion = providers.gradleProperty("appVersion").orElse("0.7.7-dev.9.system-dns").get()
+val appVersion = providers.gradleProperty("appVersion").orElse("0.7.7-dev.10.core-manager").get()
 val appVersionCode = providers.gradleProperty("appVersionCode").orElse("605000").get().toInt()
 val selectedAbi = providers.gradleProperty("appAbi").orNull
 val selectedNdkVersion = providers.gradleProperty("appNdkVersion").orNull
