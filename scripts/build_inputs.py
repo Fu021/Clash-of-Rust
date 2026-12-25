@@ -11,6 +11,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.error
@@ -244,6 +245,43 @@ def prepare_gradle(directory):
         with open(output, 'a') as stream:
             stream.write(str(destination / 'bin') + '\n')
     print('Prepared verified Gradle:', version, flush=True)
+    return destination
+
+
+def prepare_java(directory):
+    """Install the approved JDK from its release file without the vendor's download API."""
+    version = tool_versions()['java']
+    selected = approved()['upstream']['java']
+    source = selected['architectures'].get(f'{host_system()}-{host_arch()}')
+    if not source:
+        raise ValueError(f'No approved JDK for {host_system()}-{host_arch()}')
+    release = 'https://github.com/adoptium/temurin{}-binaries/releases/download/jdk-{}/'.format(
+        version.split('.')[0], version.replace('+', '%2B'))
+    if (selected['version'] != version or not source['url'].startswith(release)
+            or not re.fullmatch(r'[0-9a-f]{64}', source.get('sha256', ''))):
+        raise ValueError('JDK archive differs from the approved identity')
+    directory = Path(directory).resolve()
+    archive = directory / source['url'].rsplit('/', 1)[1]
+    download(source['url'], archive, digest=source['sha256'])
+    if archive.is_symlink() or sha256(archive) != source['sha256']:
+        raise ValueError('JDK archive checksum mismatch')
+    name = 'jdk-' + version
+    destination = directory / name
+    if destination.exists() or destination.is_symlink():
+        raise ValueError('JDK installation directory already exists')
+    with tempfile.TemporaryDirectory(prefix='.jdk-', dir=directory) as temporary:
+        stage = Path(temporary)
+        with tarfile.open(archive, 'r:gz') as members:
+            members.extractall(stage, filter='data')
+        if [path.name for path in stage.iterdir()] != [name] or not (stage / name / 'bin/javac').is_file():
+            raise ValueError('JDK archive lacks its compiler')
+        (stage / name).replace(destination)
+    archive.unlink()
+    for target, line in (('GITHUB_PATH', str(destination / 'bin')), ('GITHUB_ENV', f'JAVA_HOME={destination}')):
+        if output := os.environ.get(target):
+            with open(output, 'a') as stream:
+                stream.write(line + '\n')
+    print('Prepared verified JDK:', version, flush=True)
     return destination
 
 
@@ -489,7 +527,7 @@ def shared_go(directory, restore=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('resolve', 'refresh', 'apply', 'packaging', 'share-go', 'restore-go', 'audit', 'versions', 'check-tools', 'prepare-gradle'))
+    parser.add_argument('operation', choices=('resolve', 'refresh', 'apply', 'packaging', 'share-go', 'restore-go', 'audit', 'versions', 'check-tools', 'prepare-gradle', 'prepare-java'))
     parser.add_argument('--directory', type=Path, default=Path(os.environ.get('BUILD_INPUTS_DIR', SNAPSHOT)))
     parser.add_argument('--tools', nargs='+', choices=('go', 'java', 'gradle'), default=('go', 'java'))
     args = parser.parse_args()
@@ -502,6 +540,8 @@ def main():
         check_tools(args.tools)
     elif args.operation == 'prepare-gradle':
         prepare_gradle(args.directory)
+    elif args.operation == 'prepare-java':
+        prepare_java(args.directory)
     elif args.operation in ('share-go', 'restore-go'):
         shared_go(args.directory, args.operation == 'restore-go')
     else:

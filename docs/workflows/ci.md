@@ -46,7 +46,7 @@ macOS x64 上一轮构建全部测试程序耗时 20 分 32 秒，本轮只准�
 
 ### Android 工具与原包
 
-Android 使用固定 Python、JDK 和 Go；`build_inputs.py prepare-gradle` 按冻结快照中的版本及已提交的官方 SHA256 下载并校验官方 Gradle ZIP，解压后加入 PATH。编译前执行 `build_inputs.py check-tools --tools go java gradle` 核对实际版本。环境变量里记录的版本或早先 setup 成功不能代替当前 PATH 上的工具检查；版本漂移先失败，不放宽 `go mod tidy -diff` 或自动下载另一套编译器。Android 编译脚本将同一冻结 NDK 版本传给 Gradle，避免原生库编译和 APK 符号剥离各自选择工具链；`RUNNER_DEBUG=1` 时保留 Gradle 详细诊断及弃用栈。
+Android 使用固定 Python、JDK 和 Go；`build_inputs.py prepare-gradle` 按冻结快照中的版本及已提交的官方 SHA256 下载并校验官方 Gradle ZIP，解压后加入 PATH。`prepare-java` 同样按已提交的地址和 SHA256，从 GitHub Release 下载 JDK，不经过 Adoptium 下载接口，校验不符即停止。升级 JDK 时同步更新 `tools.java` 与 `upstream.java`。编译前执行 `build_inputs.py check-tools --tools go java gradle` 核对实际版本。环境变量里记录的版本或早先 setup 成功不能代替当前 PATH 上的工具检查；版本漂移先失败，不放宽 `go mod tidy -diff` 或自动下载另一套编译器。Android 编译脚本将同一冻结 NDK 版本传给 Gradle，避免原生库编译和 APK 符号剥离各自选择工具链；`RUNNER_DEBUG=1` 时保留 Gradle 详细诊断及弃用栈。
 
 Linux x64 的固定 Android Emulator 37.2.13 使用 [Google 官方归档](https://developer.android.com/studio/emulator_archive)及其 SHA256，在当次 runner 的临时目录安装并核对模拟器版本。SDK CLI 仍按固定修订安装平台工具和系统镜像，启动前核对镜像内的实际修订。
 

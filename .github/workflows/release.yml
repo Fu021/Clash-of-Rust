@@ -114,10 +114,8 @@ jobs:
           github-token: ${{ github.token }}
       - name: Apply the verified CI dependency snapshot
         run: python3 scripts/build_inputs.py apply
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
-        with:
-          distribution: temurin
-          java-version: ${{ env.COR_JAVA }}
+      - name: Prepare the JDK from a verified release file
+        run: python3 scripts/build_inputs.py prepare-java --directory '${{ runner.temp }}/cor-java'
       - name: Prepare Android package tools
         shell: python
         run: |

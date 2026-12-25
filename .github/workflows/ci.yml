@@ -94,7 +94,6 @@ jobs:
       contents: read
     outputs:
       go: ${{ steps.go.outputs.go-version }}
-      java: ${{ steps.versions.outputs.java }}
       resources: ${{ steps.resolve.outputs.resources }}
       nsis: ${{ steps.resolve.outputs.nsis }}
       extended_tests: ${{ steps.test_policy.outputs.extended_tests }}
@@ -245,15 +244,11 @@ jobs:
         with:
           go-version: ${{ needs.inputs.outputs.go }}
           cache: false
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
-        if: steps.maven_cache.outputs.cache-hit != 'true'
-        with:
-          distribution: temurin
-          java-version: ${{ needs.inputs.outputs.java }}
-      - name: Prepare verified Go downloads and Gradle
+      - name: Prepare verified Go downloads, JDK and Gradle
         if: steps.maven_cache.outputs.cache-hit != 'true'
         run: |
           python3 scripts/build_inputs.py restore-go --directory target/shared-go
+          python3 scripts/build_inputs.py prepare-java --directory "$RUNNER_TEMP/cor-java"
           python3 scripts/build_inputs.py prepare-gradle --directory "$RUNNER_TEMP/cor-gradle"
       - name: Prepare Android SDK and NDK for the dependency build
         if: steps.maven_cache.outputs.cache-hit != 'true'
@@ -420,10 +415,8 @@ jobs:
         with:
           name: android-maven-dependencies
           path: ${{ env.GRADLE_USER_HOME }}/caches/modules-2
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
-        with:
-          distribution: temurin
-          java-version: ${{ env.COR_JAVA }}
+      - name: Prepare the JDK from a verified release file
+        run: python3 scripts/build_inputs.py prepare-java --directory '${{ runner.temp }}/cor-java'
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         id: go
         with:

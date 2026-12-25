@@ -8,7 +8,6 @@
     "actions/cache": "v6",
     "actions/upload-artifact": "v7",
     "actions/download-artifact": "v8",
-    "actions/setup-java": "v6",
     "dtolnay/rust-toolchain": "stable",
     "Swatinem/rust-cache": "v2"
   },

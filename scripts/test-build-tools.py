@@ -5823,6 +5823,55 @@ Private_Clean: 2 kB
             self.assertEqual((result / 'bin/gradle.bat').read_text(), 'fixture bin/gradle.bat')
             self.assertFalse(any((root / 'tools').glob('.gradle-*')))
 
+    def test_jdk_installs_only_the_approved_release_file(self):
+        version = build_inputs.tool_versions()['java']
+        name = 'jdk-' + version
+        release = ('https://github.com/adoptium/temurin{}-binaries/releases/download/jdk-{}/jdk.tar.gz'
+                   .format(version.split('.')[0], version.replace('+', '%2B')))
+        for scenario in ('valid', 'checksum', 'parent', 'missing-compiler', 'other-url', 'other-version', 'no-checksum'):
+            content = io.BytesIO()
+            with tarfile.open(fileobj=content, mode='w:gz') as archive:
+                member = {'parent': name + '/../../outside', 'missing-compiler': name + '/bin/java'}
+                entry = tarfile.TarInfo(member.get(scenario, name + '/bin/javac'))
+                entry.size, entry.mode = 7, 0o755
+                archive.addfile(entry, io.BytesIO(b'fixture'))
+            payload = content.getvalue()
+            digest = {'checksum': '0' * 64, 'no-checksum': ''}.get(scenario, hashlib.sha256(payload).hexdigest())
+            approved = build_inputs.approved()
+            approved['upstream']['java'] = {
+                'version': '17.0.21+9' if scenario == 'other-version' else version,
+                'architectures': {'linux-x64': {
+                    'url': 'https://example.com/jdk.tar.gz' if scenario == 'other-url' else release,
+                    'sha256': digest}}}
+
+            def save(url, target, **kwargs):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(payload)
+
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                outputs = {'GITHUB_PATH': str(root / 'path'), 'GITHUB_ENV': str(root / 'env')}
+                with patch.object(build_inputs, 'approved', return_value=approved), \
+                        patch.object(build_inputs, 'host_system', return_value='linux'), \
+                        patch.object(build_inputs, 'host_arch', return_value='x64'), \
+                        patch.object(build_inputs, 'download', side_effect=save) as download, \
+                        patch.dict(os.environ, outputs):
+                    if scenario == 'valid':
+                        result = build_inputs.prepare_java(root / 'tools')
+                        self.assertTrue(os.access(result / 'bin/javac', os.X_OK))
+                        self.assertEqual((root / 'path').read_text(), f'{result}/bin\n')
+                        self.assertEqual((root / 'env').read_text(), f'JAVA_HOME={result}\n')
+                        continue
+                    with self.assertRaises((ValueError, tarfile.TarError)):
+                        build_inputs.prepare_java(root / 'tools')
+                self.assertEqual(download.called, scenario in ('checksum', 'parent', 'missing-compiler'))
+                self.assertFalse((root / 'path').exists() or (root / 'env').exists())
+                self.assertFalse((root / 'outside').exists() or (root / 'tools' / name).exists())
+
+    def test_workflows_do_not_depend_on_the_jdk_vendor_api(self):
+        for workflow in (build.ROOT / '.github/workflows').glob('*.yml'):
+            self.assertNotIn('actions/setup-java', workflow.read_text(), workflow.name)
+
     def test_gradle_rejects_unapproved_identity_before_downloading(self):
         selected = build_inputs.approved()['upstream']['gradle']
         for changed in ({'version': '9.6.0'}, {'sha256': ''},
