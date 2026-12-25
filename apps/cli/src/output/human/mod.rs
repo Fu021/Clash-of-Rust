@@ -331,6 +331,8 @@ pub(super) fn write(out: &mut dyn Write, args: &Args, value: &Value) -> Result<(
                 tree(out, value, 0, true, language, None)
             }
         }
+        "core available" => lists::core_releases(out, value, language),
+        path if path.starts_with("core ") => lists::cores(args, out, value, language),
         "geo status" | "geo update" => {
             if args.path == "geo update" {
                 message(

@@ -68,10 +68,31 @@ export component Preview inherits AppWindow {
     in-out property <int> preview-protection-health <=> UiData.protection-health;
     in-out property <string> preview-protection-message <=> UiData.protection-message;
     in-out property <bool> preview-update-prereleases <=> UiData.update-prereleases;
-    in-out property <bool> preview-mihomo-installed <=> UiData.mihomo-installed;
+    in-out property <bool> preview-core-manager <=> UiData.core-manager;
+    in-out property <bool> preview-core-adding <=> UiData.core-adding;
+    in-out property <string> preview-core-note <=> UiData.core-note;
+    changed preview-core-note => { root.refresh-cores(); }
+    in-out property <bool> preview-core-releases-loading <=> UiData.core-releases-loading;
+    in-out property <string> preview-core-releases-error <=> UiData.core-releases-error;
+    in-out property <bool> preview-core-releases-ready: true;
+    changed preview-core-releases-ready => { root.refresh-cores(); }
+    function refresh-cores() {
+        UiData.core-versions = [
+            { id: "v1.19.36", title: "v1.19.36", detail: "已下载 · 58.4 MB · 2026-12-24 发布", active: UiData.core-note == "", locked: true, removable: true, usable: true },
+            { id: "bundled", title: "v1.19.35", detail: "内置", active: UiData.core-note != "", usable: true },
+            { id: "v1.19.33", title: "v1.19.33", detail: "已下载 · 57.9 MB · 2026-11-20 发布", removable: true, usable: true },
+        ];
+        UiData.core-releases = root.preview-core-releases-ready ? [
+            { id: "v1.19.36", title: "v1.19.36", detail: "2026-12-24 发布 · 下载 19.6 MB", status: "已下载" },
+            { id: "v1.19.35", title: "v1.19.35", detail: "2026-12-10 发布 · 下载 19.5 MB", status: "内置" },
+            { id: "v1.19.34", title: "v1.19.34", detail: "2026-12-01 发布 · 下载 19.5 MB" },
+            { id: "v1.19.33", title: "v1.19.33", detail: "2026-11-20 发布 · 下载 19.4 MB", status: "已下载" },
+            { id: "v1.19.32", title: "v1.19.32", detail: "2026-11-08 发布 · 下载 19.4 MB" },
+            { id: "v1.19.31", title: "v1.19.31", detail: "2026-10-28 发布 · 下载 19.3 MB" },
+        ] : [];
+    }
     in-out property <bool> preview-mihomo-checking <=> UiData.mihomo-checking;
     in-out property <bool> preview-mihomo-updating <=> UiData.mihomo-updating;
-    in-out property <bool> preview-mihomo-update-available <=> UiData.mihomo-update-available;
     in-out property <string> preview-mihomo-banner <=> UiData.mihomo-banner;
     in-out property <string> preview-mihomo-status <=> UiData.mihomo-status;
     in-out property <string> preview-mihomo-update-interval <=> UiData.mihomo-update-interval;
@@ -244,6 +265,7 @@ export component Preview inherits AppWindow {
         UiData.ipv6 = true; UiData.udp = true;
         UiData.mixed-port = "7897";
         UiData.lan-sharing = true;
+        root.refresh-cores();
         UiData.lan-port = "7898";
         UiData.lan-username = "cor";
         UiData.lan-password = "k7mwq2xhd9ra";

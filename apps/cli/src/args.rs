@@ -616,6 +616,47 @@ pub static COMMANDS: &[Spec] = &[
         0,
         ""
     ),
+    command!("core list", help_describe_core_list, "core list", 0, 0, ""),
+    command!(
+        "core available",
+        help_describe_core_available,
+        "core available",
+        0,
+        0,
+        ""
+    ),
+    command!(
+        "core add",
+        help_describe_core_add,
+        "core add VERSION",
+        1,
+        1,
+        ""
+    ),
+    command!(
+        "core use",
+        help_describe_core_use,
+        "core use VERSION|auto|bundled",
+        1,
+        1,
+        ""
+    ),
+    command!(
+        "core remove",
+        help_describe_core_remove,
+        "core remove VERSION",
+        1,
+        1,
+        ""
+    ),
+    command!(
+        "core update",
+        help_describe_core_update,
+        "core update",
+        0,
+        0,
+        ""
+    ),
     command!(
         "update check",
         help_describe_update_check,
@@ -922,6 +963,14 @@ fn validate(args: &Args) -> Result<()> {
             ensure!(
                 args.positional[1].parse::<usize>()? > 0,
                 messages::command_rule_move_requires_positive_position(language)
+            );
+        }
+        "core add" | "core use" | "core remove" => {
+            let version = &args.positional[0];
+            ensure!(
+                clash_client_core::mihomo_core::canonical_tag(version).is_some()
+                    || args.path == "core use" && matches!(version.as_str(), "auto" | "bundled"),
+                messages::command_core_version(language)
             );
         }
         "completion" => enum_value(&args.positional[0], &["bash", "zsh", "fish", "powershell"])?,
@@ -1399,6 +1448,7 @@ fn position_candidates(path: &str, positional: &[String]) -> Vec<String> {
         ("rule shortcut", 0) => &["ads", "private-domain", "private-ip", "cn-domain", "cn-ip"],
         ("rule shortcut", 1) => &["on", "off"],
         ("completion", 0) => &["bash", "zsh", "fish", "powershell"],
+        ("core use", 0) => &["auto", "bundled"],
         ("config get", 0) => clash_client_core::config::READABLE_SETTINGS,
         ("config set", 0) => clash_client_core::config::MUTABLE_SETTINGS,
         ("config set", 1) => {

@@ -1,11 +1,9 @@
 """Prepare verified mihomo and Geo assets for Windows/Linux; Python 3.11+."""
 import argparse
-import gzip
 import os
 import shutil
 import time
-import zipfile
-from build_support import host_system, ROOT, bundle_directory, copy_static, download_asset, host_arch, read_json, sha256, write_json
+from build_support import host_system, ROOT, bundle_directory, copy_static, download_asset, extract_core, host_arch, read_json, sha256, write_json
 from build_inputs import resource_release
 
 
@@ -30,23 +28,10 @@ def prepare(system, arch, proxy='', core_version=None):
              and old.get('archive_sha256') == asset.get('digest', '')[7:]
              and old.get('exe_sha256') == sha256(core))
     if not valid:
-        temporary = core.with_name(core.name+'.partial')
         try:
             download_asset(asset, archive, proxy)
-            if system == 'windows':
-                with zipfile.ZipFile(archive) as package:
-                    members = [i for i in package.infolist() if i.filename.rsplit('/',1)[-1].startswith('mihomo') and i.filename.endswith('.exe')]
-                    if len(members) != 1:
-                        raise ValueError('Core archive must contain one executable')
-                    with package.open(members[0]) as source, temporary.open('wb') as output:
-                        shutil.copyfileobj(source, output)
-            else:
-                with gzip.open(archive,'rb') as source, temporary.open('wb') as output:
-                    shutil.copyfileobj(source, output)
-                temporary.chmod(0o755)
-            temporary.replace(core)
+            extract_core(archive, core, system)
         finally:
-            temporary.unlink(missing_ok=True)
             archive.unlink(missing_ok=True)
     core_release = {key: release[key] for key in ('tag_name', 'published_at')}
     core_release['assets'] = [asset]

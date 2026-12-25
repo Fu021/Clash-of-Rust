@@ -24,6 +24,9 @@ pub(super) enum PageAction {
     Logs,
     GeoStatus,
     GeoUpdate,
+    CoreList,
+    CoreUse,
+    CoreUpdate,
     Autostart,
 }
 
@@ -45,6 +48,9 @@ impl PageAction {
             Self::Logs => 'l',
             Self::GeoStatus => 'i',
             Self::GeoUpdate => 'u',
+            Self::CoreList => 'm',
+            Self::CoreUse => 'v',
+            Self::CoreUpdate => 'U',
             Self::Autostart => 'a',
         }
     }
@@ -68,6 +74,9 @@ impl PageAction {
             Self::Logs => ("日志", "Logs"),
             Self::GeoStatus => ("Geo 状态", "Geo status"),
             Self::GeoUpdate => ("更新 Geo", "Update Geo"),
+            Self::CoreList => ("内核版本", "Core versions"),
+            Self::CoreUse => ("切换内核", "Switch core"),
+            Self::CoreUpdate => ("更新内核", "Update core"),
             Self::Autostart => ("开机自启", "Autostart"),
         };
         language.text(zh, en)
@@ -87,6 +96,9 @@ impl PageAction {
             Self::Logs => "logs",
             Self::GeoStatus => "geo status",
             Self::GeoUpdate => "geo update",
+            Self::CoreList => "core list",
+            Self::CoreUse => "core use",
+            Self::CoreUpdate => "core update",
             Self::Autostart => "autostart",
         }
     }
@@ -196,6 +208,14 @@ impl PageAction {
                     .into();
             }
             Self::ProfileSource => form.fields[1].value = "original".into(),
+            Self::CoreUse => {
+                form.fields[0].label = language
+                    .text(
+                        "版本号，或 auto（最新）、bundled（内置）",
+                        "Version, or auto (newest) or bundled",
+                    )
+                    .into();
+            }
             Self::Autostart => {
                 form.fields[0].label = language.text("开机自启", "Autostart").into();
                 form.fields[0].choices = [
@@ -292,7 +312,11 @@ fn actions(state: &State) -> Vec<PageAction> {
         Page::Settings => {
             actions.push(GeoStatus);
             if !protected {
-                actions.extend([GeoUpdate, Autostart]);
+                actions.push(GeoUpdate);
+            }
+            actions.push(CoreList);
+            if !protected {
+                actions.extend([CoreUse, CoreUpdate, Autostart]);
             }
         }
         _ => {}

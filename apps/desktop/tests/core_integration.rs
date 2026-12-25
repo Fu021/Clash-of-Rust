@@ -15,6 +15,22 @@ mod protected_dns;
 #[path = "support/proxy_benchmark.rs"]
 mod proxy_benchmark;
 
+/// Give the test's own data directory a core that is not the bundled one, as
+/// if the application had downloaded and selected it.
+fn select_downloaded_core(store: &Store) -> Option<String> {
+    use clash_client_core::mihomo_core::{Selection, core_dir, save_selection};
+    let source = std::path::PathBuf::from(std::env::var_os("MIHOMO_TEST_DOWNLOADED_CORE")?);
+    let tag = source.file_name().unwrap().to_str().unwrap().to_owned();
+    let destination = core_dir(&store.root).join(&tag);
+    std::fs::create_dir_all(&destination).unwrap();
+    for entry in std::fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::copy(entry.path(), destination.join(entry.file_name())).unwrap();
+    }
+    save_selection(&store.root, &Selection::Version(tag.clone())).unwrap();
+    Some(tag)
+}
+
 fn test_resources() -> std::path::PathBuf {
     std::env::var_os("MIHOMO_TEST_RESOURCES")
         .map(std::path::PathBuf::from)
@@ -548,6 +564,9 @@ async fn basic_system_proxy_and_tun() {
             ..Default::default()
         })
         .unwrap();
+    let downloaded = select_downloaded_core(&store);
+    let bundled = clash_client_core::mihomo_core::read_bundled_info(&test_resources())
+        .map(|core| core.version);
     let mut engine = Engine::with_resources(store.clone(), test_resources()).unwrap();
     let profile = temporary.path().join("smoke.yaml");
     let device = if cfg!(target_os = "macos") {
@@ -730,6 +749,11 @@ async fn basic_system_proxy_and_tun() {
     assert!(std::net::UdpSocket::bind(("0.0.0.0", untrusted_port)).is_ok());
     let state = engine.poll(Scope::Home).await.unwrap();
     assert!(state.running && state.tun && !state.system_proxy);
+    assert_eq!(
+        engine.running_version(),
+        downloaded.as_deref().or(bundled.as_deref()),
+        "TUN must run the selected core"
+    );
     engine.poll(Scope::Logs).await.unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     let direct = reqwest::Client::builder()
@@ -982,6 +1006,19 @@ async fn basic_system_proxy_and_tun() {
     }
     let status = console(&cli, &store, &["status"]).await;
     assert_eq!(status["running"], true);
+    let cores = console(&cli, &store, &["core", "list"]).await;
+    assert_eq!(cores["running"], cores["version"]);
+    if let Some(tag) = &downloaded {
+        // Without TUN no authorization is involved, so switching both ways
+        // must restart the running core and finish on the downloaded one.
+        for (selection, version) in [("bundled", bundled.as_ref().unwrap()), (tag, tag)] {
+            let cores = console(&cli, &store, &["core", "use", selection]).await;
+            assert_eq!(cores["running"], *version);
+            assert_eq!(cores["version"], *version);
+            assert!(facade.poll(Scope::Home).await.unwrap().running);
+        }
+        println!("PASS: switching between bundled and downloaded cores restarts the running core");
+    }
     let settings_before_refresh = std::fs::read(store.root.join("settings.json")).unwrap();
     let config_before_refresh = std::fs::read(store.runtime().join("config.yaml")).unwrap();
     let refreshed = console(&cli, &store, &["restart", "--network-only"]).await;

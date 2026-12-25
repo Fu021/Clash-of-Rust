@@ -16,6 +16,10 @@ pub use proxy_state::{ProxyState, ProxyValue};
 #[path = "macos/proxy_preferences.rs"]
 mod macos_proxy_preferences;
 
+/// Nothing on this session can show the administrator prompt. The CLI answers
+/// it by asking in its own terminal.
+pub const NO_AUTHORIZATION_AGENT: &str = "无法获得管理员授权，请检查 polkit 与桌面认证代理";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Journal {
     original: ProxyState,
@@ -142,14 +146,18 @@ pub fn sync_privileged_mihomo(
     staged: &Path,
     expected_sha256: &str,
     version: &str,
+    terminal: bool,
 ) -> Result<()> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = terminal;
     #[cfg(target_os = "linux")]
     {
-        linux_tun::sync_privileged_mihomo(resources, staged, expected_sha256, version)
+        let _ = resources;
+        linux_tun::sync_privileged_mihomo(staged, expected_sha256, version, terminal)
     }
     #[cfg(target_os = "macos")]
     {
-        macos::service::sync_privileged_mihomo(resources, staged, expected_sha256, version)
+        macos::service::sync_privileged_mihomo(staged, expected_sha256, version)
     }
     #[cfg(windows)]
     {
@@ -162,14 +170,18 @@ pub fn sync_privileged_mihomo(
     }
 }
 
-pub fn reset_privileged_mihomo(resources: &Path) -> Result<()> {
+pub fn reset_privileged_mihomo(resources: &Path, terminal: bool) -> Result<()> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = terminal;
     #[cfg(target_os = "linux")]
     {
-        linux_tun::reset_privileged_mihomo(resources)
+        let _ = resources;
+        linux_tun::reset_privileged_mihomo(terminal)
     }
     #[cfg(target_os = "macos")]
     {
-        macos::service::reset_privileged_mihomo(resources)
+        let _ = resources;
+        macos::service::reset_privileged_mihomo()
     }
     #[cfg(windows)]
     {

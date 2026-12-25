@@ -397,7 +397,7 @@ def installed_package_tests(package, manifest, build):
             suite('Installed system proxy and TUN', lambda: logged('installed-proxy-modes',
                 [sys.executable, ROOT/'scripts/test-proxy-modes.py',
                  '--test-binary', build/manifest['tests']['core_integration'],
-                 '--bundle', installed], timeout=450 if proxy_benchmark() else 300))
+                 '--bundle', installed], timeout=690 if proxy_benchmark() else 540))
 
 
 def copy_runner_network_report():

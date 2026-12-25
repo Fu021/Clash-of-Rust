@@ -1,10 +1,10 @@
 //! Managed Mihomo core download, verification, architecture validation, and atomic storage.
-//! Unprivileged modes run `<data_dir>/cores/mihomo/mihomo(.exe)` directly when present;
-//! privileged TUN modes only execute binaries explicitly synchronized into each platform's
-//! root/SYSTEM-protected core directory after administrator authorization.
+//! Every downloaded version lives in `<data_dir>/cores/mihomo/<tag>/`, next to the saved
+//! selection. Unprivileged modes run the selected version directly; privileged TUN modes
+//! only execute binaries explicitly synchronized into each platform's root/SYSTEM-protected
+//! core directory after administrator authorization.
 use crate::config::{Language, atomic_write, persist_file};
 use anyhow::{Context, Result, bail, ensure};
-use chrono::{DateTime, Local, Utc};
 use flate2::{Crc, read::DeflateDecoder, read::GzDecoder};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -20,9 +20,16 @@ use tokio::io::AsyncWriteExt;
 pub const REPOSITORY: &str = "MetaCubeX/mihomo";
 pub const RELEASES_URL: &str = "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest";
 pub const RELEASES_PAGE: &str = "https://github.com/MetaCubeX/mihomo/releases";
+/// Older releases reject the client's default `mips` TUN stack.
+pub const MINIMUM_VERSION: &str = "v1.19.31";
+const RELEASE_TAG_URL: &str = "https://api.github.com/repos/MetaCubeX/mihomo/releases/tags/";
+const RELEASE_LIST_URL: &str = "https://api.github.com/repos/MetaCubeX/mihomo/releases?per_page=10";
 const MANIFEST_FILE: &str = "manifest.json";
 const CORE_MANIFEST_FILE: &str = "core.json";
+const SELECTION_FILE: &str = "selection.json";
 const MAX_METADATA_BYTES: usize = 1024 * 1024;
+// One release lists every platform's assets, so ten of them are close to 3 MiB.
+const MAX_RELEASE_LIST_BYTES: usize = 8 * 1024 * 1024;
 const MAX_CHECKSUM_BYTES: usize = 128 * 1024;
 const MAX_ARCHIVE_BYTES: u64 = 160 * 1024 * 1024;
 const MAX_BINARY_BYTES: u64 = 192 * 1024 * 1024;
@@ -42,6 +49,52 @@ pub struct InstalledMihomo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_at: Option<String>,
     pub installed_at: u64,
+    /// Measured from the binary whenever the installed versions are listed.
+    #[serde(default)]
+    pub size: u64,
+}
+
+/// Which core to run: the newest usable one, the bundled one, or a pinned download.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub enum Selection {
+    #[default]
+    Auto,
+    Bundled,
+    Version(String),
+}
+
+impl Selection {
+    pub fn parse(value: &str) -> Result<Self> {
+        match value.trim() {
+            "auto" => Ok(Self::Auto),
+            "bundled" => Ok(Self::Bundled),
+            other => canonical_tag(other)
+                .map(Self::Version)
+                .context("内核版本应为 auto、bundled 或 v1.19.36 这样的正式版本号"),
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Auto => "auto",
+            Self::Bundled => "bundled",
+            Self::Version(tag) => tag,
+        }
+    }
+}
+
+impl TryFrom<String> for Selection {
+    type Error = anyhow::Error;
+    fn try_from(value: String) -> Result<Self> {
+        Self::parse(&value)
+    }
+}
+
+impl From<Selection> for String {
+    fn from(value: Selection) -> Self {
+        value.as_str().to_owned()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,10 +120,10 @@ pub enum CheckOutcome {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "kebab-case")]
 pub enum UpdateOutcome {
-    UpToDate(InstalledMihomo),
-    BundledUpToDate {
+    UpToDate {
         version: String,
     },
     Installed {
@@ -79,51 +132,47 @@ pub enum UpdateOutcome {
     },
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MihomoStatus {
     pub bundled_version: Option<String>,
-    pub installed_version: Option<String>,
-    pub installed_sha256: Option<String>,
-    pub installed_at: Option<u64>,
+    pub selection: Selection,
+    /// The downloaded version the selection resolves to; `None` means the bundled core.
+    pub active_download: Option<String>,
+    /// Downloaded versions, newest first.
+    pub versions: Vec<InstalledMihomo>,
 }
 
 impl MihomoStatus {
+    pub fn read(root: &Path, bundled: Option<&BundledMihomo>) -> Self {
+        let versions = installed_versions(root);
+        let selection = selection(root);
+        let active_download = resolve(&selection, bundled, &versions).map(|item| item.tag.clone());
+        Self {
+            bundled_version: bundled.map(|item| item.version.clone()),
+            selection,
+            active_download,
+            versions,
+        }
+    }
+
     pub fn current_version(&self) -> Option<&str> {
-        self.installed_version
+        self.active_download
             .as_deref()
             .or(self.bundled_version.as_deref())
     }
 
     pub fn display_status(&self, language: Language) -> String {
-        let bundled = self.bundled_version.as_deref().unwrap_or("-");
-        if let Some(installed) = &self.installed_version {
-            let updated = self
-                .installed_at
-                .and_then(|value| i64::try_from(value).ok())
-                .and_then(|value| DateTime::<Utc>::from_timestamp(value, 0))
-                .map(|date| {
-                    date.with_timezone(&Local)
-                        .format("%Y-%m-%d %H:%M")
-                        .to_string()
-                });
-            return match (language, updated) {
-                (Language::English, Some(time)) => {
-                    format!("Updated {installed} (bundled {bundled}) · {time}")
-                }
-                (Language::English, None) => {
-                    format!("Updated {installed} (bundled {bundled})")
-                }
-                (_, Some(time)) => {
-                    format!("已更新至 {installed}（内置 {bundled}）· {time}")
-                }
-                (_, None) => format!("已更新至 {installed}（内置 {bundled}）"),
-            };
-        }
-        if language == Language::English {
-            format!("Bundled {bundled}")
-        } else {
-            format!("内置 {bundled}")
-        }
+        let english = language == Language::English;
+        let version = self.current_version().unwrap_or("-");
+        let source = match (&self.selection, &self.active_download) {
+            (Selection::Auto, _) if english => "newest version, automatic",
+            (Selection::Auto, _) => "自动使用最新",
+            (_, None) if english => "bundled",
+            (_, None) => "内置",
+            (_, Some(_)) if english => "selected version",
+            (_, Some(_)) => "指定版本",
+        };
+        format!("{version} · {source}")
     }
 }
 
@@ -161,16 +210,12 @@ pub fn core_dir(root: &Path) -> PathBuf {
     root.join("cores").join("mihomo")
 }
 
-pub fn binary_path(root: &Path) -> PathBuf {
-    core_dir(root).join(binary_name())
+fn version_dir(root: &Path, tag: &str) -> PathBuf {
+    core_dir(root).join(tag)
 }
 
-pub fn manifest_path(root: &Path) -> PathBuf {
-    core_dir(root).join(MANIFEST_FILE)
-}
-
-pub fn core_manifest_path(root: &Path) -> PathBuf {
-    core_dir(root).join(CORE_MANIFEST_FILE)
+pub fn binary_path(root: &Path, tag: &str) -> PathBuf {
+    version_dir(root, tag).join(binary_name())
 }
 
 pub fn platform_target() -> Option<(&'static str, &'static str)> {
@@ -191,14 +236,6 @@ pub fn platform_target() -> Option<(&'static str, &'static str)> {
         return None;
     };
     Some((os, arch))
-}
-
-pub fn system_label(os: &str) -> &'static str {
-    match os {
-        "darwin" => "macos",
-        "windows" => "windows",
-        _ => "linux",
-    }
 }
 
 pub fn arch_label(arch: &str) -> &'static str {
@@ -222,41 +259,145 @@ pub fn read_bundled_info(resources: &Path) -> Option<BundledMihomo> {
     })
 }
 
-pub fn installed_binary(root: &Path) -> Option<PathBuf> {
-    let path = binary_path(root);
-    let info = symlink_metadata(&path).ok()?;
+fn read_installed(root: &Path, tag: &str) -> Option<InstalledMihomo> {
+    let info = symlink_metadata(binary_path(root, tag)).ok()?;
     if !info.is_file() || info.len() == 0 {
         return None;
     }
-    Some(path)
-}
-
-pub fn installed(root: &Path) -> Option<InstalledMihomo> {
-    installed_binary(root)?;
-    let bytes = fs::read(manifest_path(root)).ok()?;
-    let item: InstalledMihomo = serde_json::from_slice(&bytes).ok()?;
-    if !valid_sha256_hex(&item.sha256) {
+    let bytes = fs::read(version_dir(root, tag).join(MANIFEST_FILE)).ok()?;
+    let mut item: InstalledMihomo = serde_json::from_slice(&bytes).ok()?;
+    if item.tag != tag || !valid_sha256_hex(&item.sha256) {
         return None;
     }
+    item.size = info.len();
     Some(item)
 }
 
-pub fn remove_installed(root: &Path) -> Result<bool> {
-    let mut removed = false;
-    for path in [
-        binary_path(root),
-        manifest_path(root),
-        core_manifest_path(root),
-    ] {
-        match fs::remove_file(&path) {
-            Ok(()) => removed = true,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(error).with_context(|| format!("无法删除 {}", path.display()));
+/// Downloaded versions, newest first. Incomplete directories are ignored.
+pub fn installed_versions(root: &Path) -> Vec<InstalledMihomo> {
+    let Ok(entries) = fs::read_dir(core_dir(root)) else {
+        return Vec::new();
+    };
+    let mut versions: Vec<_> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let tag = canonical_tag(&name).filter(|tag| *tag == name)?;
+            Some((parse_version(&tag)?, read_installed(root, &tag)?))
+        })
+        .collect();
+    versions.sort_by(|a, b| b.0.cmp(&a.0));
+    versions.into_iter().map(|(_, item)| item).collect()
+}
+
+pub fn selection(root: &Path) -> Selection {
+    #[derive(Deserialize)]
+    struct Saved {
+        version: Selection,
+    }
+    fs::read(core_dir(root).join(SELECTION_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok())
+        .map(|saved| saved.version)
+        .unwrap_or_default()
+}
+
+pub fn save_selection(root: &Path, selection: &Selection) -> Result<()> {
+    let dir = core_dir(root);
+    fs::create_dir_all(&dir).context("无法创建 Mihomo 内核目录")?;
+    atomic_write(
+        &dir.join(SELECTION_FILE),
+        &serde_json::to_vec_pretty(&serde_json::json!({"version": selection}))?,
+    )
+    .context("无法保存内核版本选择")
+}
+
+/// The downloaded version to run, or `None` for the bundled core. A pinned
+/// version that is no longer present falls back to the automatic choice.
+fn resolve<'a>(
+    selection: &Selection,
+    bundled: Option<&BundledMihomo>,
+    versions: &'a [InstalledMihomo],
+) -> Option<&'a InstalledMihomo> {
+    match selection {
+        Selection::Bundled => return None,
+        Selection::Version(tag) => {
+            if let Some(item) = versions.iter().find(|item| item.tag == *tag) {
+                return Some(item);
             }
         }
+        Selection::Auto => {}
     }
-    Ok(removed)
+    let newest = versions.iter().find(|item| supported(&item.tag))?;
+    let bundled = bundled.and_then(|item| parse_version(&item.version));
+    bundled
+        .is_none_or(|bundled| parse_version(&newest.tag).is_some_and(|newest| newest > bundled))
+        .then_some(newest)
+}
+
+/// Resolve `selection` against what is on disk; `None` means the bundled core.
+pub fn resolve_selection(
+    root: &Path,
+    selection: &Selection,
+    bundled: Option<&BundledMihomo>,
+) -> Option<InstalledMihomo> {
+    resolve(selection, bundled, &installed_versions(root)).cloned()
+}
+
+pub fn active(root: &Path, bundled: Option<&BundledMihomo>) -> Option<InstalledMihomo> {
+    resolve_selection(root, &selection(root), bundled)
+}
+
+pub fn remove_version(root: &Path, tag: &str) -> Result<()> {
+    let tag = canonical_tag(tag).context("内核版本号无效")?;
+    let dir = version_dir(root, &tag);
+    ensure!(dir.is_dir(), "未下载 Mihomo {tag}");
+    // The manifest marks a complete version, so an interrupted removal can
+    // never leave a listed version without its binary.
+    match fs::remove_file(dir.join(MANIFEST_FILE)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            return Err(error).with_context(|| format!("无法删除 Mihomo {tag}"));
+        }
+        _ => {}
+    }
+    fs::remove_dir_all(&dir).with_context(|| format!("无法删除 Mihomo {tag}"))
+}
+
+/// Earlier versions kept a single updated core directly in the core directory.
+/// Every step can be repeated after an interruption.
+pub fn migrate_single_core(root: &Path) -> Result<()> {
+    let dir = core_dir(root);
+    let manifest = dir.join(MANIFEST_FILE);
+    let Ok(bytes) = fs::read(&manifest) else {
+        return Ok(());
+    };
+    let binary = dir.join(binary_name());
+    let tag = serde_json::from_slice::<InstalledMihomo>(&bytes)
+        .ok()
+        .and_then(|item| canonical_tag(&item.tag).filter(|tag| *tag == item.tag))
+        .context("原有的更新内核记录无效")?;
+    let target = version_dir(root, &tag);
+    fs::create_dir_all(&target)?;
+    if binary.is_file() {
+        fs::rename(&binary, target.join(binary_name()))?;
+    }
+    match fs::remove_file(dir.join(CORE_MANIFEST_FILE)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+        _ => {}
+    }
+    fs::rename(&manifest, target.join(MANIFEST_FILE))?;
+    Ok(())
+}
+
+/// `v1.19.36` for either spelling of a formal release; `None` for anything
+/// else. The result is safe to use as a directory name.
+pub fn canonical_tag(value: &str) -> Option<String> {
+    let version = parse_version(value)?;
+    (version.pre.is_empty() && version.build.is_empty()).then(|| format!("v{version}"))
+}
+
+pub fn supported(tag: &str) -> bool {
+    parse_version(tag) >= parse_version(MINIMUM_VERSION)
 }
 
 pub fn valid_sha256_hex(value: &str) -> bool {
@@ -445,10 +586,11 @@ fn download_client(route: &crate::network::Route) -> Result<reqwest::Client> {
         .build()?)
 }
 
-async fn fetch_release_via(
+async fn fetch_metadata_via<T: serde::de::DeserializeOwned>(
     routes: &[crate::network::Route],
     endpoint: &str,
-) -> Result<GithubRelease> {
+    limit: usize,
+) -> Result<T> {
     let mut errors = Vec::new();
     for route in routes {
         let result = async {
@@ -462,12 +604,12 @@ async fn fetch_release_via(
             let mut response = crate::update::metadata::check_github_response(response).await?;
             let mut bytes = Vec::new();
             while let Some(chunk) = response.chunk().await? {
-                if bytes.len() + chunk.len() > MAX_METADATA_BYTES {
+                if bytes.len() + chunk.len() > limit {
                     bail!("Mihomo 发布元数据超过大小限制");
                 }
                 bytes.extend_from_slice(&chunk);
             }
-            serde_json::from_slice::<GithubRelease>(&bytes).context("Mihomo 发布信息格式无效")
+            serde_json::from_slice::<T>(&bytes).context("Mihomo 发布信息格式无效")
         }
         .await;
         match result {
@@ -736,17 +878,32 @@ fn extract_zip_exe_binary(
     Ok(temp)
 }
 
-pub async fn check_latest_from(
+async fn fetch_release(
     routes: &[crate::network::Route],
     endpoint: &str,
     os: &str,
     arch: &str,
 ) -> Result<MihomoRelease> {
-    let release = fetch_release_via(routes, endpoint).await?;
+    let release = fetch_metadata_via(routes, endpoint, MAX_METADATA_BYTES).await?;
     select_release(&release, os, arch)
 }
 
-pub async fn check_update_from(
+/// The version an update would replace: the newest one already available,
+/// whether or not the user has pinned an older one.
+fn newest_available(root: &Path, bundled: Option<&BundledMihomo>) -> Option<String> {
+    resolve_selection(root, &Selection::Auto, bundled)
+        .map(|item| item.tag)
+        .or_else(|| bundled.map(|item| item.version.clone()))
+}
+
+fn at_least(current: &str, other: &str) -> bool {
+    match (parse_version(current), parse_version(other)) {
+        (Some(current), Some(other)) => current >= other,
+        _ => current == other,
+    }
+}
+
+async fn check_update_from(
     root: &Path,
     bundled: Option<&BundledMihomo>,
     routes: &[crate::network::Route],
@@ -754,46 +911,14 @@ pub async fn check_update_from(
     os: &str,
     arch: &str,
 ) -> Result<CheckOutcome> {
-    let release = check_latest_from(routes, endpoint, os, arch).await?;
-    let current = installed(root);
-    if let Some(existing) = current.as_ref() {
-        if let (Some(cur), Some(latest)) = (
-            parse_version(&existing.version),
-            parse_version(&release.version),
-        ) && cur >= latest
-        {
-            return Ok(CheckOutcome::UpToDate {
-                current: existing.tag.clone(),
-            });
-        }
-        if existing.tag == release.tag {
-            return Ok(CheckOutcome::UpToDate {
-                current: existing.tag.clone(),
-            });
-        }
-        return Ok(CheckOutcome::Available {
-            current: existing.tag.clone(),
-            latest: release,
-        });
-    }
-    if let Some(bundled) = bundled {
-        if let (Some(cur), Some(latest)) = (
-            parse_version(&bundled.version),
-            parse_version(&release.version),
-        ) && cur >= latest
-        {
-            return Ok(CheckOutcome::UpToDate {
-                current: bundled.version.clone(),
-            });
-        }
-        return Ok(CheckOutcome::Available {
-            current: bundled.version.clone(),
-            latest: release,
-        });
-    }
-    Ok(CheckOutcome::Available {
-        current: "-".into(),
-        latest: release,
+    let latest = fetch_release(routes, endpoint, os, arch).await?;
+    let current = newest_available(root, bundled);
+    Ok(match current {
+        Some(current) if at_least(&current, &latest.tag) => CheckOutcome::UpToDate { current },
+        current => CheckOutcome::Available {
+            current: current.unwrap_or_else(|| "-".into()),
+            latest,
+        },
     })
 }
 
@@ -806,42 +931,46 @@ pub async fn check_update(
     check_update_from(root, bundled, routes, RELEASES_URL, os, arch).await
 }
 
+fn usable_releases(releases: &[GithubRelease], os: &str, arch: &str) -> Vec<MihomoRelease> {
+    let mut usable: Vec<_> = releases
+        .iter()
+        .filter(|release| canonical_tag(&release.tag_name).as_ref() == Some(&release.tag_name))
+        .filter(|release| supported(&release.tag_name))
+        .filter_map(|release| select_release(release, os, arch).ok())
+        .collect();
+    usable.sort_by_key(|release| std::cmp::Reverse(parse_version(&release.tag)));
+    usable
+}
+
+/// Recent formal releases that run on this platform, newest first.
+pub async fn list_releases(routes: &[crate::network::Route]) -> Result<Vec<MihomoRelease>> {
+    let (os, arch) = platform_target().context("当前平台不支持自动更新 Mihomo 内核")?;
+    let releases: Vec<GithubRelease> =
+        fetch_metadata_via(routes, RELEASE_LIST_URL, MAX_RELEASE_LIST_BYTES).await?;
+    let releases = usable_releases(&releases, os, arch);
+    ensure!(!releases.is_empty(), "暂未找到适用于当前平台的 Mihomo 版本");
+    Ok(releases)
+}
+
 pub struct StagedMihomo {
-    extracted: tempfile::NamedTempFile,
+    pub extracted: tempfile::NamedTempFile,
     pub record: InstalledMihomo,
-    pub previous_version: Option<String>,
-    os: String,
-    arch: String,
 }
 
 impl StagedMihomo {
-    pub fn binary_path(&self) -> &Path {
-        self.extracted.path()
-    }
-
-    pub fn commit(self, root: &Path) -> Result<UpdateOutcome> {
-        let target = binary_path(root);
-        persist_file(self.extracted, &target).context("无法安装新版 Mihomo 内核")?;
-        let core_json = serde_json::json!({
-            "system": system_label(&self.os),
-            "arch": arch_label(&self.arch),
-            "version": self.record.tag,
-            "exe_sha256": self.record.sha256,
-        });
+    /// Add the verified version next to the existing ones. The manifest is
+    /// written last, so an interrupted installation is never listed.
+    pub fn commit(self, root: &Path) -> Result<InstalledMihomo> {
+        let dir = version_dir(root, &self.record.tag);
+        fs::create_dir_all(&dir).context("无法创建 Mihomo 内核目录")?;
+        persist_file(self.extracted, &dir.join(binary_name()))
+            .context("无法安装新版 Mihomo 内核")?;
         atomic_write(
-            &core_manifest_path(root),
-            &serde_json::to_vec_pretty(&core_json)?,
-        )
-        .context("无法保存 Mihomo 校验清单")?;
-        atomic_write(
-            &manifest_path(root),
+            &dir.join(MANIFEST_FILE),
             &serde_json::to_vec_pretty(&self.record)?,
         )
         .context("无法保存 Mihomo 版本记录")?;
-        Ok(UpdateOutcome::Installed {
-            installed: self.record,
-            previous_version: self.previous_version,
-        })
+        Ok(self.record)
     }
 }
 
@@ -851,30 +980,26 @@ pub enum StageOutcome {
     Staged(Box<StagedMihomo>),
 }
 
-pub async fn stage_latest_from(
+/// Download and verify one release unless it is already available locally.
+async fn stage_release(
     root: &Path,
     bundled: Option<&BundledMihomo>,
     routes: &[crate::network::Route],
-    endpoint: &str,
+    release: MihomoRelease,
     os: &str,
     arch: &str,
 ) -> Result<StageOutcome> {
-    let release = check_latest_from(routes, endpoint, os, arch).await?;
-    let current = installed(root);
-    if let Some(existing) = current.as_ref()
-        && existing.tag == release.tag
-        && existing.asset == release.asset_name
-        && installed_binary(root).is_some()
-    {
-        return Ok(StageOutcome::UpToDate(existing.clone()));
+    let tag = canonical_tag(&release.tag).context("Mihomo 发布版本号无效")?;
+    ensure!(
+        tag == release.tag && supported(&tag),
+        "Mihomo {} 与当前软件不兼容，请选择 {MINIMUM_VERSION} 或更新的版本",
+        release.tag
+    );
+    if let Some(existing) = read_installed(root, &tag) {
+        return Ok(StageOutcome::UpToDate(existing));
     }
-    if current.is_none()
-        && let Some(bundled) = bundled
-        && let (Some(bundled_ver), Some(latest_ver)) = (
-            parse_version(&bundled.version),
-            parse_version(&release.version),
-        )
-        && bundled_ver >= latest_ver
+    if let Some(bundled) = bundled
+        && canonical_tag(&bundled.version).as_ref() == Some(&tag)
     {
         return Ok(StageOutcome::BundledUpToDate {
             version: bundled.version.clone(),
@@ -895,44 +1020,55 @@ pub async fn stage_latest_from(
     };
     let archive = download_verified_archive(routes, &release, &expected_sha256, &dir).await?;
     let archive_path = archive.path().to_path_buf();
-    let dir_clone = dir.clone();
     let is_zip = release.asset_name.ends_with(".zip");
     let os_owned = os.to_owned();
     let arch_owned = arch.to_owned();
-    let extracted = tokio::task::spawn_blocking(move || -> Result<tempfile::NamedTempFile> {
+    let (extracted, sha256, size) = tokio::task::spawn_blocking(move || -> Result<_> {
         let extracted = if is_zip {
-            extract_zip_exe_binary(&archive_path, &dir_clone)?
+            extract_zip_exe_binary(&archive_path, &dir)?
         } else {
-            extract_gzip_binary(&archive_path, &dir_clone)?
+            extract_gzip_binary(&archive_path, &dir)?
         };
         validate_binary_header(extracted.path(), &os_owned, &arch_owned)?;
-        Ok(extracted)
+        let (sha256, size) = crate::file_hash::hash_file(extracted.path())?;
+        Ok((extracted, sha256, size))
     })
     .await??;
-
-    let (exe_sha256, _) = crate::file_hash::hash_file(extracted.path())?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
     let record = InstalledMihomo {
-        tag: release.tag.clone(),
-        version: release.version.clone(),
-        asset: release.asset_name.clone(),
-        sha256: exe_sha256,
-        published_at: release.published_at.clone(),
-        installed_at: now,
+        tag,
+        version: release.version,
+        asset: release.asset_name,
+        sha256,
+        published_at: release.published_at,
+        installed_at: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs(),
+        size,
     };
-    let previous_version = current
-        .map(|item| item.tag)
-        .or_else(|| bundled.map(|item| item.version.clone()));
     Ok(StageOutcome::Staged(Box::new(StagedMihomo {
         extracted,
         record,
-        previous_version,
-        os: os.to_owned(),
-        arch: arch.to_owned(),
     })))
+}
+
+async fn stage_latest_from(
+    root: &Path,
+    bundled: Option<&BundledMihomo>,
+    routes: &[crate::network::Route],
+    endpoint: &str,
+    os: &str,
+    arch: &str,
+) -> Result<StageOutcome> {
+    let release = fetch_release(routes, endpoint, os, arch).await?;
+    if let Some(bundled) = bundled
+        && at_least(&bundled.version, &release.tag)
+    {
+        return Ok(StageOutcome::BundledUpToDate {
+            version: bundled.version.clone(),
+        });
+    }
+    stage_release(root, bundled, routes, release, os, arch).await
 }
 
 pub async fn stage_latest(
@@ -944,28 +1080,26 @@ pub async fn stage_latest(
     stage_latest_from(root, bundled, routes, RELEASES_URL, os, arch).await
 }
 
-pub async fn install_latest_from(
+/// Download one formal release by version number.
+pub async fn stage_version(
     root: &Path,
     bundled: Option<&BundledMihomo>,
     routes: &[crate::network::Route],
-    endpoint: &str,
-    os: &str,
-    arch: &str,
-) -> Result<UpdateOutcome> {
-    match stage_latest_from(root, bundled, routes, endpoint, os, arch).await? {
-        StageOutcome::UpToDate(installed) => Ok(UpdateOutcome::UpToDate(installed)),
-        StageOutcome::BundledUpToDate { version } => Ok(UpdateOutcome::BundledUpToDate { version }),
-        StageOutcome::Staged(staged) => staged.commit(root),
-    }
-}
-
-pub async fn install_latest(
-    root: &Path,
-    bundled: Option<&BundledMihomo>,
-    routes: &[crate::network::Route],
-) -> Result<UpdateOutcome> {
+    tag: &str,
+) -> Result<StageOutcome> {
     let (os, arch) = platform_target().context("当前平台不支持自动更新 Mihomo 内核")?;
-    install_latest_from(root, bundled, routes, RELEASES_URL, os, arch).await
+    let tag = canonical_tag(tag).context("内核版本号无效")?;
+    ensure!(
+        supported(&tag),
+        "Mihomo {tag} 与当前软件不兼容，请选择 {MINIMUM_VERSION} 或更新的版本"
+    );
+    if let Some(existing) = read_installed(root, &tag) {
+        return Ok(StageOutcome::UpToDate(existing));
+    }
+    let endpoint = format!("{RELEASE_TAG_URL}{tag}");
+    let release = fetch_release(routes, &endpoint, os, arch).await?;
+    ensure!(release.tag == tag, "Mihomo 发布版本与请求不一致");
+    stage_release(root, bundled, routes, release, os, arch).await
 }
 
 #[cfg(test)]
@@ -1106,7 +1240,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_checksum_file_and_formats_status() {
+    fn parses_checksum_file() {
         let hash = "a".repeat(64);
         assert_eq!(
             parse_checksum_file(
@@ -1116,27 +1250,175 @@ mod tests {
             .unwrap(),
             hash
         );
-        let status = MihomoStatus {
-            bundled_version: Some("v1.19.35".into()),
-            installed_version: Some("v1.19.36".into()),
-            installed_sha256: Some(hash),
-            installed_at: Some(1_700_000_000),
+    }
+
+    fn bundled(version: &str) -> BundledMihomo {
+        BundledMihomo {
+            version: version.into(),
+            exe_sha256: "0".repeat(64),
+        }
+    }
+
+    fn record(tag: &str) -> InstalledMihomo {
+        InstalledMihomo {
+            tag: tag.into(),
+            version: tag.trim_start_matches('v').into(),
+            asset: format!("mihomo-{tag}"),
+            sha256: "a".repeat(64),
+            published_at: None,
+            installed_at: 1_700_000_000,
+            size: 0,
+        }
+    }
+
+    fn add_version(root: &Path, tag: &str) {
+        let mut extracted = tempfile::NamedTempFile::new().unwrap();
+        extracted.write_all(b"core").unwrap();
+        StagedMihomo {
+            extracted,
+            record: record(tag),
+        }
+        .commit(root)
+        .unwrap();
+    }
+
+    #[test]
+    fn automatic_selection_runs_the_newest_supported_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let shipped = bundled("v1.19.35");
+        assert_eq!(selection(root), Selection::Auto);
+        assert!(active(root, Some(&shipped)).is_none());
+
+        for tag in ["v1.19.9", "v1.19.33", "v1.19.35"] {
+            add_version(root, tag);
+        }
+        // Neither an older download nor the same version replaces the bundled core.
+        assert!(active(root, Some(&shipped)).is_none());
+        assert_eq!(
+            installed_versions(root)
+                .iter()
+                .map(|item| (item.tag.as_str(), item.size))
+                .collect::<Vec<_>>(),
+            [("v1.19.35", 4), ("v1.19.33", 4), ("v1.19.9", 4)]
+        );
+        add_version(root, "v1.19.36");
+        assert_eq!(active(root, Some(&shipped)).unwrap().tag, "v1.19.36");
+        // A later client release can ship a newer core than the download.
+        assert!(active(root, Some(&bundled("v1.20.0"))).is_none());
+        // An unsupported download is never chosen automatically.
+        for tag in ["v1.19.36", "v1.19.35", "v1.19.33"] {
+            remove_version(root, tag).unwrap();
+        }
+        assert!(active(root, None).is_none());
+        assert!(remove_version(root, "v1.19.36").is_err());
+    }
+
+    #[test]
+    fn pinned_versions_persist_and_a_missing_one_falls_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let shipped = bundled("v1.19.35");
+        add_version(root, "v1.19.33");
+        add_version(root, "v1.19.36");
+        save_selection(root, &Selection::parse("1.19.33").unwrap()).unwrap();
+        let status = MihomoStatus::read(root, Some(&shipped));
+        assert_eq!(status.current_version(), Some("v1.19.33"));
+        assert_eq!(
+            status.display_status(Language::SimplifiedChinese),
+            "v1.19.33 · 指定版本"
+        );
+        save_selection(root, &Selection::Bundled).unwrap();
+        let status = MihomoStatus::read(root, Some(&shipped));
+        assert_eq!(status.current_version(), Some("v1.19.35"));
+        assert_eq!(
+            status.display_status(Language::English),
+            "v1.19.35 · bundled"
+        );
+        save_selection(root, &Selection::parse("v1.19.34").unwrap()).unwrap();
+        assert_eq!(active(root, Some(&shipped)).unwrap().tag, "v1.19.36");
+        fs::write(core_dir(root).join(SELECTION_FILE), b"{broken").unwrap();
+        assert_eq!(selection(root), Selection::Auto);
+    }
+
+    #[test]
+    fn version_names_cannot_leave_the_core_directory() {
+        for value in [
+            "../../x",
+            "v1.19.36/..",
+            "v1.19.36-alpha",
+            "v1.19.36+1",
+            "",
+            "latest",
+        ] {
+            assert!(canonical_tag(value).is_none(), "{value}");
+            assert!(Selection::parse(value).is_err(), "{value}");
+        }
+        assert_eq!(canonical_tag(" 1.19.36 ").as_deref(), Some("v1.19.36"));
+        assert!(supported("v1.19.31") && supported("v1.20.0") && !supported("v1.19.30"));
+    }
+
+    #[test]
+    fn a_single_updated_core_moves_into_its_version_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        migrate_single_core(root).unwrap();
+        let cores = core_dir(root);
+        fs::create_dir_all(&cores).unwrap();
+        fs::write(cores.join(binary_name()), b"old core").unwrap();
+        fs::write(cores.join(CORE_MANIFEST_FILE), b"{}").unwrap();
+        // Records written before the size field must stay readable.
+        let mut saved = serde_json::to_value(record("v1.19.36")).unwrap();
+        saved.as_object_mut().unwrap().remove("size");
+        fs::write(cores.join(MANIFEST_FILE), saved.to_string()).unwrap();
+        migrate_single_core(root).unwrap();
+        assert_eq!(active(root, Some(&bundled("v1.19.35"))).unwrap().size, 8);
+        assert_eq!(fs::read_dir(&cores).unwrap().count(), 1);
+
+        // An interruption after moving the binary resumes with the manifest.
+        fs::rename(
+            version_dir(root, "v1.19.36").join(MANIFEST_FILE),
+            cores.join(MANIFEST_FILE),
+        )
+        .unwrap();
+        assert!(installed_versions(root).is_empty());
+        migrate_single_core(root).unwrap();
+        assert_eq!(installed_versions(root).len(), 1);
+    }
+
+    #[test]
+    fn release_list_keeps_only_usable_formal_versions() {
+        let release = |tag: &str, prerelease: bool, digest: bool| GithubRelease {
+            tag_name: tag.into(),
+            draft: false,
+            prerelease,
+            published_at: Some("2026-12-24T00:00:00Z".into()),
+            assets: vec![GithubAsset {
+                name: format!("mihomo-linux-arm64-{tag}.gz"),
+                browser_download_url: "https://example.com/core".into(),
+                size: 10,
+                digest: digest.then(|| format!("sha256:{}", "b".repeat(64))),
+            }],
         };
-        assert_eq!(status.current_version(), Some("v1.19.36"));
-        assert!(
-            status
-                .display_status(Language::SimplifiedChinese)
-                .contains("已更新至 v1.19.36（内置 v1.19.35）")
-        );
-        assert!(
-            status
-                .display_status(Language::English)
-                .contains("Updated v1.19.36 (bundled v1.19.35)")
-        );
+        let releases = [
+            release("Prerelease-Alpha", true, true),
+            release("v1.19.31", false, true),
+            release("v1.19.36", false, true),
+            release("v1.19.35", false, false),
+            release("v1.19.30", false, true),
+        ];
+        let tags = |arch| {
+            usable_releases(&releases, "linux", arch)
+                .into_iter()
+                .map(|item| item.tag)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(tags("arm64"), ["v1.19.36", "v1.19.31"]);
+        assert!(tags("amd64").is_empty());
     }
 
     #[tokio::test]
-    async fn downloads_verifies_installs_and_resets_mihomo_core() {
+    async fn downloads_verifies_adds_and_removes_a_version() {
         let payload = fake_elf("arm64");
         let gz = build_gz(&payload);
         let gz_sha = crate::file_hash::hex(Sha256::digest(&gz));
@@ -1147,7 +1429,7 @@ mod tests {
         let gz_clone = gz.clone();
         let gz_sha_clone = gz_sha.clone();
         let server = tokio::spawn(async move {
-            for _ in 0..4 {
+            for _ in 0..5 {
                 let Ok((mut stream, _)) = listener.accept().await else {
                     break;
                 };
@@ -1189,49 +1471,59 @@ mod tests {
             label: "直连",
             proxy: None,
         }];
-        let bundled = BundledMihomo {
-            version: "v1.19.35".into(),
-            exe_sha256: "0".repeat(64),
-        };
+        let shipped = bundled("v1.19.35");
         let endpoint = format!("http://{addr}/latest");
-        let outcome = install_latest_from(
-            root.path(),
-            Some(&bundled),
-            &routes,
-            &endpoint,
-            "linux",
-            "arm64",
-        )
-        .await
-        .unwrap();
-        let UpdateOutcome::Installed {
-            installed: record,
-            previous_version,
-        } = outcome
-        else {
-            panic!("expected Installed outcome");
+        let check = || {
+            check_update_from(
+                root.path(),
+                Some(&shipped),
+                &routes,
+                &endpoint,
+                "linux",
+                "arm64",
+            )
         };
-        assert_eq!(record.tag, "v1.19.36");
-        assert_eq!(record.sha256, exe_sha);
-        assert_eq!(previous_version.as_deref(), Some("v1.19.35"));
-        assert_eq!(fs::read(binary_path(root.path())).unwrap(), payload);
+        let stage = || {
+            stage_latest_from(
+                root.path(),
+                Some(&shipped),
+                &routes,
+                &endpoint,
+                "linux",
+                "arm64",
+            )
+        };
+        assert!(matches!(
+            check().await.unwrap(),
+            CheckOutcome::Available { current, latest }
+                if current == "v1.19.35" && latest.tag == "v1.19.36"
+        ));
+        let StageOutcome::Staged(staged) = stage().await.unwrap() else {
+            panic!("expected a staged core");
+        };
+        // Downloading alone changes nothing that is listed or run.
+        assert!(installed_versions(root.path()).is_empty());
+        let installed = staged.commit(root.path()).unwrap();
+        assert_eq!(installed.tag, "v1.19.36");
+        assert_eq!(installed.sha256, exe_sha);
+        assert_eq!(
+            fs::read(binary_path(root.path(), "v1.19.36")).unwrap(),
+            payload
+        );
+        assert_eq!(active(root.path(), Some(&shipped)).unwrap().tag, "v1.19.36");
 
-        // Second check returns UpToDate without re-downloading.
-        let second = install_latest_from(
-            root.path(),
-            Some(&bundled),
-            &routes,
-            &endpoint,
-            "linux",
-            "arm64",
-        )
-        .await
-        .unwrap();
-        assert!(matches!(second, UpdateOutcome::UpToDate(_)));
-
-        // Reset removes installed files cleanly.
-        assert!(remove_installed(root.path()).unwrap());
-        assert!(installed(root.path()).is_none());
+        // Pinning the bundled core does not offer the same download again.
+        save_selection(root.path(), &Selection::Bundled).unwrap();
+        assert!(matches!(
+            check().await.unwrap(),
+            CheckOutcome::UpToDate { current } if current == "v1.19.36"
+        ));
+        assert!(matches!(
+            stage().await.unwrap(),
+            StageOutcome::UpToDate(item) if item.tag == "v1.19.36"
+        ));
+        remove_version(root.path(), "v1.19.36").unwrap();
+        assert!(installed_versions(root.path()).is_empty());
         server.abort();
     }
 }

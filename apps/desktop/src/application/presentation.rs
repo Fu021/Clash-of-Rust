@@ -473,45 +473,62 @@ impl App {
             set_hardware_acceleration,
             self.settings.hardware_acceleration
         );
-        set!(
-            get_mihomo_installed,
-            set_mihomo_installed,
-            self.mihomo_status.installed_version.is_some()
-        );
-        set!(
-            get_mihomo_checking,
-            set_mihomo_checking,
-            self.mihomo_checking
-        );
+        let cores = &self.cores;
+        set!(get_mihomo_checking, set_mihomo_checking, cores.checking);
         set!(
             get_mihomo_updating,
             set_mihomo_updating,
-            self.mihomo_updating
+            cores.operation.is_some()
+        );
+        text!(get_mihomo_banner, set_mihomo_banner, cores.banner(language));
+        text!(
+            get_mihomo_status,
+            set_mihomo_status,
+            cores.status_text(language)
         );
         set!(
-            get_mihomo_update_available,
-            set_mihomo_update_available,
-            self.mihomo_available.is_some()
+            get_core_manager,
+            set_core_manager,
+            cores.view != cores::View::Closed
         );
-        let mihomo_banner = if self.mihomo_updating {
-            match self.mihomo_available.as_ref() {
-                Some((_, latest)) => messages::mihomo_updating_version(language, &latest.tag),
-                None => messages::mihomo_updating(language).to_owned(),
-            }
-        } else if let Some((current, latest)) = self.mihomo_available.as_ref() {
-            messages::mihomo_update_available(language, current, &latest.tag)
-        } else {
-            String::new()
-        };
-        text!(get_mihomo_banner, set_mihomo_banner, mihomo_banner);
-        let mihomo_status = if self.mihomo_checking {
-            messages::mihomo_checking(language).to_owned()
-        } else if self.mihomo_updating {
-            messages::mihomo_updating(language).to_owned()
-        } else {
-            self.mihomo_status.display_status(language)
-        };
-        text!(get_mihomo_status, set_mihomo_status, mihomo_status);
+        set!(
+            get_core_adding,
+            set_core_adding,
+            cores.view == cores::View::Adding
+        );
+        set!(
+            get_core_auto,
+            set_core_auto,
+            cores.status.selection == clash_client_core::mihomo_core::Selection::Auto
+        );
+        if cores.view != cores::View::Closed {
+            let lagging = cores.lagging(&self.snapshot, self.settings.proxy_mode == ProxyMode::Tun);
+            let lagging = lagging.as_deref();
+            text!(get_core_note, set_core_note, cores.note(lagging, language));
+            set!(
+                get_core_versions,
+                set_core_versions,
+                model(
+                    data.get_core_versions(),
+                    cores.version_items(lagging, language)
+                )
+            );
+            set!(
+                get_core_releases,
+                set_core_releases,
+                model(data.get_core_releases(), cores.release_items(language))
+            );
+            set!(
+                get_core_releases_loading,
+                set_core_releases_loading,
+                cores.loading
+            );
+            text!(
+                get_core_releases_error,
+                set_core_releases_error,
+                clash_client_core::error_message::localize(&cores.error, language)
+            );
+        }
         let oxidepath_preview = clash_client_core::config::oxidepath_preview_enabled(
             &self.settings,
             self.installation_root.as_deref(),

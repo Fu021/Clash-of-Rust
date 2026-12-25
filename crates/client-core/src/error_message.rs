@@ -210,6 +210,19 @@ fn legacy_message(message: &str, language: Language) -> Option<&'static str> {
         "已取消内核同步管理员授权，原 TUN 内核保持不变" => {
             "Administrator authorization was cancelled; the existing TUN core was kept"
         }
+        "内核程序没有响应" => "The core program did not respond",
+        "内核程序无法运行" => "The core program could not run",
+        "内核程序无法运行或版本不符" => {
+            "The core program could not run or reports another version"
+        }
+        "内核版本号无效" => "Invalid core version",
+        "暂未找到适用于当前平台的 Mihomo 版本" => {
+            "No Mihomo version is available for this platform"
+        }
+        "无法创建 Mihomo 内核目录" => "Could not create the Mihomo core folder",
+        "无法安装新版 Mihomo 内核" => "Could not install the new Mihomo core",
+        "无法保存 Mihomo 版本记录" => "Could not save the Mihomo version record",
+        "无法保存内核版本选择" => "Could not save the core version choice",
         "全局覆写 YAML 格式错误" => "Invalid global override YAML",
         "覆写草稿不是普通文件" => "The override draft is not a regular file",
         "全局覆写不能超过 128 KiB" | "全局覆写不能超过 131072 字节" => {
@@ -773,6 +786,46 @@ fn localize_linux_install_error(message: &str, language: Language) -> Option<Str
     None
 }
 
+/// Core version errors name the versions involved before their cause.
+fn localize_core_version_error(message: &str, language: Language) -> Option<String> {
+    let (summary, cause) = match message.split_once(": ") {
+        Some((summary, cause)) => (summary, Some(cause)),
+        None => (message, None),
+    };
+    let translated = if let Some(rest) = summary.strip_prefix("已下载 Mihomo ") {
+        let (tag, current) = rest.split_once("，但未切换；当前固定使用 ")?;
+        format!("Downloaded Mihomo {tag} but did not switch; staying on {current}")
+    } else if let Some(tag) = summary.strip_prefix("未下载 Mihomo ") {
+        format!("Mihomo {tag} is not downloaded")
+    } else if let Some(tag) = summary.strip_prefix("无法删除 Mihomo ") {
+        format!("Could not delete Mihomo {tag}")
+    } else {
+        let (tag, detail) = summary.strip_prefix("Mihomo ")?.split_once(' ')?;
+        if let Some(previous) = detail.strip_prefix("无法使用，已保留 ") {
+            format!("Mihomo {tag} is unusable; kept {previous}")
+        } else if let Some(previous) = detail.strip_prefix("启动失败，已恢复 ") {
+            format!("Mihomo {tag} failed to start; restored {previous}")
+        } else if let Some(rest) = detail.strip_prefix("启动失败，恢复 ") {
+            let (previous, reason) = rest.split_once(" 也失败：")?;
+            format!(
+                "Mihomo {tag} failed to start and {previous} could not be restored ({})",
+                localize(reason, language)
+            )
+        } else if detail == "正在使用，请先切换到其他版本" {
+            format!("Mihomo {tag} is in use; switch to another version first")
+        } else {
+            let minimum = detail
+                .strip_prefix("与当前软件不兼容，请选择 ")?
+                .strip_suffix(" 或更新的版本")?;
+            format!("Mihomo {tag} is incompatible with this app; choose {minimum} or newer")
+        }
+    };
+    Some(match cause {
+        Some(cause) => format!("{translated}: {}", localize(cause, language)),
+        None => translated,
+    })
+}
+
 pub fn localize(message: &str, language: Language) -> Cow<'_, str> {
     if language == Language::SimplifiedChinese {
         return Cow::Borrowed(message);
@@ -789,6 +842,9 @@ pub fn localize(message: &str, language: Language) -> Cow<'_, str> {
         return Cow::Borrowed(translated);
     }
     if let Some(translated) = localize_request_target_error(message, language) {
+        return translated.into();
+    }
+    if let Some(translated) = localize_core_version_error(message, language) {
         return translated.into();
     }
     if let Some(translated) = localize_linux_install_error(message, language) {

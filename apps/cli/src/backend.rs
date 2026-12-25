@@ -34,6 +34,12 @@ pub fn data_root(args: &Args) -> Result<PathBuf> {
         None => Store::default_root(),
     }
 }
+pub fn resources(args: &Args) -> Result<PathBuf> {
+    match args.get("resources") {
+        Some(path) => absolute(path),
+        None => clash_client_runtime::assets::discover(),
+    }
+}
 pub fn absolute(path: &str) -> Result<PathBuf> {
     let path = PathBuf::from(path);
     Ok(if path.is_absolute() {
@@ -244,12 +250,20 @@ fn start_requires_authorization(
 pub async fn authorize_tun(args: &Args) -> Result<()> {
     #[cfg(target_os = "linux")]
     {
-        let resources = match args.get("resources") {
-            Some(path) => absolute(path)?,
-            None => clash_client_runtime::assets::discover()?,
-        };
+        use std::io::IsTerminal;
+        let resources = resources(args)?;
         let core = clash_client_runtime::assets::core_path(&resources)?;
+        // Only a direct request for TUN replaces an outdated administrator-owned
+        // core. Restoring TUN keeps the approved one instead of prompting again.
+        let choice = (matches!(args.path.as_str(), "proxy" | "claude protect")
+            && std::io::stdin().is_terminal())
+        .then(|| data_root(args))
+        .transpose()?
+        .map(|root| clash_client_runtime::engine::cores::CoreChoice::read(&root, &resources));
         tokio::task::spawn_blocking(move || {
+            if let Some(choice) = choice.filter(|choice| choice.needs_authorization()) {
+                choice.authorize(true)?;
+            }
             clash_client_runtime::platform::authorize_tun_terminal(&core)
         })
         .await??;

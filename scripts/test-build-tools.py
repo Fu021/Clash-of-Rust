@@ -139,6 +139,67 @@ class TunDnsFixtureTests(unittest.TestCase):
                              ['unshare', '--net', '--pid', '--mount-proc', '--kill-child', '--'])
             self.assertEqual(command[-len(flags):] if flags else [], flags)
 
+    def test_downloaded_core_repeats_the_traffic_budget_and_is_always_reset(self):
+        import pwd
+        with patch.object(sys, 'argv', ['test-linux-tun.py', '--test-binary', sys.executable,
+                                        '--uid', '1000', '--downloaded-core', '/fixture/v1.2.3']), \
+                patch.object(pwd, 'getpwuid', return_value=SimpleNamespace(pw_uid=1000)), \
+                patch.object(linux_tun_test, 'os', MagicMock(geteuid=lambda: 0)), \
+                patch.object(linux_tun_test, 'run') as execute:
+            linux_tun_test.main()
+        self.assertEqual(execute.call_args.kwargs['timeout'], 280 + 2 * 240)
+        self.assertIn(Path('/fixture/v1.2.3'), execute.call_args.args[0])
+
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)/'v1.2.3'
+            directory.mkdir()
+            (directory/'mihomo').write_bytes(b'core')
+            (directory/'manifest.json').write_text(json.dumps({'tag': 'v1.2.3', 'sha256': 'a'*64}))
+            commands = []
+            exists = iter((False, True))
+            with patch.object(linux_tun_test, 'run', side_effect=lambda command: commands.append(command)), \
+                    patch.object(Path, 'exists', lambda path: next(exists)), \
+                    patch.object(Path, 'stat', lambda path: SimpleNamespace(st_uid=0, st_mode=0o100755)):
+                with self.assertRaisesRegex(RuntimeError, 'original failure'):
+                    linux_tun_test.downloaded_core_checks(
+                        directory, MagicMock(side_effect=RuntimeError('original failure')))
+        self.assertEqual([command[1] for command in commands],
+                         ['--sync-mihomo-core', '--reset-mihomo-core'])
+        self.assertEqual(commands[0][2:], [directory/'mihomo', 'a'*64, 'v1.2.3'])
+
+    def test_downloaded_core_differs_from_the_bundled_one_on_every_platform(self):
+        import downloaded_core
+        bundled = build_inputs.approved()['upstream']['mihomo']['tag_name']
+        self.assertNotEqual(downloaded_core.VERSION, bundled,
+                            'Pin another official release so the native checks cover a different core')
+        self.assertEqual(set(downloaded_core.ARCHIVES), {
+            (system, arch) for system in ('linux', 'macos', 'windows') for arch in ('x64', 'arm64')})
+        for (system, arch), (name, digest) in downloaded_core.ARCHIVES.items():
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+            self.assertIn({'macos': 'darwin'}.get(system, system), name)
+            self.assertIn({'x64': 'amd64-compatible'}.get(arch, arch), name)
+            self.assertTrue(name.endswith('.zip' if system == 'windows' else '.gz'))
+            self.assertIn(downloaded_core.VERSION, name)
+
+    def test_downloaded_core_fixture_matches_the_application_layout_and_is_removed(self):
+        import gzip
+        import downloaded_core
+        with tempfile.TemporaryDirectory() as root:
+            def fetch(url, destination, digest):
+                destination.parent.mkdir(parents=True)
+                destination.write_bytes(gzip.compress(b'core'))
+            with patch.object(downloaded_core, 'ROOT', Path(root)), \
+                    patch.object(downloaded_core, 'host_system', return_value='linux'), \
+                    patch.object(downloaded_core, 'host_arch', return_value='x64'), \
+                    patch.object(downloaded_core, 'download', side_effect=fetch), \
+                    downloaded_core.fixture() as directory:
+                core, digest, version = downloaded_core.identity(directory)
+                self.assertEqual((core.name, version), ('mihomo', directory.name))
+                self.assertEqual(digest, hashlib.sha256(b'core').hexdigest())
+                self.assertTrue(core.stat().st_mode & 0o111)
+            self.assertFalse(directory.parent.exists())
+            self.assertEqual(list((Path(root)/'bin').iterdir()), [])
+
     def test_fixture_uses_the_guest_system_ca_bundle(self):
         debian = '/etc/ssl/certs/ca-certificates.crt'
         fedora = '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem'
@@ -3063,11 +3124,13 @@ class BuildTests(unittest.TestCase):
                     patch.object(proxy_modes, 'host_system', return_value='linux'), \
                     patch.object(proxy_modes.Path, 'resolve', autospec=True,
                                  side_effect=lambda path, **kwargs: path), \
+                    patch('downloaded_core.fixture', return_value=nullcontext(Path('/core/v1'))), \
                     patch.object(proxy_modes, 'run') as invoke:
                 proxy_modes.check(Path('/test/core_integration'), Path('/opt/clash-of-rust'))
             command = invoke.call_args.args[0]
             self.assertEqual('--with-user-tests' in command, selected)
             self.assertEqual('--tcg' in command, acceleration == 'tcg')
+            self.assertEqual('--downloaded-core' in command, acceleration != 'tcg')
 
     def test_proxy_benchmark_selection_survives_the_linux_build_container(self):
         for selected in ('false', 'true'):
@@ -3107,6 +3170,7 @@ class BuildTests(unittest.TestCase):
                 patch.object(module, 'host_system', return_value='linux'), \
                 patch.object(module.Path, 'resolve', autospec=True,
                              side_effect=lambda path, **kwargs: path), \
+                patch('downloaded_core.fixture', return_value=nullcontext(Path('/core/v1'))), \
                 patch.object(module, 'run') as invoke:
             module.check(Path('/test/core_integration'), Path('/opt/clash-of-rust'))
         self.assertIn('--proxy-benchmark', invoke.call_args.args[0])

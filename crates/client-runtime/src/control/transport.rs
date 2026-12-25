@@ -348,6 +348,9 @@ pub async fn serve(engine: &Arc<Mutex<Engine>>, owner: Owner) -> Result<()> {
                 let (result, disconnected) = if matches!(
                     &operation,
                     Command::GeoUpdate
+                        | Command::MihomoReleases
+                        | Command::MihomoUpdate
+                        | Command::MihomoInstall { .. }
                         | Command::UpdateInstall
                         | Command::UpdatePrepareTerminal
                         | Command::UpdateSelected { .. }

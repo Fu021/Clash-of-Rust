@@ -1,0 +1,146 @@
+import { Motion, PageSurface, BusySpinner } from "../components/motion.slint";
+import { Theme } from "../theme/palette.slint";
+import { UiData, UiActions, Intent } from "../state.slint";
+import { ControlAccess } from "../components/control-access.slint";
+import { GeometryTarget } from "../components/geometry.slint";
+import { InlineWarning } from "../components/warning.slint";
+import { DiagnosticActions } from "../components/notice.slint";
+import { RadioMark } from "../components/radio-mark.slint";
+import { PageScroll, ListPanel, FormRow, ActionButton, Divider, Badge, Label, Caption, Paragraph } from "../components/controls.slint";
+
+component CoreRow inherits Rectangle {
+    in property <string> id;
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> checked;
+    in property <bool> active;
+    in property <bool> enabled;
+    property <bool> interactive: root.enabled && !root.checked && !ControlAccess.modal-blocked() && !ControlAccess.notice-blocked();
+    property <bool> keyboard-focus;
+    function choose() { if root.interactive { UiActions.dispatch(Intent.select-core, root.id, ""); } }
+    vertical-stretch: 0;
+    height: max(55px, content.preferred-height);
+    accessible-role: radio-button;
+    accessible-label: root.title;
+    accessible-description: root.hint;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.choose(); }
+    GeometryTarget { key: "core:" + root.id; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
+    Rectangle {
+        x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px; border-radius: 8px;
+        background: area.has-hover && root.interactive ? Theme.inset : transparent;
+        border-width: 1px;
+        border-color: root.keyboard-focus && keys.has-focus ? Theme.accent : transparent;
+        animate background { duration: Motion.fast; enabled: Motion.active; }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-gained(reason) => { root.keyboard-focus = reason == FocusReason.tab-navigation; }
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.choose(); return accept; }
+            return reject;
+        }
+    }
+    area := TouchArea {
+        enabled: root.interactive;
+        mouse-cursor: root.interactive ? pointer : default;
+        clicked => { root.choose(); }
+    }
+    content := HorizontalLayout {
+        padding-left: Theme.card-padding; padding-right: Theme.card-padding;
+        padding-top: 13px; padding-bottom: 13px;
+        spacing: Theme.card-padding; cross-axis-alignment: center;
+        RadioMark { checked: root.checked; }
+        VerticalLayout {
+            horizontal-stretch: 1; spacing: 3px; alignment: center;
+            Label { text: root.title; font-weight: 500; }
+            Paragraph { text: root.hint; color: Theme.secondary; font-size: Theme.detail-size; }
+        }
+        HorizontalLayout {
+            spacing: Theme.content-gap; alignment: end;
+            cross-axis-alignment: center; horizontal-stretch: 0;
+            if root.active: Badge { text: @tr("使用中"); tone: 1; }
+            @children
+        }
+    }
+}
+
+component InstalledCores inherits VerticalLayout {
+    in property <bool> editable;
+    alignment: start; spacing: Theme.page-gap;
+    if UiData.core-note != "": InlineWarning { text: UiData.core-note; }
+    ListPanel {
+        CoreRow {
+            id: "auto"; title: @tr("自动使用最新"); checked: UiData.core-auto; enabled: root.editable;
+            hint: @tr("在内置和已下载的版本中使用最新的一个");
+        }
+        for item in UiData.core-versions: VerticalLayout {
+            Divider { }
+            CoreRow {
+                id: item.id; title: item.title; hint: item.detail;
+                checked: item.selected; active: item.active; enabled: root.editable && item.usable;
+                if item.removable: ActionButton {
+                    text: @tr("删除"); geometry-key: "core-remove:" + item.id;
+                    compact: true; quiet: true; danger: true;
+                    enabled: root.editable && !item.locked;
+                    clicked => { UiActions.dispatch(Intent.remove-core, item.id, ""); }
+                }
+            }
+        }
+    }
+    Caption {
+        text: @tr("内置版本随软件更新，不能删除。正在使用的版本需先切换再删除。");
+        color: Theme.secondary; wrap: word-wrap;
+    }
+}
+
+component AvailableCores inherits VerticalLayout {
+    in property <bool> editable;
+    alignment: start; spacing: Theme.page-gap;
+    if UiData.core-releases-loading: HorizontalLayout {
+        alignment: start; spacing: Theme.content-gap; cross-axis-alignment: center;
+        BusySpinner { size: 16px * Theme.text-scale; fill: Theme.accent; }
+        Label { text: @tr("正在获取版本列表…"); color: Theme.secondary; }
+    }
+    if UiData.core-releases-error != "": InlineWarning { text: UiData.core-releases-error; }
+    if UiData.core-releases-error != "": HorizontalLayout {
+        alignment: start; spacing: Theme.content-gap;
+        ActionButton {
+            text: @tr("重试"); compact: true; geometry-key: "core-releases-retry"; enabled: root.editable;
+            clicked => { UiActions.dispatch(Intent.add-core, "true", ""); }
+        }
+        DiagnosticActions { context: UiData.core-releases-error; }
+    }
+    if UiData.core-releases.length > 0: ListPanel {
+        for item[index] in UiData.core-releases: VerticalLayout {
+            if index > 0: Divider { }
+            FormRow {
+                title: item.title; hint: item.detail;
+                if item.status != "": Badge { text: item.status; tone: 4; }
+                if item.status == "": ActionButton {
+                    text: @tr("下载"); compact: true; geometry-key: "core-install:" + item.id;
+                    spinner: item.downloading; enabled: root.editable;
+                    clicked => { UiActions.dispatch(Intent.install-core, item.id, ""); }
+                }
+            }
+        }
+    }
+    if UiData.core-releases.length > 0: Caption {
+        text: @tr("从 Mihomo 官方发布下载并校验，每个版本约占 60 MB。更早的版本与当前软件不兼容，不列出。");
+        color: Theme.secondary; wrap: word-wrap;
+    }
+}
+
+export component CoreManagerPage inherits PageSurface {
+    motion-enabled: Motion.layout-active;
+    property <bool> editable: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.mihomo-updating && !UiData.update-busy && !UiData.protected && !UiData.protection-pending;
+    PageScroll {
+        VerticalLayout {
+            alignment: start;
+            padding-right: Theme.content-gap; padding-bottom: Theme.card-padding;
+            if !UiData.core-adding: InstalledCores { editable: root.editable; }
+            if UiData.core-adding: AvailableCores { editable: root.editable; }
+        }
+    }
+}

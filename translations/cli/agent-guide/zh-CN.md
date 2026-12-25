@@ -22,7 +22,7 @@ cor diagnose --offline --json
 - **订阅与规则**：用 `cor profile`、`cor rule`、`cor node` 管理订阅、节点与规则；重名时使用 ID。
 - **全局 YAML 覆写**：用 `cor config override show / check / apply / edit` 为各订阅共用规则集、`hosts`、`dns` 安全子项、自建节点与策略组、`proxy-providers`、`sniffer`、`tun.mtu`/`tun.stack` 及 TUN/VPN 排除网段（`check` 与 `apply` 支持 `-` 读取 stdin；Claude 保护开启时只读）。
 - **设置与故障恢复**：用 `cor config get / set` 读写设置（字段见 `cor help config set`，含 `hardware_acceleration`、`mihomo_update_interval_minutes`、`subscription_update_interval_minutes`、`update_check_interval_minutes`、`fake_ip_exclusions`、`appearance_style`、`theme_pack_disabled` 等）。若桌面开启硬件加速后出现渲染异常，可直接运行 `cor config set hardware_acceleration false` 或在 `cor ui` 关闭并回退软件渲染。
-- **代理模式、保护与更新**：切换 `system` / `tun` / `off` 前确认用户意图，系统授权弹窗由用户处理。遇到 Claude 保护锁定（`cor claude protect on|off`、`cor claude watch`）时把当前状态告知用户。应用与 Geo 更新使用 `cor update check|install|status|download` 与 `cor geo status|update`；桌面端也可在「设置 → 内核」检查与更新 Mihomo 内核。后台自启服务用 `cor service install|status|remove`。修改中途超时或取消后，先复核实际状态再重试。
+- **代理模式、保护与更新**：切换 `system` / `tun` / `off` 前确认用户意图，系统授权弹窗由用户处理。遇到 Claude 保护锁定（`cor claude protect on|off`、`cor claude watch`）时把当前状态告知用户。应用与 Geo 更新使用 `cor update check|install|status|download` 与 `cor geo status|update`；Mihomo 内核用 `cor core list|available|add|use|remove|update` 管理，切换会重启运行中的内核，桌面端在「设置 → 内核 → 管理」操作。后台自启服务用 `cor service install|status|remove`。修改中途超时或取消后，先复核实际状态再重试。
 - **自定义主题包**：桌面与 Android 支持导入 `.cor-theme` 主题包，可在「设置 → 外观 → 外观主题」导出格式说明给 Agent 制作合规主题。
 
 保留默认凭据脱敏。分享诊断或源码前检查网址、域名、IP 和本机标识；订阅链接及 `control.json` 应留在本机。

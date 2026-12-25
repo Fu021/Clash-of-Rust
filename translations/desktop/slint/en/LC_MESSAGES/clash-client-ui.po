@@ -16,9 +16,6 @@ msgstr "Mihomo core"
 msgid "立即更新"
 msgstr "Update now"
 
-msgid "恢复内置"
-msgstr "Restore bundled"
-
 msgid "Mihomo 自动检查更新"
 msgstr "Auto-check Mihomo updates"
 
@@ -1309,3 +1306,27 @@ msgstr "Download Oxidepath"
 
 msgid "Oxidepath 自动检查更新"
 msgstr "Auto-check Oxidepath updates"
+
+msgid "自动使用最新"
+msgstr "Use the newest automatically"
+
+msgid "在内置和已下载的版本中使用最新的一个"
+msgstr "Use the newest of the bundled and downloaded versions"
+
+msgid "内置版本随软件更新，不能删除。正在使用的版本需先切换再删除。"
+msgstr "The bundled version updates with the app and cannot be deleted. Switch away from the version in use before deleting it."
+
+msgid "正在获取版本列表…"
+msgstr "Loading versions…"
+
+msgid "从 Mihomo 官方发布下载并校验，每个版本约占 60 MB。更早的版本与当前软件不兼容，不列出。"
+msgstr "Versions are downloaded from the official Mihomo releases and verified. Each takes about 60 MB. Older versions are incompatible with this app and are not listed."
+
+msgid "添加版本"
+msgstr "Add version"
+
+msgid "添加内核版本"
+msgstr "Add core version"
+
+msgid "重试"
+msgstr "Retry"

@@ -1,6 +1,7 @@
 import { Theme } from "../theme/palette.slint";
 import { Motion } from "motion.slint";
 import { ActionButton, Label, SettingsSection } from "controls.slint";
+import { RadioMark } from "radio-mark.slint";
 import { ThemeHomePreview } from "theme-home-preview.slint";
 
 export global ThemeChoices {
@@ -33,21 +34,7 @@ component ThemeOption inherits ActionButton {
         HorizontalLayout {
             spacing: 6px; cross-axis-alignment: center; height: root.label-height;
             Label { text: root.text; color: root.text-color; wrap: root.index == 0 ? word-wrap : no-wrap; }
-            Rectangle {
-                width: 14px; height: 14px; border-radius: 7px;
-                border-width: 1px; border-color: root.selected ? Theme.accent : Theme.secondary;
-                animate border-color { duration: Motion.fast; enabled: Motion.active; }
-                Rectangle {
-                    property <length> dot-size: root.selected ? 8px : 0px;
-                    animate dot-size, opacity { duration: Motion.fast; easing: ease-out; enabled: Motion.active; }
-                    x: (parent.width - self.dot-size) / 2;
-                    y: (parent.height - self.dot-size) / 2;
-                    width: self.dot-size; height: self.dot-size;
-                    border-radius: self.dot-size / 2;
-                    opacity: root.selected ? 1 : 0;
-                    background: Theme.accent;
-                }
-            }
+            RadioMark { checked: root.selected; }
         }
     }
 }

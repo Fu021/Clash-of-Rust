@@ -1,6 +1,7 @@
 """Focused native system proxy/HTTP/TUN traffic checks on disposable Actions VMs."""
 import argparse
 import contextlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -22,6 +23,21 @@ def optional_proxy_benchmark():
         yield {}
 
 
+@contextlib.contextmanager
+def optional_downloaded_core():
+    """Repeat the checks with a core the application would have downloaded.
+
+    Fully emulated guests already need most of an hour for one pass, and the
+    core's origin does not depend on the distribution.
+    """
+    if os.environ.get('COR_LINUX_VM_ACCELERATION') == 'tcg':
+        yield None
+    else:
+        from downloaded_core import fixture
+        with fixture() as directory:
+            yield directory
+
+
 def check(binary, bundle, test_case='basic_system_proxy_and_tun'):
     from linux_guest_environment import is_disposable_test_environment
     if not is_disposable_test_environment():
@@ -32,6 +48,12 @@ def check(binary, bundle, test_case='basic_system_proxy_and_tun'):
     if system == 'macos' and bundle.suffix == '.app':
         resources = bundle/'Contents/Resources/resources'
         helper = bundle/'Contents/MacOS/clash-tun-launcher'
+    with optional_downloaded_core() as downloaded:
+        check_installed(binary, bundle, test_case, system, resources, helper, downloaded)
+
+
+def check_installed(binary, bundle, test_case, system, resources, helper, downloaded):
+    from downloaded_core import identity
     env = dict(os.environ, CLASH_PROXY_SMOKE='1', MIHOMO_TEST_RESOURCES=str(resources.resolve()))
     cli = (bundle/'Contents/MacOS/cor' if system == 'macos' and bundle.suffix == '.app'
            else bundle/('cor.exe' if system == 'windows' else 'cor'))
@@ -45,6 +67,8 @@ def check(binary, bundle, test_case='basic_system_proxy_and_tun'):
             user_tests += ['--tcg']
         if proxy_benchmark():
             user_tests += ['--proxy-benchmark']
+        if downloaded:
+            user_tests += ['--downloaded-core', downloaded]
         installed = Path('/opt/clash-of-rust')
         if bundle.resolve() != installed:
             # Install only the raw tested binaries/resources, never package in CI.
@@ -93,6 +117,14 @@ def check(binary, bundle, test_case='basic_system_proxy_and_tun'):
             with optional_proxy_benchmark() as benchmark_environment:
                 run(command, env=dict(env, **benchmark_environment),
                     timeout=360 if benchmark_environment else 240)
+            if downloaded:
+                # The same privileged copy the authorization prompt installs.
+                sync = ['/usr/bin/sudo', '-n', stage/'clash-tun-launcher',
+                        '--macos-sync-core', os.getuid()]
+                run([*sync, *identity(downloaded)])
+                run(command, env=dict(env, MIHOMO_TEST_DOWNLOADED_CORE=str(downloaded)), timeout=240)
+                bundled = json.loads((resources/'core.json').read_text())
+                run([*sync, resources/'mihomo', bundled['exe_sha256'], bundled['version']])
     elif system == 'windows':
         from ci_test_policy import extended_tests
         from windows_ci import allow_ordinary_user_directory, run_unelevated, wait_unelevated_ready
@@ -109,10 +141,14 @@ def check(binary, bundle, test_case='basic_system_proxy_and_tun'):
             with optional_proxy_benchmark() as benchmark_environment:
                 run_unelevated(command, dict(env, **benchmark_environment),
                                timeout=360 if benchmark_environment else 240)
+            if downloaded:
+                run([helper, '--windows-service-sync-core', *identity(downloaded)])
+                run_unelevated(command, dict(env, MIHOMO_TEST_DOWNLOADED_CORE=str(downloaded)))
+                run([helper, '--windows-service-reset-core'])
             if extended_tests():
                 run([helper, '--windows-service-stop'])
                 run_unelevated(command, env)
-                import json, socket, time
+                import socket, time
                 with tempfile.TemporaryDirectory(prefix='windows-service-crash-') as temporary:
                     allow_ordinary_user_directory(temporary)
                     ready = Path(temporary)/'ready.json'

@@ -1,6 +1,7 @@
 //! Application state and effects, independent of a GUI framework.
 mod commands;
 mod connection_lookup;
+mod cores;
 mod runtime;
 use commands::{Action, Reply, execute};
 mod bindings;
@@ -413,10 +414,19 @@ enum Message {
         bool,
         Result<clash_client_core::mihomo_core::CheckOutcome, String>,
     ),
-    UpdateMihomo,
-    MihomoUpdateFinished(Result<clash_client_core::mihomo_core::UpdateOutcome, String>),
-    ResetMihomo,
-    MihomoResetFinished(Result<(), String>),
+    CoreManager(bool),
+    AddCore(bool),
+    MihomoReleases(Result<Vec<clash_client_core::mihomo_core::MihomoRelease>, String>),
+    MihomoOperation(cores::Operation),
+    MihomoFinished(
+        Result<
+            (
+                Option<clash_client_core::mihomo_core::UpdateOutcome>,
+                clash_client_core::mihomo_core::MihomoStatus,
+            ),
+            String,
+        >,
+    ),
     CheckOxidepathUpdate,
     OxidepathCheckFinished(
         bool,
@@ -645,10 +655,7 @@ struct App {
     network_test_task: Option<desktop_runtime::task::Handle>,
     geo_status: String,
     geo_updating: bool,
-    mihomo_status: clash_client_core::mihomo_core::MihomoStatus,
-    mihomo_checking: bool,
-    mihomo_updating: bool,
-    mihomo_available: Option<(String, clash_client_core::mihomo_core::MihomoRelease)>,
+    cores: cores::State,
     oxidepath_checking: bool,
     oxidepath_updating: bool,
     oxidepath_available: Option<(
@@ -835,10 +842,10 @@ impl App {
             profiles,
             geo_status,
             geo_updating: false,
-            mihomo_status,
-            mihomo_checking: false,
-            mihomo_updating: false,
-            mihomo_available: None,
+            cores: cores::State {
+                status: mihomo_status,
+                ..Default::default()
+            },
             oxidepath_checking: false,
             oxidepath_updating: false,
             oxidepath_available: None,
@@ -953,113 +960,6 @@ impl App {
         let mihomo_task = self.auto_check_mihomo(now);
         let oxidepath_task = self.auto_check_oxidepath(now);
         Task::batch([app_task, mihomo_task, oxidepath_task])
-    }
-
-    fn auto_check_mihomo(&mut self, now: std::time::Instant) -> Task<Message> {
-        if !self
-            .mihomo_schedule
-            .due(self.settings.mihomo_update_interval_minutes, now)
-            || self.working
-            || !self.queued_actions.is_empty()
-        {
-            return Task::none();
-        }
-        self.start_mihomo_check(true)
-    }
-
-    fn start_mihomo_check(&mut self, scheduled: bool) -> Task<Message> {
-        if self.settings.claude_protection.is_some() || self.claude.protection_pending.is_some() {
-            return Task::none();
-        }
-        if self.mihomo_checking
-            || self.mihomo_updating
-            || self.busy
-            || self.exiting
-            || self.updates.install_pending
-            || self.updates.installing.is_some()
-        {
-            return Task::none();
-        }
-        let Some(engine) = self.engine.clone() else {
-            return Task::none();
-        };
-        self.mihomo_schedule.checked(std::time::Instant::now());
-        self.mihomo_checking = true;
-        Task::perform(
-            async move {
-                let result = Engine::check_mihomo_update_shared(&engine)
-                    .await
-                    .map_err(|error| format!("{error:#}"));
-                if let Err(error) = &result {
-                    engine.lock().await.record_failure(error);
-                }
-                result
-            },
-            move |result| Message::MihomoCheckFinished(scheduled, result),
-        )
-    }
-
-    fn start_mihomo_update(&mut self) -> Task<Message> {
-        if self.settings.claude_protection.is_some() || self.claude.protection_pending.is_some() {
-            return Task::none();
-        }
-        if self.mihomo_updating
-            || self.mihomo_checking
-            || self.busy
-            || self.exiting
-            || self.updates.install_pending
-            || self.updates.installing.is_some()
-        {
-            return Task::none();
-        }
-        let Some(engine) = self.engine.clone() else {
-            return Task::none();
-        };
-        self.mihomo_schedule.checked(std::time::Instant::now());
-        self.mihomo_updating = true;
-        Task::perform(
-            async move {
-                let result = Engine::update_mihomo_shared(&engine)
-                    .await
-                    .map_err(|error| format!("{error:#}"));
-                if let Err(error) = &result {
-                    engine.lock().await.record_failure(error);
-                }
-                result
-            },
-            Message::MihomoUpdateFinished,
-        )
-    }
-
-    fn start_mihomo_reset(&mut self) -> Task<Message> {
-        if self.settings.claude_protection.is_some() || self.claude.protection_pending.is_some() {
-            return Task::none();
-        }
-        if self.mihomo_updating
-            || self.mihomo_checking
-            || self.busy
-            || self.exiting
-            || self.updates.install_pending
-            || self.updates.installing.is_some()
-        {
-            return Task::none();
-        }
-        let Some(engine) = self.engine.clone() else {
-            return Task::none();
-        };
-        self.mihomo_updating = true;
-        Task::perform(
-            async move {
-                let result = Engine::reset_mihomo_shared(&engine)
-                    .await
-                    .map_err(|error| format!("{error:#}"));
-                if let Err(error) = &result {
-                    engine.lock().await.record_failure(error);
-                }
-                result
-            },
-            Message::MihomoResetFinished,
-        )
     }
 
     fn auto_check_oxidepath(&mut self, now: std::time::Instant) -> Task<Message> {
@@ -1650,7 +1550,7 @@ impl App {
                             }
                             self.profiles = engine.profiles.clone();
                             self.geo_status = engine.geo_manifest.display_status();
-                            self.mihomo_status = engine.mihomo_status();
+                            self.cores.status = engine.mihomo_status();
                             self.mixed_port = self.settings.mixed_port.to_string();
                             self.lan = lan::Draft::new(&self.settings);
                             self.interval_input = self.settings.delay_interval_minutes.to_string();
@@ -1890,6 +1790,7 @@ impl App {
                     self.rule_state.release_document();
                 }
                 self.lan.editor = false;
+                self.cores.view = cores::View::Closed;
                 self.fake_ip_editor = false;
                 self.fake_ip_input.clear();
                 self.fake_ip_error.clear();
@@ -2267,94 +2168,15 @@ impl App {
                 return self.start_mihomo_check(false);
             }
             Message::MihomoCheckFinished(scheduled, result) => {
-                self.mihomo_checking = false;
-                if self.exiting {
-                    return Task::none();
-                }
-                match result {
-                    Ok(clash_client_core::mihomo_core::CheckOutcome::UpToDate { current }) => {
-                        self.mihomo_available = None;
-                        if !scheduled {
-                            self.show_notice(
-                                messages::mihomo_up_to_date(self.presentation_language, &current),
-                                false,
-                            );
-                        }
-                    }
-                    Ok(clash_client_core::mihomo_core::CheckOutcome::Available {
-                        current,
-                        latest,
-                    }) => {
-                        self.mihomo_available = Some((current, latest));
-                    }
-                    Err(error) => {
-                        if !scheduled {
-                            self.show_notice(error, true);
-                        }
-                    }
-                }
+                self.finish_mihomo_check(scheduled, result);
             }
-            Message::UpdateMihomo => {
-                return self.start_mihomo_update();
+            Message::CoreManager(open) => return self.open_cores(open),
+            Message::AddCore(open) => return self.open_core_releases(open),
+            Message::MihomoReleases(result) => self.finish_core_releases(result),
+            Message::MihomoOperation(operation) => {
+                return self.start_core_operation(operation);
             }
-            Message::MihomoUpdateFinished(result) => {
-                self.mihomo_updating = false;
-                if self.exiting {
-                    return Task::none();
-                }
-                match result {
-                    Ok(clash_client_core::mihomo_core::UpdateOutcome::BundledUpToDate {
-                        version,
-                    }) => {
-                        self.mihomo_available = None;
-                        self.show_notice(
-                            messages::mihomo_up_to_date(self.presentation_language, &version),
-                            false,
-                        );
-                    }
-                    Ok(clash_client_core::mihomo_core::UpdateOutcome::UpToDate(installed)) => {
-                        self.mihomo_available = None;
-                        self.show_notice(
-                            messages::mihomo_up_to_date(self.presentation_language, &installed.tag),
-                            false,
-                        );
-                    }
-                    Ok(clash_client_core::mihomo_core::UpdateOutcome::Installed {
-                        installed,
-                        ..
-                    }) => {
-                        self.mihomo_available = None;
-                        self.show_notice(
-                            messages::mihomo_updated(self.presentation_language, &installed.tag),
-                            false,
-                        );
-                    }
-                    Err(error) => {
-                        self.show_notice(error, true);
-                    }
-                }
-                return self.dispatch(Action::Refresh);
-            }
-            Message::ResetMihomo => {
-                return self.start_mihomo_reset();
-            }
-            Message::MihomoResetFinished(result) => {
-                self.mihomo_updating = false;
-                if self.exiting {
-                    return Task::none();
-                }
-                match result {
-                    Ok(()) => {
-                        self.mihomo_available = None;
-                        self.show_notice(
-                            messages::mihomo_reset(self.presentation_language).into(),
-                            false,
-                        );
-                    }
-                    Err(error) => self.show_notice(error, true),
-                }
-                return self.dispatch(Action::Refresh);
-            }
+            Message::MihomoFinished(result) => return self.finish_core_operation(result),
             Message::CheckOxidepathUpdate => {
                 return self.start_oxidepath_check(false);
             }
@@ -3308,7 +3130,7 @@ impl App {
                     }
                 }
                 self.geo_status = reply.geo_status;
-                self.mihomo_status = reply.mihomo_status;
+                self.cores.status = reply.mihomo_status;
                 if self.snapshot.running && !reply.running {
                     self.cancel_delay_checks();
                     self.node_delays.clear();

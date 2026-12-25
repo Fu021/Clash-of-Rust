@@ -96,6 +96,8 @@ def select(paths, extended=False):
                     'apps/desktop/tests/support/protected_dns.rs',
                     'apps/desktop/tests/support/proxy_benchmark.rs',
                     'scripts/proxy_benchmark.py', 'crates/client-runtime/src/engine/mod.rs',
+                    'crates/client-runtime/src/engine/cores.rs', 'crates/client-core/src/mihomo_core.rs',
+                    'scripts/downloaded_core.py',
                     'crates/client-core/src/runtime/logging.rs')
         or path.startswith('crates/client-runtime/src/platform/network/')
         or path in ('crates/client-runtime/src/control/network.rs',

@@ -7,6 +7,7 @@ import { ThemeChoices } from "../components/theme-manager.slint";
 import { FakeIpPage } from "fake-ip.slint";
 import { LanguageOptions } from "../components/language-options.slint";
 import { LanSharingPage } from "lan-sharing.slint";
+import { CoreManagerPage } from "core-manager.slint";
 
 export component SettingsNavigation inherits Flickable {
     in property <int> active-section;
@@ -34,7 +35,7 @@ export component SettingsPage inherits PageSurface {
     in property <bool> theme-manager-open;
     callback open-theme-manager();
     in-out property <int> navigation-request: -1;
-    property <bool> subpage-open: root.theme-manager-open || UiData.fake-ip-editor || UiData.lan-editor;
+    property <bool> subpage-open: root.theme-manager-open || UiData.fake-ip-editor || UiData.lan-editor || UiData.core-manager;
     property <int> return-revision;
     changed subpage-open => {
         if !self.subpage-open { root.return-revision += 1; }
@@ -71,8 +72,9 @@ export component SettingsPage inherits PageSurface {
     property <bool> dns-locked: !UiData.working && !UiData.update-busy && !UiData.protected && !UiData.protection-pending;
     if UiData.fake-ip-editor: FakeIpPage { }
     if UiData.lan-editor: LanSharingPage { }
+    if UiData.core-manager: CoreManagerPage { }
     VerticalLayout {
-        visible: !UiData.fake-ip-editor && !UiData.lan-editor;
+        visible: !UiData.fake-ip-editor && !UiData.lan-editor && !UiData.core-manager;
         settings-scroll := PageScroll {
             horizontal-stretch: 1;
             content-y <=> UiData.scroll-settings;
@@ -160,29 +162,10 @@ export component SettingsPage inherits PageSurface {
                         FormRow {
                             title: @tr("Mihomo 内核");
                             hint: UiData.mihomo-status;
-                            if UiData.mihomo-installed: ActionButton {
-                                geometry-key: "reset-mihomo";
-                                text: @tr("恢复内置");
-                                compact: true;
-                                quiet: true;
-                                enabled: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.mihomo-updating && !UiData.protected && !UiData.protection-pending;
-                                clicked => { UiActions.dispatch(Intent.reset-mihomo, "", ""); }
-                            }
                             ActionButton {
-                                geometry-key: "check-mihomo-update";
-                                text: @tr("检查更新");
-                                compact: true;
-                                busy: UiData.mihomo-checking;
-                                enabled: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.mihomo-updating && !UiData.protected && !UiData.protection-pending;
-                                clicked => { UiActions.dispatch(Intent.check-mihomo-update, "", ""); }
-                            }
-                            if UiData.mihomo-update-available && !UiData.mihomo-updating: ActionButton {
-                                geometry-key: "update-mihomo";
-                                text: @tr("立即更新");
-                                compact: true;
-                                primary: true;
-                                enabled: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.protected && !UiData.protection-pending;
-                                clicked => { UiActions.dispatch(Intent.update-mihomo, "", ""); }
+                                geometry-key: "core-manager"; text: @tr("管理"); compact: true;
+                                enabled: UiData.ready && !UiData.working && !UiData.protected && !UiData.protection-pending;
+                                clicked => { UiActions.dispatch(Intent.core-manager, "true", ""); }
                             }
                         }
                         if UiData.oxidepath-preview: Divider { }

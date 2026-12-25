@@ -145,34 +145,40 @@ pub(super) async fn execute(
         Engine::update_geo_cancellable(shared, disconnected).await?;
         return Ok(Value::Null.into());
     }
-    if matches!(&operation, Command::MihomoCheck) {
-        let outcome = Engine::check_mihomo_update_cancellable(shared, disconnected).await?;
-        return json_payload(outcome);
-    }
-    if matches!(&operation, Command::MihomoUpdate) {
-        let outcome = Engine::update_mihomo_cancellable(shared, disconnected).await?;
-        return json_payload(match outcome {
-            clash_client_core::mihomo_core::UpdateOutcome::BundledUpToDate { version } => json!({
-                "status": "bundled-up-to-date",
-                "version": version,
-            }),
-            clash_client_core::mihomo_core::UpdateOutcome::UpToDate(installed) => json!({
-                "status": "up-to-date",
-                "installed": installed,
-            }),
-            clash_client_core::mihomo_core::UpdateOutcome::Installed {
-                installed,
-                previous_version,
-            } => json!({
-                "status": "installed",
-                "installed": installed,
-                "previous_version": previous_version,
-            }),
-        });
-    }
-    if matches!(&operation, Command::MihomoReset) {
-        Engine::reset_mihomo_cancellable(shared, disconnected).await?;
-        return Ok(Value::Null.into());
+    match &operation {
+        Command::MihomoCheck => {
+            return json_payload(
+                Engine::check_mihomo_update_cancellable(shared, disconnected).await?,
+            );
+        }
+        Command::MihomoReleases => {
+            return json_payload(Engine::mihomo_releases_cancellable(shared, disconnected).await?);
+        }
+        Command::MihomoUpdate => {
+            return json_payload(Engine::download_mihomo(shared, None, disconnected).await?);
+        }
+        Command::MihomoInstall { version } => {
+            return json_payload(
+                Engine::download_mihomo(shared, Some(version.clone()), disconnected).await?,
+            );
+        }
+        Command::MihomoReset => {
+            Engine::select_mihomo_shared(
+                shared,
+                clash_client_core::mihomo_core::Selection::Bundled,
+            )
+            .await?;
+            return Ok(Value::Null.into());
+        }
+        Command::MihomoSelect { version } => {
+            Engine::select_mihomo_shared(shared, version.clone()).await?;
+            return Ok(Value::Null.into());
+        }
+        Command::MihomoRemove { version } => {
+            Engine::remove_mihomo_shared(shared, version.clone()).await?;
+            return Ok(Value::Null.into());
+        }
+        _ => {}
     }
     if matches!(&operation, Command::OxidepathCheck) {
         let outcome = Engine::check_oxidepath_update_cancellable(shared, disconnected).await?;
@@ -273,6 +279,12 @@ pub(super) async fn execute(
     }
     match operation {
         Command::Meta => return json_payload(meta(&engine, owner)?),
+        Command::MihomoStatus => {
+            return json_payload(json!({
+                "status": engine.mihomo_status(),
+                "running": engine.running_version(),
+            }));
+        }
         Command::Snapshot { scope, header } => {
             if scope == Scope::Logs {
                 engine.retain_external_logs();
@@ -442,6 +454,10 @@ pub(super) async fn execute(
         Command::MihomoCheck
         | Command::MihomoUpdate
         | Command::MihomoReset
+        | Command::MihomoReleases
+        | Command::MihomoInstall { .. }
+        | Command::MihomoSelect { .. }
+        | Command::MihomoRemove { .. }
         | Command::OxidepathCheck
         | Command::OxidepathUpdate => {
             unreachable!("handled before locking the owner")

@@ -472,6 +472,117 @@ pub(super) fn connections(out: &mut dyn Write, value: &Value, language: Language
     Ok(())
 }
 
+fn core_source(row: &Value, language: Language) -> String {
+    match row["source"].as_str() {
+        Some("bundled") => messages::output_core_source_bundled(language).into(),
+        Some(_) => messages::output_core_source_downloaded(language).into(),
+        None => "—".into(),
+    }
+}
+
+fn core_date(row: &Value) -> String {
+    row["published_at"]
+        .as_str()
+        .and_then(|date| date.get(..10))
+        .map_or_else(|| "—".into(), clean)
+}
+
+pub(super) fn core_releases(out: &mut dyn Write, value: &Value, language: Language) -> Result<()> {
+    let table_rows: Vec<_> = rows(value)
+        .iter()
+        .map(|row| {
+            vec![
+                text_in(row, "version", language),
+                core_date(row),
+                text_in(row, "size", language),
+                core_source(row, language),
+            ]
+        })
+        .collect();
+    let headers = [
+        messages::output_core_version(language),
+        messages::output_core_released(language),
+        messages::output_core_download_size(language),
+        messages::output_core_local(language),
+    ];
+    table::write_in(out, &headers, &table_rows, table::width(), language)
+}
+
+/// Every change ends with the resulting versions, so the outcome is visible.
+pub(super) fn cores(
+    args: &Args,
+    out: &mut dyn Write,
+    value: &Value,
+    language: Language,
+) -> Result<()> {
+    let version = |key: &str| text_in(value, key, language);
+    if value["added"].is_string() {
+        let label = messages::output_core_source_downloaded(language);
+        field_in(out, label, &version("added"), language)?;
+    } else if value["checked"].is_string() {
+        let label = if args.path == "core update" {
+            messages::output_core_up_to_date(language)
+        } else {
+            messages::output_core_already_available(language)
+        };
+        field_in(out, label, &version("checked"), language)?;
+    } else if args.path == "core remove" {
+        let label = messages::output_core_deleted(language);
+        field_in(out, label, &clean(&args.positional[0]), language)?;
+    }
+    let selection = match value["selection"].as_str() {
+        Some("auto") => messages::output_core_automatic(language).into(),
+        Some("bundled") => messages::output_core_source_bundled(language).into(),
+        _ => version("selection"),
+    };
+    field_in(
+        out,
+        messages::output_core_selection(language),
+        &selection,
+        language,
+    )?;
+    field_in(
+        out,
+        messages::output_core_current(language),
+        &version("version"),
+        language,
+    )?;
+    if value["running"].is_string() && value["running"] != value["version"] {
+        field_in(
+            out,
+            messages::output_core_still_running(language),
+            &version("running"),
+            language,
+        )?;
+    }
+    let table_rows: Vec<_> = rows(&value["versions"])
+        .iter()
+        .map(|row| {
+            vec![
+                text_in(row, "version", language),
+                core_source(row, language),
+                row["size"]
+                    .as_u64()
+                    .map_or_else(|| "—".into(), |_| text_in(row, "size", language)),
+                core_date(row),
+                if row["active"] == true {
+                    messages::output_core_in_use(language).into()
+                } else {
+                    "—".into()
+                },
+            ]
+        })
+        .collect();
+    let headers = [
+        messages::output_core_version(language),
+        messages::output_core_source(language),
+        messages::output_core_size(language),
+        messages::output_core_released(language),
+        messages::output_core_status(language),
+    ];
+    table::write_in(out, &headers, &table_rows, table::width(), language)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

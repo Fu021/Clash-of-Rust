@@ -240,6 +240,9 @@ def review_operation(terminal, gallery, path):
             'rule move': {'POSITION': '1'},
             'rule enable': {'on|off': 'on'},
             'completion': {'SHELL': 'bash'},
+            'core add': {'VERSION': 'v1.19.36'},
+            'core use': {'VERSION|auto|bundled': 'v1.19.36'},
+            'core remove': {'VERSION': 'v1.19.36'},
         }.get(path, {})
         for _ in range(100):
             previous = selected(terminal)

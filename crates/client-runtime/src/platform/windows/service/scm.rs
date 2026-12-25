@@ -174,10 +174,16 @@ pub fn sync_core(source: &std::path::Path, expected_sha256: &str, version: &str)
         "待同步内核的版本号无效"
     );
     let root = security::installed_directory()?;
-    ensure!(
-        root.is_dir(),
-        "尚未安装 Windows 网络助手，请先开启 TUN 模式授权"
-    );
+    // Install or repair the helper in the same prompt when it is missing or
+    // belongs to another application version.
+    let helper = root.join("clash-tun-launcher.exe");
+    if !exists()
+        || !helper.is_file()
+        || crate::file_hash::hash_file(&helper)?.0
+            != crate::file_hash::hash_file(&std::env::current_exe()?)?.0
+    {
+        install()?;
+    }
     ensure!(
         std::os::windows::fs::MetadataExt::file_attributes(&std::fs::symlink_metadata(&root)?)
             & 0x400

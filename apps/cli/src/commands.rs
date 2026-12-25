@@ -1,3 +1,4 @@
+mod core;
 mod documents;
 pub(crate) mod inspection;
 mod maintenance;
@@ -169,6 +170,7 @@ pub async fn execute(args: &Args) -> Result<()> {
         {
             inspection::execute(args).await
         }
+        path if path.starts_with("core ") => core::execute(args).await,
         _ => maintenance::execute(args).await,
     }
 }

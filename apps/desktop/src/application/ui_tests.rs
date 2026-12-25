@@ -5390,7 +5390,12 @@ impl App {
         self.present(&projection, &mut projected);
         clash_desktop_ui::apply(&projection.snapshot(), data, models);
     }
-    fn ui_intent(&mut self, intent: clash_client_ui::Intent, a: &str, b: &str) -> Task<Message> {
+    pub(super) fn ui_intent(
+        &mut self,
+        intent: clash_client_ui::Intent,
+        a: &str,
+        b: &str,
+    ) -> Task<Message> {
         self.intent(clash_desktop_ui::intent(intent), a, b)
     }
 }
@@ -5507,7 +5512,7 @@ fn synchronized_reply(app: &App) -> Reply {
         notice: Ok(String::new()),
         running: app.snapshot.running,
         geo_status: app.geo_status.clone(),
-        mihomo_status: app.mihomo_status.clone(),
+        mihomo_status: app.cores.status.clone(),
         autostart: false,
         protection_changed: false,
         tray_nodes: None,

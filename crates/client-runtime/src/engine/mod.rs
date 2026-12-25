@@ -1,4 +1,5 @@
 mod control;
+pub mod cores;
 pub(crate) mod downloads;
 mod recovery;
 mod startup;
@@ -387,6 +388,12 @@ impl Engine {
                 );
             }
         }
+        if let Err(error) = clash_client_core::mihomo_core::migrate_single_core(&store.root) {
+            append(
+                &logs,
+                format!("[客户端] 无法整理原有的更新内核，继续使用内置内核：{error:#}"),
+            );
+        }
         let api = Api::new(&settings)?;
         Ok(Self {
             store,
@@ -449,44 +456,9 @@ impl Engine {
         crate::config::effective_core_engine(&self.settings, Some(&self.store.root))
     }
 
-    pub(crate) fn is_tun_active(&self) -> bool {
-        #[cfg(windows)]
-        if self.windows_tun {
-            return true;
-        }
-        #[cfg(target_os = "macos")]
-        if self.mac_tun.is_some() {
-            return true;
-        }
-        self.settings.proxy_mode == ProxyMode::Tun
-    }
-
-    pub fn mihomo_status(&self) -> clash_client_core::mihomo_core::MihomoStatus {
-        let bundled = clash_client_core::mihomo_core::read_bundled_info(&self.resources);
-        let installed = clash_client_core::mihomo_core::installed(&self.store.root);
-        clash_client_core::mihomo_core::MihomoStatus {
-            bundled_version: bundled.map(|item| item.version),
-            installed_version: installed.as_ref().map(|item| item.tag.clone()),
-            installed_sha256: installed.as_ref().map(|item| item.sha256.clone()),
-            installed_at: installed.map(|item| item.installed_at),
-        }
-    }
-
     fn core(&self) -> Result<PathBuf> {
-        self.core_for_launch(false)
-    }
-
-    fn core_for_launch(&self, privileged_tun: bool) -> Result<PathBuf> {
         match self.effective_core_engine() {
-            crate::config::CoreEngine::Mihomo => {
-                if !privileged_tun
-                    && let Some(updated) =
-                        clash_client_core::mihomo_core::installed_binary(&self.store.root)
-                {
-                    return Ok(updated);
-                }
-                assets::core_path(&self.resources)
-            }
+            crate::config::CoreEngine::Mihomo => self.core_choice().path(),
             crate::config::CoreEngine::Oxidepath => {
                 clash_client_core::oxidepath::installed_binary(&self.store.root)
                     .context("本地未安装 Oxidepath 内核，请先下载或在启动时自动获取")
@@ -535,22 +507,12 @@ impl Engine {
             return Ok(command);
         }
         #[cfg(target_os = "linux")]
-        let use_linux_launcher = engine_kind == crate::config::CoreEngine::Mihomo
-            && match clash_client_core::mihomo_core::installed(&self.store.root) {
-                None => true,
-                Some(item) => platform::privileged_mihomo_info()
-                    .is_some_and(|priv_info| priv_info.exe_sha256 == item.sha256),
-            };
-        #[cfg(not(target_os = "linux"))]
-        let use_linux_launcher = false;
-        let core = self.core_for_launch(use_linux_launcher)?;
-        #[cfg(target_os = "linux")]
-        let executable = if use_linux_launcher {
-            platform::core_launcher(&core)
-        } else {
-            core.as_path()
+        let core = match self.authorized_launcher(engine_kind)? {
+            Some(launcher) => launcher.to_owned(),
+            None => self.core()?,
         };
         #[cfg(not(target_os = "linux"))]
+        let core = self.core()?;
         let executable = &core;
         #[cfg(target_os = "macos")]
         let mut command = if engine_kind == crate::config::CoreEngine::Oxidepath {
@@ -582,14 +544,38 @@ impl Engine {
         command.creation_flags(0x08000000);
         Ok(command)
     }
-    fn validation_command(&self) -> Result<Command> {
-        // Configuration checks do not create TUN interfaces. Keep them away
-        // from privilege launchers on every platform, including root CLI use.
-        let mut command = Command::new(self.core()?);
-        command.kill_on_drop(true);
-        #[cfg(windows)]
-        command.creation_flags(0x08000000);
-        Ok(command)
+    /// The fixed launcher runs the administrator-owned core with network
+    /// permissions, so it is only used while that copy is the selected core.
+    #[cfg(target_os = "linux")]
+    fn authorized_launcher(
+        &self,
+        engine_kind: crate::config::CoreEngine,
+    ) -> Result<Option<&'static std::path::Path>> {
+        if engine_kind != crate::config::CoreEngine::Mihomo {
+            return Ok(None);
+        }
+        let Some(launcher) = platform::core_launcher(&assets::core_path(&self.resources)?) else {
+            return Ok(None);
+        };
+        let choice = self.core_choice();
+        if !choice.needs_authorization() {
+            return Ok(Some(launcher));
+        }
+        // An application upgrade can select a newer bundled core. Keep a saved
+        // TUN working on the authorized copy until the user turns it on again.
+        let keep_tun = (self.settings.proxy_mode == ProxyMode::Tun
+            || self.settings.claude_protection.is_some())
+            && platform::tun_service_installed();
+        if keep_tun {
+            append(
+                &self.logs,
+                format!(
+                    "[客户端] TUN 继续使用已授权的内核，重新开启 TUN 并授权后换用 {}",
+                    choice.version()
+                ),
+            );
+        }
+        Ok(keep_tun.then_some(launcher))
     }
     async fn validate(&self, payload: &str) -> Result<()> {
         self.validate_in(payload, &self.store.runtime()).await
@@ -606,6 +592,17 @@ impl Engine {
         directory: &std::path::Path,
         private: bool,
     ) -> Result<()> {
+        self.validate_with(&self.core()?, payload, directory, private)
+            .await
+    }
+
+    async fn validate_with(
+        &self,
+        core: &std::path::Path,
+        payload: &str,
+        directory: &std::path::Path,
+        private: bool,
+    ) -> Result<()> {
         use std::io::Write;
 
         let mut candidate = tempfile::Builder::new()
@@ -613,8 +610,13 @@ impl Engine {
             .suffix(".yaml")
             .tempfile()?;
         candidate.write_all(payload.as_bytes())?;
-        let mut child = self
-            .validation_command()?
+        // Configuration checks do not create TUN interfaces. Keep them away
+        // from privilege launchers on every platform, including root CLI use.
+        let mut command = Command::new(core);
+        command.kill_on_drop(true);
+        #[cfg(windows)]
+        command.creation_flags(0x08000000);
+        let mut child = command
             .arg("-t")
             .arg("-d")
             .arg(directory)
@@ -2013,15 +2015,15 @@ impl Engine {
         }
     }
 
-    async fn prepare_protection_tun(&mut self, interactive: bool) -> Result<()> {
+    async fn prepare_protection_tun(&mut self, interactive: bool, refresh: bool) -> Result<()> {
         #[cfg(windows)]
-        self.prepare_windows_tun(interactive).await?;
+        self.prepare_windows_tun(interactive, refresh).await?;
         #[cfg(target_os = "linux")]
-        self.prepare_linux_tun(interactive).await?;
+        self.prepare_linux_tun(interactive, refresh).await?;
         #[cfg(target_os = "macos")]
-        self.prepare_mac_tun(interactive).await?;
+        self.prepare_mac_tun(interactive, refresh).await?;
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-        let _ = interactive;
+        let _ = (interactive, refresh);
         Ok(())
     }
 
@@ -2213,11 +2215,11 @@ impl Engine {
         // Authorization is requested before the durable transaction is opened.
         // Cancellation therefore cannot leave an enabled preference behind.
         if protection.is_some() {
-            self.prepare_protection_tun(true).await?;
+            self.prepare_protection_tun(true, true).await?;
         }
         #[cfg(windows)]
         if protection.is_none() && self.running() && desired.tun {
-            self.prepare_windows_tun(true).await?;
+            self.prepare_windows_tun(true, true).await?;
         }
         #[cfg(target_os = "macos")]
         if protection.is_none() && self.running() {
@@ -2225,7 +2227,7 @@ impl Engine {
             // A saved protection can outlive the old network helper after an
             // upgrade; repair it before restoring the user's original mode.
             if desired.tun {
-                self.prepare_mac_tun(true).await?;
+                self.prepare_mac_tun(true, true).await?;
             } else if desired.system_proxy {
                 self.prepare_mac_system(true).await?;
             }
@@ -2659,15 +2661,15 @@ impl Engine {
         }
         #[cfg(windows)]
         if mode == ProxyMode::Tun {
-            self.prepare_windows_tun(true).await?;
+            self.prepare_windows_tun(true, true).await?;
         }
         #[cfg(target_os = "linux")]
         if mode == ProxyMode::Tun {
-            self.prepare_linux_tun(true).await?;
+            self.prepare_linux_tun(true, true).await?;
         }
         #[cfg(target_os = "macos")]
         if mode == ProxyMode::Tun {
-            self.prepare_mac_tun(true).await?;
+            self.prepare_mac_tun(true, true).await?;
         }
         let previous = crate::proxy::current(self).await?;
         let current: ConfigStatus = self.api.get("configs").await?;
@@ -2747,7 +2749,7 @@ impl Engine {
         }
         if let Some(protection) = self.settings.claude_protection.clone() {
             let interactive = !std::env::args_os().any(|arg| arg == "--background");
-            self.prepare_protection_tun(interactive)
+            self.prepare_protection_tun(interactive, false)
                 .await
                 .context(NetworkStage("prepare_protection_tun", "准备保护 TUN 失败"))?;
             self.mode(protection.run_mode())
@@ -2787,7 +2789,7 @@ impl Engine {
         #[cfg(windows)]
         if self.settings.proxy_mode == ProxyMode::Tun {
             let interactive = !std::env::args_os().any(|arg| arg == "--background");
-            self.prepare_windows_tun(interactive)
+            self.prepare_windows_tun(interactive, false)
                 .await
                 .context(NetworkStage("prepare_tun", "准备 TUN 失败"))?;
         }
@@ -2795,14 +2797,14 @@ impl Engine {
         if self.settings.proxy_mode == ProxyMode::Tun {
             // Background startup must not repeatedly request administrator access.
             let interactive = !std::env::args_os().any(|arg| arg == "--background");
-            self.prepare_linux_tun(interactive)
+            self.prepare_linux_tun(interactive, false)
                 .await
                 .context(NetworkStage("prepare_tun", "准备 TUN 失败"))?;
         }
         #[cfg(target_os = "macos")]
         if self.settings.proxy_mode == ProxyMode::Tun {
             let interactive = !std::env::args_os().any(|arg| arg == "--background");
-            self.prepare_mac_tun(interactive)
+            self.prepare_mac_tun(interactive, false)
                 .await
                 .context(NetworkStage("prepare_tun", "准备 TUN 失败"))?;
         }
@@ -2842,34 +2844,25 @@ impl Engine {
     }
 
     #[cfg(target_os = "macos")]
-    async fn prepare_mac_tun(&mut self, interactive: bool) -> Result<()> {
+    async fn prepare_mac_tun(&mut self, interactive: bool, refresh: bool) -> Result<()> {
+        let choice = self.core_choice();
+        let outdated = interactive && choice.needs_authorization();
         if self
             .mac_tun
             .as_ref()
             .is_some_and(|session| session.is_available())
+            && !(refresh && outdated)
         {
             return Ok(());
         }
+        let previous = self.restart_state().await?.context("请先启动内核")?;
+        // Replacing the helper ends its sessions, and a session keeps the core
+        // it was opened with, so authorize before opening the new one.
+        if outdated {
+            Self::authorize_core(choice).await?;
+        }
         self.mac_tun = None;
         let session = Self::open_mac_tun(interactive, None).await?;
-        if interactive
-            && let Some(item) = clash_client_core::mihomo_core::installed(&self.store.root)
-            && platform::privileged_mihomo_info()
-                .is_none_or(|priv_info| priv_info.exe_sha256 != item.sha256)
-        {
-            let override_binary = clash_client_core::mihomo_core::binary_path(&self.store.root);
-            let resources = self.resources.clone();
-            tokio::task::spawn_blocking(move || {
-                platform::sync_privileged_mihomo(
-                    &resources,
-                    &override_binary,
-                    &item.sha256,
-                    &item.tag,
-                )
-            })
-            .await??;
-        }
-        let previous = self.restart_state().await?.context("请先启动内核")?;
         self.stop().await?;
         self.mac_tun = Some(session);
         if let Err(error) = self.resume(&previous).await {
@@ -2898,30 +2891,19 @@ impl Engine {
     }
 
     #[cfg(windows)]
-    async fn prepare_windows_tun(&mut self, interactive: bool) -> Result<()> {
-        if self.windows_tun {
+    async fn prepare_windows_tun(&mut self, interactive: bool, refresh: bool) -> Result<()> {
+        let choice = self.core_choice();
+        let outdated = interactive && choice.needs_authorization();
+        if self.windows_tun && !(refresh && outdated) {
             return Ok(());
         }
-        // Complete installation/repair before interrupting the current route.
-        self.ensure_windows_service(interactive).await?;
-        if interactive
-            && let Some(item) = clash_client_core::mihomo_core::installed(&self.store.root)
-            && platform::privileged_mihomo_info()
-                .is_none_or(|priv_info| priv_info.exe_sha256 != item.sha256)
-        {
-            let override_binary = clash_client_core::mihomo_core::binary_path(&self.store.root);
-            let resources = self.resources.clone();
-            tokio::task::spawn_blocking(move || {
-                platform::sync_privileged_mihomo(
-                    &resources,
-                    &override_binary,
-                    &item.sha256,
-                    &item.tag,
-                )
-            })
-            .await??;
-        }
         let previous = self.restart_state().await?.context("请先启动内核")?;
+        // Complete installation/repair before interrupting the current route.
+        // Replacing the core installs a missing helper in the same step.
+        if outdated {
+            Self::authorize_core(choice).await?;
+        }
+        self.ensure_windows_service(interactive).await?;
         self.stop().await?;
         self.windows_tun = true;
         if let Err(error) = self.resume(&previous).await {
@@ -2940,14 +2922,16 @@ impl Engine {
     }
 
     #[cfg(target_os = "linux")]
-    async fn prepare_linux_tun(&mut self, interactive: bool) -> Result<()> {
+    async fn prepare_linux_tun(&mut self, interactive: bool, refresh: bool) -> Result<()> {
         platform::check_tun_environment()?;
         let pid = self
             .child
             .as_ref()
             .and_then(Child::id)
             .context("请先启动内核")?;
-        if platform::core_has_tun_permissions(pid)? {
+        let choice = self.core_choice();
+        let outdated = choice.needs_authorization();
+        if platform::core_has_tun_permissions(pid)? && !(refresh && outdated) {
             return Ok(());
         }
         if !interactive {
@@ -2956,25 +2940,27 @@ impl Engine {
         let previous = self.restart_state().await?.context("请先启动内核")?;
         // Authorize before interrupting the old core. Cancellation leaves routing intact.
         let core = assets::core_path(&self.resources)?;
-        let installed_override = clash_client_core::mihomo_core::installed(&self.store.root);
-        let override_binary = clash_client_core::mihomo_core::binary_path(&self.store.root);
-        let resources = self.resources.clone();
-        tokio::task::spawn_blocking(move || {
-            platform::authorize_tun(&core)?;
-            if let Some(item) = installed_override
-                && platform::privileged_mihomo_info()
-                    .is_none_or(|priv_info| priv_info.exe_sha256 != item.sha256)
-            {
-                platform::sync_privileged_mihomo(
-                    &resources,
-                    &override_binary,
-                    &item.sha256,
-                    &item.tag,
-                )?;
+        let authorized = tokio::task::spawn_blocking(move || {
+            // Replacing the core also grants the launcher in the same prompt.
+            if outdated {
+                choice.authorize(false)?;
             }
-            Ok::<_, anyhow::Error>(())
+            platform::authorize_tun(&core)
         })
-        .await??;
+        .await?;
+        if let Err(error) = authorized {
+            // Without any way to ask, the core approved earlier still works.
+            if platform::core_has_tun_permissions(pid)?
+                && error.to_string() == platform::NO_AUTHORIZATION_AGENT
+            {
+                append(
+                    &self.logs,
+                    "[客户端] 当前会话无法请求管理员授权，TUN 继续使用此前授权的内核",
+                );
+                return Ok(());
+            }
+            return Err(error);
+        }
         let result = async {
             self.stop().await?;
             self.resume(&previous).await?;

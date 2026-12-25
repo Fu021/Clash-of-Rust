@@ -85,7 +85,10 @@ fn allowed_during_protection(intent: Intent, value: &str) -> bool {
             | Intent::OverviewRefresh
             | Intent::OverviewPrivacy
     ) || (intent == Intent::ClaudeProtection && value == "false")
-        || (matches!(intent, Intent::FakeIpEditor | Intent::LanEditor) && value == "false")
+        || (matches!(
+            intent,
+            Intent::FakeIpEditor | Intent::LanEditor | Intent::CoreManager | Intent::AddCore
+        ) && value == "false")
 }
 
 impl App {
@@ -375,8 +378,19 @@ impl App {
                 Message::Action(Action::CoreEngine(engine))
             }
             Intent::CheckMihomoUpdate => Message::CheckMihomoUpdate,
-            Intent::UpdateMihomo => Message::UpdateMihomo,
-            Intent::ResetMihomo => Message::ResetMihomo,
+            Intent::UpdateMihomo => Message::MihomoOperation(cores::Operation::Update),
+            Intent::CoreManager => Message::CoreManager(boolean(a)),
+            Intent::AddCore => Message::AddCore(boolean(a)),
+            Intent::InstallCore => {
+                Message::MihomoOperation(cores::Operation::Install(a.to_owned()))
+            }
+            Intent::SelectCore => {
+                let Ok(selection) = clash_client_core::mihomo_core::Selection::parse(a) else {
+                    return Task::none();
+                };
+                Message::MihomoOperation(cores::Operation::Select(selection))
+            }
+            Intent::RemoveCore => Message::MihomoOperation(cores::Operation::Remove(a.to_owned())),
             Intent::CheckOxidepathUpdate => Message::CheckOxidepathUpdate,
             Intent::UpdateOxidepath => Message::UpdateOxidepath,
             Intent::CheckUpdate => Message::CheckUpdate,

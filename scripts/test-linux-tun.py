@@ -329,7 +329,7 @@ def subscription_update_stdout(stdout, secret, directory):
     return json.dumps(details, ensure_ascii=False)[:4096]
 
 
-def root_cli_smoke():
+def root_cli_smoke(downloaded=None):
     """Exercise the installed headless root path before granting user TUN access."""
     cli = '/opt/clash-of-rust/cor'
     launcher = '/opt/clash-of-rust/clash-tun-launcher'
@@ -440,6 +440,19 @@ def root_cli_smoke():
             # A fresh root daemon must also restore a persisted TUN mode.
             assert invoke('start')['running'] and api('configs')['tun']['enable']
             verify_tun_http()
+            if downloaded:
+                # Root runs the chosen core itself, without the ordinary user's launcher.
+                bundled = invoke('core', 'list')['running']
+                shutil.copytree(downloaded, directory/'data/cores/mihomo'/downloaded.name)
+                for selection, version in ((downloaded.name, downloaded.name), ('bundled', bundled)):
+                    assert invoke('core', 'use', selection)['running'] == version
+                    assert api('configs')['tun']['enable'], 'Switching the core turned TUN off'
+                    verify_tun_http()
+                rows = invoke('core', 'remove', downloaded.name)['versions']
+                assert [row['source'] for row in rows] == ['bundled'], rows
+                assert not Path('/var/lib/clash-of-rust/core/mihomo').exists(), (
+                    'Root replaced the TUN core of ordinary users')
+                print('PASS: root cor switches a downloaded core and back with TUN active', flush=True)
             from tun_ipv6_lifecycle import verify
             verify(directory, invoke, api, http)
             invoke('stop')
@@ -817,6 +830,24 @@ def account_cli_matrix():
                 invoke(user, 'user', 'stop')
 
 
+def downloaded_core_checks(directory, native_checks):
+    """Repeat the ordinary-user checks on an authorized, downloaded core."""
+    from downloaded_core import identity
+    client = '/opt/clash-of-rust/clash-of-rust'
+    protected = Path('/var/lib/clash-of-rust/core/mihomo')
+    core, digest, version = identity(directory)
+    assert not protected.exists(), 'Another downloaded core is already authorized'
+    try:
+        run([client, '--sync-mihomo-core', core, digest, version])
+        owner = protected.stat()
+        assert owner.st_uid == 0 and not owner.st_mode & 0o022, 'TUN core is not administrator-owned'
+        native_checks(MIHOMO_TEST_DOWNLOADED_CORE=str(directory))
+    finally:
+        run([client, '--reset-mihomo-core'])
+    assert not protected.exists(), 'Restoring the bundled TUN core left the downloaded one'
+    print(f'PASS: downloaded core {version} runs TUN for an ordinary user and is removed again', flush=True)
+
+
 def main():
     import pwd
 
@@ -827,6 +858,7 @@ def main():
     parser.add_argument('--with-user-tests', action='store_true')
     parser.add_argument('--tcg', action='store_true')
     parser.add_argument('--proxy-benchmark', action='store_true')
+    parser.add_argument('--downloaded-core', type=Path)
     parser.add_argument('--test-case', default='basic_system_proxy_and_tun', choices=('basic_system_proxy_and_tun',))
     args = parser.parse_args()
     assert os.geteuid() == 0 and args.uid != 0
@@ -849,7 +881,7 @@ def main():
         with isolated_resolved(), isolated_uplink() as ca_bundle:
             if args.with_user_tests:
                 print('Checking the installed root CLI in the isolated network', flush=True)
-                root_cli_smoke()
+                root_cli_smoke(args.downloaded_core)
                 print('Checking the installed CLI across local accounts', flush=True)
                 account_cli_matrix()
             run(['/opt/clash-of-rust/clash-of-rust', '--authorize-tun'])
@@ -857,7 +889,7 @@ def main():
             if args.proxy_benchmark:
                 from proxy_benchmark import fixture
                 benchmark = fixture(uid=user.pw_uid, gid=user.pw_gid)
-            with benchmark as benchmark_environment:
+            def native_checks(**environment):
                 print(f'Checking native proxy and TUN traffic with a {tun_timeout}s deadline', flush=True)
                 run([binary, args.test_case, '--exact',
                      '--ignored', '--test-threads=1', '--nocapture'],
@@ -865,8 +897,13 @@ def main():
                              MIHOMO_TEST_RESOURCES='/opt/clash-of-rust/resources', MIHOMO_TEST_CLI='/opt/clash-of-rust/cor',
                              GSETTINGS_BACKEND='memory', SSL_CERT_FILE=str(ca_bundle),
                              CLASH_TUN_TEST_ARM_TCG='1' if arm_tcg else '0',
-                             SSL_CERT_DIR='/etc/ssl/certs', **benchmark_environment),
+                             SSL_CERT_DIR='/etc/ssl/certs', **environment),
                     preexec_fn=ordinary_user, timeout=tun_timeout)
+
+            with benchmark as benchmark_environment:
+                native_checks(**benchmark_environment)
+            if args.downloaded_core:
+                downloaded_core_checks(args.downloaded_core, native_checks)
         return
 
     core = '/opt/clash-of-rust/resources/mihomo'
@@ -887,6 +924,8 @@ def main():
             user_tests += ['--tcg']
         if args.proxy_benchmark:
             user_tests += ['--proxy-benchmark']
+        if args.downloaded_core:
+            user_tests += ['--downloaded-core', args.downloaded_core]
         setup_and_cli_budget = 280
         if args.with_user_tests:
             if args.tcg:
@@ -897,7 +936,7 @@ def main():
              sys.executable, Path(__file__).resolve(),
              '--inside-namespace', '--test-binary', binary, '--uid', args.uid,
              '--test-case', args.test_case, *user_tests],
-            timeout=setup_and_cli_budget + tun_timeout)
+            timeout=setup_and_cli_budget + tun_timeout * (2 if args.downloaded_core else 1))
         print(json.dumps({'basic': True, 'native_authorization': True, 'root_cli': args.with_user_tests, 'ordinary_user': args.uid,
                           'tun_traffic_cleanup': True, 'network_namespace': True,
                           'resolved_without_polkit': True}))

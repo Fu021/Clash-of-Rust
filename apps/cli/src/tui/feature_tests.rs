@@ -1301,6 +1301,7 @@ fn page_shortcuts_prefill_scope_without_editable_target_fields() {
         ),
         (Page::Network, 'l', "logs", None),
         (Page::Settings, 'i', "geo status", None),
+        (Page::Settings, 'm', "core list", None),
     ] {
         state.page = page;
         state.key(Key::Char(key));
@@ -1394,7 +1395,7 @@ fn protected_tui_hides_locked_page_actions_and_arranges_active_proxy_groups() {
     }
 
     state.page = Page::Settings;
-    for key in ['u', 'a'] {
+    for key in ['u', 'a', 'v', 'U'] {
         assert!(matches!(state.key(Key::Char(key)), Action::None));
         assert!(
             state.form.is_none(),

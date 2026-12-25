@@ -170,16 +170,11 @@ fn grant_installed_core() -> Result<()> {
     Ok(())
 }
 
-pub fn core_launcher(core: &Path) -> &Path {
+/// The launcher for an installed client, given its bundled core.
+pub fn core_launcher(bundled: &Path) -> Option<&'static Path> {
     // The capability launcher intentionally rejects root. A root CLI already
     // has its caller's privileges and must execute mihomo directly.
-    if (core == Path::new(CORE) || core == Path::new(trusted::UPDATED_CORE))
-        && unsafe { libc::geteuid() } != 0
-    {
-        Path::new(LAUNCHER)
-    } else {
-        core
-    }
+    (bundled == Path::new(CORE) && unsafe { libc::geteuid() } != 0).then_some(Path::new(LAUNCHER))
 }
 
 pub fn tun_service_installed() -> bool {
@@ -222,6 +217,8 @@ fn install_synced_core(source: &Path, expected_sha256: &str, version: &str) -> R
         std::env::current_exe()? == Path::new(EXECUTABLE),
         "请使用已安装的客户端同步 TUN 内核"
     );
+    // One prompt covers both the launcher's permissions and the core it runs.
+    grant_installed_core()?;
     ensure!(
         clash_client_core::mihomo_core::valid_sha256_hex(expected_sha256),
         "待同步内核的 SHA256 格式无效"
@@ -298,6 +295,7 @@ fn remove_synced_core() -> Result<()> {
         std::env::current_exe()? == Path::new(EXECUTABLE),
         "请使用已安装的客户端恢复内置 TUN 内核"
     );
+    grant_installed_core()?;
     let _resources = installed_resources()?;
     if Path::new(trusted::VAR_CORE_DIR).exists() {
         trusted::trusted_metadata(
@@ -317,80 +315,76 @@ fn remove_synced_core() -> Result<()> {
 }
 
 pub fn sync_privileged_mihomo(
-    _resources: &Path,
     staged: &Path,
     expected_sha256: &str,
     version: &str,
+    terminal: bool,
 ) -> Result<()> {
-    if unsafe { libc::geteuid() } == 0 {
-        return install_synced_core(staged, expected_sha256, version);
-    }
-    ensure!(
-        matches!(std::env::current_exe()?.as_path(), path if path == Path::new(EXECUTABLE) || path == Path::new("/opt/clash-of-rust/cor")),
-        "同步 TUN 内核仅支持系统安装的客户端"
-    );
-    ensure!(
-        Path::new("/usr/bin/pkexec").is_file(),
-        "缺少 pkexec，无法获取管理员授权同步 TUN 内核"
-    );
-    let output = Command::new("/usr/bin/pkexec")
-        .arg("--disable-internal-agent")
-        .arg(EXECUTABLE)
-        .arg(SYNC_CORE_ARGUMENT)
-        .arg(staged)
-        .arg(expected_sha256)
-        .arg(version)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .output()
-        .context("无法启动 TUN 内核同步授权")?;
-    match output.status.code() {
-        Some(0) => Ok(()),
-        Some(126) => bail!("已取消内核同步管理员授权，原 TUN 内核保持不变"),
-        Some(127) => bail!("无法获得管理员授权，请检查 polkit 与桌面认证代理"),
-        _ => {
-            let detail = String::from_utf8_lossy(&output.stderr);
-            bail!(
-                "同步 TUN 内核失败：{}",
-                detail.chars().take(500).collect::<String>().trim()
-            );
-        }
-    }
+    run_core_helper(
+        &[
+            SYNC_CORE_ARGUMENT.as_ref(),
+            staged.as_os_str(),
+            expected_sha256.as_ref(),
+            version.as_ref(),
+        ],
+        terminal,
+        "同步 TUN 内核",
+    )
 }
 
-pub fn reset_privileged_mihomo(_resources: &Path) -> Result<()> {
+pub fn reset_privileged_mihomo(terminal: bool) -> Result<()> {
     if privileged_mihomo_info().is_none() {
         return Ok(());
     }
-    if unsafe { libc::geteuid() } == 0 {
-        return remove_synced_core();
-    }
+    run_core_helper(
+        &[RESET_CORE_ARGUMENT.as_ref()],
+        terminal,
+        "恢复内置 TUN 内核",
+    )
+}
+
+/// Only the fixed installed helper changes the administrator-owned core.
+fn run_core_helper(arguments: &[&std::ffi::OsStr], terminal: bool, action: &str) -> Result<()> {
     ensure!(
         matches!(std::env::current_exe()?.as_path(), path if path == Path::new(EXECUTABLE) || path == Path::new("/opt/clash-of-rust/cor")),
-        "恢复内置 TUN 内核仅支持系统安装的客户端"
+        "{action}仅支持系统安装的客户端"
     );
-    ensure!(
-        Path::new("/usr/bin/pkexec").is_file(),
-        "缺少 pkexec，无法获取管理员授权恢复内置 TUN 内核"
-    );
-    let output = Command::new("/usr/bin/pkexec")
-        .arg("--disable-internal-agent")
-        .arg(EXECUTABLE)
-        .arg(RESET_CORE_ARGUMENT)
-        .stdin(std::process::Stdio::null())
+    let root = unsafe { libc::geteuid() } == 0;
+    let _agent = if terminal && !root {
+        terminal_agent::TerminalAgent::start()?
+    } else {
+        None
+    };
+    let mut command = if root {
+        Command::new(EXECUTABLE)
+    } else {
+        ensure!(
+            Path::new("/usr/bin/pkexec").is_file(),
+            "缺少 pkexec，无法获取管理员授权{action}"
+        );
+        let mut command = Command::new("/usr/bin/pkexec");
+        command.arg("--disable-internal-agent").arg(EXECUTABLE);
+        command
+    };
+    let output = command
+        .args(arguments)
+        .stdin(if terminal {
+            std::process::Stdio::inherit()
+        } else {
+            std::process::Stdio::null()
+        })
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
         .output()
-        .context("无法启动恢复内置内核授权")?;
+        .with_context(|| format!("无法启动{action}的授权"))?;
     match output.status.code() {
         Some(0) => Ok(()),
-        Some(126) => bail!("已取消内核同步管理员授权，原 TUN 内核保持不变"),
-        Some(127) => bail!("无法获得管理员授权，请检查 polkit 与桌面认证代理"),
+        Some(126) if !root => bail!("已取消内核同步管理员授权，原 TUN 内核保持不变"),
+        Some(127) if !root => bail!(crate::platform::NO_AUTHORIZATION_AGENT),
         _ => {
             let detail = String::from_utf8_lossy(&output.stderr);
             bail!(
-                "恢复内置 TUN 内核失败：{}",
+                "{action}失败：{}",
                 detail.chars().take(500).collect::<String>().trim()
             );
         }

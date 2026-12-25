@@ -273,6 +273,15 @@ pub fn sync_core(uid: u32, source: &Path, expected_sha256: &str, version: &str) 
         "待同步内核的版本号无效"
     );
     let (label, directory, _) = paths(uid);
+    // Install or repair the helper in the same prompt when it is missing or
+    // belongs to another application version.
+    let helper = directory.join("clash-tun-launcher");
+    if !helper.is_file()
+        || crate::assets::hash_file(&helper)?.0
+            != crate::assets::hash_file(&std::env::current_exe()?)?.0
+    {
+        install(uid)?;
+    }
     root_owned(&directory, true)?;
     let resources = directory.join("resources");
     root_owned(&resources, true)?;
@@ -319,13 +328,7 @@ pub fn sync_core(uid: u32, source: &Path, expected_sha256: &str, version: &str) 
     Ok(())
 }
 
-pub fn sync_privileged_mihomo(
-    _resources: &Path,
-    staged: &Path,
-    expected_sha256: &str,
-    version: &str,
-) -> Result<()> {
-    ensure_available(true)?;
+fn run_launcher(arguments: &str) -> Result<()> {
     let launcher = std::env::current_exe()?
         .canonicalize()?
         .parent()
@@ -336,47 +339,59 @@ pub fn sync_privileged_mihomo(
         "网络助手缺失，请使用完整的 macOS 安装包"
     );
     super::administrator(&format!(
-        "{} --macos-sync-core {} {} {} {}",
+        "{} {arguments}",
         super::shell_quote(&launcher.to_string_lossy()),
-        unsafe { libc::getuid() },
-        super::shell_quote(&staged.to_string_lossy()),
-        super::shell_quote(expected_sha256),
-        super::shell_quote(version),
     ))
-    .map_err(|error| {
-        if error.to_string().contains("已取消") {
-            anyhow::anyhow!("已取消内核同步管理员授权，原 TUN 内核保持不变")
-        } else {
-            error
-        }
-    })
 }
 
-pub fn reset_privileged_mihomo(_resources: &Path) -> Result<()> {
+pub fn sync_privileged_mihomo(staged: &Path, expected_sha256: &str, version: &str) -> Result<()> {
+    replace_core(
+        &format!(
+            "--macos-sync-core {} {} {} {}",
+            unsafe { libc::getuid() },
+            super::shell_quote(&staged.to_string_lossy()),
+            super::shell_quote(expected_sha256),
+            super::shell_quote(version),
+        ),
+        expected_sha256,
+    )
+}
+
+pub fn reset_privileged_mihomo() -> Result<()> {
     if !tun_service_installed() {
         return Ok(());
     }
-    let launcher = std::env::current_exe()?
-        .canonicalize()?
-        .parent()
-        .context("无法定位网络助手")?
-        .join("clash-tun-launcher");
-    ensure!(
-        launcher.is_file(),
-        "网络助手缺失，请使用完整的 macOS 安装包"
-    );
-    super::administrator(&format!(
-        "{} --macos-install-service {}",
-        super::shell_quote(&launcher.to_string_lossy()),
-        unsafe { libc::getuid() }
-    ))
-    .map_err(|error| {
+    let (_, expected) = bundled_core()?;
+    replace_core(
+        &format!("--macos-install-service {}", unsafe { libc::getuid() }),
+        &expected,
+    )
+}
+
+fn replace_core(arguments: &str, expected_sha256: &str) -> Result<()> {
+    run_launcher(arguments).map_err(|error| {
         if error.to_string().contains("已取消") {
             anyhow::anyhow!("已取消内核同步管理员授权，原 TUN 内核保持不变")
         } else {
             error
         }
-    })
+    })?;
+    // launchd restarts the helper after the prompt closes. Only continue once
+    // it answers with the new core; an older instance may still be exiting.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let error = match exchange(&Request::Status {}) {
+            Ok(status) if status.core_sha256.eq_ignore_ascii_case(expected_sha256) => {
+                return Ok(());
+            }
+            Ok(_) => anyhow::anyhow!("网络助手仍在使用原来的内核"),
+            Err(error) => error,
+        };
+        if Instant::now() >= deadline {
+            return Err(error.context("更换 TUN 内核后网络助手未就绪，请检查诊断报告"));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 pub fn ensure_available(interactive: bool) -> Result<()> {
@@ -417,20 +432,9 @@ pub fn ensure_available(interactive: bool) -> Result<()> {
             probe_error.context("网络助手未就绪，请打开客户端并重新选择系统代理或 TUN 模式")
         );
     }
-    let launcher = std::env::current_exe()?
-        .canonicalize()?
-        .parent()
-        .context("无法定位网络助手")?
-        .join("clash-tun-launcher");
-    ensure!(
-        launcher.is_file(),
-        "网络助手缺失，请使用完整的 macOS 安装包"
-    );
-    super::administrator(&format!(
-        "{} --macos-install-service {}",
-        super::shell_quote(&launcher.to_string_lossy()),
-        unsafe { libc::getuid() }
-    ))
+    run_launcher(&format!("--macos-install-service {}", unsafe {
+        libc::getuid()
+    }))
     .context(ExchangeStage {
         operation: "install",
         stage: "authorize",

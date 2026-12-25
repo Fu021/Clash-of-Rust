@@ -251,6 +251,28 @@ def download_asset(asset, destination, proxy=''):
     download(asset['browser_download_url'], destination, proxy, digest[7:].lower())
 
 
+def extract_core(archive, core, system):
+    """Unpack the single executable of a verified mihomo archive."""
+    import gzip
+    import zipfile
+    temporary = core.with_name(core.name+'.partial')
+    try:
+        if system == 'windows':
+            with zipfile.ZipFile(archive) as package:
+                members = [i for i in package.infolist() if i.filename.rsplit('/',1)[-1].startswith('mihomo') and i.filename.endswith('.exe')]
+                if len(members) != 1:
+                    raise ValueError('Core archive must contain one executable')
+                with package.open(members[0]) as source, temporary.open('wb') as output:
+                    shutil.copyfileobj(source, output)
+        else:
+            with gzip.open(archive, 'rb') as source, temporary.open('wb') as output:
+                shutil.copyfileobj(source, output)
+            temporary.chmod(0o755)
+        temporary.replace(core)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def mihomo_go_version(path):
     text = Path(path).read_text(encoding='utf-8')
     if re.search(r'(?m)^\s*(?:replace\s+)?github\.com/metacubex/mihomo(?:\s+v\S+)?\s+=>', text):

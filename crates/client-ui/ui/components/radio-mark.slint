@@ -1,0 +1,20 @@
+import { Theme } from "../theme/palette.slint";
+import { Motion } from "motion.slint";
+
+export component RadioMark inherits Rectangle {
+    in property <bool> checked;
+    width: 14px; height: 14px; border-radius: 7px;
+    horizontal-stretch: 0; vertical-stretch: 0;
+    border-width: 1px; border-color: root.checked ? Theme.accent : Theme.secondary;
+    animate border-color { duration: Motion.fast; enabled: Motion.active; }
+    Rectangle {
+        property <length> dot-size: root.checked ? 8px : 0px;
+        animate dot-size, opacity { duration: Motion.fast; easing: ease-out; enabled: Motion.active; }
+        x: (parent.width - self.dot-size) / 2;
+        y: (parent.height - self.dot-size) / 2;
+        width: self.dot-size; height: self.dot-size;
+        border-radius: self.dot-size / 2;
+        opacity: root.checked ? 1 : 0;
+        background: Theme.accent;
+    }
+}

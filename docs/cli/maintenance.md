@@ -64,6 +64,10 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 | 命令 | 作用 |
 | --- | --- |
 | `geo status` / `geo update` | 查看或校验更新 Geo 数据 |
+| `core list` / `core available` | 查看内置和已下载的 Mihomo 内核，或可添加的官方版本 |
+| `core add VERSION` / `core remove VERSION` | 下载并校验一个版本，或删除未使用的版本 |
+| `core use auto\|bundled\|VERSION` | 自动使用最新、使用内置或固定某一版本，运行中的内核会重启 |
+| `core update` | 下载最新版本，并改为自动使用最新 |
 | `update check` | 按已保存的更新通道检查；默认仅正式版 |
 | `update download -o FILE` | 下载并校验当前平台安装包，不安装 |
 | `update install --yes` | 下载并校验后安装；Linux 无窗口时在当前终端授权、等待结果并恢复原后台与内核运行状态。有窗口及其他桌面平台沿用系统安装助手 |
@@ -73,6 +77,8 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 | `service remove --yes` / `service status` | 删除或查询 CLI 后台登录自启 |
 | `notify [MESSAGE]` | 与 Claude 拦截共用系统通知接口，默认“喵!” |
 | `completion bash\|zsh\|fish\|powershell` | 输出上下文补全脚本；命令、选项、`config get/set` 键和常见枚举值由本地同步补全，不启动后台 |
+
+内核命令完成后列出全部版本和实际运行的版本；选择规则、失败恢复和 TUN 授权见[内核更新边界](../security-boundaries.md#mihomo-内核更新与特权同步边界)。Claude 保护开启时只能查看 `core list`。
 
 Geo 状态区分上游数据版本和本机上次成功手动更新的时间；没有本机记录时显示“暂无记录”。[应用升级后的 Geo 选择规则](../network-paths.md#应用升级后的-geo-数据)也适用于 CLI 启动的后台。
 

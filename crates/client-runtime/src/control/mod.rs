@@ -166,9 +166,21 @@ pub enum Command {
         message: String,
     },
     GeoUpdate,
+    MihomoStatus,
     MihomoCheck,
     MihomoUpdate,
+    /// Same as selecting the bundled core; kept for older clients.
     MihomoReset,
+    MihomoReleases,
+    MihomoInstall {
+        version: String,
+    },
+    MihomoSelect {
+        version: clash_client_core::mihomo_core::Selection,
+    },
+    MihomoRemove {
+        version: String,
+    },
     OxidepathCheck,
     OxidepathUpdate,
     GeoInstall {
@@ -206,6 +218,7 @@ impl Command {
                 settings.require_settings_change(&next)
             }
             Self::Meta
+            | Self::MihomoStatus
             | Self::RuntimeDiagnostics
             | Self::Start
             | Self::Snapshot { .. }
@@ -248,6 +261,10 @@ impl Command {
             | Self::MihomoCheck
             | Self::MihomoUpdate
             | Self::MihomoReset
+            | Self::MihomoReleases
+            | Self::MihomoInstall { .. }
+            | Self::MihomoSelect { .. }
+            | Self::MihomoRemove { .. }
             | Self::OxidepathCheck
             | Self::OxidepathUpdate
             | Self::GeoInstall { .. }
@@ -439,6 +456,7 @@ mod tests {
         let settings = protected_settings();
         for allowed in [
             Command::Meta,
+            Command::MihomoStatus,
             Command::Start,
             Command::Snapshot {
                 scope: Scope::Other,
@@ -487,6 +505,16 @@ mod tests {
             Command::MihomoCheck,
             Command::MihomoUpdate,
             Command::MihomoReset,
+            Command::MihomoReleases,
+            Command::MihomoInstall {
+                version: "v1.19.36".into(),
+            },
+            Command::MihomoSelect {
+                version: clash_client_core::mihomo_core::Selection::Auto,
+            },
+            Command::MihomoRemove {
+                version: "v1.19.36".into(),
+            },
             Command::OxidepathCheck,
             Command::OxidepathUpdate,
             Command::GeoInstall {
