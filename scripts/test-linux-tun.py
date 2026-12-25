@@ -442,7 +442,9 @@ def root_cli_smoke(downloaded=None):
             verify_tun_http()
             if downloaded:
                 # Root runs the chosen core itself, without the ordinary user's launcher.
-                bundled = invoke('core', 'list')['running']
+                # Pin the bundled core first: the automatic choice would already count the
+                # copied version as selected, and selecting it again restarts nothing.
+                bundled = invoke('core', 'use', 'bundled')['running']
                 shutil.copytree(downloaded, directory/'data/cores/mihomo'/downloaded.name)
                 for selection, version in ((downloaded.name, downloaded.name), ('bundled', bundled)):
                     assert invoke('core', 'use', selection)['running'] == version

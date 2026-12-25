@@ -157,6 +157,7 @@ pub fn sync_privileged_mihomo(
     }
     #[cfg(target_os = "macos")]
     {
+        let _ = resources;
         macos::service::sync_privileged_mihomo(staged, expected_sha256, version)
     }
     #[cfg(windows)]
