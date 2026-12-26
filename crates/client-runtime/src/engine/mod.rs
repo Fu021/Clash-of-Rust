@@ -2623,6 +2623,15 @@ impl Engine {
             )));
         }
         self.settings = settings;
+        if current.mode != self.settings.core_mode()
+            && let Err(error) = self.api.close_connections().await
+        {
+            // New connections already follow the mode, so the switch stands.
+            append(
+                &self.logs,
+                format!("[客户端] 运行模式已切换，但部分已有连接未能断开：{error:#}"),
+            );
+        }
         Ok(())
     }
 
@@ -2859,7 +2868,7 @@ impl Engine {
         // Replacing the helper ends its sessions, and a session keeps the core
         // it was opened with, so authorize before opening the new one.
         if outdated {
-            Self::authorize_core(choice).await?;
+            self.authorize_running(choice, Some(&previous)).await?;
         }
         self.mac_tun = None;
         let session = Self::open_mac_tun(interactive, None).await?;
@@ -3746,6 +3755,54 @@ mod startup_tests {
 #[cfg(test)]
 mod memory_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn changing_the_mode_closes_connections_that_kept_the_old_route() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let temp = tempfile::tempdir().unwrap();
+        let mut engine = test_support::fixture(Store {
+            root: temp.path().into(),
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        engine.settings.controller_port = listener.local_addr().unwrap().port();
+        engine.api = Api::new(&engine.settings).unwrap();
+        let server = tokio::spawn(async move {
+            // Selecting the current mode again must leave connections alone.
+            for (query, body) in [
+                ("GET /configs ", r#"{"mode":"global"}"#),
+                ("GET /version ", "{}"),
+                ("PATCH /configs ", "{}"),
+                ("DELETE /connections ", "{}"),
+                ("GET /configs ", r#"{"mode":"rule"}"#),
+                ("GET /version ", "{}"),
+                ("PATCH /configs ", "{}"),
+            ] {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut bytes = Vec::new();
+                loop {
+                    let mut chunk = [0; 1024];
+                    let n = socket.read(&mut chunk).await.unwrap();
+                    assert_ne!(n, 0);
+                    bytes.extend_from_slice(&chunk[..n]);
+                    if bytes.windows(4).any(|value| value == b"\r\n\r\n")
+                        && (!query.starts_with("PATCH") || bytes.ends_with(b"}"))
+                    {
+                        break;
+                    }
+                }
+                assert!(
+                    bytes.starts_with(query.as_bytes()),
+                    "expected {query}, got {}",
+                    String::from_utf8_lossy(&bytes)
+                );
+                socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+            }
+        });
+        engine.select_mode("rule").await.unwrap();
+        engine.select_mode("rule").await.unwrap();
+        assert_eq!(engine.settings.run_mode, "rule");
+        server.await.unwrap();
+    }
 
     #[tokio::test]
     async fn header_caches_manual_paths_until_selection_or_reload_but_tracks_automatic_groups() {

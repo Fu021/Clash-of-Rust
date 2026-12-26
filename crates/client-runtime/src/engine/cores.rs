@@ -132,6 +132,35 @@ impl Engine {
         .await?
     }
 
+    /// Like `authorize_core`, but a failure after consent may already have ended
+    /// the TUN core. Bring it back instead of leaving the network without one.
+    pub(super) async fn authorize_running(
+        &mut self,
+        choice: CoreChoice,
+        previous: Option<&RestartState>,
+    ) -> Result<bool> {
+        let error = match Self::authorize_core(choice).await {
+            Ok(replaced) => return Ok(replaced),
+            Err(error) => error,
+        };
+        let Some(previous) = previous else {
+            return Err(error);
+        };
+        if self.healthy().await.is_ok() {
+            return Err(error);
+        }
+        append(
+            &self.logs,
+            format!("[客户端] 更换 TUN 内核失败，正在恢复原内核：{error:#}"),
+        );
+        Err(match self.restart_core(previous, true, true).await {
+            Ok(()) => error.context("更换 TUN 内核失败，已恢复原内核"),
+            Err(restore) => {
+                error.context(format!("更换 TUN 内核失败，恢复原内核也失败：{restore:#}"))
+            }
+        })
+    }
+
     /// Reject a core that cannot run here or cannot read the active profile
     /// before anything about the running one changes.
     async fn check_core(&self, choice: &CoreChoice) -> Result<()> {
@@ -222,7 +251,7 @@ impl Engine {
         let tun = mihomo && self.settings.proxy_mode == ProxyMode::Tun
             || previous.as_ref().is_some_and(|state| state.tun);
         // Consent comes first: a cancelled prompt leaves everything as it was.
-        let replaced = tun && Self::authorize_core(next).await?;
+        let replaced = tun && self.authorize_running(next, previous.as_ref()).await?;
         let saved = mihomo_core::selection(&root);
         mihomo_core::save_selection(&root, &selection)?;
         if let Some(previous) = previous

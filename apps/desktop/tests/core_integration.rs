@@ -400,6 +400,69 @@ async fn check_macos_proxy_bypass_edits(engine: &mut Engine, store: &Store) {
     println!("PASS: macOS proxy status and helper restoration preserve later bypass edits");
 }
 
+/// Run the command behind the authorization prompt while TUN is on. The helper
+/// has to end the live session before launchd accepts its replacement.
+#[cfg(target_os = "macos")]
+async fn check_macos_helper_replacement(engine: &mut Engine, store: &Store) {
+    use clash_client_core::mihomo_core;
+    use std::time::Duration;
+    let launcher = std::env::current_exe()
+        .unwrap()
+        .canonicalize()
+        .unwrap()
+        .with_file_name("clash-tun-launcher");
+    let version = engine.running_version().map(str::to_owned);
+    let selected = mihomo_core::resolve_selection(
+        &store.root,
+        &mihomo_core::selection(&store.root),
+        mihomo_core::read_bundled_info(&test_resources()).as_ref(),
+    );
+    let mut command = tokio::process::Command::new("/usr/bin/sudo");
+    command.arg("-n").arg(launcher);
+    let uid = unsafe { libc::getuid() }.to_string();
+    match &selected {
+        Some(item) => command
+            .args(["--macos-sync-core", &uid])
+            .arg(mihomo_core::binary_path(&store.root, &item.tag))
+            .args([&item.sha256, &item.tag]),
+        None => command.args(["--macos-install-service", &uid]),
+    };
+    let output = tokio::time::timeout(Duration::from_secs(60), command.output())
+        .await
+        .expect("replacing the helper timed out")
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "replacing the helper while TUN runs failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut ended = false;
+    for _ in 0..100 {
+        if !engine.poll(Scope::Home).await.unwrap().running {
+            ended = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(ended, "the old TUN session outlived its helper");
+    // The application waits for the new helper too, without another prompt.
+    tokio::task::spawn_blocking(|| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        while let Err(error) = clash_of_rust::platform::macos::service::ensure_available(false) {
+            assert!(std::time::Instant::now() < deadline, "{error:#}");
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(25), engine.start_with_proxy_mode())
+        .await
+        .expect("TUN did not come back after its helper was replaced")
+        .unwrap();
+    assert!(engine.poll(Scope::Home).await.unwrap().tun);
+    assert_eq!(engine.running_version().map(str::to_owned), version);
+    println!("PASS: macOS replaces the helper and core while TUN is running");
+}
+
 /// Turning the proxy off in the app must also cover programs that keep using
 /// the local port, while the CLI's `proxy off` leaves that port routed.
 async fn check_proxy_off_connects_directly(engine: &mut Engine, target: tokio::net::TcpListener) {
@@ -426,7 +489,8 @@ async fn check_proxy_off_connects_directly(engine: &mut Engine, target: tokio::n
         let config: serde_json::Value = engine.api.get("configs").await.unwrap();
         config["mode"].as_str().unwrap().into()
     }
-    let url = format!("http://{}/", target.local_addr().unwrap());
+    let address = target.local_addr().unwrap();
+    let url = format!("http://{address}/");
     let mapped = url.replace("127.0.0.1", "proxy-off.test");
     let server = tokio::spawn(async move {
         loop {
@@ -449,7 +513,21 @@ async fn check_proxy_off_connects_directly(engine: &mut Engine, target: tokio::n
         reaches(engine, &mapped).await,
         "the profile must resolve names while the port is routed"
     );
+    // A connection opened before the switch must not keep its old route.
+    let mut open = tokio::net::TcpStream::connect(("127.0.0.1", engine.settings.mixed_port))
+        .await
+        .unwrap();
+    open.write_all(format!("CONNECT {address} HTTP/1.1\r\nHost: {address}\r\n\r\n").as_bytes())
+        .await
+        .unwrap();
+    let mut reply = [0; 256];
+    let read = open.read(&mut reply).await.unwrap();
+    assert!(reply[..read].starts_with(b"HTTP/1.1 200"));
     engine.select_mode("rule").await.unwrap();
+    let closed = tokio::time::timeout(std::time::Duration::from_secs(5), open.read(&mut reply))
+        .await
+        .expect("changing the mode must close existing connections");
+    assert!(matches!(closed, Ok(0) | Err(_)));
 
     engine.disconnect_proxy().await.unwrap();
     let state = engine.poll(Scope::Home).await.unwrap();
@@ -879,6 +957,7 @@ async fn basic_system_proxy_and_tun() {
             .unwrap();
         assert!(engine.poll(Scope::Home).await.unwrap().tun);
         println!("PASS: macOS saved TUN restarts directly through its authorized core");
+        check_macos_helper_replacement(&mut engine, &store).await;
     }
     if let Some(helper_log) = clash_of_rust::platform::network_helper_log() {
         let report = clash_client_core::support::collect(&store.root, Some(&helper_log));

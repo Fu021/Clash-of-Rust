@@ -799,6 +799,14 @@ fn localize_core_version_error(message: &str, language: Language) -> Option<Stri
         format!("Mihomo {tag} is not downloaded")
     } else if let Some(tag) = summary.strip_prefix("无法删除 Mihomo ") {
         format!("Could not delete Mihomo {tag}")
+    } else if summary == "更换 TUN 内核失败，已恢复原内核" {
+        "Could not replace the TUN core; restored the previous core".to_owned()
+    } else if let Some(reason) = summary.strip_prefix("更换 TUN 内核失败，恢复原内核也失败：")
+    {
+        format!(
+            "Could not replace the TUN core or restore the previous core ({})",
+            localize(reason, language)
+        )
     } else {
         let (tag, detail) = summary.strip_prefix("Mihomo ")?.split_once(' ')?;
         if let Some(previous) = detail.strip_prefix("无法使用，已保留 ") {
@@ -1079,6 +1087,22 @@ pub fn localize_diagnostic(message: &str, language: Language) -> Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tun_core_replacement_errors_say_whether_the_previous_core_is_back() {
+        for (source, expected) in [
+            (
+                "更换 TUN 内核失败，已恢复原内核: native error",
+                "Could not replace the TUN core; restored the previous core: native error",
+            ),
+            (
+                "更换 TUN 内核失败，恢复原内核也失败：no helper: native error",
+                "Could not replace the TUN core or restore the previous core (no helper): native error",
+            ),
+        ] {
+            assert_eq!(localize(source, Language::English), expected);
+        }
+    }
 
     #[test]
     fn website_input_errors_use_the_same_messages_in_reports_and_direct_errors() {

@@ -2017,6 +2017,14 @@ dns:
     }
 
     #[test]
+    fn slow_ipv6_dns_does_not_hold_up_ordinary_connections() {
+        let runtime: Value =
+            yaml_serde::from_str(&runtime_config("proxies: []\n", &Settings::default()).unwrap())
+                .unwrap();
+        assert_eq!(runtime["dns"]["ipv6-timeout"], 100);
+    }
+
+    #[test]
     fn ipv6_dns_wait_defaults_and_explicit_subscription_values_are_preserved() {
         for dns_override in [false, true] {
             for ipv6 in [false, true] {

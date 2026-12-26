@@ -13,7 +13,7 @@
 | `run [--no-core]` | **仅用于前台调试，关闭终端即停止；日常请用 `start`**。默认启动内核，`--no-core` 仅运行控制服务 |
 | `status [--watch --interval 1]` | 当前版本、订阅、参考线路、模式、连接数及总速率 |
 | `version` | CLI 版本、操作系统和 CPU 架构 |
-| `mode [rule\|global\|direct]` | 查询或切换内核运行模式 |
+| `mode [rule\|global\|direct]` | 查询或切换内核运行模式；切换后断开已有连接 |
 | `proxy [system\|tun\|off]` | 查询或切换代理方式 |
 | `env [--shell bash\|zsh\|fish\|powershell\|cmd] [--unset]` | 输出代理环境变量语句，不修改父终端 |
 

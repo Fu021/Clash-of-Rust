@@ -17,7 +17,7 @@ Mihomo 路径限制仍是边界的一部分。特权启动清空继承环境，�
 - **存放。** 每个版本单独存放在 `<data_dir>/cores/mihomo/<版本>/`，选择记录在同级的 `selection.json`，不属于普通设置项。旧版留下的单份内核在启动时移入对应版本目录。内置版本随软件更新，不能删除；正在使用的版本需先切换再删除。
 - **选择。** 默认「自动使用最新」，在内置和已下载版本中取版本号最高的，版本相同时用内置。也可固定使用某一版；固定后不再定时检查新版本。默认协议栈 `mips` 从 v1.19.31 起才有，更早的版本不列出，也不能选用。
 - **切换。** 先运行新内核核对版本号，再用它校验当前配置，然后重启。启动失败时恢复原来的版本和运行状态。自动模式下载新版本后切换失败，会固定使用原来的版本，避免下次启动再次选中失败的版本。
-- **TUN 授权。** TUN 只运行管理员目录中的副本，不运行用户可写的文件。仅在所选版本与该副本不同，且 TUN 正在运行、已保存为 TUN 模式或用户主动开启 TUN 时才请求授权。取消授权不改变当前内核。启动时恢复 TUN 不弹窗，继续使用已授权的副本，界面和 `cor core list` 会说明实际运行的版本。
+- **TUN 授权。** TUN 只运行管理员目录中的副本，不运行用户可写的文件。仅在所选版本与该副本不同，且 TUN 正在运行、已保存为 TUN 模式或用户主动开启 TUN 时才请求授权。取消授权不改变当前内核。授权后更换失败且内核已随旧助手停止时，按原来的选择恢复运行，必要时再次请求授权安装助手。启动时恢复 TUN 不弹窗，继续使用已授权的副本，界面和 `cor core list` 会说明实际运行的版本。
 - **终端与 root。** 没有桌面授权代理时，`cor` 在当前终端请求授权；当前会话完全无法授权时，TUN 继续使用已授权的副本。root 后台直接运行所选内核，不改动普通用户使用的受保护副本。
 
 不原地覆盖发行版安装路径或 macOS `.app` 内容，以免破坏包校验与签名。定时任务只检查新版本并显示顶部更新条。Android 端内核静态绑定在 `mihomo.aar` 内，受 `targetSdk 36` W^X 约束，随 APK 更新。
@@ -25,7 +25,7 @@ Mihomo 路径限制仍是边界的一部分。特权启动清空继承环境，�
 | 平台 | 受保护同步路径 | 校验与回退边界 |
 | --- | --- | --- |
 | Linux | `/var/lib/clash-of-rust/core/{mihomo, core.json}` | 通过 `pkexec` 提权安装；启动器沿固定路径逐级 `O_PATH \| O_NOFOLLOW` 核验 `root:root`、不可他写及 SHA256，不存在时回退 `/opt/clash-of-rust/resources/mihomo` |
-| macOS | `/Library/PrivilegedHelperTools/org.clashofrust.network.<uid>/resources/{mihomo, core.json}` | 管理员授权核验 SHA256 与 Mach-O 架构后原子替换并重启助手；`.app` 内置签名保持不变，恢复内置时仅回写包内副本 |
+| macOS | `/Library/PrivilegedHelperTools/org.clashofrust.network.<uid>/resources/{mihomo, core.json}` | 管理员授权核验 SHA256 与 Mach-O 架构后原子替换并重启助手；助手来自其他应用版本时先重装，等 launchd 移除旧任务后再注册；`.app` 内置签名保持不变，恢复内置时仅回写包内副本 |
 | Windows | `%ProgramData%\ClashOfRust\service\{mihomo.exe, core.json}` | UAC 提权核验管理员身份、PE 架构与 SHA256，停服备份原子替换并在失败时回滚，完成后重启受保护服务 |
 
 ### Linux 原生调用

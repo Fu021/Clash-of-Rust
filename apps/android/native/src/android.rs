@@ -3575,7 +3575,17 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 .get(a.parse::<usize>()?)
                 .context(language.text("运行模式无效", "Invalid routing mode"))?
                 .to_string();
+            let changed = next.run_mode != session.settings.run_mode;
             session.commit_settings(next)?;
+            // Connections opened before the switch keep their old route.
+            if changed && session.running && session.api.close_connections().await.is_err() {
+                state.notice = language
+                    .text(
+                        "模式已切换，但部分已有连接未能断开；可在连接页关闭全部连接",
+                        "Mode changed, but some existing connections could not be closed. Close all connections on the Connections page",
+                    )
+                    .into();
+            }
         }
         MobileIntent::SelectNode => {
             ensure!(

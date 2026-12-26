@@ -632,6 +632,33 @@ fn copy_contents(source: &Path, destination: &Path) -> Result<()> {
     Ok(())
 }
 
+/// launchd reports an unknown service with this exit status.
+const SERVICE_NOT_FOUND: i32 = 113;
+
+fn service_loaded(label: &str) -> bool {
+    !super::run_command(
+        Command::new("/bin/launchctl").args(["print", &format!("system/{label}")]),
+        "查询网络助手",
+        Duration::from_secs(5),
+    )
+    .is_ok_and(|output| output.status.code() == Some(SERVICE_NOT_FOUND))
+}
+
+/// `bootout` returns before the old helper has exited. With TUN on it still has
+/// to end its session and restore the network, and launchd refuses to register
+/// the same label until then.
+fn wait_for_removal(mut loaded: impl FnMut() -> bool, timeout: Duration) -> Result<()> {
+    let deadline = Instant::now() + timeout;
+    while loaded() {
+        ensure!(
+            Instant::now() < deadline,
+            "旧网络助手未能及时退出，请稍后重试"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
 fn plist(label: &str, launcher: &Path, uid: u32) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>Label</key><string>{label}</string><key>ProgramArguments</key><array><string>{}</string><string>--macos-network-service</string><string>{uid}</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>3</integer><key>ExitTimeOut</key><integer>10</integer><key>Umask</key><integer>18</integer><key>StandardErrorPath</key><string>{}/{LOG_NAME}</string></dict></plist>\n",
@@ -720,6 +747,7 @@ pub fn install(uid: u32) -> Result<()> {
         "停止旧网络助手",
         Duration::from_secs(15),
     );
+    wait_for_removal(|| service_loaded(&label), Duration::from_secs(20))?;
     if destination.exists() {
         fs::remove_dir_all(&destination)?;
     }
@@ -1209,6 +1237,21 @@ mod tests {
             1
         ));
     }
+    #[test]
+    fn replacing_the_helper_waits_until_launchd_forgets_the_old_one() {
+        let mut checks = 0;
+        wait_for_removal(
+            || {
+                checks += 1;
+                checks < 3
+            },
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(checks, 3);
+        assert!(wait_for_removal(|| true, Duration::from_millis(150)).is_err());
+    }
+
     #[test]
     fn replacing_the_installed_core_keeps_only_the_new_core_and_manifest() {
         let directory = tempfile::tempdir().unwrap();
