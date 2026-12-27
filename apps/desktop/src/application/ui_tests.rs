@@ -2569,6 +2569,48 @@ fn yaml_draft_requires_confirmation_before_desktop_navigation() {
     window.hide().unwrap();
 }
 
+/// An engine over placeholder resources; it never starts a core.
+#[cfg(target_os = "linux")]
+pub(super) fn idle_engine(directory: &std::path::Path) -> Arc<Mutex<Engine>> {
+    let resources = directory.join("resources");
+    std::fs::create_dir(&resources).unwrap();
+    std::fs::write(resources.join("mihomo"), b"fixture").unwrap();
+    std::fs::write(
+        resources.join("default.yaml"),
+        b"proxies: []\nrules: [MATCH,DIRECT]\n",
+    )
+    .unwrap();
+    let files = clash_of_rust::assets::GEO_FILES
+        .iter()
+        .map(|name| {
+            let path = resources.join(name);
+            std::fs::write(&path, b"fixture").unwrap();
+            let (sha256, size) = clash_of_rust::assets::hash_file(&path).unwrap();
+            clash_of_rust::assets::GeoFile {
+                name: (*name).into(),
+                source: String::new(),
+                sha256,
+                size,
+            }
+        })
+        .collect();
+    let manifest = clash_of_rust::assets::GeoManifest {
+        version: "fixture".into(),
+        updated: 0,
+        installed_at: None,
+        files,
+    };
+    std::fs::write(
+        resources.join(clash_of_rust::assets::MANIFEST),
+        serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    let store = Store::at(directory.join("data")).unwrap();
+    Arc::new(Mutex::new(
+        Engine::with_resources(store, resources).unwrap(),
+    ))
+}
+
 // Small fixtures used only by the interaction tests above. Visual previews
 // inject their own data into ui/preview.slint without compiling the desktop.
 pub(super) fn fixture(page: Page) -> App {
@@ -5956,43 +5998,8 @@ fn automatic_update_checks_are_not_starved_by_read_only_refreshes() {
 #[test]
 fn automatic_update_checks_follow_the_host_tick_and_refresh_order() {
     let directory = tempfile::tempdir().unwrap();
-    let resources = directory.path().join("resources");
-    std::fs::create_dir(&resources).unwrap();
-    std::fs::write(resources.join("mihomo"), b"fixture").unwrap();
-    std::fs::write(
-        resources.join("default.yaml"),
-        b"proxies: []\nrules: [MATCH,DIRECT]\n",
-    )
-    .unwrap();
-    let files = clash_of_rust::assets::GEO_FILES
-        .iter()
-        .map(|name| {
-            let path = resources.join(name);
-            std::fs::write(&path, b"fixture").unwrap();
-            let (sha256, size) = clash_of_rust::assets::hash_file(&path).unwrap();
-            clash_of_rust::assets::GeoFile {
-                name: (*name).into(),
-                source: String::new(),
-                sha256,
-                size,
-            }
-        })
-        .collect();
-    let manifest = clash_of_rust::assets::GeoManifest {
-        version: "fixture".into(),
-        updated: 0,
-        installed_at: None,
-        files,
-    };
-    std::fs::write(
-        resources.join(clash_of_rust::assets::MANIFEST),
-        serde_json::to_vec(&manifest).unwrap(),
-    )
-    .unwrap();
-    let store = Store::at(directory.path().join("data")).unwrap();
-    let engine = Engine::with_resources(store, resources).unwrap();
     let mut app = fixture(Page::Settings);
-    app.engine = Some(Arc::new(Mutex::new(engine)));
+    app.engine = Some(idle_engine(directory.path()));
     app.visible = true;
     app.settings.update_check_interval_minutes = 5;
     app.updates.started = true;

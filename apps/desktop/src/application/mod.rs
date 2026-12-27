@@ -415,7 +415,7 @@ enum Message {
         Result<clash_client_core::mihomo_core::CheckOutcome, String>,
     ),
     CoreManager(bool),
-    AddCore(bool),
+    RefreshCores,
     MihomoReleases(Result<Vec<clash_client_core::mihomo_core::MihomoRelease>, String>),
     MihomoOperation(cores::Operation),
     MihomoFinished(
@@ -1790,7 +1790,7 @@ impl App {
                     self.rule_state.release_document();
                 }
                 self.lan.editor = false;
-                self.cores.view = cores::View::Closed;
+                self.cores.open = false;
                 self.fake_ip_editor = false;
                 self.fake_ip_input.clear();
                 self.fake_ip_error.clear();
@@ -2165,13 +2165,18 @@ impl App {
                 return self.dispatch(Action::Refresh);
             }
             Message::CheckMihomoUpdate => {
-                return self.start_mihomo_check(false);
+                let list = if self.cores.open {
+                    self.refresh_core_releases()
+                } else {
+                    Task::none()
+                };
+                return Task::batch([self.start_mihomo_check(false), list]);
             }
             Message::MihomoCheckFinished(scheduled, result) => {
                 self.finish_mihomo_check(scheduled, result);
             }
             Message::CoreManager(open) => return self.open_cores(open),
-            Message::AddCore(open) => return self.open_core_releases(open),
+            Message::RefreshCores => return self.refresh_core_releases(),
             Message::MihomoReleases(result) => self.finish_core_releases(result),
             Message::MihomoOperation(operation) => {
                 return self.start_core_operation(operation);
@@ -3053,6 +3058,11 @@ impl App {
                 {
                     self.update_interval_input =
                         reply.settings.update_check_interval_minutes.to_string();
+                }
+                if reply.settings.mihomo_update_interval_minutes == 0
+                    && self.settings.mihomo_update_interval_minutes != 0
+                {
+                    self.cores.available = None;
                 }
                 if self.mihomo_update_interval_input.trim().parse::<u32>()
                     == Ok(self.settings.mihomo_update_interval_minutes)

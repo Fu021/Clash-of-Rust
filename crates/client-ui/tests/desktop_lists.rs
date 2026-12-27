@@ -1877,31 +1877,33 @@ fn subpages_share_header_back_button_and_escape_return() {
     );
     data.set_lan_editor(false);
 
-    // The core list and its version picker share the slot and return one level.
+    // Installed and downloadable cores share one page and the same slot.
+    intents.borrow_mut().clear();
     data.set_core_manager(true);
-    for (adding, expected) in [
-        (true, desktop::Intent::AddCore),
-        (false, desktop::Intent::CoreManager),
-    ] {
-        intents.borrow_mut().clear();
-        data.set_core_adding(adding);
-        render();
-        let core_back = targets.borrow()["core-back"].clone();
-        for index in 0..4 {
-            assert!(
-                (core_back[index] - theme_back[index]).abs() <= 1.0,
-                "core-back {core_back:?} != theme-manager-back {theme_back:?}"
-            );
-        }
-        click_bounds(&core_back);
+    data.set_core_releases(slint::ModelRc::new(slint::VecModel::from(vec![
+        desktop::CoreReleaseItem {
+            id: "v1.19.34".into(),
+            title: "v1.19.34".into(),
+            ..Default::default()
+        },
+    ])));
+    render();
+    assert!(targets.borrow().contains_key("core:auto"));
+    assert!(targets.borrow().contains_key("core-install:v1.19.34"));
+    let core_back = targets.borrow()["core-back"].clone();
+    for index in 0..4 {
         assert!(
-            intents
-                .borrow()
-                .iter()
-                .any(|(intent, subject, _)| *intent == expected && subject == "false"),
-            "core-back must return one level from adding={adding}"
+            (core_back[index] - theme_back[index]).abs() <= 1.0,
+            "core-back {core_back:?} != theme-manager-back {theme_back:?}"
         );
     }
+    click_bounds(&core_back);
+    assert!(
+        intents.borrow().iter().any(
+            |(intent, subject, _)| *intent == desktop::Intent::CoreManager && subject == "false"
+        ),
+        "clicking core-back must leave the core manager"
+    );
     data.set_core_manager(false);
 
     // IP check detail subpage shares the same header back button.

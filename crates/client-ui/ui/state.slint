@@ -27,7 +27,7 @@ export enum Intent {
     fake-ip-editor, fake-ip-input, fake-ip-add, fake-ip-remove, fake-ip-restore-defaults, ipv6, udp,
     autostart, mixed-port, save-ports, lan-editor, lan-sharing, lan-auth, lan-port, lan-username, lan-password, save-lan, window-width, window-height,
     reset-window, interval-input, save-interval, subscription-interval-input, save-subscription-interval, update-geo,
-    core-engine, check-mihomo-update, update-mihomo, core-manager, add-core, install-core, select-core, remove-core, check-oxidepath-update, update-oxidepath,
+    core-engine, check-mihomo-update, update-mihomo, core-manager, refresh-cores, core-reminder, install-core, select-core, remove-core, check-oxidepath-update, update-oxidepath,
     update-interval-input, save-update-interval,
     mihomo-update-interval-input, save-mihomo-update-interval,
     oxidepath-update-interval-input, save-oxidepath-update-interval,
@@ -234,8 +234,8 @@ export global UiData {
     in-out property <string> mihomo-banner;
     in-out property <string> mihomo-status;
     in-out property <bool> core-manager;
-    in-out property <bool> core-adding;
     in-out property <bool> core-auto: true;
+    in-out property <bool> core-reminder: true;
     in-out property <string> core-note;
     in-out property <[CoreItem]> core-versions;
     in-out property <[CoreReleaseItem]> core-releases;

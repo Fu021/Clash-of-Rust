@@ -1322,11 +1322,17 @@ msgstr "Loading versions…"
 msgid "从 Mihomo 官方发布下载并校验，每个版本约占 60 MB。更早的版本与当前软件不兼容，不列出。"
 msgstr "Versions are downloaded from the official Mihomo releases and verified. Each takes about 60 MB. Older versions are incompatible with this app and are not listed."
 
-msgid "添加版本"
-msgstr "Add version"
+msgid "新版本提醒"
+msgstr "New version reminders"
 
-msgid "添加内核版本"
-msgstr "Add core version"
+msgid "有新版本时在窗口顶部提示，固定使用某个版本时也会检查。间隔可在计划任务中修改"
+msgstr "Shows a notice at the top of the window, including when a version is pinned. Change the interval under Scheduled tasks"
+
+msgid "可下载版本"
+msgstr "Available to download"
+
+msgid "可用版本都已下载"
+msgstr "All available versions are downloaded"
 
 msgid "重试"
 msgstr "Retry"

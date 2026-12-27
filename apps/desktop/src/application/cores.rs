@@ -5,14 +5,6 @@ use clash_client_core::mihomo_core::{
 };
 use clash_desktop_protocol::{CoreItem, CoreReleaseItem};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum View {
-    #[default]
-    Closed,
-    Versions,
-    Adding,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Operation {
     Update,
@@ -23,7 +15,7 @@ pub(super) enum Operation {
 
 #[derive(Default)]
 pub(super) struct State {
-    pub(super) view: View,
+    pub(super) open: bool,
     pub(super) status: MihomoStatus,
     pub(super) checking: bool,
     pub(super) operation: Option<Operation>,
@@ -83,9 +75,13 @@ impl State {
             }
             (Some(Operation::Update), None) => messages::mihomo_updating(language).into(),
             (Some(_), _) | (None, None) => String::new(),
-            (None, Some((current, latest))) => {
-                messages::mihomo_update_available(language, current, &latest.tag)
-            }
+            // The check compares with the newest local version; a pinned one may
+            // be older, and the strip names the version in use.
+            (None, Some((current, latest))) => messages::mihomo_update_available(
+                language,
+                self.status.current_version().unwrap_or(current),
+                &latest.tag,
+            ),
         }
     }
 
@@ -141,6 +137,7 @@ impl State {
         items
     }
 
+    /// Official versions that are not on this computer yet.
     pub(super) fn release_items(&self, language: Language) -> Vec<CoreReleaseItem> {
         let bundled = self
             .status
@@ -149,6 +146,14 @@ impl State {
             .and_then(canonical_tag);
         self.releases
             .iter()
+            .filter(|release| {
+                bundled.as_ref() != Some(&release.tag)
+                    && !self
+                        .status
+                        .versions
+                        .iter()
+                        .any(|item| item.tag == release.tag)
+            })
             .map(|release| {
                 let mut detail: Vec<String> = published(release.published_at.as_deref(), language)
                     .into_iter()
@@ -157,23 +162,10 @@ impl State {
                     language,
                     bytes(release.asset_size),
                 ));
-                let status = if self
-                    .status
-                    .versions
-                    .iter()
-                    .any(|item| item.tag == release.tag)
-                {
-                    messages::core_downloaded(language)
-                } else if bundled.as_ref() == Some(&release.tag) {
-                    messages::core_bundled(language)
-                } else {
-                    ""
-                };
                 CoreReleaseItem {
                     id: release.tag.as_str().into(),
                     title: release.tag.as_str().into(),
                     detail: detail.join(" · ").into(),
-                    status: status.into(),
                     downloading: self.operation == Some(Operation::Install(release.tag.clone())),
                 }
             })
@@ -212,11 +204,9 @@ fn published(value: Option<&str>, language: Language) -> Option<String> {
 
 impl App {
     pub(super) fn auto_check_mihomo(&mut self, now: std::time::Instant) -> Task<Message> {
-        // A pinned version is deliberate; do not keep offering another one.
-        if self.cores.status.selection != Selection::Auto
-            || !self
-                .mihomo_schedule
-                .due(self.settings.mihomo_update_interval_minutes, now)
+        if !self
+            .mihomo_schedule
+            .due(self.settings.mihomo_update_interval_minutes, now)
             || self.working
             || !self.queued_actions.is_empty()
         {
@@ -287,17 +277,16 @@ impl App {
     }
 
     pub(super) fn open_cores(&mut self, open: bool) -> Task<Message> {
-        self.cores.view = if open { View::Versions } else { View::Closed };
-        Task::none()
+        self.cores.open = open;
+        if open {
+            self.refresh_core_releases()
+        } else {
+            Task::none()
+        }
     }
 
-    /// The list is only requested when the user asks for it.
-    pub(super) fn open_core_releases(&mut self, open: bool) -> Task<Message> {
-        if !open {
-            self.cores.view = View::Versions;
-            return Task::none();
-        }
-        self.cores.view = View::Adding;
+    /// The previous list stays visible until the new one arrives.
+    pub(super) fn refresh_core_releases(&mut self) -> Task<Message> {
         if self.cores.loading {
             return Task::none();
         }
@@ -504,18 +493,19 @@ mod tests {
             assert!(state.banner(Language::SimplifiedChinese).is_empty());
         }
         state.operation = None;
-        state.releases = ["v1.19.37", "v1.19.36", "v1.19.35"].map(release).into();
+        state.releases = ["v1.19.37", "v1.19.36", "v1.19.35", "v1.19.34"]
+            .map(release)
+            .into();
         state.operation = Some(Operation::Install("v1.19.37".into()));
         let releases = state.release_items(Language::SimplifiedChinese);
         assert_eq!(
             releases
                 .iter()
-                .map(|item| (item.status.to_string(), item.downloading))
+                .map(|item| (item.id.to_string(), item.downloading))
                 .collect::<Vec<_>>(),
             [
-                (String::new(), true),
-                ("已下载".to_owned(), false),
-                ("内置".to_owned(), false),
+                ("v1.19.37".to_owned(), true),
+                ("v1.19.34".to_owned(), false)
             ]
         );
         assert!(
@@ -554,26 +544,83 @@ mod tests {
         assert!(note(&state, &snapshot, true).is_empty());
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
-    fn the_manager_opens_returns_one_level_and_reports_results() {
+    fn opening_the_manager_requests_versions_and_keeps_the_previous_list() {
+        let directory = tempfile::tempdir().unwrap();
         let mut app = fixture(Page::Settings);
+        app.engine = Some(crate::application::ui_tests::idle_engine(directory.path()));
         let _ = app.ui_intent(clash_client_ui::Intent::CoreManager, "true", "");
-        assert_eq!(app.cores.view, View::Versions);
-        let _ = app.ui_intent(clash_client_ui::Intent::AddCore, "true", "");
-        assert_eq!(app.cores.view, View::Adding);
-        for expected in [View::Versions, View::Closed] {
-            let _ = app.update(Message::Key(runtime::keyboard::Event::KeyPressed {
-                key: runtime::keyboard::Key::Named(runtime::keyboard::key::Named::Escape),
-                modifiers: runtime::keyboard::Modifiers { command: false },
-            }));
-            assert_eq!(app.cores.view, expected);
-        }
+        assert!(app.cores.loading);
+        app.finish_core_releases(Ok(vec![release("v1.19.34")]));
+        let _ = app.ui_intent(clash_client_ui::Intent::CoreManager, "false", "");
+        assert!(!app.cores.loading);
         let _ = app.ui_intent(clash_client_ui::Intent::CoreManager, "true", "");
-        let _ = app.ui_intent(clash_client_ui::Intent::Navigate, "0", "");
-        assert_eq!(app.cores.view, View::Closed);
+        assert!(app.cores.loading && app.cores.releases.len() == 1);
 
         app.finish_core_releases(Err("连接超时".into()));
         assert_eq!(app.cores.error, "连接超时");
+        assert_eq!(app.cores.releases.len(), 1);
+        let _ = app.ui_intent(clash_client_ui::Intent::RefreshCores, "", "");
+        assert!(app.cores.loading && app.cores.error.is_empty());
+
+        // A manual update check refreshes the visible list as well.
+        app.finish_core_releases(Ok(Vec::new()));
+        let _ = app.update(Message::CheckMihomoUpdate);
+        assert!(app.cores.loading && app.cores.checking);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn pinned_versions_are_checked_until_reminders_are_turned_off() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut app = fixture(Page::Settings);
+        app.engine = Some(crate::application::ui_tests::idle_engine(directory.path()));
+        app.cores.status = state().status;
+        for selection in [
+            Selection::Auto,
+            Selection::Bundled,
+            Selection::Version("v1.19.33".into()),
+        ] {
+            app.cores.status.selection = selection;
+            app.cores.checking = false;
+            app.mihomo_schedule = Default::default();
+            let _ = app.auto_check_mihomo(std::time::Instant::now());
+            assert!(app.cores.checking);
+        }
+        app.cores.checking = false;
+        app.mihomo_schedule = Default::default();
+        app.settings.mihomo_update_interval_minutes = 0;
+        let _ = app.auto_check_mihomo(std::time::Instant::now());
+        assert!(!app.cores.checking);
+    }
+
+    #[test]
+    fn the_update_strip_names_the_pinned_version_in_use() {
+        let mut state = state();
+        state.status.selection = Selection::Bundled;
+        state.status.active_download = None;
+        state.available = Some(("v1.19.36".into(), release("v1.19.37")));
+        let banner = state.banner(Language::SimplifiedChinese);
+        assert!(
+            banner.contains("v1.19.37") && banner.contains("v1.19.35"),
+            "{banner}"
+        );
+    }
+
+    #[test]
+    fn the_manager_closes_in_one_step_and_reports_results() {
+        let mut app = fixture(Page::Settings);
+        let _ = app.ui_intent(clash_client_ui::Intent::CoreManager, "true", "");
+        assert!(app.cores.open);
+        let _ = app.update(Message::Key(runtime::keyboard::Event::KeyPressed {
+            key: runtime::keyboard::Key::Named(runtime::keyboard::key::Named::Escape),
+            modifiers: runtime::keyboard::Modifiers { command: false },
+        }));
+        assert!(!app.cores.open);
+        let _ = app.ui_intent(clash_client_ui::Intent::CoreManager, "true", "");
+        let _ = app.ui_intent(clash_client_ui::Intent::Navigate, "0", "");
+        assert!(!app.cores.open);
 
         app.cores.available = Some(("v1.19.35".into(), release("v1.19.36")));
         app.cores.operation = Some(Operation::Install("v1.19.36".into()));

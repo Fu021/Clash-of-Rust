@@ -93,7 +93,7 @@ cor claude watch</pre>
 cor config set theme_mode dark
 cor config set subscription_update_interval_minutes 720
 cor config set update_check_interval_minutes 0</pre>
-      <p>订阅、软件和桌面 Mihomo 内核自动检查间隔单位为分钟，0 关闭，最大 10080（<code>mihomo_update_interval_minutes</code> 默认 0，新配置订阅与软件更新默认 60，已有配置保持原值）。纯 CLI 后台不额外启动软件自动检查任务。桌面渲染异常时可用 <code>cor config set hardware_acceleration false</code> 关闭硬件加速，外观与主题包状态也可通过 <code>appearance_style</code>、<code>theme_pack_disabled</code>、<code>fake_ip_exclusions</code> 等键管理。字段清单与可写范围由 <code>cor help config set</code> 提供；修改仍经共享校验。</p>
+      <p>订阅、软件和桌面 Mihomo 内核自动检查间隔单位为分钟，0 关闭，最大 10080（<code>mihomo_update_interval_minutes</code> 与订阅、软件更新均默认 60，已有配置保持原值）。纯 CLI 后台不额外启动软件自动检查任务。桌面渲染异常时可用 <code>cor config set hardware_acceleration false</code> 关闭硬件加速，外观与主题包状态也可通过 <code>appearance_style</code>、<code>theme_pack_disabled</code>、<code>fake_ip_exclusions</code> 等键管理。字段清单与可写范围由 <code>cor help config set</code> 提供；修改仍经共享校验。</p>
       <pre class="term" aria-label="校验并导出运行配置">cor config check
 cor config effective --output effective.yaml</pre>
       <p><code>check</code> 校验实际合并配置，<code>effective</code> 导出包含覆盖项的运行 YAML，默认移除凭据；不会改写原订阅。完整敏感内容仅在显式使用 <code>--show-secrets</code> 时提供。</p>

@@ -567,11 +567,8 @@ impl App {
                         } else if self.lan.editor {
                             self.lan.editor = false;
                             none()
-                        } else if self.cores.view != cores::View::Closed {
-                            self.cores.view = match self.cores.view {
-                                cores::View::Adding => cores::View::Versions,
-                                _ => cores::View::Closed,
-                            };
+                        } else if self.cores.open {
+                            self.cores.open = false;
                             none()
                         } else if self.fake_ip_editor {
                             self.fake_ip_editor = false;

@@ -486,22 +486,18 @@ impl App {
             set_mihomo_status,
             cores.status_text(language)
         );
-        set!(
-            get_core_manager,
-            set_core_manager,
-            cores.view != cores::View::Closed
-        );
-        set!(
-            get_core_adding,
-            set_core_adding,
-            cores.view == cores::View::Adding
-        );
+        set!(get_core_manager, set_core_manager, cores.open);
         set!(
             get_core_auto,
             set_core_auto,
             cores.status.selection == clash_client_core::mihomo_core::Selection::Auto
         );
-        if cores.view != cores::View::Closed {
+        if cores.open {
+            set!(
+                get_core_reminder,
+                set_core_reminder,
+                self.settings.mihomo_update_interval_minutes > 0
+            );
             let lagging = cores.lagging(&self.snapshot, self.settings.proxy_mode == ProxyMode::Tun);
             let lagging = lagging.as_deref();
             text!(get_core_note, set_core_note, cores.note(lagging, language));

@@ -268,16 +268,12 @@ pub fn effective_core_engine(settings: &Settings, root: Option<&Path>) -> CoreEn
     }
 }
 
-fn is_zero_u32(value: &u32) -> bool {
-    *value == 0
-}
-
-fn default_oxidepath_update_interval() -> u32 {
+fn default_core_update_interval() -> u32 {
     60
 }
 
-fn is_default_oxidepath_update_interval(minutes: &u32) -> bool {
-    *minutes == default_oxidepath_update_interval()
+fn is_default_core_update_interval(minutes: &u32) -> bool {
+    *minutes == default_core_update_interval()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -309,11 +305,14 @@ pub struct Settings {
     pub tray_speed: bool,
     pub update_prereleases: bool,
     pub update_check_interval_minutes: u32,
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    #[serde(
+        default = "default_core_update_interval",
+        skip_serializing_if = "is_default_core_update_interval"
+    )]
     pub mihomo_update_interval_minutes: u32,
     #[serde(
-        default = "default_oxidepath_update_interval",
-        skip_serializing_if = "is_default_oxidepath_update_interval"
+        default = "default_core_update_interval",
+        skip_serializing_if = "is_default_core_update_interval"
     )]
     pub oxidepath_update_interval_minutes: u32,
     pub dns_override: bool,
@@ -381,8 +380,8 @@ impl Default for Settings {
             tray_speed: false,
             update_prereleases: false,
             update_check_interval_minutes: 60,
-            mihomo_update_interval_minutes: 0,
-            oxidepath_update_interval_minutes: default_oxidepath_update_interval(),
+            mihomo_update_interval_minutes: default_core_update_interval(),
+            oxidepath_update_interval_minutes: default_core_update_interval(),
             dns_override: true,
             fake_ip: true,
             fake_ip_exclusions: Vec::new(),
@@ -1308,7 +1307,7 @@ mod tests {
             ("ipv6", json!(false)),
             ("udp", json!(false)),
             ("core_engine", json!("oxidepath")),
-            ("mihomo_update_interval_minutes", json!(60)),
+            ("mihomo_update_interval_minutes", json!(0)),
             ("oxidepath_update_interval_minutes", json!(0)),
             ("claude_protection", json!(null)),
             ("delay_interval_minutes", json!(0)),
@@ -1426,7 +1425,7 @@ mod tests {
         );
         assert_eq!(default_readable["hardware_acceleration"], false);
         assert_eq!(default_readable["core_engine"], "mihomo");
-        assert_eq!(default_readable["mihomo_update_interval_minutes"], 0);
+        assert_eq!(default_readable["mihomo_update_interval_minutes"], 60);
         assert_eq!(default_readable["oxidepath_update_interval_minutes"], 60);
         assert_eq!(default_readable["appearance_style"], "automatic");
         assert_eq!(default_readable["theme_pack_disabled"], false);
@@ -1478,12 +1477,14 @@ mod tests {
         let legacy: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(legacy.update_check_interval_minutes, 60);
         assert_eq!(legacy.subscription_update_interval_minutes, 60);
+        assert_eq!(legacy.mihomo_update_interval_minutes, 60);
         let root = tempfile::tempdir().unwrap();
         let store = Store::at(root.path().to_owned()).unwrap();
         for minutes in [0, 1, 60, 360, 10080] {
             let settings = Settings {
                 update_check_interval_minutes: minutes,
                 subscription_update_interval_minutes: minutes,
+                mihomo_update_interval_minutes: minutes,
                 update_prereleases: true,
                 ..legacy.clone()
             };
@@ -1492,6 +1493,7 @@ mod tests {
             assert_eq!(loaded.update_check_interval_minutes, minutes);
             assert!(loaded.update_prereleases);
             assert_eq!(loaded.subscription_update_interval_minutes, minutes);
+            assert_eq!(loaded.mihomo_update_interval_minutes, minutes);
         }
         let invalid = Settings {
             update_check_interval_minutes: 10081,

@@ -35,6 +35,8 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 
 `subscription_update_interval_minutes` 为远程订阅自动更新间隔，默认 60，允许 0–10080，0 关闭；不会更新本地 YAML，失败保留原状态，细则见[订阅自动更新](../subscriptions.md)。
 
+`mihomo_update_interval_minutes` 为桌面端检查 Mihomo 新版本的间隔，默认 60，允许 0–10080，0 关闭。只提示新版本，不自动下载；固定使用某一版本时同样检查。内核管理页的「新版本提醒」开关修改同一设置：关闭写入 0，重新开启写入 60。纯 CLI 后台不执行该任务。
+
 关闭 `dns_override` 会同时关闭 `fake_ip`，运行配置改用 `redir-host`，其他订阅 DNS 字段保留。`fake_ip_exclusions` 是自定义排除项的 JSON 字符串数组，最多 64 项，例如 `cor config set fake_ip_exclusions '["+.example.com"]'`；DNS 覆盖内置兼容项不占自定义额度。`fake_ip_disabled_defaults` 记录被移除的内置项，只接受内置域名，例如 `cor config set fake_ip_disabled_defaults '["+.tailscale.com"]'`；设置为 `[]` 可还原全部内置项，自定义列表保留。这两个数组均保存到设置，重启后继续生效；禁用客户端内置项不会删除订阅自身的同名过滤规则。桌面提供来源标注与一键还原，见[界面说明](../../crates/client-ui/README.md)。
 
 桌面、CLI 和 Android 使用客户端管理的 DNS 且启用 IPv6 时，对 `weixin.qq.com`、`wx.qq.com`、`weixin.com`、`wechat.com` 及其子域过滤 AAAA 应答。此策略按域名生效，其他应用访问同一域名也会受影响。保留原有分流、全局 IPv6 和系统网卡设置。默认 Fake-IP 继续分配虚拟 IPv4；订阅设置了 `fake-ip-range6` 时，对上述域名使用真实地址以避免虚拟 IPv6 抢先应答。

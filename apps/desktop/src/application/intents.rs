@@ -87,7 +87,7 @@ fn allowed_during_protection(intent: Intent, value: &str) -> bool {
     ) || (intent == Intent::ClaudeProtection && value == "false")
         || (matches!(
             intent,
-            Intent::FakeIpEditor | Intent::LanEditor | Intent::CoreManager | Intent::AddCore
+            Intent::FakeIpEditor | Intent::LanEditor | Intent::CoreManager
         ) && value == "false")
 }
 
@@ -380,7 +380,12 @@ impl App {
             Intent::CheckMihomoUpdate => Message::CheckMihomoUpdate,
             Intent::UpdateMihomo => Message::MihomoOperation(cores::Operation::Update),
             Intent::CoreManager => Message::CoreManager(boolean(a)),
-            Intent::AddCore => Message::AddCore(boolean(a)),
+            Intent::RefreshCores => Message::RefreshCores,
+            Intent::CoreReminder => Message::Action(Action::MihomoUpdateInterval(if boolean(a) {
+                Settings::default().mihomo_update_interval_minutes
+            } else {
+                0
+            })),
             Intent::InstallCore => {
                 Message::MihomoOperation(cores::Operation::Install(a.to_owned()))
             }
