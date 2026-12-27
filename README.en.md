@@ -1,8 +1,11 @@
 <p align="center">
-  <img src="resources/appearance/cat-winter.png" width="80" height="80" alt="Clash of Rust Christmas icon">
+  <img src="resources/icons/app.png" width="80" height="80" alt="Clash of Rust icon">
 </p>
 <h1 align="center">
-  <img src="resources/appearance/wordmark-winter.webp" width="348" alt="Clash of Rust">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="resources/icons/wordmark-dark.svg">
+    <img src="resources/icons/wordmark-light.svg" width="348" alt="Clash of Rust">
+  </picture>
 </h1>
 
 <p align="center">
