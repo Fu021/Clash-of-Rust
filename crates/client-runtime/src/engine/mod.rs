@@ -3092,14 +3092,8 @@ impl Engine {
                 bail!("mihomo 缺少 TUN 网络权限，请点击 TUN 模式完成授权");
             }
         }
-        self.api
-            .patch(json!({"tun":{"enable":enabled}}))
-            .await
-            .context("TUN 切换失败；请确认内核拥有创建虚拟网卡及修改路由的权限")?;
-        let config: Value = self.api.get("configs").await?;
-        if config["tun"]["enable"].as_bool() != Some(enabled) {
-            bail!("TUN 状态未生效，请查看内核日志和权限");
-        }
+        #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+        let config = self.apply_tun_switch(enabled).await?;
         #[cfg(target_os = "linux")]
         if enabled {
             if config["ipv6"].as_bool() == Some(true)
@@ -3113,6 +3107,32 @@ impl Engine {
             self.check_tun_routes(&config, false).await?;
         }
         Ok(())
+    }
+
+    /// Switch TUN and return the configuration the core reports afterwards.
+    async fn apply_tun_switch(&self, enabled: bool) -> Result<Value> {
+        // Linux releases a closed TUN device slightly later. Until then the
+        // core cannot reopen it (EBUSY), yet the request itself succeeds.
+        let mut retries = if cfg!(target_os = "linux") && enabled {
+            5
+        } else {
+            0
+        };
+        loop {
+            self.api
+                .patch(json!({"tun":{"enable":enabled}}))
+                .await
+                .context("TUN 切换失败；请确认内核拥有创建虚拟网卡及修改路由的权限")?;
+            let config: Value = self.api.get("configs").await?;
+            if config["tun"]["enable"].as_bool() == Some(enabled) {
+                return Ok(config);
+            }
+            if retries == 0 {
+                bail!("TUN 状态未生效，请查看内核日志和权限");
+            }
+            retries -= 1;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
     }
 
     #[cfg(target_os = "macos")]
@@ -3802,6 +3822,68 @@ mod memory_tests {
         engine.select_mode("rule").await.unwrap();
         assert_eq!(engine.settings.run_mode, "rule");
         server.await.unwrap();
+    }
+
+    /// Answers TUN switches with the given states and counts the requests.
+    #[cfg(target_os = "linux")]
+    async fn switch_tun(enabled: bool, states: &'static [bool]) -> (Result<Value>, usize) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let temp = tempfile::tempdir().unwrap();
+        let mut engine = test_support::fixture(Store {
+            root: temp.path().into(),
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        engine.settings.controller_port = listener.local_addr().unwrap().port();
+        engine.api = Api::new(&engine.settings).unwrap();
+        let switches = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = switches.clone();
+        let server = tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut bytes = Vec::new();
+                loop {
+                    let mut chunk = [0; 1024];
+                    let n = socket.read(&mut chunk).await.unwrap();
+                    assert_ne!(n, 0);
+                    bytes.extend_from_slice(&chunk[..n]);
+                    if bytes.windows(4).any(|value| value == b"\r\n\r\n")
+                        && (!bytes.starts_with(b"PATCH") || bytes.ends_with(b"}"))
+                    {
+                        break;
+                    }
+                }
+                let body = if bytes.starts_with(b"PATCH /configs ") {
+                    seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    "{}".into()
+                } else {
+                    assert!(bytes.starts_with(b"GET /configs "));
+                    let count = seen.load(std::sync::atomic::Ordering::SeqCst);
+                    let state = states[(count - 1).min(states.len() - 1)];
+                    json!({"tun":{"enable":state}}).to_string()
+                };
+                socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+            }
+        });
+        let result = engine.apply_tun_switch(enabled).await;
+        server.abort();
+        (result, switches.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn reopening_tun_waits_for_the_previous_device_to_be_released() {
+        let (result, switches) = switch_tun(true, &[false, true]).await;
+        assert_eq!(result.unwrap()["tun"]["enable"], true);
+        assert_eq!(switches, 2);
+
+        // A core that never opens TUN is still reported, and turning TUN off
+        // is not repeated.
+        let (result, switches) = switch_tun(true, &[false]).await;
+        assert!(result.unwrap_err().to_string().contains("TUN 状态未生效"));
+        assert_eq!(switches, 6);
+        let (result, switches) = switch_tun(false, &[true]).await;
+        assert!(result.is_err());
+        assert_eq!(switches, 1);
     }
 
     #[tokio::test]
