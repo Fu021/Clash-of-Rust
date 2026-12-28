@@ -29,7 +29,7 @@ GUI 夹具收到中断信号后完成清理并保留原始失败。测试账户�
 | Pop!_OS Compatibility | 22.04（x64）、24.04（x64、ARM64）的精简用户态容器 | 同版 Ubuntu 基础镜像加 System76 官方签名软件源和 `pop-default-settings`，用 APT 安装 DEB |
 | Zorin OS Compatibility | Zorin 17.3、18.2（x64）的精简用户态容器 | 同版 Ubuntu 基础镜像加 Zorin 签名补丁软件源及原生 `base-files`，用 APT 安装 DEB |
 | Fedora Compatibility | Fedora 44、45 官方容器（x64、ARM64） | DNF 安装同源 RPM |
-| openSUSE Compatibility | Leap 16.0、16.1（x64、ARM64），Tumbleweed 20261216（x64、ARM64） | 基础验收使用官方容器，Zypper 安装同源 RPM |
+| openSUSE Compatibility | Leap 16.0、16.1（x64、ARM64），Tumbleweed 20261227（x64）、20261223（ARM64） | 基础验收使用官方容器，Zypper 安装同源 RPM |
 | Arch Linux Compatibility | 官方 `base-20261108.0.623074` 容器（x64），使用 2026-11-15 签名软件源 | `makepkg` 从同源 DEB 生成原生包，再由 `pacman` 安装 |
 
 Fedora 使用 [44-1.7](https://dl.fedoraproject.org/pub/fedora/linux/releases/44/Container/) 和 [45-1.4](https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Container/) 的官方 Base Generic OCI 发行归档。更新时先用 Fedora 发行公钥验证 `CHECKSUM` 签名，再更新四份归档的固定摘要。验收校验下载的 SHA256，导入对应架构的根文件系统，并从本地镜像运行。兼容回执绑定实际采用的归档地址和摘要。
@@ -44,7 +44,7 @@ x64 跨版本更新使用 System76 22.04 build 58、24.04 build 20，Zorin 17.3 
 
 Zorin 18.2 的容器使用 [Zorin Patches 的 Noble 软件源](https://ppa.launchpadcontent.net/zorinos/patches/ubuntu/dists/noble/)提供的 `base-files_13ubuntu10.5+zorin1_amd64.deb`。更新时用固定的 PPA 公钥验证 `InRelease`，依次核对包索引和 DEB 的 SHA256，再检查包内 `os-release` 的发行版和版本。跨版本更新使用 [Zorin 官方公布的 Core 64 位 ISO 摘要](https://help.zorin.com/docs/getting-started/check-the-integrity-of-your-copy-of-zorin-os/)。
 
-Tumbleweed 的基础验收按架构固定官方镜像清单的摘要。x64 注册表的清单摘要地址曾返回 404，容器作业直接下载该已核验清单指定的根文件系统层，校验摘要后导入。回执同时固定基础镜像和实际下载层的摘要。轮换快照前核对清单、配置中的架构、镜像层、`os-release` 和同日期仓库元数据。显式跨版本更新时，openSUSE 使用 Leap 16.0 Build 18.97、16.1 Build 3.23 及矩阵中对应日期的 Tumbleweed 官方云镜像。
+Tumbleweed 的基础验收固定对应架构的单架构清单摘要，不用多架构总清单：官方移除某个架构的旧快照时会改写总清单，原摘要随即失效。轮换快照前核对清单、配置中的架构、镜像层、`os-release` 和同日期仓库元数据。显式跨版本更新时，openSUSE 使用 Leap 16.0 Build 18.97、16.1 Build 3.23 及矩阵中对应日期的 Tumbleweed 官方云镜像。
 
 新增或替换目标时核对发行版的维护期限和镜像来源。上游宣布停止维护后，复查本项目是否仍需该目标作为明确的兼容基线。替换受支持目标须先验证替代版本，再同步目标矩阵、公开支持范围和发布门禁。滚动版每次更换快照都记录日期与摘要，使用配套的软件源并完整复验。Ubuntu 的最低内核基线见 [Ubuntu 兼容验证](ubuntu-compatibility.md)。
 

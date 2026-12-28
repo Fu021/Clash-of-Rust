@@ -24,7 +24,9 @@ BASIC_CONTAINER_IMAGES = {
     ('zorin', '18.2'): NOBLE_CONTAINER,
     ('opensuse', '16.0'): 'registry.opensuse.org/opensuse/leap@sha256:9c88da273b41600dfd12790849dfb198ddefed3a109eaf42ada944afb4282a9d',
     ('opensuse', '16.1'): 'registry.opensuse.org/opensuse/leap@sha256:755746c7eec92fbdd3c4b02be194bfded4a8d4fde0abedf1835f945d403f43c8',
-    ('opensuse', '20261216'): 'registry.opensuse.org/opensuse/tumbleweed@sha256:e572e827bb26662f5f459b83d2284758d8bee45b70a0311d847d757dfd4c2f35',
+    # Single-architecture manifests: the tag's index is rewritten when an architecture is dropped.
+    ('opensuse', '20261227'): 'registry.opensuse.org/opensuse/tumbleweed@sha256:04a23545ac3d05a559eb2ea9ff74ffa8446ad9b62b7e45f41def785a5c77cc03',
+    ('opensuse', '20261223'): 'registry.opensuse.org/opensuse/tumbleweed@sha256:7d5143b99d7927358afc49d82b598c7f2618865790dc85cb25b39c2b6b09fff1',
 }
 FEDORA_CONTAINER_ARCHIVES = {
     '44': ('1.7', {
@@ -93,8 +95,8 @@ DEB_CONTAINER_INPUTS = {
     },
 }
 TUMBLEWEED_REPOMD = {
-    'x86_64': {'20261216': '1c5ff7ec2e9edb5052107cb53fa7d60055563f2af533637f72249889361d23b3'},
-    'aarch64': {'20261216': 'cb400cf54e499d6f740d24cec89446cb009f57a8bbecf8588f7719aa9571553c'},
+    'x86_64': {'20261227': '9e3c1aa8653946ee66251312e4f2f94cc5df0a83d5b871a392779e8b8a0037fd'},
+    'aarch64': {'20261223': '7b6c27b2e1b004aaa9272dc9782d1e1b8edfad5cd2048b0a1b0834c0746a9926'},
 }
 
 
@@ -290,10 +292,10 @@ TARGETS = {
     'opensuse': (
         leap_target('16.0', '18.97', 'x64', '6f41376091084719bdf0a7854e8498cddc0ec8fbbe45b0f4d6317da9ac368c70'),
         leap_target('16.1', '3.23', 'x64', '563932158571f5e7cd42834aa54f8027be198653844125b7467756a5ec5aa651'),
-        tumbleweed_target('20261216', 'x64', '010bed7c9db2314e6e32aab74b7ca6790b6eb1dc231910c13066768fd0ce28ef'),
+        tumbleweed_target('20261227', 'x64', '06daeb6544083458f65399a98e87f4006f618e6658b225f052dd036ee8ab27a3'),
         leap_target('16.0', '18.97', 'arm64', 'b2da386b7af09f5ece0681c6659cf1f7a6f034799f0c04029c7890c75816c18f'),
         leap_target('16.1', '3.23', 'arm64', 'ffb95d3c9bb38c5fccb73324f857c2921c24081c1bfdb910981c655e54ecb3cb'),
-        tumbleweed_target('20261216', 'arm64', '715ea7da21ad1532628dfa9c879e1b0a7dad407413d1304c89c5014b9add2bbd'),
+        tumbleweed_target('20261223', 'arm64', '21d425d2d9d68ed54be22a6c733f3d065c6ff4796281d296c5763cd0aa3c4b44'),
     ),
     'arch': (
         Target('arch', '20261115.625457', 'x64',
