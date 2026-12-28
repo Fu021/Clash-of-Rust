@@ -86,7 +86,7 @@ export component AndroidSurface inherits MobileFrame {
         MScroll {
             ThemeManager {
                 mobile: true; bottom-nav: root.narrow;
-                enabled: !MobileData.working && !AndroidData.update-busy;
+                enabled: !MobileData.working;
                 choose(index) => { MobileActions.request(MobileIntent.theme-choice, "" + index, ""); }
                 import-pack => { MobileActions.request(MobileIntent.import-theme, "", ""); }
                 remove-pack => { MobileActions.request(MobileIntent.remove-theme, "", ""); }

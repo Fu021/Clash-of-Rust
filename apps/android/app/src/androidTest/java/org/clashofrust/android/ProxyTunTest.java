@@ -1894,9 +1894,6 @@ public class ProxyTunTest {
 
     private static void openThemeManager() throws Exception {
         previewScrollableTarget("theme-manager-open", "preview-content");
-        // The startup update check disables theme controls, for longer when GitHub is unreachable.
-        await("The startup update check did not finish",
-            () -> !MainActivity.diagnostics().optBoolean("update_busy"));
     }
 
     private static void submitThemeFile(File source) throws Exception {

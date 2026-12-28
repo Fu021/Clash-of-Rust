@@ -32,7 +32,7 @@ component AndroidGeneral inherits VerticalLayout {
             options: LanguageOptions.tags;
             value: MobileData.language;
             display-value(tag) => { LanguageOptions.label(tag) }
-            enabled: !MobileData.working && !AndroidData.update-busy;
+            enabled: !MobileData.working;
             selected(index, value) => { MobileActions.request(MobileIntent.language, value, ""); }
         }
     }

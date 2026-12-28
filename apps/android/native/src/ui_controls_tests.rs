@@ -163,6 +163,28 @@ fn seasonal_theme_does_not_open_a_greeting_or_block_android_back() {
 }
 
 #[test]
+fn android_themes_stay_selectable_while_an_update_check_runs() {
+    let controls = AndroidControls::new(9);
+    controls.window.global::<MobileView>().set_detail(20);
+    controls
+        .window
+        .global::<AndroidData>()
+        .set_update_busy(true);
+    controls.render();
+    controls.requests.borrow_mut().clear();
+    controls.click("theme-choice:1", None);
+    assert_eq!(
+        controls.requests.borrow().as_slice(),
+        &[(MobileIntent::ThemeChoice, "1".into(), "".into())]
+    );
+
+    controls.window.global::<MobileData>().set_working(true);
+    controls.render();
+    controls.click("theme-choice:2", None);
+    assert_eq!(controls.requests.borrow().len(), 1);
+}
+
+#[test]
 fn android_yaml_override_uses_a_compact_button_and_confirms_discard() {
     let controls = AndroidControls::new(2);
     let document = controls.window.global::<YamlDocument>();

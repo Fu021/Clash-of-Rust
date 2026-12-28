@@ -6144,7 +6144,6 @@ fn presentation_snapshot(ui: &AndroidWindow) -> Value {
             "notice_modal":view.get_notice_modal(),"notice_revision":view.get_notice_revision()});
     let appearance = json!({
         "seasonal": theme.get_seasonal(),
-        "update_busy": android.get_update_busy(),
         "seasonal_unlocked": theme.get_seasonal_unlocked(),
         "seasonal_choice": theme.get_seasonal_choice(),
         "theme_pack_installed": theme.get_pack_revision() != 0,
