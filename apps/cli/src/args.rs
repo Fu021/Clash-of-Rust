@@ -1461,8 +1461,15 @@ fn position_candidates(path: &str, positional: &[String]) -> Vec<String> {
         }
         _ => &[],
     };
-    values.iter().map(|value| (*value).to_owned()).collect()
+    values
+        .iter()
+        .filter(|value| !PREVIEW_SETTINGS.contains(value))
+        .map(|value| (*value).to_owned())
+        .collect()
 }
+
+/// Internal preview settings stay usable but are not offered by completion.
+const PREVIEW_SETTINGS: &[&str] = &["core_engine", "oxidepath_update_interval_minutes"];
 
 fn setting_values(key: &str) -> &'static [&'static str] {
     match key {
@@ -1481,7 +1488,6 @@ fn setting_values(key: &str) -> &'static [&'static str] {
         | "profiles_paginated" => &["false", "true"],
         "theme_mode" => &["system", "light", "dark"],
         "appearance_style" => &["automatic", "original", "christmas"],
-        "core_engine" => &["mihomo", "oxidepath"],
         "language" => LanguagePreference::TAGS,
         "accent_color" => &["teal", "blue", "purple", "rose", "amber", "slate"],
         "node_sort" | "tui_node_sort" => &[
@@ -1735,6 +1741,11 @@ mod tests {
         );
         assert!(!complete(&["config", "get", ""]).contains("controller_port\n"));
         assert!(!complete(&["config", "set", ""]).contains("active_profile\n"));
+        for action in ["get", "set"] {
+            let keys = complete(&["config", action, ""]);
+            assert!(keys.contains("mihomo_update_interval_minutes\n"));
+            assert!(!keys.contains("core_engine") && !keys.contains("oxidepath"));
+        }
     }
     #[test]
     fn retired_network_tools_keep_explicit_help_but_leave_menus_and_completion() {
