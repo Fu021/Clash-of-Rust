@@ -25,7 +25,7 @@
 
 Clash of Rust 是基于 **Rust + Slint + mihomo** 的原生代理客户端，支持 Windows、macOS、Linux 和 Android。
 
-- **关窗即释放界面内存**：关闭窗口后界面进程随即退出，只留后台和托盘，客户端约占 20 MiB（[测量条件](#内存占用)）。
+- **关窗即释放界面内存**：关闭窗口后界面进程随即退出，只留后台和托盘，客户端约占 21 MiB（[测量条件](#内存占用)）。
 - **三种操作方式，一个后台**：桌面界面、终端界面和 `cor` 命令行共用后台与设置，服务器上可通过 SSH 使用。
 - **Android 按应用选线路**：Android 10+ 可为单个应用指定直连、策略组或节点。
 - **内置网络检测**：检查出口 IP 以及 GitHub、AI 和流媒体的连通性，结果可导出报告。
@@ -36,31 +36,31 @@ Clash of Rust 是基于 **Rust + Slint + mihomo** 的原生代理客户端，支
 | --- | --- |
 | [![浅色首页](website/src/assets/app-home.webp)](website/src/assets/app-home.webp) | [![深色首页](website/src/assets/app-home-dark.webp)](website/src/assets/app-home-dark.webp) |
 
-画面来自 0.7.6 正式版的桌面组件预览，更多页面见[官网](https://cor.fu021.uk/)。
+画面来自 0.7.7 正式版的桌面组件预览，更多页面见[官网](https://cor.fu021.uk/)。
 
 ## 安装与使用
 
-下表为 **0.7.6 正式版**。`.sha256` 校验文件见[下载页](https://cor.fu021.uk/download)，预发布和历史版本见 [GitHub Releases](https://github.com/Fu021/Clash-of-Rust/releases)。
+下表为 **0.7.7 正式版**。`.sha256` 校验文件见[下载页](https://cor.fu021.uk/download)，预发布和历史版本见 [GitHub Releases](https://github.com/Fu021/Clash-of-Rust/releases)。
 
 | 平台 | 安装包与下载次数 |
 | --- | --- |
-| **Windows** | [![Windows Setup x64](docs/releases/badges/windows-x64.svg)][windows-x64] [![Windows x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-windows-x64-setup.exe?label=downloads&displayAssetName=false)][windows-x64]<br>[![Windows Setup ARM64](docs/releases/badges/windows-arm64.svg)][windows-arm64] [![Windows ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-windows-arm64-setup.exe?label=downloads&displayAssetName=false)][windows-arm64] |
-| **Linux** | [![Linux DEB x64](docs/releases/badges/linux-x64.svg)][linux-deb-x64] [![Linux DEB x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-linux-amd64.deb?label=downloads&displayAssetName=false)][linux-deb-x64]<br>[![Linux DEB ARM64](docs/releases/badges/linux-arm64.svg)][linux-deb-arm64] [![Linux DEB ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-linux-arm64.deb?label=downloads&displayAssetName=false)][linux-deb-arm64]<br>[![Linux RPM x64](docs/releases/badges/linux-rpm-x64.svg)][linux-rpm-x64] [![Linux RPM x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-linux-x86_64.rpm?label=downloads&displayAssetName=false)][linux-rpm-x64]<br>[![Linux RPM ARM64](docs/releases/badges/linux-rpm-arm64.svg)][linux-rpm-arm64] [![Linux RPM ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-linux-aarch64.rpm?label=downloads&displayAssetName=false)][linux-rpm-arm64]<br>[![Linux Arch pkg x64](docs/releases/badges/linux-arch-x64.svg)][linux-arch-x64] [![Linux Arch x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-linux-x86_64.pkg.tar.zst?label=downloads&displayAssetName=false)][linux-arch-x64] |
-| **macOS**<br>14+ | [![macOS DMG Apple Silicon](docs/releases/badges/macos-arm64.svg)][macos-arm64] [![macOS Apple Silicon downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-macos-arm64.dmg?label=downloads&displayAssetName=false)][macos-arm64]<br>[![macOS DMG Intel x64](docs/releases/badges/macos-x64.svg)][macos-x64] [![macOS Intel x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-macos-x64.dmg?label=downloads&displayAssetName=false)][macos-x64] |
-| **Android**<br>8.0+ | [![Android APK ARM64](docs/releases/badges/android-arm64.svg)][android-arm64] [![Android ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-android-arm64.apk?label=downloads&displayAssetName=false)][android-arm64]<br>[![Android APK ARMv7](docs/releases/badges/android-armv7.svg)][android-armv7] [![Android ARMv7 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-android-armv7.apk?label=downloads&displayAssetName=false)][android-armv7]<br>[![Android APK x64](docs/releases/badges/android-x64.svg)][android-x64] [![Android x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.6/Clash-of-Rust-0.7.6-android-x64.apk?label=downloads&displayAssetName=false)][android-x64] |
+| **Windows** | [![Windows Setup x64](docs/releases/badges/windows-x64.svg)][windows-x64] [![Windows x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-windows-x64-setup.exe?label=downloads&displayAssetName=false)][windows-x64]<br>[![Windows Setup ARM64](docs/releases/badges/windows-arm64.svg)][windows-arm64] [![Windows ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-windows-arm64-setup.exe?label=downloads&displayAssetName=false)][windows-arm64] |
+| **Linux** | [![Linux DEB x64](docs/releases/badges/linux-x64.svg)][linux-deb-x64] [![Linux DEB x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-linux-amd64.deb?label=downloads&displayAssetName=false)][linux-deb-x64]<br>[![Linux DEB ARM64](docs/releases/badges/linux-arm64.svg)][linux-deb-arm64] [![Linux DEB ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-linux-arm64.deb?label=downloads&displayAssetName=false)][linux-deb-arm64]<br>[![Linux RPM x64](docs/releases/badges/linux-rpm-x64.svg)][linux-rpm-x64] [![Linux RPM x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-linux-x86_64.rpm?label=downloads&displayAssetName=false)][linux-rpm-x64]<br>[![Linux RPM ARM64](docs/releases/badges/linux-rpm-arm64.svg)][linux-rpm-arm64] [![Linux RPM ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-linux-aarch64.rpm?label=downloads&displayAssetName=false)][linux-rpm-arm64]<br>[![Linux Arch pkg x64](docs/releases/badges/linux-arch-x64.svg)][linux-arch-x64] [![Linux Arch x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-linux-x86_64.pkg.tar.zst?label=downloads&displayAssetName=false)][linux-arch-x64] |
+| **macOS**<br>14+ | [![macOS DMG Apple Silicon](docs/releases/badges/macos-arm64.svg)][macos-arm64] [![macOS Apple Silicon downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-macos-arm64.dmg?label=downloads&displayAssetName=false)][macos-arm64]<br>[![macOS DMG Intel x64](docs/releases/badges/macos-x64.svg)][macos-x64] [![macOS Intel x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-macos-x64.dmg?label=downloads&displayAssetName=false)][macos-x64] |
+| **Android**<br>8.0+ | [![Android APK ARM64](docs/releases/badges/android-arm64.svg)][android-arm64] [![Android ARM64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-android-arm64.apk?label=downloads&displayAssetName=false)][android-arm64]<br>[![Android APK ARMv7](docs/releases/badges/android-armv7.svg)][android-armv7] [![Android ARMv7 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-android-armv7.apk?label=downloads&displayAssetName=false)][android-armv7]<br>[![Android APK x64](docs/releases/badges/android-x64.svg)][android-x64] [![Android x64 downloads](https://img.shields.io/github/downloads/Fu021/Clash-of-Rust/v0.7.7/Clash-of-Rust-0.7.7-android-x64.apk?label=downloads&displayAssetName=false)][android-x64] |
 
-[windows-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-windows-x64-setup.exe
-[windows-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-windows-arm64-setup.exe
-[linux-deb-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-linux-amd64.deb
-[linux-deb-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-linux-arm64.deb
-[linux-rpm-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-linux-x86_64.rpm
-[linux-rpm-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-linux-aarch64.rpm
-[linux-arch-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-linux-x86_64.pkg.tar.zst
-[macos-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-macos-arm64.dmg
-[macos-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-macos-x64.dmg
-[android-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-android-arm64.apk
-[android-armv7]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-android-armv7.apk
-[android-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.6/Clash-of-Rust-0.7.6-android-x64.apk
+[windows-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-windows-x64-setup.exe
+[windows-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-windows-arm64-setup.exe
+[linux-deb-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-linux-amd64.deb
+[linux-deb-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-linux-arm64.deb
+[linux-rpm-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-linux-x86_64.rpm
+[linux-rpm-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-linux-aarch64.rpm
+[linux-arch-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-linux-x86_64.pkg.tar.zst
+[macos-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-macos-arm64.dmg
+[macos-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-macos-x64.dmg
+[android-arm64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-android-arm64.apk
+[android-armv7]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-android-armv7.apk
+[android-x64]: https://github.com/Fu021/Clash-of-Rust/releases/download/v0.7.7/Clash-of-Rust-0.7.7-android-x64.apk
 
 - **Windows**：运行安装程序，完成后可直接启动。已在 Windows 11（x64 / ARM64）和 Windows Server 2025（x64）上测试。
 - **Linux**：按发行版选择 DEB、RPM 或 Arch 原生包，命令见[安装与校验](https://cor.fu021.uk/download#linux)。已在 Ubuntu 20.04+、Debian、Linux Mint、Pop!_OS、Zorin OS、Fedora、openSUSE 和 Arch Linux 上测试。
@@ -83,15 +83,16 @@ Clash of Rust 是基于 **Rust + Slint + mihomo** 的原生代理客户端，支
 
 **日常使用**
 
-- 托盘切换节点并显示速度，支持后台自启动、单实例和窗口位置记忆。
+- 托盘切换节点和代理方式，显示节点延迟与速度，支持后台自启动、单实例和窗口位置记忆。
 - 简体中文与英文，深浅与自定义主题、强调色、宫格与列表布局，适配手机和平板。桌面端可选硬件加速。
 - 内置 mihomo 与 Geo 数据。更新时可查看进度和取消，安装前核对 SHA256。默认只检查正式版。
-- 局域网共享：让同一网络或手机热点中的其他设备使用代理，默认关闭并启用密码。**目前仅[预发布版](https://github.com/Fu021/Clash-of-Rust/releases)提供。**
+- Mihomo 内核管理：桌面端可添加、切换和删除官方正式版内核，新内核启动失败时自动恢复原来的版本。
+- 局域网共享：让同一网络中的其他设备使用代理，默认关闭并启用密码。
 
 **分流与订阅**
 
 - Android 应用分流：纳入或排除应用，Android 10+ 可为单个应用指定线路。
-- 查看订阅原始或运行 YAML，用[全局覆写](docs/subscriptions.md#全局-yaml-覆写)为各订阅共用规则集、前置/追加规则和 TUN/VPN 排除网段。
+- 查看订阅原始或运行 YAML，用[全局覆写](docs/subscriptions.md#全局-yaml-覆写)为各订阅共用规则集、规则、DNS、自建节点和 TUN/VPN 排除网段。
 - 在 DNS 覆盖中管理 Fake-IP 和排除项。
 
 **检测与保护**
@@ -112,20 +113,20 @@ Clash of Rust 是基于 **Rust + Slint + mihomo** 的原生代理客户端，支
 | `cor agent guide` | 供 AI Agent 阅读的内置指南 |
 
 <p align="center">
-  <a href="docs/images/tui-0.7.6.png"><img src="docs/images/tui-0.7.6.png" width="720" alt="0.7.6 正式版的终端界面首页"></a>
+  <a href="docs/images/tui-0.7.7.png"><img src="docs/images/tui-0.7.7.png" width="720" alt="0.7.7 正式版的终端界面首页"></a>
 </p>
 
 Windows 安装器默认将 `cor` 加入 PATH。macOS 从「应用程序」打开一次后，会为当前用户配置 PATH。之后打开新的登录终端即可运行 `cor`。完整说明见 [CLI 与 TUI 文档](docs/cli.md)。
 
 ## 内存占用
 
-**0.7.6** 在 Ubuntu 22.04 x64 上的 PSS 测量值，单位 MiB。配置含 100 个节点和 1,000 条规则，关闭代理，无业务流量。
+**0.7.7** 在 Ubuntu 22.04 x64 上的 PSS 测量值，单位 MiB。配置含 100 个节点和 1,000 条规则，关闭代理，无业务流量。
 
 | 场景 | 客户端 | 客户端与内核合计 |
 | --- | ---: | ---: |
-| 打开桌面首页 | 51.30 | 102.10 |
-| 关闭窗口、驻留托盘 | 20.50 | 70.72 |
-| 纯命令行后台 | 14.24 | 57.96 |
+| 打开桌面首页 | 54.20 | 100.75 |
+| 关闭窗口、驻留托盘 | 21.08 | 67.96 |
+| 纯命令行后台 | 15.19 | 59.14 |
 
 默认关闭硬件加速，开启后窗口打开期间占用会增加。实际占用随设备、配置和流量变化。其他场景、硬件加速和测量方法见[完整内存数据](docs/memory-usage.md)。
 

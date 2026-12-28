@@ -25,7 +25,7 @@ cor mode rule
 cor proxy tun
 cor restart
 cor stop</pre>
-      <p><code>start</code> 在后台运行，关闭终端仍继续；<code>run</code> 是依赖当前终端的前台调试入口。代理可选 <code>system</code>、<code>tun</code>、<code>off</code>，模式可选 <code>rule</code>、<code>global</code>、<code>direct</code>。</p>
+      <p><code>start</code> 在后台运行，关闭终端仍继续；<code>run</code> 是依赖当前终端的前台调试入口。代理可选 <code>system</code>、<code>tun</code>、<code>off</code>，模式可选 <code>rule</code>、<code>global</code>、<code>direct</code>。<code>cor proxy off</code> 只停止接管，本机端口仍按规则选路；从桌面界面或托盘关闭代理时，端口改为全部直连。</p>
       <p>GUI 已运行时复用同一后台。<code>status</code>、节点列表、连接查询、服务状态、帮助与版本不会启动后台或内核。TUN 沿用系统授权，<code>--yes</code> 不代替管理员许可。</p>
       <p><code>cor env --shell bash</code> 只输出代理环境变量语句，不修改父终端；以 <code>--unset</code> 生成清除语句。完整运行边界见<a href="{{docs}}/cli/runtime.md">运行说明 ↗</a>。</p>
     </section>
@@ -92,8 +92,10 @@ cor claude watch</pre>
       <pre class="term" aria-label="读取与修改设置">cor config get
 cor config set theme_mode dark
 cor config set subscription_update_interval_minutes 720
-cor config set update_check_interval_minutes 0</pre>
+cor config set update_check_interval_minutes 0
+cor config set lan_sharing true</pre>
       <p>订阅、软件和桌面 Mihomo 内核自动检查间隔单位为分钟，0 关闭，最大 10080（<code>mihomo_update_interval_minutes</code> 与订阅、软件更新均默认 60，已有配置保持原值）。纯 CLI 后台不额外启动软件自动检查任务。桌面渲染异常时可用 <code>cor config set hardware_acceleration false</code> 关闭硬件加速，外观与主题包状态也可通过 <code>appearance_style</code>、<code>theme_pack_disabled</code>、<code>fake_ip_exclusions</code> 等键管理。字段清单与可写范围由 <code>cor help config set</code> 提供；修改仍经共享校验。</p>
+      <p><code>lan_sharing</code> 开启<a href="guide.html#lan-sharing">局域网共享</a>，自动生成的密码用 <code>cor config get lan_password --show-secrets</code> 查看。</p>
       <pre class="term" aria-label="校验并导出运行配置">cor config check
 cor config effective --output effective.yaml</pre>
       <p><code>check</code> 校验实际合并配置，<code>effective</code> 导出包含覆盖项的运行 YAML，默认移除凭据；不会改写原订阅。完整敏感内容仅在显式使用 <code>--show-secrets</code> 时提供。</p>
@@ -113,6 +115,13 @@ cor geo update</pre>
       <p>默认只检查正式版。<code>cor config set update_prereleases true</code> 可纳入更高版本的预发布。开启预发布且列表暂不可用时会提示检查未完成，避免先推荐旧正式版。确认前显示实际目标，目标为预发布时会给出提示。安装与 Geo 都先校验，失败保留恢复信息。</p>
       <p>Linux 的 DEB 和官方 Arch 包在 GUI 未运行时可在当前终端授权并等待安装，分别使用 <code>dpkg</code> 和 <code>pacman -U</code>。安装成功后启动后台和内核，失败则恢复原状态。加 <code>--no-start</code> 可保留原内核开关状态。Fedora 和 openSUSE 的 RPM 分别使用 DNF 和 Zypper 更新。</p>
       <p>通过图形安装助手更新时，用 <code>cor update status</code> 查看最终结果。无人值守可用 <code>cor update download --output FILE</code> 下载支持的安装包后交管理员安装，按平台选择文件名和扩展名。慢网可用 <code>--timeout N</code> 延长等待，默认 300 秒、最大 3600。</p>
+      <h3 id="cores">Mihomo 内核</h3>
+      <pre class="term" aria-label="管理 Mihomo 内核">cor core list
+cor core available
+cor core add v1.19.35
+cor core use auto
+cor core update</pre>
+      <p><code>list</code> 列出本机的内核，<code>available</code> 列出可下载的官方正式版，<code>add</code> 下载指定版本，<code>remove</code> 删除。<code>use</code> 可填版本号、<code>auto</code>（自动使用本机最新）或 <code>bundled</code>（内置版本），新内核启动失败时恢复原来的版本。<code>update</code> 下载最新版并改为自动使用最新。</p>
     </section>
     <section id="services">
       <h2>自启与服务</h2>

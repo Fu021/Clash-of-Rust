@@ -1,27 +1,56 @@
 {
-  "checked": "2026-12-21",
+  "checked": "2026-12-28",
   "series": "0.7",
   "downloads": {
     "stable": {
-      "tag": "v0.7.6",
-      "published": "2026-12-21T11:32:15Z",
+      "tag": "v0.7.7",
+      "published": "2026-12-28T20:13:42Z",
       "sizes": {
-        "windows-x64-setup.exe": 54292269,
-        "windows-arm64-setup.exe": 50404027,
-        "linux-amd64.deb": 55918840,
-        "linux-arm64.deb": 51711464,
-        "linux-x86_64.rpm": 84715981,
-        "linux-aarch64.rpm": 79784603,
-        "linux-x86_64.pkg.tar.zst": 82286191,
-        "macos-arm64.dmg": 60929349,
-        "macos-x64.dmg": 66246351,
-        "android-arm64.apk": 71256787,
-        "android-armv7.apk": 69565143,
-        "android-x64.apk": 74205901
+        "windows-x64-setup.exe": 55236715,
+        "windows-arm64-setup.exe": 52671692,
+        "linux-amd64.deb": 56784916,
+        "linux-arm64.deb": 52454096,
+        "linux-x86_64.rpm": 86224242,
+        "linux-aarch64.rpm": 81172568,
+        "linux-x86_64.pkg.tar.zst": 83946533,
+        "macos-arm64.dmg": 61999024,
+        "macos-x64.dmg": 67621499,
+        "android-arm64.apk": 71686867,
+        "android-armv7.apk": 69982935,
+        "android-x64.apk": 74685133
       }
     }
   },
   "releases": [
+    {
+      "version": "0.7.7", "channel": "stable", "date": "2026-12-28",
+      "en": {
+        "title": "Mihomo core management, LAN sharing and delays in the tray",
+        "highlights": [
+          "On desktop, add, switch and remove official Mihomo stable releases in Settings → Core → Manage, or with cor core. If a new core fails to start, the previous one is restored. New versions are checked every 60 minutes by default. You are only notified, and nothing is downloaded automatically.",
+          "LAN sharing lets other devices on the same network use this device's proxy over HTTP or SOCKS5. It is off by default, and a password is generated the first time you turn it on. Available on desktop, Android and the command line.",
+          "After you turn the proxy off from the desktop window, tray or a notification, apps that still use port 7897 connect directly and use the system DNS. cor proxy off is unchanged, and the port keeps following your rules.",
+          "The tray menu lists System proxy, TUN and Proxy off at the top level. Each node shows its delay, and the order follows the sort setting on the Proxies page.",
+          "The global override now covers hosts, DNS routing, resolvers for node hostnames, your own nodes, policy groups and proxy providers, sniffing domains and TUN parameters. The editor includes templates you can insert.",
+          "When a site's IPv6 lookup is slow, the extra wait on direct connections drops from up to about 1 second to about 0.1 seconds. Existing connections reconnect in the new mode after you switch between rule, global and direct. Fixed some providers refusing subscription downloads with an HTTP 422 error."
+        ],
+        "known": "Sharing over a phone hotspot and the Windows firewall have not been tested on real devices. If another device cannot connect, check that the computer's firewall allows the sharing port. Sharing supports IPv4 TCP only. If the proxy was already off before you updated, choose Proxy off once more so that the port connects directly.",
+        "summary": "Mihomo core management, LAN sharing, node delays in the tray, a direct port when the proxy is off, and a broader global override."
+      },
+      "zh": {
+        "title": "Mihomo 内核管理、局域网共享与托盘延迟",
+        "highlights": [
+          "桌面端可在“设置 → 内核 → 管理”中添加、切换和删除 Mihomo 官方正式版，也可用 cor core 管理。新内核启动失败时自动恢复原来的版本，默认每 60 分钟检查一次新版本，只提示、不自动下载。",
+          "新增局域网共享，同一网络中的其他设备可以通过 HTTP 或 SOCKS5 使用本机代理。默认关闭，首次开启时自动生成密码，桌面、Android 和命令行都可使用。",
+          "从桌面界面、托盘或通知关闭代理后，仍在使用 7897 端口的软件会全部直连，DNS 也跟随系统。命令行的 cor proxy off 不变，端口仍按规则选路。",
+          "托盘一级菜单可直接切换系统代理、TUN 和关闭代理。节点名称右侧显示延迟，顺序跟随代理页的排序设置。",
+          "全局覆写新增 Hosts、DNS 分流、节点域名的解析器、自建节点、策略组与代理集合、嗅探域名和 TUN 参数，编辑器提供可插入的模板。",
+          "IPv6 地址解析较慢时，直连的额外等待由最多约 1 秒缩短到约 0.1 秒。切换规则、全局或直连模式后，已有连接按新模式重连。修复部分机场下载订阅时返回 HTTP 422 的问题。"
+        ],
+        "known": "手机热点共享和 Windows 防火墙未在真机验证，对方连不上时请检查电脑防火墙是否放行共享端口。共享只支持 IPv4 TCP。升级前已经关闭代理的，请再点一次“关闭代理”，端口才会改为直连。",
+        "summary": "Mihomo 内核管理、局域网共享、托盘节点延迟、关闭代理后端口直连与全局覆写扩展。"
+      }
+    },
     {
       "version": "0.7.6", "channel": "stable", "date": "2026-12-21",
       "en": {

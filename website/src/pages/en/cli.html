@@ -25,7 +25,7 @@ cor mode rule
 cor proxy tun
 cor restart
 cor stop</pre>
-      <p><code>start</code> runs in the background after the terminal closes. <code>run</code> is foreground debugging tied to that terminal. Proxy methods are <code>system</code>, <code>tun</code> and <code>off</code>; modes are <code>rule</code>, <code>global</code> and <code>direct</code>.</p>
+      <p><code>start</code> runs in the background after the terminal closes. <code>run</code> is foreground debugging tied to that terminal. Proxy methods are <code>system</code>, <code>tun</code> and <code>off</code>; modes are <code>rule</code>, <code>global</code> and <code>direct</code>. <code>cor proxy off</code> only releases the system, and the local port keeps following your rules. Turning the proxy off from the desktop window or tray makes the port connect directly.</p>
       <p>An existing GUI shares its backend. Status, node lists, connection queries, service status, help and version do not start the backend or core. TUN uses system authorization; <code>--yes</code> does not replace administrator permission.</p>
       <p><code>cor env --shell bash</code> prints proxy environment statements without changing the parent shell. <code>--unset</code> prints removal statements. See the <a href="{{docs}}/cli/runtime.md">runtime reference ↗</a>.</p>
     </section>
@@ -92,8 +92,10 @@ cor claude watch</pre>
       <pre class="term" aria-label="Read and change settings">cor config get
 cor config set theme_mode dark
 cor config set subscription_update_interval_minutes 720
-cor config set update_check_interval_minutes 0</pre>
+cor config set update_check_interval_minutes 0
+cor config set lan_sharing true</pre>
       <p>Subscription, software and desktop Mihomo core check intervals use minutes: 0 disables, maximum 10080 (all three default to 60, including <code>mihomo_update_interval_minutes</code>; existing settings stay intact). A pure CLI backend does not add an automatic software-check task. If desktop GPU rendering fails, run <code>cor config set hardware_acceleration false</code> to turn it off; appearance and DNS preferences such as <code>appearance_style</code>, <code>theme_pack_disabled</code> and <code>fake_ip_exclusions</code> are also writable. <code>cor help config set</code> lists writable fields; shared validation still applies.</p>
+      <p><code>lan_sharing</code> turns on <a href="guide.html#lan-sharing">LAN sharing</a>. View the generated password with <code>cor config get lan_password --show-secrets</code>.</p>
       <pre class="term" aria-label="Validate and export the effective configuration">cor config check
 cor config effective --output effective.yaml</pre>
       <p><code>check</code> validates the merged configuration. <code>effective</code> exports runtime YAML with overrides included and credentials redacted by default. The original profile stays intact. Sensitive values require an explicit <code>--show-secrets</code>.</p>
@@ -113,6 +115,13 @@ cor geo update</pre>
       <p>Stable releases are the default. <code>cor config set update_prereleases true</code> includes newer previews. With prereleases enabled, an unavailable prerelease list reports an incomplete check instead of offering an older stable release first. The CLI shows the target before confirmation and warns when it is a prerelease. Installer and Geo updates validate data and keep recovery evidence on failure.</p>
       <p>When the GUI is closed, Linux DEB and official Arch installations can authorize and wait in the terminal using <code>dpkg</code> and <code>pacman -U</code> respectively. Success starts the backend and core. Failure restores the previous state. Use <code>--no-start</code> to preserve whether the core was running. Update Fedora and openSUSE RPMs with DNF and Zypper respectively.</p>
       <p>For graphical installers, use <code>cor update status</code> to check the final result. On unattended systems, use <code>cor update download --output FILE</code> with the filename and extension for your platform, then ask an administrator to install the downloaded package. <code>--timeout N</code> extends slow-network waits. The default is 300 seconds and the maximum is 3600.</p>
+      <h3 id="cores">Mihomo cores</h3>
+      <pre class="term" aria-label="Manage Mihomo cores">cor core list
+cor core available
+cor core add v1.19.35
+cor core use auto
+cor core update</pre>
+      <p><code>list</code> shows the cores on this device, <code>available</code> lists official stable releases you can download, <code>add</code> downloads a version and <code>remove</code> deletes one. <code>use</code> accepts a version, <code>auto</code> (the newest on this device) or <code>bundled</code>, and restores the previous core if the new one fails to start. <code>update</code> downloads the latest release and switches to <code>auto</code>.</p>
     </section>
     <section id="services">
       <h2>Autostart and services</h2>

@@ -28,7 +28,7 @@
           "tone": "accent"
         },
         {
-          "text": "  内核运行中 · CLI 后台 · 0.7.6",
+          "text": "  内核运行中 · CLI 后台 · 0.7.7",
           "tone": "accent"
         },
         {
@@ -120,12 +120,12 @@
           "tone": "muted"
         },
         {
-          "text": "v0.7.6 · 本机后台 · 每秒采样，变化时绘制",
+          "text": "v0.7.7 · 本机后台 · 每秒采样，变化时绘制",
           "tone": "muted"
         }
       ],
-      "version": "0.7.6",
-      "commit": "3ffaa25b785a5666921eeaf43093b96ee808876b"
+      "version": "0.7.7",
+      "commit": "89bda8bb4832db1ba2d207842c754080e192fd35"
     },
     "network": {
       "source": "actual-cor-pty",
@@ -247,12 +247,12 @@
           "tone": "muted"
         },
         {
-          "text": "v0.7.6 · 本机后台 · 每秒采样，变化时绘制",
+          "text": "v0.7.7 · 本机后台 · 每秒采样，变化时绘制",
           "tone": "muted"
         }
       ],
-      "version": "0.7.6",
-      "commit": "3ffaa25b785a5666921eeaf43093b96ee808876b"
+      "version": "0.7.7",
+      "commit": "89bda8bb4832db1ba2d207842c754080e192fd35"
     }
   },
   "en": {
@@ -284,7 +284,7 @@
           "tone": "accent"
         },
         {
-          "text": "  Core running · CLI backend · 0.7.6",
+          "text": "  Core running · CLI backend · 0.7.7",
           "tone": "accent"
         },
         {
@@ -376,12 +376,12 @@
           "tone": "muted"
         },
         {
-          "text": "v0.7.6 · Local backend · samples every second; redraws on change",
+          "text": "v0.7.7 · Local backend · samples every second; redraws on change",
           "tone": "muted"
         }
       ],
-      "version": "0.7.6",
-      "commit": "3ffaa25b785a5666921eeaf43093b96ee808876b"
+      "version": "0.7.7",
+      "commit": "89bda8bb4832db1ba2d207842c754080e192fd35"
     },
     "network": {
       "source": "actual-cor-pty",
@@ -503,12 +503,12 @@
           "tone": "muted"
         },
         {
-          "text": "v0.7.6 · Local backend · samples every second; redraws on change",
+          "text": "v0.7.7 · Local backend · samples every second; redraws on change",
           "tone": "muted"
         }
       ],
-      "version": "0.7.6",
-      "commit": "3ffaa25b785a5666921eeaf43093b96ee808876b"
+      "version": "0.7.7",
+      "commit": "89bda8bb4832db1ba2d207842c754080e192fd35"
     }
   }
 }
