@@ -25,6 +25,7 @@ mod presentation;
 mod rules;
 mod startup;
 mod support;
+mod tray_nodes;
 #[cfg(test)]
 mod ui_testing;
 #[cfg(test)]
@@ -457,6 +458,7 @@ enum Message {
     NodeDelay(String),
     NodeDelayDone(u64, String, Result<u32, String>),
     Tray(tray::Command),
+    TrayNodes(Option<Box<clash_of_rust::tray_model::Nodes>>),
     ShowWindow(Option<desktop_runtime::window::Id>),
     SiteAll,
     SiteCancel,
@@ -571,6 +573,7 @@ struct App {
     connection_sort: ConnectionSort,
     connection_order: RefCell<Option<Vec<usize>>>,
     delay_generation: u64,
+    tray_nodes: tray_nodes::State,
     periodic_generation: u64,
     delay_aborters: BTreeMap<DelayBatch, AbortHandle>,
     node_delay_aborters: BTreeMap<String, AbortHandle>,
@@ -896,6 +899,7 @@ impl App {
             connection_sort: ConnectionSort::default(),
             connection_order: RefCell::new(None),
             delay_generation: 0,
+            tray_nodes: Default::default(),
             periodic_generation: 0,
             delay_aborters: BTreeMap::new(),
             node_delay_aborters: BTreeMap::new(),
@@ -1836,6 +1840,7 @@ impl App {
                 self.node_sort = mode;
                 self.group_offsets.clear();
                 self.proxy_order.get_mut().clear();
+                self.sync_tray_nodes();
                 return self.dispatch(Action::NodeSort(mode));
             }
             Message::GroupPagination(paginated) => {
@@ -2345,6 +2350,7 @@ impl App {
                 match result {
                     Ok(delay) => {
                         self.node_delays.insert(node.clone(), delay);
+                        self.sync_tray_nodes();
                         let message = if delay == 0 {
                             messages::action_node_delay_failed(self.presentation_language, node)
                         } else {
@@ -2378,9 +2384,10 @@ impl App {
                     return Task::none();
                 }
                 let targets = match &group {
-                    DelayBatch::Group(name) => {
+                    // The page's data is not loaded while the window is closed.
+                    DelayBatch::Group(name) => self.tray_test_targets(name).unwrap_or_else(|| {
                         clash_of_rust::api::delay_group_targets(&self.snapshot.proxies, name)
-                    }
+                    }),
                     DelayBatch::All => {
                         clash_of_rust::api::delay_all_targets(&self.snapshot.proxies)
                     }
@@ -2469,6 +2476,7 @@ impl App {
                 pending.remove(&node);
                 self.node_delays.insert(node, delay);
                 self.proxy_order.get_mut().clear();
+                self.sync_tray_nodes();
             }
             Message::GroupDelayDone(generation, group, result) => {
                 if generation != self.delay_generation
@@ -2477,6 +2485,7 @@ impl App {
                     return Task::none();
                 }
                 self.testing_groups.remove(&group);
+                let from_tray = self.finish_tray_test(&group);
                 let group = match group {
                     DelayBatch::Group(name) => name,
                     DelayBatch::All => {
@@ -2490,7 +2499,7 @@ impl App {
                         let had_delays = !delays.is_empty();
                         if good == 0 && had_delays {
                             self.show_unreachable_nodes(&group, delays.len());
-                        } else {
+                        } else if !from_tray {
                             let message = match self.presentation_language {
                                 Language::SimplifiedChinese => {
                                     format!("{group}：{good}/{} 个节点可达", delays.len())
@@ -2503,6 +2512,7 @@ impl App {
                         }
                         self.node_delays.extend(delays);
                         self.proxy_order.get_mut().clear();
+                        self.sync_tray_nodes();
                         if good == 0
                             && had_delays
                             && self.settings.claude_protection.is_none()
@@ -2512,11 +2522,14 @@ impl App {
                         }
                     }
                     Err(error) => {
+                        self.sync_tray_nodes();
                         let message = match self.presentation_language {
                             Language::SimplifiedChinese => format!("{group} 测速失败：{error}"),
                             _ => format!("{group} speed test failed: {error}"),
                         };
-                        self.show_notice(message, true);
+                        if !from_tray {
+                            self.show_notice(message, true);
+                        }
                     }
                 }
                 return self.dispatch(Action::Refresh);
@@ -2697,6 +2710,7 @@ impl App {
                     }
                     self.node_delays = delays;
                     self.proxy_order.get_mut().clear();
+                    self.sync_tray_nodes();
                     if unreachable
                         && self.settings.claude_protection.is_none()
                         && self.settings.proxy_mode != ProxyMode::Off
@@ -2837,11 +2851,14 @@ impl App {
                     tray::Command::ProxyOff => {
                         return self.dispatch(Action::ProxyMode(ProxyMode::Off));
                     }
-                    tray::Command::RefreshNodes => return self.dispatch(Action::RefreshTray),
+                    tray::Command::LoadNodes => return self.load_tray_nodes(),
                     tray::Command::Select(group, node) => {
                         return self.dispatch(Action::Select(group, node));
                     }
                 }
+            }
+            Message::TrayNodes(nodes) => {
+                return self.tray_nodes_loaded(nodes.map(|nodes| *nodes));
             }
             Message::ShowWindow(Some(id)) => {
                 self.tray_close_requested = None;
@@ -2873,6 +2890,8 @@ impl App {
                             tray.update(&self.snapshot, self.presentation_language);
                             tray.speed(&self.snapshot, self.settings.tray_speed);
                             self.tray = Some(tray);
+                            // The core may have finished loading before the icon existed.
+                            self.sync_tray_nodes();
                             if let Some(id) = self.tray_close_requested.take() {
                                 return self.update(Message::Window((
                                     id,
@@ -3113,12 +3132,11 @@ impl App {
                     self.node_sort = self.settings.node_sort;
                     self.proxy_order.get_mut().clear();
                     self.group_offsets.clear();
+                    self.sync_tray_nodes();
                 }
                 self.sync_appearance();
-                if let Some(nodes) = reply.tray_nodes
-                    && let Some(tray) = &self.tray
-                {
-                    tray.nodes(nodes);
+                if let Some(nodes) = reply.tray_nodes {
+                    self.set_tray_nodes(nodes);
                 }
                 if let Some(profiles) = reply.profiles {
                     self.profiles = profiles;
@@ -3142,6 +3160,7 @@ impl App {
                 self.geo_status = reply.geo_status;
                 self.cores.status = reply.mihomo_status;
                 if self.snapshot.running && !reply.running {
+                    self.set_tray_nodes(None);
                     self.cancel_delay_checks();
                     self.node_delays.clear();
                     self.proxy_order.get_mut().clear();
@@ -3616,6 +3635,7 @@ impl App {
         self.testing_nodes.clear();
         self.node_delays.clear();
         self.proxy_order.get_mut().clear();
+        self.cancel_tray_test();
     }
 
     fn cancel_delay_checks(&mut self) {
@@ -3727,16 +3747,17 @@ impl App {
     }
 
     fn own_node_delay(&self, name: &str) -> Option<u32> {
+        self.own_delay_in(name, &self.snapshot.proxies)
+    }
+
+    fn own_delay_in(&self, name: &str, proxies: &clash_of_rust::api::Proxies) -> Option<u32> {
         if self.is_node_testing_direct(name) {
             return None;
         }
-        self.node_delays.get(name).copied().or_else(|| {
-            self.snapshot
-                .proxies
-                .proxies
-                .get(name)
-                .and_then(|proxy| proxy.delay)
-        })
+        self.node_delays
+            .get(name)
+            .copied()
+            .or_else(|| proxies.proxies.get(name).and_then(|proxy| proxy.delay))
     }
 
     fn node_delay(&self, name: &str) -> Option<u32> {

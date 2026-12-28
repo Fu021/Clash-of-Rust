@@ -30,4 +30,4 @@
 
 - [失败复盘索引](agent-failures/README.md)按症状组织排查方法，并链接近期与历史验证记录。
 - [第三方声明](../resources/THIRD-PARTY-NOTICES.txt)及[字体](../resources/fonts/SOURCE.md)、[国家和地区数据](../resources/countries/SOURCE.md)、[IP 检测](../resources/ip-check/SOURCE.md)来源。
-- [Slint Android 后端补丁](../vendor/slint-android-activity/PATCHES.md) · [winit X11 同步补丁](../vendor/winit/PATCHES.md)
+- [Slint Android 后端补丁](../vendor/slint-android-activity/PATCHES.md) · [winit X11 同步补丁](../vendor/winit/PATCHES.md) · [tray-icon Linux 菜单事件补丁](../vendor/tray-icon/PATCHES.md)

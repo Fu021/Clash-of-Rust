@@ -30,7 +30,8 @@ pub enum Command {
     SystemProxy,
     Tun,
     ProxyOff,
-    RefreshNodes,
+    /// The menu is about to open, or its refresh entry was used.
+    LoadNodes,
     Select(String, String),
     Exit,
 }
@@ -156,7 +157,39 @@ pub struct Guard {
     thread_id: u32,
 }
 
-pub use clash_client_runtime::tray_model::Nodes;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NodeDelay {
+    Testing,
+    Measured(Option<u32>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeRow {
+    pub name: String,
+    pub delay: NodeDelay,
+}
+
+impl NodeRow {
+    fn text(&self, language: Language) -> String {
+        // Windows aligns text after a tab in its own column on the right.
+        let gap = if cfg!(windows) { "\t" } else { "    " };
+        let delay = match self.delay {
+            NodeDelay::Testing => messages::tray_testing(language).into(),
+            NodeDelay::Measured(delay) => crate::proxy_order::delay_label_in(delay, language),
+        };
+        format!("{}{gap}{delay}", self.name)
+    }
+}
+
+/// Rows in display order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeMenu {
+    pub group: String,
+    pub selected: String,
+    pub rows: Vec<NodeRow>,
+    pub more: bool,
+    pub locked: bool,
+}
 
 #[derive(Clone, PartialEq, Eq)]
 struct State {
@@ -165,7 +198,7 @@ struct State {
     system_proxy: bool,
     tun: bool,
     running: bool,
-    nodes: Option<std::sync::Arc<Nodes>>,
+    nodes: Option<std::sync::Arc<NodeMenu>>,
     speed: Option<(u64, u64)>,
 }
 
@@ -237,10 +270,17 @@ impl Guard {
         self.publish(snapshot, language, true);
     }
 
-    pub fn nodes(&self, nodes: Option<Nodes>) {
-        self.updates
-            .send_modify(|state| state.nodes = nodes.map(std::sync::Arc::new));
-        self.wake();
+    pub fn nodes(&self, nodes: Option<NodeMenu>) {
+        if self.updates.send_if_modified(|state| {
+            if state.nodes.as_deref() == nodes.as_ref() {
+                false
+            } else {
+                state.nodes = nodes.map(std::sync::Arc::new);
+                true
+            }
+        }) {
+            self.wake();
+        }
     }
     pub fn speed(&self, snapshot: &crate::engine::Snapshot, enabled: bool) {
         let speed = enabled.then_some((snapshot.upload_rate, snapshot.download_rate));
@@ -309,7 +349,7 @@ struct Checks {
     off: CheckMenuItem,
     nodes: Submenu,
     node_items: Vec<CheckMenuItem>,
-    last_nodes: Option<std::sync::Arc<Nodes>>,
+    last_nodes: Option<std::sync::Arc<NodeMenu>>,
     nodes_ready: bool,
     traffic: MenuItem,
     exit: MenuItem,
@@ -349,7 +389,9 @@ impl Checks {
             || messages::tray_speed_off(language).into(),
             |(up, down)| format!("↑ {}  ↓ {}", speed(up), speed(down)),
         ));
-        if language_changed || !self.nodes_ready || self.last_nodes != state.nodes {
+        if !language_changed && self.relabel_nodes(state.nodes.as_ref(), language) {
+            self.last_nodes = state.nodes;
+        } else if language_changed || !self.nodes_ready || self.last_nodes != state.nodes {
             self.nodes_ready = true;
             if let Some(events) = EVENTS.get() {
                 let mut commands = events.commands.lock().unwrap();
@@ -362,22 +404,22 @@ impl Checks {
                     } else {
                         messages::tray_node_group(language, &nodes.group)
                     });
-                    for name in &nodes.names {
+                    for row in &nodes.rows {
                         let item = CheckMenuItem::new(
-                            name,
+                            row.text(language),
                             state.running && !nodes.locked,
-                            name == &nodes.selected,
+                            row.name == nodes.selected,
                             None,
                         );
                         if self.nodes.append(&item).is_ok() {
                             commands.push((
                                 item.id().clone(),
-                                Command::Select(nodes.group.clone(), name.clone()),
+                                Command::Select(nodes.group.clone(), row.name.clone()),
                             ));
                             self.node_items.push(item);
                         }
                     }
-                    if nodes.total > nodes.names.len() {
+                    if nodes.more {
                         let _ = self.nodes.append(&MenuItem::new(
                             messages::tray_more_nodes(language),
                             false,
@@ -395,16 +437,16 @@ impl Checks {
                 let refresh =
                     MenuItem::new(messages::tray_refresh_nodes(language), state.running, None);
                 let _ = self.nodes.append(&refresh);
-                commands.retain(|(_, command)| !matches!(command, Command::RefreshNodes));
-                commands.push((refresh.id().clone(), Command::RefreshNodes));
+                commands.retain(|(_, command)| !matches!(command, Command::LoadNodes));
+                commands.push((refresh.id().clone(), Command::LoadNodes));
             }
             self.last_nodes = state.nodes;
         }
         // Native menu items toggle before the core accepts the selection.
         // Restore confirmed marks even when the group contents did not change.
         if let Some(nodes) = &self.last_nodes {
-            for (item, name) in self.node_items.iter().zip(&nodes.names) {
-                let selected = name == &nodes.selected;
+            for (item, row) in self.node_items.iter().zip(&nodes.rows) {
+                let selected = row.name == nodes.selected;
                 if item.is_checked() != selected {
                     item.set_checked(selected);
                 }
@@ -413,6 +455,35 @@ impl Checks {
                 }
             }
         }
+    }
+
+    /// Reuses the items of an unchanged layout. New delays or another order
+    /// then never close or scroll a submenu that is already open.
+    fn relabel_nodes(&self, next: Option<&std::sync::Arc<NodeMenu>>, language: Language) -> bool {
+        let (Some(last), Some(next), Some(events)) = (&self.last_nodes, next, EVENTS.get()) else {
+            return false;
+        };
+        if last.group != next.group
+            || last.locked != next.locked
+            || last.more != next.more
+            || last.rows.len() != next.rows.len()
+            || self.node_items.len() != next.rows.len()
+        {
+            return false;
+        }
+        let mut commands = events.commands.lock().unwrap();
+        for ((item, old), new) in self.node_items.iter().zip(&last.rows).zip(&next.rows) {
+            if old == new {
+                continue;
+            }
+            item.set_text(new.text(language));
+            if old.name != new.name
+                && let Some((_, command)) = commands.iter_mut().find(|(id, _)| id == item.id())
+            {
+                *command = Command::Select(next.group.clone(), new.name.clone());
+            }
+        }
+        true
     }
 }
 impl Drop for Guard {
@@ -448,6 +519,7 @@ fn start(language: Language) -> anyhow::Result<Guard> {
         };
         let created = create_native(events, language);
         match created {
+            #[cfg_attr(windows, allow(unused_mut))]
             Ok((icon, mut checks)) => {
                 let mut icon_kind = crate::icons::Kind::App;
                 #[cfg(windows)]
@@ -460,16 +532,19 @@ fn start(language: Language) -> anyhow::Result<Guard> {
                 #[cfg(windows)]
                 unsafe {
                     use windows_sys::Win32::UI::WindowsAndMessaging::*;
+                    open_menu::install(checks, update_rx.clone());
                     let mut message = std::mem::zeroed();
                     while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
                         if update_rx.has_changed().unwrap_or(false) {
                             let state = update_rx.borrow_and_update().clone();
                             update_icon(&icon, &mut icon_kind, &state);
-                            checks.update(state);
                         }
+                        open_menu::update();
                         TranslateMessage(&message);
                         DispatchMessageW(&message);
+                        open_menu::unwatch();
                     }
+                    open_menu::remove();
                 }
                 #[cfg(not(windows))]
                 loop {
@@ -519,6 +594,60 @@ fn start(language: Language) -> anyhow::Result<Guard> {
     })
 }
 
+/// An open Windows menu runs its own message loop, which drops the thread
+/// messages used for wake-ups. A timer keeps the items current until it closes.
+#[cfg(windows)]
+mod open_menu {
+    use super::{Checks, State, watch};
+    use std::cell::{Cell, RefCell};
+    use windows_sys::Win32::{
+        Foundation::HWND,
+        UI::WindowsAndMessaging::{KillTimer, SetTimer},
+    };
+
+    thread_local! {
+        static MENU: RefCell<Option<(Checks, watch::Receiver<State>)>> = const { RefCell::new(None) };
+        static TIMER: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(super) fn install(checks: Checks, updates: watch::Receiver<State>) {
+        MENU.with_borrow_mut(|menu| *menu = Some((checks, updates)));
+    }
+
+    pub(super) fn remove() {
+        MENU.with_borrow_mut(|menu| *menu = None);
+    }
+
+    pub(super) fn update() {
+        MENU.with(|menu| {
+            if let Ok(mut menu) = menu.try_borrow_mut()
+                && let Some((checks, updates)) = menu.as_mut()
+                && updates.has_changed().unwrap_or(false)
+            {
+                let state = updates.borrow_and_update().clone();
+                checks.update(state);
+            }
+        });
+    }
+
+    /// Called on the tray thread right before the menu opens.
+    pub(super) fn watch() {
+        unwatch();
+        TIMER.set(unsafe { SetTimer(std::ptr::null_mut(), 0, 100, Some(tick)) });
+    }
+
+    pub(super) fn unwatch() {
+        let timer = TIMER.replace(0);
+        if timer != 0 {
+            unsafe { KillTimer(std::ptr::null_mut(), timer) };
+        }
+    }
+
+    unsafe extern "system" fn tick(_: HWND, _: u32, _: usize, _: u32) {
+        update();
+    }
+}
+
 fn events() -> &'static Events {
     EVENTS.get_or_init(|| {
         let (sender, receiver) = async_channel::unbounded_channel();
@@ -533,6 +662,29 @@ fn events() -> &'static Events {
             }
         }));
         TrayIconEvent::set_event_handler(Some(|event| {
+            // Every platform reports this press before showing the menu.
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Right,
+                    button_state: MouseButtonState::Down,
+                    ..
+                }
+            ) && let Some(events) = EVENTS.get()
+            {
+                let _ = events.sender.send(Command::LoadNodes);
+            }
+            #[cfg(windows)]
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Right,
+                    button_state: MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                open_menu::watch();
+            }
             if matches!(
                 event,
                 TrayIconEvent::Click {
@@ -589,7 +741,7 @@ fn create_native(
     let refresh = MenuItem::new(messages::tray_load_nodes(language), true, None);
     nodes.append(&refresh)?;
     menu.append(&nodes)?;
-    commands.push((refresh.id().clone(), Command::RefreshNodes));
+    commands.push((refresh.id().clone(), Command::LoadNodes));
     let traffic = MenuItem::new(messages::tray_speed_off(language), false, None);
     menu.append(&traffic)?;
     let exit = MenuItem::new(messages::tray_close(language), true, None);
@@ -828,5 +980,85 @@ mod tests {
             assert!(receiver.has_changed().unwrap());
             assert_eq!(receiver.borrow_and_update().language, language);
         }
+    }
+
+    // Linux menus are plain data, so the real items can be checked anywhere.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn new_delays_and_order_reuse_the_open_items() {
+        let menu = |rows: &[(&str, NodeDelay)]| {
+            Some(std::sync::Arc::new(NodeMenu {
+                group: "Main".into(),
+                selected: "b".into(),
+                rows: rows
+                    .iter()
+                    .map(|(name, delay)| NodeRow {
+                        name: (*name).into(),
+                        delay: delay.clone(),
+                    })
+                    .collect(),
+                more: false,
+                locked: false,
+            }))
+        };
+        let nodes = Submenu::new("Nodes", true);
+        let item = || CheckMenuItem::new("", true, false, None);
+        let mut checks = Checks {
+            language: Language::English,
+            show: MenuItem::new("", true, None),
+            routing_mode: Submenu::new("", true),
+            modes: [(item(), "rule"), (item(), "global"), (item(), "direct")],
+            system_proxy: item(),
+            tun: item(),
+            off: item(),
+            nodes,
+            node_items: Vec::new(),
+            last_nodes: None,
+            nodes_ready: false,
+            traffic: MenuItem::new("", false, None),
+            exit: MenuItem::new("", true, None),
+        };
+        events();
+        let mut state = State::new(Language::English);
+        state.running = true;
+        state.nodes = menu(&[("a", NodeDelay::Testing), ("b", NodeDelay::Testing)]);
+        checks.update(state.clone());
+        let ids: Vec<_> = checks.node_items.iter().map(|i| i.id().clone()).collect();
+        assert_eq!(checks.node_items[0].text(), "a    Testing…");
+        assert!(checks.node_items[1].is_checked());
+
+        state.nodes = menu(&[
+            ("b", NodeDelay::Measured(Some(42))),
+            ("a", NodeDelay::Measured(Some(0))),
+        ]);
+        checks.update(state.clone());
+        assert_eq!(
+            ids,
+            checks
+                .node_items
+                .iter()
+                .map(|i| i.id().clone())
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(checks.node_items[0].text(), "b    42 ms");
+        assert_eq!(checks.node_items[1].text(), "a    Timed out");
+        assert!(checks.node_items[0].is_checked() && !checks.node_items[1].is_checked());
+        // A click must select the node now shown on the row.
+        let commands = EVENTS.get().unwrap().commands.lock().unwrap().clone();
+        let selected = commands
+            .iter()
+            .find(|(id, _)| *id == ids[0])
+            .map(|(_, command)| command);
+        assert!(
+            matches!(selected, Some(Command::Select(group, node)) if group == "Main" && node == "b")
+        );
+
+        state.language = Language::SimplifiedChinese;
+        checks.update(state.clone());
+        assert_eq!(checks.node_items[1].text(), "a    超时");
+        state.nodes = menu(&[("b", NodeDelay::Measured(None))]);
+        checks.update(state);
+        assert_eq!(checks.node_items.len(), 1);
+        assert_eq!(checks.node_items[0].text(), "b    未测速");
     }
 }

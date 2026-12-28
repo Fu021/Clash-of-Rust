@@ -40,7 +40,6 @@ pub(super) enum Action {
     ProfilePagination(bool),
     Import(String, String),
     EditProfile(String, String, String),
-    RefreshTray,
     Activate(String),
     UpdateProfile(String),
     DeleteProfile(String),
@@ -71,7 +70,6 @@ impl Action {
                 | Self::GroupPagination(_)
                 | Self::ProfilePagination(_)
                 | Self::LoadRules(_)
-                | Self::RefreshTray
                 | Self::OpenProfiles
                 | Self::ClearLogs
                 | Self::ClaudeProtection(false)
@@ -115,7 +113,7 @@ pub(super) struct Reply {
     pub(super) mihomo_status: clash_client_core::mihomo_core::MihomoStatus,
     pub(super) autostart: bool,
     pub(super) protection_changed: bool,
-    pub(super) tray_nodes: Option<Option<tray::Nodes>>,
+    pub(super) tray_nodes: Option<Option<clash_of_rust::tray_model::Nodes>>,
 }
 
 pub(super) struct ViewContext {
@@ -168,8 +166,7 @@ pub(super) async fn execute(
     };
     let refresh_tray = matches!(
         action,
-        Action::RefreshTray
-            | Action::Start
+        Action::Start
             | Action::ClaudeProtection(_)
             | Action::Activate(_)
             | Action::DeleteProfile(_)
@@ -241,7 +238,6 @@ pub(super) async fn execute(
         }
         match action {
             Action::Refresh => Ok(String::new()),
-            Action::RefreshTray => Ok(String::new()),
             Action::Start => {
                 if !engine.running() {
                     engine.start_with_proxy_mode().await?;

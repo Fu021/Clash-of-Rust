@@ -115,7 +115,7 @@ def select(paths, extended=False):
                       for path in paths)
     desktop_ui = any(
         (path.startswith('crates/client-ui/') and not path.startswith('crates/client-ui/ui/mobile/'))
-        or path.startswith(('apps/desktop-ui/', 'crates/desktop-protocol/', 'vendor/winit/',
+        or path.startswith(('apps/desktop-ui/', 'crates/desktop-protocol/', 'vendor/winit/', 'vendor/tray-icon/',
                          'apps/desktop/src/application/', 'crates/client-core/src/config/',
                          'translations/desktop/', 'translations/runtime/', 'translations/shared/',
                          'crates/client-core/src/connection/', 'crates/client-core/src/controller/',

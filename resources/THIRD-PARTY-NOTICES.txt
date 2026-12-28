@@ -69,3 +69,8 @@ The former local software-renderer override has been removed.
 The Android backend is based on its published 1.19.0 source; its original
 licenses remain in vendor/slint-android-activity. Local density, IME and
 window-transition changes are documented there in PATCHES.md.
+
+tray-icon 0.26.1 (Tauri Programme within The Commons Conservancy):
+https://github.com/tauri-apps/tray-icon
+Used under MIT or Apache-2.0; both licenses remain in vendor/tray-icon. The local
+Linux menu notification is documented there in PATCHES.md.

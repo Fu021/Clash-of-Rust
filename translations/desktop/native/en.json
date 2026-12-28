@@ -33,6 +33,7 @@
   "tray_speed_off": "Tray speed display is off",
   "tray_startup_ended": "The tray initialization thread exited",
   "tray_system_proxy": "System proxy",
+  "tray_testing": "Testing…",
   "tray_tun": "TUN mode",
   "tray_waiting_for_event_loop": "The macOS desktop event loop has not started"
 }

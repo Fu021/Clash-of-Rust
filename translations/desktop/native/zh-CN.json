@@ -33,6 +33,7 @@
   "tray_speed_off": "托盘速度显示已关闭",
   "tray_startup_ended": "托盘初始化线程已结束",
   "tray_system_proxy": "系统代理",
+  "tray_testing": "测速中…",
   "tray_tun": "TUN 模式",
   "tray_waiting_for_event_loop": "macOS 桌面事件循环尚未启动"
 }

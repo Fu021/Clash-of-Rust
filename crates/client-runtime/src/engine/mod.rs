@@ -1692,27 +1692,23 @@ impl Engine {
         }
         let config: ConfigStatus = self.api.get("configs").await?;
         let root = self.default_route()?;
+        let proxies: Proxies = self.api.get("proxies").await?;
         let mut name = crate::active_route::start(self.chosen_mode(&config.mode), &root).to_owned();
         let mut visited = std::collections::BTreeSet::new();
         for _ in 0..crate::active_route::MAX_DEPTH {
             if crate::active_route::terminal(&name) || !visited.insert(name.clone()) {
                 return Ok(None);
             }
-            let proxy = self.api.proxy_nodes(&name).await?;
+            let Some(proxy) = proxies.proxies.get(name.as_str()) else {
+                return Ok(None);
+            };
             if proxy.kind == "Selector" && !proxy.all.is_empty() {
-                let total = proxy.all.len();
-                return Ok(Some(crate::tray_model::Nodes {
-                    group: name,
-                    selected: proxy.now.to_string(),
-                    names: proxy
-                        .all
-                        .into_iter()
-                        .take(200)
-                        .map(|n| n.to_string())
-                        .collect(),
-                    total,
-                    locked: self.settings.claude_protection.is_some(),
-                }));
+                let protected = self.settings.claude_protection.as_ref();
+                return Ok(crate::tray_model::Nodes::new(
+                    &name,
+                    proxies,
+                    protected.map(|protection| protection.route.as_str()),
+                ));
             }
             if proxy.now.is_empty() {
                 return Ok(None);
