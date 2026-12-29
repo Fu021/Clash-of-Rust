@@ -75,7 +75,9 @@ pub(super) fn label(value: &str, language: Language) -> String {
         "当前节点" => "Current node",
         "节点出口" => "Node exit",
         "去程：本机到节点入口" => "Outgoing: this device to the node entry",
-        "回程参考：节点机房到国内" => "Return reference: node network to China",
+        "回程参考：公共探针到国内三网" => {
+            "Return estimate: public probes to three Chinese networks"
+        }
         "去程线路" => "Outgoing path",
         "回程 · 电信" => "Return · Telecom",
         "回程 · 联通" => "Return · Unicom",

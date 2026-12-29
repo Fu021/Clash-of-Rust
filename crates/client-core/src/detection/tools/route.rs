@@ -231,7 +231,7 @@ pub(super) async fn run(
     if back.is_empty() {
         return Ok(());
     }
-    report.push(Entry::section("回程参考：节点机房到国内"));
+    report.push(Entry::section("回程参考：公共探针到国内三网"));
     report.extend(back);
     if let (Some(entry), Some(exit)) = (entry, found.and_then(|exit| exit.address))
         && entry.is_ipv4() == exit.is_ipv4()
@@ -251,11 +251,11 @@ pub(super) async fn run(
     report.push(
         Entry::unknown(
             "说明",
-            "回程由同一机房网络的公共探针测得，不是从你的节点发出，仅供参考；能登录节点服务器时，在服务器上追踪自己的公网 IP 最准确",
+            "回程参考优先选用与出口同一网络的公共探针，无法保证同一机房。能登录节点服务器时，从服务器追踪自己的公网 IP 更准确",
             "information",
         )
         .with_english_detail(
-            "Measured by a public probe in the same hosting network, not by your node; tracing your public IP from the server itself is the most accurate",
+            "Return traces prefer public probes on the same network. The data center may differ. For a more accurate result, trace your public IP from the node itself.",
         ),
     );
     Ok(())
@@ -523,7 +523,7 @@ fn return_entry(label: &str, exit: &Exit, record: &Value) -> Entry {
             networks.push(*network);
         }
     }
-    // The destination itself may ignore probes; its last router is close enough.
+    // Silence at the destination tells us nothing about the remaining distance.
     let delay = hops.iter().rev().find_map(|(.., delay)| *delay);
     let other = exit
         .network
@@ -542,7 +542,10 @@ fn return_entry(label: &str, exit: &Exit, record: &Value) -> Entry {
             }),
         ];
         if let Some(delay) = delay {
-            parts.push(format!("{} {delay:.0} ms", language.text("约", "about")));
+            parts.push(format!(
+                "{} {delay:.0} ms",
+                language.text("最后一个响应点约", "last responding hop about")
+            ));
         }
         if !networks.is_empty() {
             parts.push(format!(
@@ -559,8 +562,8 @@ fn return_entry(label: &str, exit: &Exit, record: &Value) -> Entry {
             parts.push(
                 language
                     .text(
-                        "同机房没有探针，改用同国家的其他网络，参考价值较低",
-                        "no probe in the same network; another one in this country was used, so this is less reliable",
+                        "未确认探针与出口属于同一网络，参考价值较低",
+                        "the probe may be on a different network, so this is less reliable",
                     )
                     .into(),
             );
@@ -645,7 +648,7 @@ mod tests {
         assert_eq!(entry.code, "ok");
         assert_eq!(
             entry.detail,
-            "电信 CN2（AS4809） → 电信 163（AS4134），疑似 CN2 GT · 约 168 ms · 途经 AS64500 → AS4134 → AS4847"
+            "电信 CN2（AS4809） → 电信 163（AS4134），疑似 CN2 GT · 最后一个响应点约 168 ms · 途经 AS64500 → AS4134 → AS4847"
         );
         let other = Exit {
             network: Some(64501),

@@ -92,7 +92,7 @@
   "help_describe_network_performance": "已移除；请用 status 或 diagnose",
   "help_describe_network_phase": "检查 TCP、TLS 与首字节耗时",
   "help_describe_network_ping": "执行系统 ICMP 探针",
-  "help_describe_network_route": "查看当前节点的去程与回程线路",
+  "help_describe_network_route": "查看当前节点的去程线路和回程参考",
   "help_describe_network_rule": "已移除；请用 network check 查看实际命中",
   "help_describe_network_stability": "检查短时请求稳定性",
   "help_describe_network_tcp": "检查指定端口的 TCP 连接",

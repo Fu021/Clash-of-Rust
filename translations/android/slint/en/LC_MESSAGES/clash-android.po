@@ -1737,5 +1737,5 @@ msgctxt "verb"
 msgid "更新"
 msgstr "Update"
 
-msgid "去程由本机追踪，回程参考同机房的公共探针"
-msgstr "The way out is traced here; the way back uses a public probe near the node"
+msgid "本机追踪去程，回程参考公共探针，优先选择与出口同一网络的探针"
+msgstr "This device traces the outbound path. Return traces prefer public probes on the exit network."
