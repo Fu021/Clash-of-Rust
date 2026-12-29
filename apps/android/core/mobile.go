@@ -138,12 +138,13 @@ func StartTun(fd int32, ipv6 bool) error {
 		Inet6Address: v6, DNSHijack: []string{"0.0.0.0:53", "[::]:53"},
 		FileDescriptor: copyFD,
 	}
+	before := eventDescriptors()
 	// Fixed valid options reach tunNew, which takes ownership of copyFD.
 	listener, err := sing_tun.New(options, tunnel.Tunnel)
 	if err != nil {
 		return fmt.Errorf("Android TUN: %w", err)
 	}
-	tun = listener
+	tun, watch = listener, watchReader(copyFD, before)
 	return nil
 }
 
@@ -154,6 +155,6 @@ func StopTun() error {
 		return nil
 	}
 	err := tun.Close()
-	tun = nil
+	tun, watch = nil, nil
 	return err
 }

@@ -1538,7 +1538,7 @@ def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
                     '-e','ime_probe',str(ime_probe).lower(),
                     '-e','background_rounds',str(background_rounds),
                     'org.clashofrust.android.test/androidx.test.runner.AndroidJUnitRunner']
-                timeout = 600 if applications_only else 240 + 20 * (background_rounds - 1)
+                timeout = 600 if applications_only else 270 + 20 * (background_rounds - 1)
                 try:
                     result = subprocess.run(command,text=True,capture_output=True,timeout=timeout)
                 except subprocess.TimeoutExpired as error:

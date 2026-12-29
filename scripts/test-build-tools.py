@@ -6991,7 +6991,7 @@ runpy.run_path(str(script), run_name='__main__')
                                                background_rounds=rounds)
                     else:
                         android_build.test('x64', root/'app.apk', root/'test.apk', basic_only=True)
-                self.assertEqual(timeouts, [240 + 20 * (rounds - 1)])
+                self.assertEqual(timeouts, [270 + 20 * (rounds - 1)])
                 self.assertEqual([call.kwargs['name'] for call in pull.call_args_list],
                                  ['background-stall'] if failed else [])
 

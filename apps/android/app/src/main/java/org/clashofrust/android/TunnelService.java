@@ -33,11 +33,14 @@ public final class TunnelService extends VpnService {
     static synchronized org.json.JSONArray failures() {
         return new org.json.JSONArray(failures);
     }
-    private static synchronized void recordFailure(String stage, Exception error) {
+    private static void recordFailure(String stage, Exception error) {
+        recordFailure(stage, "exception", error.getClass().getSimpleName());
+    }
+    private static synchronized void recordFailure(String stage, String field, String value) {
         Map<String,Object> event = new HashMap<>();
         event.put("stage", stage);
         event.put("time_ms", System.currentTimeMillis());
-        event.put("exception", error.getClass().getSimpleName());
+        event.put(field, value);
         if (failures.size() == 12) failures.removeFirst();
         failures.addLast(new JSONObject(event));
     }
@@ -74,6 +77,7 @@ public final class TunnelService extends VpnService {
     private boolean idleStopQueued;
     private volatile String lastStatus = "";
     private JSONObject networkStatus = new JSONObject();
+    private final java.util.ArrayDeque<Long> readerRestarts = new java.util.ArrayDeque<>();
     private volatile int latestStartId;
     private volatile String acceptedRequest;
     static String prepareStart(Context context) {
@@ -905,8 +909,63 @@ public final class TunnelService extends VpnService {
         while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
         return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit]);
     }
+    // The packet reader can end by itself while the interface stays up. Start
+    // it again on the same descriptor; a reader that keeps ending must not
+    // leave a VPN that is reported as connected.
+    private void restoreReader() {
+        String exit = Mobile.tunReaderExit();
+        if (exit.isEmpty()) return;
+        String request;
+        synchronized (requests) {
+            if (instance != this || !connected || stopping || forwardingHeld || descriptor == null) return;
+            recordFailure("tun_reader", "detail", exit);
+            long now = SystemClock.elapsedRealtime();
+            readerRestarts.removeIf(restart -> now - restart >= 60_000);
+            boolean retry = readerRestarts.size() < 3;
+            android.util.Log.e("ClashOfRust", "TUN reader ended (" + exit + "); "
+                + (retry ? "restarting it" : "giving up"));
+            forwardingHeld = true;
+            try {
+                Mobile.stopTun();
+                if (retry) {
+                    Mobile.startTun(descriptor.getFd(), interfaceIpv6);
+                    forwardingHeld = false;
+                    readerRestarts.addLast(now);
+                    return;
+                }
+            } catch (Exception error) {
+                recordFailure("restart_reader", error);
+                android.util.Log.e("ClashOfRust", "Restart TUN reader", error);
+            }
+            connected = false;
+            readerRestarts.clear();
+            request = acceptedRequest;
+        }
+        lastError = AppLanguage.current(this).getString(R.string.vpn_reader_stopped);
+        boolean protectedVpn = true;
+        try { protectedVpn = CoreBridge.vpnProtectedMode(this); }
+        catch (Exception error) { android.util.Log.w("ClashOfRust", "Keep the VPN blocked: protection unconfirmed", error); }
+        if (protectedVpn) {
+            getSystemService(NotificationManager.class).notify(1,
+                notification(AppLanguage.current(this).getString(R.string.protection_unconfirmed)));
+            VpnTileService.refresh(this);
+            MainActivity.emit("vpn", false);
+        } else if (current(this, request)) {
+            disconnect(request, false, false);
+        } else {
+            cleanup(); // A newer request decides what happens next.
+        }
+        MainActivity.emit("critical", lastError);
+        IncidentNotifications.publish(this, "critical", true);
+    }
     private void updateStatus() {
         if (instance != this || !connected || stopping) return;
+        try {
+            restoreReader();
+        } catch (Exception error) {
+            android.util.Log.e("ClashOfRust", "Check TUN reader", error);
+        }
+        if (!connected) return;
         try {
             String raw = Mobile.notificationStatus();
             if (!raw.isEmpty()) networkStatus = new JSONObject(raw);

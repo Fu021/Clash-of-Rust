@@ -4,6 +4,7 @@ import android.content.*;
 import android.net.*;
 import android.os.Build;
 import android.os.Debug;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.MotionEvent;
@@ -3980,6 +3981,7 @@ public class ProxyTunTest {
                     sampleForegroundAndBackgroundMemory(controller, secret);
                 }
             }
+            verifyReaderRecovery(context);
         } finally {
             TunnelService.stop(context);
         }
@@ -4061,6 +4063,61 @@ public class ProxyTunTest {
         Files.write(new File(directory, name).toPath(), contents.getBytes(StandardCharsets.UTF_8));
     }
 
+    // Signals the stop event of the real gVisor reader: it then ends silently,
+    // as it does after a read error, while the interface stays up.
+    private static void verifyReaderRecovery(Context context) throws Exception {
+        java.util.Set<String> known = eventDescriptors();
+        long generation = TunnelService.generation();
+        TunnelService.start(context, true);
+        await("VPN did not reconfigure before the reader check",
+            () -> TunnelService.connected() && TunnelService.generation() > generation);
+        long rebuilt = TunnelService.generation();
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            tunResolvesAndCarriesHttp();
+            java.util.Set<String> signals = eventDescriptors();
+            java.util.Set<String> before = known;
+            known = new java.util.HashSet<>(signals);
+            signals.removeAll(before);
+            int exits = readerExits();
+            for (String signal : signals) {
+                try (ParcelFileDescriptor event = ParcelFileDescriptor.fromFd(Integer.parseInt(signal.split(" ")[0]))) {
+                    android.system.Os.write(event.getFileDescriptor(), new byte[]{1, 0, 0, 0, 0, 0, 0, 0}, 0, 8);
+                } catch (IOException | android.system.ErrnoException closed) { /* Not the reader's signal. */ }
+            }
+            await("The ended TUN reader was not reported; signals=" + signals, () -> {
+                try (Socket connection = new Socket(java.net.Proxy.NO_PROXY)) {
+                    connection.connect(new InetSocketAddress("198.51.100.1", 18081), 500);
+                } catch (IOException waiting) { /* Leaves packets for the ended reader. */ }
+                return readerExits() > exits;
+            });
+        }
+        await("A reader that keeps ending left the VPN connected", () -> !TunnelService.connected());
+        assertEquals("Restarting the reader must keep the VPN interface", rebuilt, TunnelService.generation());
+        String expected = AppLanguage.current(context).getString(R.string.vpn_reader_stopped);
+        await("The repeated reader failure was not explained", () -> expected.equals(TunnelService.error()));
+    }
+    private static int readerExits() throws Exception {
+        JSONArray failures = TunnelService.failures();
+        int exits = 0;
+        for (int index = 0; index < failures.length(); index++) {
+            JSONObject failure = failures.getJSONObject(index);
+            if ("tun_reader".equals(failure.getString("stage"))) {
+                assertTrue(failure.toString(), failure.getString("detail").startsWith("poll="));
+                exits++;
+            }
+        }
+        return exits;
+    }
+    private static java.util.Set<String> eventDescriptors() throws IOException {
+        java.util.Set<String> found = new java.util.HashSet<>();
+        for (String line : descriptorState().split("\n")) {
+            if (line.contains("eventfd-count:")) {
+                java.util.regex.Matcher identity = java.util.regex.Pattern.compile("eventfd-id: \\S+").matcher(line);
+                found.add(line.split(" ")[0] + (identity.find() ? " " + identity.group() : ""));
+            }
+        }
+        return found;
+    }
     /** The TUN position is the size of the last packet read; an eventfd stops the reader. */
     private static String descriptorState() throws IOException {
         StringBuilder details = new StringBuilder();
