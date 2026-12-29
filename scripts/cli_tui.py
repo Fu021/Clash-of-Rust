@@ -19,10 +19,13 @@ class Session:
         self.styles = {}
         self.resize(columns, rows)
         self.process = None
+        # The gallery identifies the active row from the terminal's ANSI styles.
+        child_env = dict(os.environ if env is None else env, TERM='xterm-256color')
+        child_env.pop('NO_COLOR', None)
         try:
             self.process = subprocess.Popen(list(map(str, command)),
                                             stdin=self.slave, stdout=self.slave, stderr=self.slave,
-                                            env=dict(os.environ if env is None else env, TERM='xterm-256color'),
+                                            env=child_env,
                                             start_new_session=True)
         except BaseException:
             os.close(self.master)

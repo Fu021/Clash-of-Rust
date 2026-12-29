@@ -159,11 +159,13 @@ class CliTuiTests(unittest.TestCase):
             terminal.wait('domain.test', rows=2)
             self.assertLess(max(terminal.screen), 2)
 
+    @patch.dict(os.environ, {'NO_COLOR': '1'})
     def test_pty_frames_survive_split_utf8_styles_and_real_terminal_exit(self):
         if os.name != 'posix':
             self.skipTest('PTY termios checks require a Unix terminal')
         code = (
             "import os,termios,tty\n"
+            "assert 'NO_COLOR' not in os.environ and os.environ['TERM'] == 'xterm-256color'\n"
             "original=termios.tcgetattr(0)\n"
             "tty.setraw(0)\n"
             "os.write(1, b'\\x1b[2J\\x1b[1;1H\\x1b[0;38;5;79m'+"
@@ -180,6 +182,7 @@ class CliTuiTests(unittest.TestCase):
                 frame = json.loads((Path(directory)/'frame.json').read_text())
                 self.assertEqual(frame['source'], 'actual-cor-pty')
                 self.assertEqual(frame['lines'][0]['text'], '参考线路')
+        self.assertEqual(os.environ['NO_COLOR'], '1')
 
     def test_terminal_constructor_closes_both_handles_on_spawn_failure(self):
         if os.name != 'posix':
