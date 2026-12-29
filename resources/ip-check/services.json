@@ -48,12 +48,6 @@
     "url": "https://startup.core.indazn.com/misl/v5/Startup"
   },
   {
-    "id": "MediaUnlockTest_DisneyPlus",
-    "name": "Disney+",
-    "group": "全球",
-    "url": "https://disney.api.edge.bamgrid.com/"
-  },
-  {
     "id": "github",
     "name": "GitHub",
     "group": "全球",
@@ -67,7 +61,7 @@
   },
   {
     "id": "MediaUnlockTest_HotStar",
-    "name": "HotStar",
+    "name": "JioHotstar",
     "group": "全球",
     "url": "https://api.hotstar.com/o/v1/page/1557?offset=0&size=20&tao=0&tas=20"
   },
@@ -88,12 +82,6 @@
     "name": "Netflix",
     "group": "全球",
     "url": "https://www.netflix.com/title/70143836"
-  },
-  {
-    "id": "MediaUnlockTest_NetflixCDN",
-    "name": "Netflix Preferred CDN",
-    "group": "全球",
-    "url": "https://api.fast.com/"
   },
   {
     "id": "MediaUnlockTest_Spotify",
@@ -144,12 +132,6 @@
     "url": "https://redirector.googlevideo.com/report_mapping?di=no"
   },
   {
-    "id": "MediaUnlockTest_4GTV",
-    "name": "4GTV.TV",
-    "group": "台湾",
-    "url": "https://api2.4gtv.tv"
-  },
-  {
     "id": "MediaUnlockTest_BahamutAnime",
     "name": "Bahamut Anime",
     "group": "台湾",
@@ -162,12 +144,6 @@
     "url": "https://api.bilibili.com/pgc/player/web/playurl"
   },
   {
-    "id": "MediaUnlockTest_Catchplay",
-    "name": "CatchPlay+",
-    "group": "台湾",
-    "url": "https://sunapi.catchplay.com/"
-  },
-  {
     "id": "MediaUnlockTest_FridayVideo",
     "name": "Friday Video",
     "group": "台湾",
@@ -178,18 +154,6 @@
     "name": "Hami Video",
     "group": "台湾",
     "url": "https://hamivideo.hinet.net/api/play.do?id=OTT_VOD_0000249064&freeProduct=1"
-  },
-  {
-    "id": "MediaUnlockTest_HBOGO_ASIA",
-    "name": "HBO GO Asia",
-    "group": "台湾",
-    "url": "https://api2.hbogoasia.com/v1/geog?lang=undefined&version=0&bundleId=www.hbogoasia.com"
-  },
-  {
-    "id": "MediaUnlockTest_HBOMax",
-    "name": "HBO Max",
-    "group": "台湾",
-    "url": "https://default.any-any.prd.api.hbomax.com/"
   },
   {
     "id": "MediaUnlockTest_KKTV",
@@ -216,12 +180,6 @@
     "url": "https://www.myvideo.net.tw/login.do"
   },
   {
-    "id": "MediaUnlockTest_ofiii",
-    "name": "ofiii",
-    "group": "台湾",
-    "url": "https://cdi.ofiii.com/"
-  },
-  {
     "id": "MediaUnlockTest_BilibiliHKMCTW",
     "name": "BiliBili Hongkong/Macau/Taiwan",
     "group": "香港",
@@ -244,18 +202,6 @@
     "name": "NBA TV",
     "group": "香港",
     "url": "https://www.nba.com/watch/"
-  },
-  {
-    "id": "MediaUnlockTest_NowE",
-    "name": "Now E",
-    "group": "香港",
-    "url": "https://webtvapi.nowe.com/"
-  },
-  {
-    "id": "MediaUnlockTest_ViuTV",
-    "name": "Viu.TV",
-    "group": "香港",
-    "url": "https://api.viu.now.com/"
   },
   {
     "id": "MediaUnlockTest_AbemaTV_IPTest",
@@ -301,7 +247,7 @@
   },
   {
     "id": "MediaUnlockTest_J:COM_ON_DEMAND",
-    "name": "J",
+    "name": "J:COM On Demand",
     "group": "日本",
     "url": "https://id.zaq.ne.jp"
   },
@@ -316,12 +262,6 @@
     "name": "Karaoke@DAM",
     "group": "日本",
     "url": "http://cds1.clubdam.com/vhls-cds1/site/xbox/sample_1.mp4.m3u8"
-  },
-  {
-    "id": "MediaUnlockTest_KonosubaFD",
-    "name": "Konosuba Fantastic Days",
-    "group": "日本",
-    "url": "https://api.konosubafd.jp/api/masterlist"
   },
   {
     "id": "MediaUnlockTest_Lemino",
@@ -360,18 +300,6 @@
     "url": "https://www.nicovideo.jp/watch/so23017073"
   },
   {
-    "id": "MediaUnlockTest_Paravi",
-    "name": "Paravi",
-    "group": "日本",
-    "url": "https://api.paravi.jp/api/v1/playback/auth"
-  },
-  {
-    "id": "MediaUnlockTest_UMAJP",
-    "name": "Pretty Derby Japan",
-    "group": "日本",
-    "url": "https://api-umamusume.cygames.jp/"
-  },
-  {
     "id": "MediaUnlockTest_PCRJP",
     "name": "Princess Connect Re",
     "group": "日本",
@@ -406,12 +334,6 @@
     "name": "Telasa",
     "group": "日本",
     "url": "https://api-videopass-anon.kddi-video.com/v1/playback/system_status"
-  },
-  {
-    "id": "MediaUnlockTest_TVer",
-    "name": "TVer",
-    "group": "日本",
-    "url": "https://playback.api.streaks.jp/"
   },
   {
     "id": "MediaUnlockTest_unext",
@@ -456,12 +378,6 @@
     "url": "https://www.cbc.ca/g/stats/js/cbc-stats-top.js"
   },
   {
-    "id": "MediaUnlockTest_Crackle",
-    "name": "Crackle",
-    "group": "北美",
-    "url": "https://prod-api.crackle.com/appconfig"
-  },
-  {
     "id": "MediaUnlockTest_Crave",
     "name": "Crave",
     "group": "北美",
@@ -480,34 +396,10 @@
     "url": "https://www.cwtv.com/"
   },
   {
-    "id": "MediaUnlockTest_ATTNOW",
-    "name": "Directv Stream",
-    "group": "北美",
-    "url": "https://www.atttvnow.com/"
-  },
-  {
     "id": "MediaUnlockTest_DiscoveryPlus",
     "name": "Discovery+",
     "group": "北美",
     "url": "https://us1-prod-direct.discoveryplus.com/"
-  },
-  {
-    "id": "MediaUnlockTest_encoreTVB",
-    "name": "encoreTVB",
-    "group": "北美",
-    "url": "https://www.encoretvb.com/"
-  },
-  {
-    "id": "MediaUnlockTest_EPIX",
-    "name": "Epix",
-    "group": "北美",
-    "url": "https://api.epix.com/"
-  },
-  {
-    "id": "MediaUnlockTest_ESPNPlus",
-    "name": "ESPN+",
-    "group": "北美",
-    "url": "https://espn.api.edge.bamgrid.com/"
   },
   {
     "id": "MediaUnlockTest_Fox",
@@ -526,12 +418,6 @@
     "name": "FXNOW",
     "group": "北美",
     "url": "https://fxnow.fxnetworks.com/"
-  },
-  {
-    "id": "MediaUnlockTest_HuluUS",
-    "name": "Hulu",
-    "group": "北美",
-    "url": "https://auth.hulu.com/"
   },
   {
     "id": "MediaUnlockTest_KBSAmerican",
@@ -588,22 +474,10 @@
     "url": "https://pluto.tv/"
   },
   {
-    "id": "MediaUnlockTest_Popcornflix",
-    "name": "Popcornflix",
-    "group": "北美",
-    "url": "https://popcornflix-prod.cloud.seachange.com/cms/popcornflix/clientconfiguration/versions/2"
-  },
-  {
     "id": "MediaUnlockTest_SlingTV",
-    "name": "Rakuten TV JP",
+    "name": "Sling TV",
     "group": "北美",
     "url": "https://p-geo.movetv.com/geo"
-  },
-  {
-    "id": "MediaUnlockTest_SHOWTIME",
-    "name": "SHOWTIME",
-    "group": "北美",
-    "url": "https://www.showtime.com/"
   },
   {
     "id": "MediaUnlockTest_Shudder",
@@ -631,7 +505,7 @@
   },
   {
     "id": "MediaUnlockTest_DirecTVGO",
-    "name": "DirecTV Go",
+    "name": "DGO",
     "group": "南美",
     "url": "https://www.directvgo.com/registrarse"
   },
@@ -660,12 +534,6 @@
     "url": "https://www.channel4.com/simulcast/channels/C4"
   },
   {
-    "id": "MediaUnlockTest_Channel5",
-    "name": "Channel 5",
-    "group": "欧洲",
-    "url": "https://cassie.channel5.com"
-  },
-  {
     "id": "MediaUnlockTest_DiscoveryPlusUK",
     "name": "Discovery+ UK",
     "group": "欧洲",
@@ -684,28 +552,10 @@
     "url": "https://geo-info.ftven.fr/ws/edgescape.json"
   },
   {
-    "id": "MediaUnlockTest_HBO_Nordic",
-    "name": "HBO Nordic",
-    "group": "欧洲",
-    "url": "https://api-discovery.hbo.eu/v1/discover/hbo?language=null&product=hbon"
-  },
-  {
-    "id": "MediaUnlockTest_HBO_Spain",
-    "name": "HBO Spain",
-    "group": "欧洲",
-    "url": "https://api-discovery.hbo.eu/v1/discover/hbo?language=null&product=hboe"
-  },
-  {
     "id": "MediaUnlockTest_ITVHUB",
-    "name": "ITV Hub",
+    "name": "ITVX",
     "group": "欧洲",
     "url": "https://simulcast.itv.com/playlist/itvonline/ITV"
-  },
-  {
-    "id": "MediaUnlockTest_Joyn",
-    "name": "Joyn",
-    "group": "欧洲",
-    "url": "https://auth.joyn.de/"
   },
   {
     "id": "MediaUnlockTest_MegogoTV",
@@ -726,12 +576,6 @@
     "url": "https://contratar.movistarplus.es/"
   },
   {
-    "id": "MediaUnlockTest_NLZIET",
-    "name": "NLZIET",
-    "group": "欧洲",
-    "url": "https://api.nlziet.nl/"
-  },
-  {
     "id": "MediaUnlockTest_NPO_Start_Plus",
     "name": "NPO Start Plus",
     "group": "欧洲",
@@ -750,28 +594,10 @@
     "url": "https://rakuten.tv"
   },
   {
-    "id": "MediaUnlockTest_Salto",
-    "name": "Salto",
-    "group": "欧洲",
-    "url": "https://geo.salto.fr/v1/geoInfo/"
-  },
-  {
-    "id": "MediaUnlockTest_SetantaSports",
-    "name": "Setanta Sports",
-    "group": "欧洲",
-    "url": "https://dce-frontoffice.imggaming.com/"
-  },
-  {
     "id": "MediaUnlockTest_Sky_CH",
     "name": "SKY CH",
     "group": "欧洲",
     "url": "https://sky.ch/"
-  },
-  {
-    "id": "MediaUnlockTest_SKY_DE",
-    "name": "Sky DE",
-    "group": "欧洲",
-    "url": "https://edge.api.brightcove.com/"
   },
   {
     "id": "MediaUnlockTest_SkyGo",
@@ -789,7 +615,7 @@
     "id": "MediaUnlockTest_Viaplay",
     "name": "Viaplay",
     "group": "欧洲",
-    "url": "https://viaplay.pl/package?recommended=viaplay"
+    "url": "https://viaplay.com/"
   },
   {
     "id": "MediaUnlockTest_videoland",
@@ -802,12 +628,6 @@
     "name": "ZDF",
     "group": "欧洲",
     "url": "https://ssl.zdf.de/geo/de/geo.txt/"
-  },
-  {
-    "id": "MediaUnlockTest_7plus",
-    "name": "7plus",
-    "group": "大洋洲",
-    "url": "https://7plus-sevennetwork.akamaized.net/"
   },
   {
     "id": "MediaUnlockTest_ABCiView",
@@ -846,24 +666,6 @@
     "url": "https://auth.streamotion.com.au"
   },
   {
-    "id": "MediaUnlockTest_MaoriTV",
-    "name": "Maori TV",
-    "group": "大洋洲",
-    "url": "https://edge.api.brightcove.com/"
-  },
-  {
-    "id": "MediaUnlockTest_NeonTV",
-    "name": "Neon TV",
-    "group": "大洋洲",
-    "url": "https://api.neontv.co.nz/"
-  },
-  {
-    "id": "MediaUnlockTest_OptusSports",
-    "name": "Optus Sports",
-    "group": "大洋洲",
-    "url": "https://sport.optus.com.au/"
-  },
-  {
     "id": "MediaUnlockTest_SBSonDemand",
     "name": "SBS on Demand",
     "group": "大洋洲",
@@ -885,13 +687,13 @@
     "id": "MediaUnlockTest_ThreeNow",
     "name": "ThreeNow",
     "group": "大洋洲",
-    "url": "https://bravo-livestream.fullscreen.nz/index.m3u8"
+    "url": "https://sky-three-lsai-prod.fullscreen.nz/v1/master/db5eac5fd0a381d9ac535832f897ecd44a6f32c9/sky-three-prod-v1/index.m3u8"
   },
   {
     "id": "MediaUnlockTest_Afreeca",
-    "name": "Afreeca TV",
+    "name": "SOOP",
     "group": "韩国",
-    "url": "https://vod.afreecatv.com/player/97464151"
+    "url": "https://api.m.sooplive.com/station/video/a/view"
   },
   {
     "id": "MediaUnlockTest_CoupangPlay",
@@ -906,40 +708,10 @@
     "url": "https://vod.kbs.co.kr/index.html?source=episode&sname=vod&stype=vod&program_code=T2022-0690&program_id=PS-2022164275-01-000&broadcast_complete_yn=N&local_station_code=00&section_code=03"
   },
   {
-    "id": "MediaUnlockTest_NaverTV",
-    "name": "Naver TV",
-    "group": "韩国",
-    "url": "https://apis.naver.com/"
-  },
-  {
     "id": "MediaUnlockTest_PandaTV",
     "name": "PandaTV",
     "group": "韩国",
     "url": "https://api.pandalive.co.kr/v1/live/play"
-  },
-  {
-    "id": "MediaUnlockTest_SpotvNow",
-    "name": "SPOTV NOW",
-    "group": "韩国",
-    "url": "https://edge.api.brightcove.com/"
-  },
-  {
-    "id": "MediaUnlockTest_Tving",
-    "name": "Tving",
-    "group": "韩国",
-    "url": "https://api.tving.com/"
-  },
-  {
-    "id": "MediaUnlockTest_Wavve",
-    "name": "Wavve",
-    "group": "韩国",
-    "url": "https://apis.wavve.com/"
-  },
-  {
-    "id": "MediaUnlockTest_AISPlay",
-    "name": "AIS Play",
-    "group": "东南亚",
-    "url": "https://49-231-37-237-rewriter.ais-vidnt.com/ais/play/origin/VOD/playlist/ais-yMzNH1-bGUxc/index.m3u8"
   },
   {
     "id": "MediaUnlockTest_beIN_Sports",
@@ -948,28 +720,10 @@
     "url": "https://d6m3sfa7e58z5.cloudfront.net/out/v1/3b0660e05eed4d769521eb0275aab3ab/index.mpd"
   },
   {
-    "id": "MediaUnlockTest_ClipTV",
-    "name": "Clip TV",
-    "group": "东南亚",
-    "url": "https://cliptv.vn/the-forgiven-2022,lvDoN0JrP/Jx52YAKL2v"
-  },
-  {
     "id": "MediaUnlockTest_GalaxyPlay",
     "name": "Galaxy Play",
     "group": "东南亚",
     "url": "https://api.glxplay.io/account/device/new"
-  },
-  {
-    "id": "MediaUnlockTest_JioCinema",
-    "name": "Jio Cinema",
-    "group": "东南亚",
-    "url": "https://content-jiovoot.voot.com/psapi/"
-  },
-  {
-    "id": "MediaUnlockTest_KPlus",
-    "name": "K+",
-    "group": "东南亚",
-    "url": "https://tvapi-sgn.solocoo.tv/"
   },
   {
     "id": "MediaUnlockTest_meWATCH",
@@ -996,12 +750,6 @@
     "url": "https://www.sonyliv.com/signin"
   },
   {
-    "id": "MediaUnlockTest_Sooka",
-    "name": "Sooka",
-    "group": "东南亚",
-    "url": "https://app-expmanager-proxy.sooka.my/prod/api/v1/enveu_prod/screen?screenId=0"
-  },
-  {
     "id": "MediaUnlockTest_StarhubTVPlus",
     "name": "Starhub TV+",
     "group": "东南亚",
@@ -1012,24 +760,6 @@
     "name": "Tata Play",
     "group": "东南亚",
     "url": "https://watch.tataplay.com/"
-  },
-  {
-    "id": "MediaUnlockTest_TrueID",
-    "name": "TrueID",
-    "group": "东南亚",
-    "url": "https://movie.trueid.net/"
-  },
-  {
-    "id": "MediaUnlockTest_TV360",
-    "name": "TV360",
-    "group": "东南亚",
-    "url": "https://tv360.vn/"
-  },
-  {
-    "id": "MediaUnlockTest_Vidio",
-    "name": "Vidio",
-    "group": "东南亚",
-    "url": "https://geo-id-media-001-vidio-com.akamaized.net/2x2.png"
   },
   {
     "id": "MediaUnlockTest_VTVcab",
@@ -1054,41 +784,5 @@
     "name": "Bein Sports Connect",
     "group": "体育",
     "url": "https://proxies.bein-mena-production.eu-west-2.tuc.red/proxy/availableOffers"
-  },
-  {
-    "id": "MediaUnlockTest_EurosportRO",
-    "name": "Eurosport RO",
-    "group": "体育",
-    "url": "https://eu3-prod-direct.eurosport.ro/"
-  },
-  {
-    "id": "MediaUnlockTest_MolaTV",
-    "name": "Mola TV",
-    "group": "体育",
-    "url": "https://mola.tv/api/v2/videos/geoguard/check/vd30491025"
-  },
-  {
-    "id": "MediaUnlockTest_CineMax",
-    "name": "CineMax Go",
-    "group": "其他",
-    "url": "https://play.maxgo.com/"
-  },
-  {
-    "id": "MediaUnlockTest_DMM",
-    "name": "DMM",
-    "group": "其他",
-    "url": "https://www.dmm.com/"
-  },
-  {
-    "id": "MediaUnlockTest_HBONow",
-    "name": "HBO Now",
-    "group": "其他",
-    "url": "https://play.hbonow.com/"
-  },
-  {
-    "id": "MediaUnlockTest_HBO_Portugal",
-    "name": "HBO Portugal",
-    "group": "其他",
-    "url": "https://api.ugw.hbogo.eu/v3.0/GeoCheck/json/PRT"
   }
 ]

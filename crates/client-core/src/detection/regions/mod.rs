@@ -23,17 +23,7 @@ mod platforms;
 
 pub async fn check(service: &Service, port: u16) -> Result<CheckResult> {
     let mut ctx = Context::new(port)?;
-    let Some(text) = platforms::execute(&service.id, &mut ctx).await? else {
-        return Ok(CheckResult {
-            state: State::Unknown,
-            summary: "未确认可用性".into(),
-            country: "未提供".into(),
-            millis: None,
-            authentication_check_skipped: true,
-            detail: "未执行认证检测".into(),
-            target_exit: None,
-        });
-    };
+    let text = platforms::execute(&service.id, &mut ctx).await?;
     Ok(platform_result(service, &ctx, &text))
 }
 
@@ -377,9 +367,9 @@ impl Context {
             }
             if request.follow
                 && status.is_redirection()
-                && let Some(location) = location
+                && let Some(location) = &location
             {
-                url = url.join(&location)?;
+                url = url.join(location)?;
                 ensure!(
                     matches!(url.scheme(), "http" | "https")
                         && url.username().is_empty()
@@ -450,6 +440,9 @@ impl Context {
                     }
                 }
             }
+            let redirect = location
+                .and_then(|location| url.join(&location).ok())
+                .map_or_else(String::new, String::from);
             let mut output = if request.headers_only {
                 header_text.into_bytes()
             } else if request.include_headers {
@@ -464,7 +457,8 @@ impl Context {
                     &request
                         .writeout
                         .replace("%{http_code}", &status.as_u16().to_string())
-                        .replace("%{url_effective}", url.as_str()),
+                        .replace("%{url_effective}", url.as_str())
+                        .replace("%{redirect_url}", &redirect),
                 )
                 .as_bytes(),
             );
@@ -1071,64 +1065,6 @@ mod tests {
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
-    #[tokio::test]
-    async fn platforms_requiring_credentials_report_unknown_without_sending_requests() {
-        let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        proxy.set_nonblocking(true).unwrap();
-        let port = proxy.local_addr().unwrap().port();
-        for id in [
-            "MediaUnlockTest_DisneyPlus",
-            "MediaUnlockTest_ESPNPlus",
-            "MediaUnlockTest_NeonTV",
-            "MediaUnlockTest_HBOMax",
-            "MediaUnlockTest_NLZIET",
-            "MediaUnlockTest_EurosportRO",
-            "MediaUnlockTest_OptusSports",
-            "MediaUnlockTest_HuluUS",
-            "MediaUnlockTest_Catchplay",
-            "MediaUnlockTest_TrueID",
-            "MediaUnlockTest_EPIX",
-            "MediaUnlockTest_Joyn",
-            "MediaUnlockTest_SetantaSports",
-            "MediaUnlockTest_TVer",
-            "MediaUnlockTest_Tving",
-            "MediaUnlockTest_Wavve",
-            "MediaUnlockTest_DMM",
-            "MediaUnlockTest_encoreTVB",
-            "MediaUnlockTest_SKY_DE",
-            "MediaUnlockTest_MaoriTV",
-            "MediaUnlockTest_SpotvNow",
-            "MediaUnlockTest_NetflixCDN",
-            "MediaUnlockTest_7plus",
-            "MediaUnlockTest_NaverTV",
-            "MediaUnlockTest_TV360",
-            "MediaUnlockTest_KPlus",
-            "MediaUnlockTest_ofiii",
-            "MediaUnlockTest_NowE",
-            "MediaUnlockTest_ViuTV",
-            "MediaUnlockTest_4GTV",
-            "MediaUnlockTest_Channel5",
-        ] {
-            let service = crate::ip_check::services()
-                .iter()
-                .find(|service| service.id == id)
-                .unwrap();
-            let result = tokio::time::timeout(Duration::from_secs(1), check(service, port))
-                .await
-                .unwrap()
-                .unwrap();
-            assert_eq!(result.state, State::Unknown, "{id}");
-            assert_eq!(result.summary, "未确认可用性", "{id}");
-            assert_eq!(result.detail, "未执行认证检测", "{id}");
-            assert!(result.authentication_check_skipped, "{id}");
-            assert_eq!(result.response_millis(), None, "{id}");
-        }
-        assert_eq!(
-            proxy.accept().unwrap_err().kind(),
-            std::io::ErrorKind::WouldBlock
-        );
-    }
-
     async fn capture_platform_request(
         service: &Service,
         status: &str,
@@ -1164,10 +1100,7 @@ mod tests {
             captured
         });
         tokio::time::timeout(Duration::from_secs(3), async {
-            let text = platforms::execute(&service.id, &mut ctx)
-                .await
-                .unwrap()
-                .expect("anonymous platform probe skipped");
+            let text = platforms::execute(&service.id, &mut ctx).await.unwrap();
             let (headers, body) = server.await.unwrap();
             (platform_result(service, &ctx, &text), headers, body)
         })
@@ -1393,7 +1326,6 @@ mod tests {
         )
         .await
         .unwrap()
-        .unwrap()
         .unwrap();
         assert_eq!(
             platform_result(service, &ctx, &text).state,
@@ -1410,12 +1342,6 @@ mod tests {
                 "MediaUnlockTest_LiTV",
                 r#"{"error":{"code":42000075}}"#,
                 State::Confirmed,
-                &[][..],
-            ),
-            (
-                "MediaUnlockTest_Paravi",
-                r#"{"type":"Unauthorized"}"#,
-                State::Reachable,
                 &[][..],
             ),
             (
@@ -1453,7 +1379,6 @@ mod tests {
                 capture_platform_request(service, "200 OK", response).await;
             let after = timestamp(true).parse::<u128>().unwrap();
             assert_eq!(result.state, expected, "{id}");
-            assert!(!result.authentication_check_skipped, "{id}");
             assert!(
                 !headers.lines().any(|line| {
                     line.starts_with("authorization:") || line.starts_with("cookie:")
@@ -1476,12 +1401,9 @@ mod tests {
                         .all(|field| query.get(*field).is_some_and(|value| !value.is_empty())),
                 "{id}: expected only the public query parameters"
             );
-            if matches!(id, "MediaUnlockTest_LiTV" | "MediaUnlockTest_Paravi") {
-                let (identity, public_fields, expected_length) = if id == "MediaUnlockTest_LiTV" {
-                    ("puid", &["AssetId", "MediaType"][..], 36)
-                } else {
-                    ("vuid", &["meta_id", "device_code", "app_id"][..], 32)
-                };
+            if id == "MediaUnlockTest_LiTV" {
+                let (identity, public_fields, expected_length) =
+                    ("puid", ["AssetId", "MediaType"], 36);
                 assert!(headers.starts_with("post "), "{id}");
                 assert!(
                     headers.contains("\r\ncontent-type: application/json\r\n"),
@@ -1537,13 +1459,6 @@ mod tests {
                 r#"{"error":{"code":42000087}}"#,
                 State::Restricted,
             ),
-            (
-                "Paravi",
-                "403 Forbidden",
-                r#"{"type":"Forbidden"}"#,
-                State::Unknown,
-            ),
-            ("Paravi", "200 OK", "", State::Unknown),
             ("unext", "200 OK", "", State::Unknown),
             (
                 "unext",
@@ -1574,6 +1489,200 @@ mod tests {
                 .unwrap();
             let (result, _, _) = capture_platform_request(service, status, response).await;
             assert_eq!(result.state, expected, "{id} ({status})");
+        }
+    }
+
+    #[tokio::test]
+    async fn replacement_probes_separate_served_regions_from_refusals_and_changed_replies() {
+        let soop = |result: i32, files: &str| {
+            format!(
+                r#"{{"result":{result},"data":{{"country":"KR","media_exception":{{"code":1}},"files":{files}}}}}"#
+            )
+        };
+        let playable = soop(1, r#"[{"file":"fixture"}]"#);
+        let without_files = soop(1, "[]");
+        let missing_video = soop(-1, r#"[{"file":"fixture"}]"#);
+        for (id, status, location, body, state, country) in [
+            (
+                "MediaUnlockTest_Viaplay",
+                "302 Found",
+                "https://viaplay.se/",
+                "",
+                State::Confirmed,
+                "瑞典",
+            ),
+            (
+                "MediaUnlockTest_Viaplay",
+                "302 Found",
+                "https://viaplay.com/nl/",
+                "",
+                State::Confirmed,
+                "荷兰",
+            ),
+            (
+                "MediaUnlockTest_Viaplay",
+                "302 Found",
+                "https://viaplay.com/",
+                "",
+                State::Unknown,
+                "",
+            ),
+            (
+                "MediaUnlockTest_Viaplay",
+                "302 Found",
+                "https://other.example/se/",
+                "",
+                State::Unknown,
+                "",
+            ),
+            (
+                "MediaUnlockTest_Viaplay",
+                "403 Forbidden",
+                "",
+                "Request blocked.",
+                State::Restricted,
+                "",
+            ),
+            (
+                "MediaUnlockTest_Viaplay",
+                "200 OK",
+                "",
+                "",
+                State::Unknown,
+                "",
+            ),
+            (
+                "MediaUnlockTest_ThreeNow",
+                "400 Bad Request",
+                "",
+                "\"Malformed playback request.\"",
+                State::Confirmed,
+                "",
+            ),
+            (
+                "MediaUnlockTest_ThreeNow",
+                "200 OK",
+                "",
+                "#EXTM3U\n",
+                State::Confirmed,
+                "",
+            ),
+            (
+                "MediaUnlockTest_ThreeNow",
+                "403 Forbidden",
+                "",
+                "Request blocked.",
+                State::Restricted,
+                "",
+            ),
+            (
+                "MediaUnlockTest_ThreeNow",
+                "400 Bad Request",
+                "",
+                "",
+                State::Unknown,
+                "",
+            ),
+            (
+                "MediaUnlockTest_ThreeNow",
+                "404 Not Found",
+                "",
+                "",
+                State::Unknown,
+                "",
+            ),
+            (
+                "AIUnlockTest_Copilot",
+                "301 Moved Permanently",
+                "https://copilot.com/",
+                "",
+                State::Reachable,
+                "",
+            ),
+            (
+                "AIUnlockTest_Copilot",
+                "200 OK",
+                "",
+                "<html>",
+                State::Reachable,
+                "",
+            ),
+            (
+                "AIUnlockTest_Copilot",
+                "302 Found",
+                "https://other.example/",
+                "",
+                State::Unknown,
+                "",
+            ),
+            (
+                "AIUnlockTest_Copilot",
+                "403 Forbidden",
+                "",
+                "error code: 1009",
+                State::Restricted,
+                "",
+            ),
+            (
+                "AIUnlockTest_Copilot",
+                "403 Forbidden",
+                "",
+                "",
+                State::Unknown,
+                "",
+            ),
+            (
+                "MediaUnlockTest_Afreeca",
+                "200 OK",
+                "",
+                &playable,
+                State::Confirmed,
+                "韩国",
+            ),
+            (
+                "MediaUnlockTest_Afreeca",
+                "200 OK",
+                "",
+                &without_files,
+                State::Unknown,
+                "",
+            ),
+            (
+                "MediaUnlockTest_Afreeca",
+                "200 OK",
+                "",
+                &missing_video,
+                State::Unknown,
+                "",
+            ),
+            (
+                "MediaUnlockTest_Afreeca",
+                "200 OK",
+                "",
+                "",
+                State::Unknown,
+                "",
+            ),
+        ] {
+            let service = crate::ip_check::services()
+                .iter()
+                .find(|service| service.id == id)
+                .unwrap();
+            let location = if location.is_empty() {
+                String::new()
+            } else {
+                format!("Location: {location}\r\n")
+            };
+            let reply = format!(
+                "HTTP/1.1 {status}\r\n{location}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let (result, headers, _) = capture_platform_reply(service, reply.into_bytes()).await;
+            assert_eq!(result.state, state, "{id} ({status} {location})");
+            assert!(result.country.contains(country), "{id}: {}", result.country);
+            let target = headers.split_whitespace().nth(1).unwrap();
+            let catalog = Url::parse(&service.url).unwrap();
+            assert_eq!(target, catalog.path().to_ascii_lowercase(), "{id}");
         }
     }
 
@@ -1611,7 +1720,6 @@ mod tests {
         for expected in [State::Confirmed, State::Failed, State::Restricted] {
             let text = platforms::execute("MediaUnlockTest_DiscoveryPlus", &mut ctx)
                 .await
-                .unwrap()
                 .unwrap();
             assert_eq!(output::parse_output(&text).state, expected);
         }
@@ -1672,10 +1780,7 @@ mod tests {
                         .unwrap();
                 }
             });
-            let text = platforms::execute(service, &mut ctx)
-                .await
-                .unwrap()
-                .unwrap();
+            let text = platforms::execute(service, &mut ctx).await.unwrap();
             assert_eq!(output::parse_output(&text).state, State::Failed);
             server.abort();
             let mut requests = Vec::new();
@@ -1722,7 +1827,6 @@ mod tests {
         for expected in [State::Confirmed, State::Failed] {
             let text = platforms::execute("MediaUnlockTest_Instagram.Music", &mut ctx)
                 .await
-                .unwrap()
                 .unwrap();
             assert_eq!(output::parse_output(&text).state, expected);
         }
@@ -1777,7 +1881,6 @@ mod tests {
         for expected in [State::Confirmed, State::Failed] {
             let text = platforms::execute("MediaUnlockTest_YouTube_Premium", &mut ctx)
                 .await
-                .unwrap()
                 .unwrap();
             assert_eq!(output::parse_output(&text).state, expected);
         }
@@ -1820,7 +1923,6 @@ mod tests {
         for _ in 0..2 {
             let text = platforms::execute("MediaUnlockTest_Telasa", &mut ctx)
                 .await
-                .unwrap()
                 .unwrap();
             assert_eq!(output::parse_output(&text).state, State::Confirmed);
         }
@@ -1854,7 +1956,6 @@ mod tests {
             let (mut ctx, task) = mock(body, "").await;
             let text = platforms::execute("MediaUnlockTest_Dazn", &mut ctx)
                 .await
-                .unwrap()
                 .unwrap();
             assert_eq!(output::parse_output(&text).state, expected);
             task.abort();
@@ -2131,7 +2232,6 @@ mod tests {
         ctx.test_origin = Some(origin);
         let output = platforms::execute("MediaUnlockTest_BahamutAnime", &mut ctx)
             .await
-            .unwrap()
             .unwrap();
         assert_eq!(output::parse_output(&output).state, State::Confirmed);
         assert!(output.contains("Region: TW"));
@@ -2202,17 +2302,17 @@ mod tests {
         let mut ctx = Context::new(8080).unwrap();
         let unmeasured = platform_result(&service, &ctx, "Fixture: Unexpected response");
         assert_eq!(unmeasured.state, State::Failed);
-        assert_eq!(unmeasured.response_millis(), None);
+        assert_eq!(unmeasured.millis, None);
 
         ctx.record_response(Duration::from_micros(500));
         ctx.record_response(Duration::from_millis(20));
         let measured = platform_result(&service, &ctx, "Fixture: Unexpected response");
         assert_eq!(measured.state, State::Unknown);
-        assert_eq!(measured.response_millis(), Some(0));
+        assert_eq!(measured.millis, Some(0));
 
         ctx.failed = true;
         let measured_failure = platform_result(&service, &ctx, "Fixture: Yes");
         assert_eq!(measured_failure.state, State::Failed);
-        assert_eq!(measured_failure.response_millis(), Some(0));
+        assert_eq!(measured_failure.millis, Some(0));
     }
 }

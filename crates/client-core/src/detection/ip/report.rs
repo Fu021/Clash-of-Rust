@@ -6,30 +6,18 @@ use std::{borrow::Cow, fmt};
 pub type ResultSlot = Option<Result<CheckResult, String>>;
 pub(crate) const NATIVE_REGION_DETAIL_PREFIX: &str = "原生地区检测结果：";
 
-pub fn no_response_measurement_in(language: Language) -> &'static str {
-    messages::ip_no_response_measurement(language)
-}
-
-pub fn authentication_check_skipped_in(language: Language) -> &'static str {
-    messages::ip_authentication_skipped(language)
-}
-
-pub fn country_in(country: &str, authentication_check_skipped: bool, language: Language) -> &str {
-    if authentication_check_skipped && country == "未提供" {
+pub fn country_in(country: &str, language: Language) -> &str {
+    if country == "未提供" {
         messages::ip_not_provided(language)
     } else {
         country
     }
 }
 
-pub fn response_duration_in(result: &CheckResult, language: Language) -> String {
-    if result.authentication_check_skipped {
-        no_response_measurement_in(language).into()
-    } else {
-        result
-            .response_millis()
-            .map_or_else(String::new, |millis| format!("{millis} ms"))
-    }
+pub fn response_duration(result: &CheckResult) -> String {
+    result
+        .millis
+        .map_or_else(String::new, |millis| format!("{millis} ms"))
 }
 
 pub fn list_detail_in(
@@ -37,12 +25,7 @@ pub fn list_detail_in(
     outcome: Option<&Result<CheckResult, String>>,
     language: Language,
 ) -> String {
-    let exit = target_exit_detail_in(service, outcome, language);
-    if matches!(outcome, Some(Ok(result)) if result.authentication_check_skipped) {
-        with_target_exit(no_response_measurement_in(language), exit).into_owned()
-    } else {
-        exit.unwrap_or_default()
-    }
+    target_exit_detail_in(service, outcome, language).unwrap_or_default()
 }
 
 pub fn detail_in<'a>(
@@ -51,10 +34,6 @@ pub fn detail_in<'a>(
     language: Language,
 ) -> Cow<'a, str> {
     match outcome {
-        Ok(result) if result.authentication_check_skipped => with_target_exit(
-            authentication_check_skipped_in(language),
-            target_exit_detail_in(service, Some(outcome), language),
-        ),
         Ok(result) if language != Language::SimplifiedChinese => {
             let observed = result.target_exit.as_ref();
             if let Some(host) = ip_check::target_host(service)
@@ -115,13 +94,6 @@ fn localized_check_detail<'a>(
         return Cow::Owned(messages::ip_cloudflare_egress(language, family, status));
     }
     Cow::Borrowed(detail)
-}
-
-fn with_target_exit(text: &str, exit: Option<String>) -> Cow<'_, str> {
-    match exit {
-        Some(exit) => Cow::Owned(format!("{text}\n{exit}")),
-        None => Cow::Borrowed(text),
-    }
 }
 
 pub fn target_exit_detail(
@@ -422,7 +394,6 @@ mod tests {
             summary: String::new(),
             country: String::new(),
             millis: Some(1),
-            authentication_check_skipped: false,
             detail: String::new(),
             target_exit: None,
         }))
@@ -612,12 +583,12 @@ mod tests {
         results[5] = result(State::Restricted);
         results[6] = result(State::Unknown);
         let report = Report::from_results(&results);
-        assert_eq!(report.totals.total(), 182);
+        assert_eq!(report.totals.total(), 131);
         assert_eq!(report.totals.completed(), 7);
         assert_eq!(report.totals.count(Status::Available), 1);
         assert_eq!(report.totals.count(Status::Identified), 1);
-        assert_eq!(report.totals.count(Status::Untested), 175);
-        assert_eq!(report.categories.len(), 15);
+        assert_eq!(report.totals.count(Status::Untested), 124);
+        assert_eq!(report.categories.len(), 14);
         let ai = report.categories.iter().find(|c| c.name == "AI").unwrap();
         assert_eq!(ai.counts.total(), 4);
         assert_eq!(ai.counts.completed(), 4);
@@ -673,10 +644,6 @@ mod tests {
 
         results[3] = result(State::Unknown);
         results[4] = result(State::Unknown);
-        let Some(Ok(skipped)) = &mut results[4] else {
-            unreachable!();
-        };
-        skipped.authentication_check_skipped = true;
         let report = Report::from_results(&results);
         let ai = report.categories.iter().find(|c| c.name == "AI").unwrap();
         assert_eq!(ai.counts.count(Status::Unknown), 2);

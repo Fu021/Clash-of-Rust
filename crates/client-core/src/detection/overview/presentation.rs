@@ -225,7 +225,7 @@ impl View<'_> {
                     );
                     let flag = crate::countries::flag_emoji(&result.country);
                     let mut entry = item("exit", exit_title, &self.address(address), &country, 1);
-                    if let Some(millis) = result.response_millis() {
+                    if let Some(millis) = result.millis {
                         entry = entry.with_delay(millis);
                     }
                     entry.flag = flag.unwrap_or_default();
@@ -390,7 +390,6 @@ mod tests {
             summary: "198.51.100.7".into(),
             country: "🇩🇪 德国".into(),
             millis: Some(42),
-            authentication_check_skipped: false,
             detail: String::new(),
             target_exit: None,
         }));

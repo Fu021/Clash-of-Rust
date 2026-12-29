@@ -1284,12 +1284,12 @@ impl App {
                         tone: tone(status),
                         delay: result
                             .and_then(|result| result.as_ref().ok())
-                            .and_then(ip_check::CheckResult::response_millis)
+                            .and_then(|result| result.millis)
                             .map_or(String::new(), |millis| format!("{millis} ms"))
                             .into(),
                         delay_tone: result
                             .and_then(|result| result.as_ref().ok())
-                            .and_then(ip_check::CheckResult::response_millis)
+                            .and_then(|result| result.millis)
                             .map_or(4, proxy_order::response_tone),
                         block_items: 0,
                     }
@@ -1664,12 +1664,9 @@ impl App {
                         data.set_modal_country(country.into());
                         data.set_modal_flagged(flag.is_some());
                         data.set_modal_flag(flag.unwrap_or_default().into());
-                        let summary = if result.authentication_check_skipped {
-                            Status::Unknown.label_in(language)
-                        } else {
-                            Status::of(Some(outcome)).summary_in(&result.summary, language)
-                        };
-                        let duration = ip_report::response_duration_in(result, language);
+                        let summary =
+                            Status::of(Some(outcome)).summary_in(&result.summary, language);
+                        let duration = ip_report::response_duration(result);
                         let detail = ip_report::detail_in(service, outcome, language);
                         if duration.is_empty() {
                             format!("{summary}\n\n{detail}")

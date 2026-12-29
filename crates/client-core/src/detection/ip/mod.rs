@@ -30,7 +30,6 @@ impl Service {
             self.id.as_str(),
             "exit-ip"
                 | "MediaUnlockTest_Google"
-                | "MediaUnlockTest_NetflixCDN"
                 | "MediaUnlockTest_Spotify"
                 | "GameTest_Steam"
                 | "MediaUnlockTest_YouTube_CDN"
@@ -66,19 +65,8 @@ pub struct CheckResult {
     pub summary: String,
     pub country: String,
     pub millis: Option<u128>,
-    pub authentication_check_skipped: bool,
     pub detail: String,
     pub target_exit: Option<TargetExit>,
-}
-
-impl CheckResult {
-    pub fn response_millis(&self) -> Option<u128> {
-        if self.authentication_check_skipped {
-            None
-        } else {
-            self.millis
-        }
-    }
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -169,7 +157,6 @@ fn combine_target_exit(
             summary: PLATFORM_ERROR_WITH_EXIT_SUMMARY.into(),
             country: String::new(),
             millis: None,
-            authentication_check_skipped: false,
             detail: format!("{error:#}"),
             target_exit: None,
         },
@@ -326,7 +313,6 @@ fn classify(service: &Service, status: u16, final_url: &Url, text: &str) -> Chec
         summary: summary.into(),
         country: "未提供".into(),
         millis: None,
-        authentication_check_skipped: false,
         detail: format!(
             "HTTP {status} · {}",
             if regional_error {
@@ -395,7 +381,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(result.state, State::Failed);
-        assert_eq!(result.response_millis(), None);
+        assert_eq!(result.millis, None);
         assert!(result.detail.contains("检测响应不是有效 JSON"));
         assert!(result.detail.contains("chatgpt.com 同域探针出口：8.8.8.8"));
         let service = Service {
@@ -670,135 +656,9 @@ mod tests {
         server.await.unwrap();
     }
 
-    #[tokio::test]
-    async fn skipped_authentication_preserves_same_origin_exit_without_measuring_the_platform() {
-        for (id, use_catalog) in [
-            "MediaUnlockTest_DisneyPlus",
-            "MediaUnlockTest_ESPNPlus",
-            "MediaUnlockTest_NeonTV",
-            "MediaUnlockTest_HBOMax",
-            "MediaUnlockTest_NLZIET",
-            "MediaUnlockTest_EurosportRO",
-            "MediaUnlockTest_OptusSports",
-            "MediaUnlockTest_HuluUS",
-            "MediaUnlockTest_Catchplay",
-            "MediaUnlockTest_TrueID",
-            "MediaUnlockTest_EPIX",
-            "MediaUnlockTest_Joyn",
-            "MediaUnlockTest_SetantaSports",
-            "MediaUnlockTest_TVer",
-            "MediaUnlockTest_Tving",
-            "MediaUnlockTest_Wavve",
-            "MediaUnlockTest_DMM",
-            "MediaUnlockTest_encoreTVB",
-            "MediaUnlockTest_SKY_DE",
-            "MediaUnlockTest_MaoriTV",
-            "MediaUnlockTest_SpotvNow",
-            "MediaUnlockTest_NetflixCDN",
-            "MediaUnlockTest_7plus",
-            "MediaUnlockTest_NaverTV",
-            "MediaUnlockTest_TV360",
-            "MediaUnlockTest_KPlus",
-            "MediaUnlockTest_ofiii",
-            "MediaUnlockTest_NowE",
-            "MediaUnlockTest_ViuTV",
-            "MediaUnlockTest_4GTV",
-            "MediaUnlockTest_Channel5",
-        ]
-        .into_iter()
-        .flat_map(|id| [(id, false), (id, true)])
-        {
-            let catalog_service = services().iter().find(|service| service.id == id).unwrap();
-            let catalog_url = validate_url(&catalog_service.url).unwrap();
-            assert!(catalog_url.path() == "/", "catalog path for {id}");
-            assert!(catalog_url.query().is_none(), "catalog query for {id}");
-            assert!(
-                catalog_url.fragment().is_none(),
-                "catalog fragment for {id}"
-            );
-            let host = target_host(catalog_service).unwrap();
-            let service = Service {
-                id: id.into(),
-                name: "Fixture".into(),
-                group: "Fixture".into(),
-                url: "http://site.example:8080/platform?fixture=1#fragment".into(),
-            };
-            let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let port = proxy.local_addr().unwrap().port();
-            let expected = if use_catalog {
-                format!("CONNECT {host}:443 HTTP/")
-            } else {
-                "GET http://site.example:8080/cdn-cgi/trace HTTP/".into()
-            };
-            let server = tokio::spawn(async move {
-                let (mut socket, _) = proxy.accept().await.unwrap();
-                let request = proxy_request(&mut socket).await;
-                assert!(request.starts_with(&expected));
-                assert!(!request.lines().any(|line| {
-                    line.split_once(':').is_some_and(|(name, _)| {
-                        name.eq_ignore_ascii_case("cookie")
-                            || name.eq_ignore_ascii_case("authorization")
-                    })
-                }));
-                let response = if use_catalog {
-                    "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                        .to_owned()
-                } else {
-                    let body = "h=site.example\nloc=JP\nip=1.2.3.4\n";
-                    format!(
-                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                        body.len()
-                    )
-                };
-                socket.write_all(response.as_bytes()).await.unwrap();
-                proxy.into_std().unwrap()
-            });
-            let result = tokio::time::timeout(Duration::from_secs(5), async {
-                if use_catalog {
-                    check(id, port).await
-                } else {
-                    check_service(&service, port).await
-                }
-            })
-            .await
-            .unwrap()
-            .unwrap();
-            let proxy = server.await.unwrap();
-            assert_eq!(
-                proxy.accept().unwrap_err().kind(),
-                std::io::ErrorKind::WouldBlock
-            );
-            assert_eq!(result.state, State::Unknown, "{id}");
-            assert!(result.authentication_check_skipped, "{id}");
-            assert_eq!(result.country, "未提供", "{id}");
-            assert_eq!(result.response_millis(), None, "{id}");
-            let report = crate::support::ip_result(&result);
-            assert_eq!(report["state"], "Unknown", "{id}");
-            assert_eq!(report["country"], "未提供", "{id}");
-            assert_eq!(report["millis"], serde_json::Value::Null, "{id}");
-            assert_eq!(report["authentication_check_skipped"], true, "{id}");
-            if use_catalog {
-                assert!(result.target_exit.is_none(), "{id}");
-                assert_eq!(
-                    report["detail"],
-                    format!("未执行认证检测；{host} 同域探针出口未确认")
-                );
-            } else {
-                assert_eq!(
-                    report["detail"],
-                    "未执行认证检测；site.example 同域探针出口：1.2.3.4"
-                );
-                let exit = result.target_exit.unwrap();
-                assert_eq!(exit.host, "site.example");
-                assert_eq!(exit.ip, "1.2.3.4".parse::<IpAddr>().unwrap());
-                assert_eq!(exit.country.as_deref(), Some("日本"));
-            }
-        }
-    }
-
     #[test]
     fn catalog_is_complete_unique_and_only_http() {
-        assert_eq!(services().len(), 182);
+        assert_eq!(services().len(), 131);
         assert!(
             !services()
                 .iter()

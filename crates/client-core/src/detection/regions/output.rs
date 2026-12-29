@@ -78,7 +78,6 @@ pub(super) fn parse_output(text: &str) -> CheckResult {
         summary: summary.into(),
         country,
         millis: None,
-        authentication_check_skipped: false,
         detail: format!("{NATIVE_REGION_DETAIL_PREFIX}{value}"),
         target_exit: None,
     }

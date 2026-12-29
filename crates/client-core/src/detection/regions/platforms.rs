@@ -4,39 +4,8 @@
 // No shell interpreter or external utility is used at runtime.
 use super::*;
 
-pub(super) async fn execute(id: &str, ctx: &mut Context) -> Result<Option<String>> {
-    let output = match id {
-        "MediaUnlockTest_DisneyPlus"
-        | "MediaUnlockTest_ESPNPlus"
-        | "MediaUnlockTest_NeonTV"
-        | "MediaUnlockTest_HBOMax"
-        | "MediaUnlockTest_NLZIET"
-        | "MediaUnlockTest_EurosportRO"
-        | "MediaUnlockTest_OptusSports"
-        | "MediaUnlockTest_HuluUS"
-        | "MediaUnlockTest_Catchplay"
-        | "MediaUnlockTest_TrueID"
-        | "MediaUnlockTest_EPIX"
-        | "MediaUnlockTest_Joyn"
-        | "MediaUnlockTest_SetantaSports"
-        | "MediaUnlockTest_TVer"
-        | "MediaUnlockTest_Tving"
-        | "MediaUnlockTest_Wavve"
-        | "MediaUnlockTest_DMM"
-        | "MediaUnlockTest_encoreTVB"
-        | "MediaUnlockTest_SKY_DE"
-        | "MediaUnlockTest_MaoriTV"
-        | "MediaUnlockTest_SpotvNow"
-        | "MediaUnlockTest_NetflixCDN"
-        | "MediaUnlockTest_7plus"
-        | "MediaUnlockTest_NaverTV"
-        | "MediaUnlockTest_TV360"
-        | "MediaUnlockTest_KPlus"
-        | "MediaUnlockTest_ofiii"
-        | "MediaUnlockTest_NowE"
-        | "MediaUnlockTest_ViuTV"
-        | "MediaUnlockTest_4GTV"
-        | "MediaUnlockTest_Channel5" => return Ok(None),
+pub(super) async fn execute(id: &str, ctx: &mut Context) -> Result<String> {
+    match id {
         r#"MediaUnlockTest_ChatGPT"# => mediaunlocktest_chatgpt(ctx).await,
         r#"AIUnlockTest_Claude"# => aiunlocktest_claude(ctx).await,
         r#"AIUnlockTest_Gemini_location"# => aiunlocktest_gemini_location(ctx).await,
@@ -61,7 +30,6 @@ pub(super) async fn execute(id: &str, ctx: &mut Context) -> Result<Option<String
         r#"MediaUnlockTest_BilibiliTW"# => mediaunlocktest_bilibilitw(ctx).await,
         r#"MediaUnlockTest_FridayVideo"# => mediaunlocktest_fridayvideo(ctx).await,
         r#"MediaUnlockTest_HamiVideo"# => mediaunlocktest_hamivideo(ctx).await,
-        r#"MediaUnlockTest_HBOGO_ASIA"# => mediaunlocktest_hbogo_asia(ctx).await,
         r#"MediaUnlockTest_KKTV"# => mediaunlocktest_kktv(ctx).await,
         r#"MediaUnlockTest_LineTV.TW"# => mediaunlocktest_linetv_tw(ctx).await,
         r#"MediaUnlockTest_LiTV"# => mediaunlocktest_litv(ctx).await,
@@ -80,15 +48,12 @@ pub(super) async fn execute(id: &str, ctx: &mut Context) -> Result<Option<String
         r#"MediaUnlockTest_J:COM_ON_DEMAND"# => mediaunlocktest_j_com_on_demand(ctx).await,
         r#"MediaUnlockTest_Kancolle"# => mediaunlocktest_kancolle(ctx).await,
         r#"MediaUnlockTest_DAM"# => mediaunlocktest_dam(ctx).await,
-        r#"MediaUnlockTest_KonosubaFD"# => mediaunlocktest_konosubafd(ctx).await,
         r#"MediaUnlockTest_Lemino"# => mediaunlocktest_lemino(ctx).await,
         r#"MediaUnlockTest_MGStage"# => mediaunlocktest_mgstage(ctx).await,
         r#"MediaUnlockTest_mora"# => mediaunlocktest_mora(ctx).await,
         r#"MediaUnlockTest_music.jp"# => mediaunlocktest_music_jp(ctx).await,
         r#"MediaUnlockTest_NHKPlus"# => mediaunlocktest_nhkplus(ctx).await,
         r#"MediaUnlockTest_Niconico"# => mediaunlocktest_niconico(ctx).await,
-        r#"MediaUnlockTest_Paravi"# => mediaunlocktest_paravi(ctx).await,
-        r#"MediaUnlockTest_UMAJP"# => mediaunlocktest_umajp(ctx).await,
         r#"MediaUnlockTest_PCRJP"# => mediaunlocktest_pcrjp(ctx).await,
         r#"MediaUnlockTest_ProjectSekai"# => mediaunlocktest_projectsekai(ctx).await,
         r#"MediaUnlockTest_Radiko"# => mediaunlocktest_radiko(ctx).await,
@@ -102,11 +67,9 @@ pub(super) async fn execute(id: &str, ctx: &mut Context) -> Result<Option<String
         r#"MediaUnlockTest_AcornTV"# => mediaunlocktest_acorntv(ctx).await,
         r#"MediaUnlockTest_BritBox"# => mediaunlocktest_britbox(ctx).await,
         r#"MediaUnlockTest_CBCGem"# => mediaunlocktest_cbcgem(ctx).await,
-        r#"MediaUnlockTest_Crackle"# => mediaunlocktest_crackle(ctx).await,
         r#"MediaUnlockTest_Crave"# => mediaunlocktest_crave(ctx).await,
         r#"MediaUnlockTest_Crunchyroll"# => mediaunlocktest_crunchyroll(ctx).await,
         r#"MediaUnlockTest_CWTV"# => mediaunlocktest_cwtv(ctx).await,
-        r#"MediaUnlockTest_ATTNOW"# => mediaunlocktest_attnow(ctx).await,
         r#"MediaUnlockTest_DiscoveryPlus"# => mediaunlocktest_discoveryplus(ctx).await,
         r#"MediaUnlockTest_Fox"# => mediaunlocktest_fox(ctx).await,
         r#"MediaUnlockTest_FuboTV"# => mediaunlocktest_fubotv(ctx).await,
@@ -120,9 +83,7 @@ pub(super) async fn execute(id: &str, ctx: &mut Context) -> Result<Option<String
         r#"MediaUnlockTest_PeacockTV"# => mediaunlocktest_peacocktv(ctx).await,
         r#"MediaUnlockTest_Philo"# => mediaunlocktest_philo(ctx).await,
         r#"MediaUnlockTest_PlutoTV"# => mediaunlocktest_plutotv(ctx).await,
-        r#"MediaUnlockTest_Popcornflix"# => mediaunlocktest_popcornflix(ctx).await,
         r#"MediaUnlockTest_SlingTV"# => mediaunlocktest_slingtv(ctx).await,
-        r#"MediaUnlockTest_SHOWTIME"# => mediaunlocktest_showtime(ctx).await,
         r#"MediaUnlockTest_Shudder"# => mediaunlocktest_shudder(ctx).await,
         r#"MediaUnlockTest_Starz"# => mediaunlocktest_starz(ctx).await,
         r#"MediaUnlockTest_TLCGO"# => mediaunlocktest_tlcgo(ctx).await,
@@ -135,8 +96,6 @@ pub(super) async fn execute(id: &str, ctx: &mut Context) -> Result<Option<String
         r#"MediaUnlockTest_DiscoveryPlusUK"# => mediaunlocktest_discoveryplusuk(ctx).await,
         r#"MediaUnlockTest_Eurosport"# => mediaunlocktest_eurosport(ctx).await,
         r#"MediaUnlockTest_FranceTV"# => mediaunlocktest_francetv(ctx).await,
-        r#"MediaUnlockTest_HBO_Nordic"# => mediaunlocktest_hbo_nordic(ctx).await,
-        r#"MediaUnlockTest_HBO_Spain"# => mediaunlocktest_hbo_spain(ctx).await,
         r#"MediaUnlockTest_ITVHUB"# => mediaunlocktest_itvhub(ctx).await,
         r#"MediaUnlockTest_MegogoTV"# => mediaunlocktest_megogotv(ctx).await,
         r#"MediaUnlockTest_Molotov"# => mediaunlocktest_molotov(ctx).await,
@@ -144,7 +103,6 @@ pub(super) async fn execute(id: &str, ctx: &mut Context) -> Result<Option<String
         r#"MediaUnlockTest_NPO_Start_Plus"# => mediaunlocktest_npo_start_plus(ctx).await,
         r#"MediaUnlockTest_RaiPlay"# => mediaunlocktest_raiplay(ctx).await,
         r#"MediaUnlockTest_RakutenTV"# => mediaunlocktest_rakutentv(ctx).await,
-        r#"MediaUnlockTest_Salto"# => mediaunlocktest_salto(ctx).await,
         r#"MediaUnlockTest_Sky_CH"# => mediaunlocktest_sky_ch(ctx).await,
         r#"MediaUnlockTest_SkyGo"# => mediaunlocktest_skygo(ctx).await,
         r#"MediaUnlockTest_SkyShowTime"# => mediaunlocktest_skyshowtime(ctx).await,
@@ -165,30 +123,20 @@ pub(super) async fn execute(id: &str, ctx: &mut Context) -> Result<Option<String
         r#"MediaUnlockTest_CoupangPlay"# => mediaunlocktest_coupangplay(ctx).await,
         r#"MediaUnlockTest_KBSDomestic"# => mediaunlocktest_kbsdomestic(ctx).await,
         r#"MediaUnlockTest_PandaTV"# => mediaunlocktest_pandatv(ctx).await,
-        r#"MediaUnlockTest_AISPlay"# => mediaunlocktest_aisplay(ctx).await,
         r#"MediaUnlockTest_beIN_Sports"# => mediaunlocktest_bein_sports(ctx).await,
-        r#"MediaUnlockTest_ClipTV"# => mediaunlocktest_cliptv(ctx).await,
         r#"MediaUnlockTest_GalaxyPlay"# => mediaunlocktest_galaxyplay(ctx).await,
-        r#"MediaUnlockTest_JioCinema"# => mediaunlocktest_jiocinema(ctx).await,
         r#"MediaUnlockTest_meWATCH"# => mediaunlocktest_mewatch(ctx).await,
         r#"MediaUnlockTest_MXPlayer"# => mediaunlocktest_mxplayer(ctx).await,
         r#"MediaUnlockTest_MYTV"# => mediaunlocktest_mytv(ctx).await,
         r#"MediaUnlockTest_SonyLiv"# => mediaunlocktest_sonyliv(ctx).await,
-        r#"MediaUnlockTest_Sooka"# => mediaunlocktest_sooka(ctx).await,
         r#"MediaUnlockTest_StarhubTVPlus"# => mediaunlocktest_starhubtvplus(ctx).await,
         r#"MediaUnlockTest_TataPlay"# => mediaunlocktest_tataplay(ctx).await,
-        r#"MediaUnlockTest_Vidio"# => mediaunlocktest_vidio(ctx).await,
         r#"MediaUnlockTest_VTVcab"# => mediaunlocktest_vtvcab(ctx).await,
         r#"MediaUnlockTest_Zee5"# => mediaunlocktest_zee5(ctx).await,
         r#"MediaUnlockTest_DStv"# => mediaunlocktest_dstv(ctx).await,
         r#"MediaUnlockTest_BeinConnect"# => mediaunlocktest_beinconnect(ctx).await,
-        r#"MediaUnlockTest_MolaTV"# => mediaunlocktest_molatv(ctx).await,
-        r#"MediaUnlockTest_CineMax"# => mediaunlocktest_cinemax(ctx).await,
-        r#"MediaUnlockTest_HBONow"# => mediaunlocktest_hbonow(ctx).await,
-        r#"MediaUnlockTest_HBO_Portugal"# => mediaunlocktest_hbo_portugal(ctx).await,
         _ => bail!("检测项目不存在"),
-    }?;
-    Ok(Some(output))
+    }
 }
 
 async fn mediaunlocktest_chatgpt(ctx: &mut Context) -> Result<String> {
@@ -615,94 +563,27 @@ async fn aiunlocktest_gemini_location(ctx: &mut Context) -> Result<String> {
 }
 
 async fn aiunlocktest_copilot(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"tmp"#,
-        ctx.request(Request {
-            url: r#"https://copilot.microsoft.com/"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: false,
-            discard_body: false,
-            timeout: 10,
-            writeout: String::new(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    v.set(r#"tmp2"#, ctx.request(Request { url: r#"https://copilot.microsoft.com/turing/conversation/chats?bundleVersion=1.1342.3-cplt.12"#.to_owned(), method: r#"GET"#.to_owned(), headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]], body: None, follow: true, headers_only: false, include_headers: false, fail_status: false, discard_body: false, timeout: 10, writeout: String::new(), cookie_store: false, cookie_load: false, retries: 0, tls13: false }).await?);
-    if (matches_pattern(&v.get(r#"tmp"#), &r#"curl*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r Microsoft Copilot:\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"result"#,
-        map_characters(
-            &json_field(
-                &[v.get(r#"tmp2"#)].join(" "),
-                &r#".result.value"#.to_owned(),
-            )?,
-            &[r#"-d"#.to_owned(), r#"""#.to_owned()],
-        )?,
-    );
-    v.set(
-        r#"region"#,
-        replace_text(
-            &[v.get(r#"tmp"#)].join(" "),
-            &[
-                r#"-n"#.to_owned(),
-                r#"s/.*RevIpCC:"\([^"]*\)".*/\1/p"#.to_owned(),
-            ],
-        )?,
-    );
-    if (v.get(r#"result"#) == r#"Success"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Microsoft Copilot:\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes (Region: "#.to_owned(),
-                v.get(r#"region"#).to_uppercase(),
-                r#")"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Microsoft Copilot:\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No  (Region: "#.to_owned(),
-                v.get(r#"region"#).to_uppercase(),
-                r#")"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    }
-    Ok(output)
+    // The former conversation endpoint is gone, so this only confirms that the site answers.
+    // The exit region comes from the same-origin trace that every catalog item receives.
+    let mut request = Request::get("https://copilot.microsoft.com/");
+    request
+        .headers
+        .push(["user-agent".into(), Variables::new().get("UA_Browser")]);
+    request.writeout = "\n%{http_code} %{redirect_url}".into();
+    let response = ctx.request(request).await?;
+    let (body, status) = response.rsplit_once('\n').unwrap_or_default();
+    let result = match status.split_once(' ') {
+        Some(("200", _)) => "Web Reachable",
+        Some(("301" | "302" | "307" | "308", target))
+            if target.starts_with("https://copilot.com/")
+                || target.starts_with("https://copilot.microsoft.com/") =>
+        {
+            "Web Reachable"
+        }
+        Some(("403", _)) if body.contains("error code: 1009") => "No",
+        _ => "Unknown",
+    };
+    Ok(format!("Microsoft Copilot: {result}"))
 }
 
 async fn mediaunlocktest_primevideo_region(ctx: &mut Context) -> Result<String> {
@@ -3066,85 +2947,6 @@ async fn mediaunlocktest_hamivideo(ctx: &mut Context) -> Result<String> {
     Ok(output)
 }
 
-async fn mediaunlocktest_hbogo_asia(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(r#"tmpresult"#, ctx.request(Request { url: r#"https://api2.hbogoasia.com/v1/geog?lang=undefined&version=0&bundleId=www.hbogoasia.com"#.to_owned(), method: r#"GET"#.to_owned(), headers: vec![], body: None, follow: false, headers_only: false, include_headers: false, fail_status: false, discard_body: false, timeout: 10, writeout: String::new(), cookie_store: false, cookie_load: false, retries: 0, tls13: false }).await?);
-    if ((v.get(r#"tmpresult"#)).is_empty()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO GO Asia:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"result"#,
-        select_lines(
-            &json_field(&[v.get(r#"tmpresult"#)].join(" "), &".")?,
-            &[r#"territory"#.to_owned()],
-        )?,
-    );
-    if ((v.get(r#"result"#)).is_empty()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO GO Asia:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (!(v.get(r#"result"#)).is_empty()) {
-        v.set(
-            r#"CountryCode"#,
-            split_fields(
-                &select_lines(
-                    &json_field(&[v.get(r#"tmpresult"#)].join(" "), &".")?,
-                    &[r#"country"#.to_owned()],
-                )?,
-                &[r#"-f4"#.to_owned(), r#"-d""#.to_owned()],
-            )?,
-        );
-        output = decode_escapes(
-            &[[
-                r#"\r HBO GO Asia:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes (Region: "#.to_owned(),
-                v.get(r#"CountryCode"#),
-                r#")"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO GO Asia:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    }
-    Ok(output)
-}
-
 async fn mediaunlocktest_kktv(ctx: &mut Context) -> Result<String> {
     let mut v = Variables::new();
     let mut output = String::new();
@@ -4510,87 +4312,6 @@ async fn mediaunlocktest_dam(ctx: &mut Context) -> Result<String> {
     Ok(output)
 }
 
-async fn mediaunlocktest_konosubafd(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result"#,
-        ctx.request(Request {
-            url: r#"https://api.konosubafd.jp/api/masterlist"#.to_owned(),
-            method: r#"POST"#.to_owned(),
-            headers: vec![[
-                r#"user-agent"#.to_owned(),
-                r#"User-Agent: pj0007/212 CFNetwork/1240.0.4 Darwin/20.6.0"#.to_owned(),
-            ]],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: true,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{http_code}"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (v.get(r#"result"#) == r#"000"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Konosuba Fantastic Days:\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else if (v.get(r#"result"#) == r#"200"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Konosuba Fantastic Days:\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else if (v.get(r#"result"#) == r#"403"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Konosuba Fantastic Days:\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Konosuba Fantastic Days:\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Unexpected Result: "#.to_owned(),
-                v.get(r#"result"#),
-                r#")"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    }
-    Ok(output)
-}
-
 async fn mediaunlocktest_lemino(ctx: &mut Context) -> Result<String> {
     let mut v = Variables::new();
     let mut output = String::new();
@@ -5089,108 +4810,6 @@ async fn mediaunlocktest_niconico(ctx: &mut Context) -> Result<String> {
                 r#"\r Niconico:\t\t\t\t"#.to_owned(),
                 v.get(r#"Font_Red"#),
                 r#"Failed ("#.to_owned(),
-                v.get(r#"result"#),
-                r#")"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    }
-    Ok(output)
-}
-
-async fn mediaunlocktest_paravi(ctx: &mut Context) -> Result<String> {
-    let mut request = Request::get("https://api.paravi.jp/api/v1/playback/auth");
-    request.method = "POST".into();
-    request.timeout = 10;
-    request
-        .headers
-        .push(header_pair("Content-Type: application/json")?);
-    request.body = Some(
-        serde_json::json!({
-            "meta_id": 17414,
-            "vuid": random_id(),
-            "device_code": 1,
-            "app_id": 1,
-        })
-        .to_string(),
-    );
-    let body = ctx.request(request).await?;
-    let result = match json_field(&body, ".type").as_deref() {
-        Ok(r#""Unauthorized""#) => "Web Reachable",
-        _ => "Unknown",
-    };
-    Ok(format!("Paravi: {result}"))
-}
-
-async fn mediaunlocktest_umajp(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result"#,
-        ctx.request(Request {
-            url: r#"https://api-umamusume.cygames.jp/"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Dalvik"#)]],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: true,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{http_code}"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (v.get(r#"result"#) == r#"000"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Pretty Derby Japan:\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else if (v.get(r#"result"#) == r#"404"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Pretty Derby Japan:\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else if (v.get(r#"result"#) == r#"403"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Pretty Derby Japan:\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Pretty Derby Japan:\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Unexpected Result: "#.to_owned(),
                 v.get(r#"result"#),
                 r#")"#.to_owned(),
                 v.get(r#"Font_Suffix"#),
@@ -6322,98 +5941,6 @@ async fn mediaunlocktest_cbcgem(ctx: &mut Context) -> Result<String> {
     Ok(output)
 }
 
-async fn mediaunlocktest_crackle(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"tmpresult"#,
-        select_lines(
-            &ctx.request(Request {
-                url: r#"https://prod-api.crackle.com/appconfig"#.to_owned(),
-                method: r#"HEAD"#.to_owned(),
-                headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]],
-                body: None,
-                follow: false,
-                headers_only: true,
-                include_headers: false,
-                fail_status: false,
-                discard_body: false,
-                timeout: 10,
-                writeout: String::new(),
-                cookie_store: false,
-                cookie_load: false,
-                retries: 0,
-                tls13: false,
-            })
-            .await?,
-            &[r#"-Ei"#.to_owned(), r#"x-crackle-region:|curl"#.to_owned()],
-        )?,
-    );
-    if (matches_pattern(&v.get(r#"tmpresult"#), &r#"curl*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r Crackle:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if ((v.get(r#"tmpresult"#)).is_empty()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Crackle:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"result"#,
-        replace_text(
-            &select_fields(
-                &[v.get(r#"tmpresult"#)].join(" "),
-                &[r#"{print $2}"#.to_owned()],
-            )?,
-            &[r#"s/[[:space:]]//g"#.to_owned()],
-        )?,
-    );
-    if (v.get(r#"result"#) == r#"US"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Crackle:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Crackle:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    }
-    Ok(output)
-}
-
 async fn mediaunlocktest_crave(ctx: &mut Context) -> Result<String> {
     let mut v = Variables::new();
     let mut output = String::new();
@@ -6631,73 +6158,6 @@ async fn mediaunlocktest_cwtv(ctx: &mut Context) -> Result<String> {
             .concat()]
             .join(" "),
         );
-    }
-    Ok(output)
-}
-
-async fn mediaunlocktest_attnow(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result"#,
-        ctx.request(Request {
-            url: r#"https://www.atttvnow.com/"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: true,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{http_code}"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (v.get(r#"result"#) == r#"000"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Directv Stream:\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"200"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Directv Stream:\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"403"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Directv Stream:\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
     }
     Ok(output)
 }
@@ -7967,76 +7427,6 @@ async fn mediaunlocktest_plutotv(ctx: &mut Context) -> Result<String> {
     Ok(output)
 }
 
-async fn mediaunlocktest_popcornflix(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(r#"result"#, ctx.request(Request { url: r#"https://popcornflix-prod.cloud.seachange.com/cms/popcornflix/clientconfiguration/versions/2"#.to_owned(), method: r#"GET"#.to_owned(), headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]], body: None, follow: false, headers_only: false, include_headers: false, fail_status: false, discard_body: true, timeout: 10, writeout: r#"%{http_code}"#.to_owned(), cookie_store: false, cookie_load: false, retries: 0, tls13: false }).await?);
-    if (v.get(r#"result"#) == r#"000"#.to_owned()) && (v.get(r#"1"#) == r#"6"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Popcornflix:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"IPv6 Not Support"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else if (v.get(r#"result"#) == r#"000"#.to_owned()) && (v.get(r#"1"#) == r#"4"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Popcornflix:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else if (v.get(r#"result"#) == r#"403"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Popcornflix:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else if (v.get(r#"result"#) == r#"200"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Popcornflix:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Popcornflix:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Unexpected Result: "#.to_owned(),
-                v.get(r#"result"#),
-                r#")"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    }
-    Ok(output)
-}
-
 async fn mediaunlocktest_slingtv(ctx: &mut Context) -> Result<String> {
     let mut v = Variables::new();
     let mut output = String::new();
@@ -8117,88 +7507,6 @@ async fn mediaunlocktest_slingtv(ctx: &mut Context) -> Result<String> {
                 v.get(r#"Font_Green"#),
                 r#"Yes (Region: "#.to_owned(),
                 v.get(r#"region"#).to_uppercase(),
-                r#")"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    Ok(output)
-}
-
-async fn mediaunlocktest_showtime(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result"#,
-        ctx.request(Request {
-            url: r#"https://www.showtime.com/"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: true,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{http_code}"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (v.get(r#"result"#) == r#"000"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r SHOWTIME:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"200"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r SHOWTIME:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"403"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r SHOWTIME:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r SHOWTIME:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Unexpected Result: "#.to_owned(),
-                v.get(r#"result"#),
                 r#")"#.to_owned(),
                 v.get(r#"Font_Suffix"#),
                 r#"\n"#.to_owned(),
@@ -9324,194 +8632,6 @@ async fn mediaunlocktest_francetv(ctx: &mut Context) -> Result<String> {
     Ok(output)
 }
 
-async fn mediaunlocktest_hbo_nordic(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"tmpresult"#,
-        ctx.request(Request {
-            url: r#"https://api-discovery.hbo.eu/v1/discover/hbo?language=null&product=hbon"#
-                .to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![header_pair(&r#"X-Client-Name: web"#.to_owned())?],
-            body: None,
-            follow: false,
-            headers_only: false,
-            include_headers: false,
-            fail_status: false,
-            discard_body: false,
-            timeout: 10,
-            writeout: String::new(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if ((v.get(r#"tmpresult"#)).is_empty()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Nordic:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"result"#,
-        split_fields(
-            &select_fields(
-                &select_lines(
-                    &json_field(&[v.get(r#"tmpresult"#)].join(" "), &".")?,
-                    &[r#"signupAllowed"#.to_owned()],
-                )?,
-                &[r#"{print $2}"#.to_owned()],
-            )?,
-            &[r#"-f1"#.to_owned(), r#"-d,"#.to_owned()],
-        )?,
-    );
-    if (v.get(r#"result"#) == r#"true"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Nordic:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"false"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Nordic:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Nordic:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    }
-    Ok(output)
-}
-
-async fn mediaunlocktest_hbo_spain(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"tmpresult"#,
-        ctx.request(Request {
-            url: r#"https://api-discovery.hbo.eu/v1/discover/hbo?language=null&product=hboe"#
-                .to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![header_pair(&r#"X-Client-Name: web"#.to_owned())?],
-            body: None,
-            follow: false,
-            headers_only: false,
-            include_headers: false,
-            fail_status: false,
-            discard_body: false,
-            timeout: 10,
-            writeout: String::new(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if ((v.get(r#"tmpresult"#)).is_empty()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Spain:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"result"#,
-        split_fields(
-            &select_fields(
-                &select_lines(
-                    &json_field(&[v.get(r#"tmpresult"#)].join(" "), &".")?,
-                    &[r#"signupAllowed"#.to_owned()],
-                )?,
-                &[r#"{print $2}"#.to_owned()],
-            )?,
-            &[r#"-f1"#.to_owned(), r#"-d,"#.to_owned()],
-        )?,
-    );
-    if (v.get(r#"result"#) == r#"true"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Spain:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"false"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Spain:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Spain:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    }
-    Ok(output)
-}
-
 async fn mediaunlocktest_itvhub(ctx: &mut Context) -> Result<String> {
     let mut v = Variables::new();
     let mut output = String::new();
@@ -10073,102 +9193,6 @@ async fn mediaunlocktest_rakutentv(ctx: &mut Context) -> Result<String> {
     Ok(output)
 }
 
-async fn mediaunlocktest_salto(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"tmpresult"#,
-        ctx.request(Request {
-            url: r#"https://geo.salto.fr/v1/geoInfo/"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![],
-            body: None,
-            follow: false,
-            headers_only: false,
-            include_headers: false,
-            fail_status: false,
-            discard_body: false,
-            timeout: 10,
-            writeout: String::new(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (matches_pattern(&v.get(r#"tmpresult"#), &r#"curl*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r Salto:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"CountryCode"#,
-        split_fields(
-            &select_lines(
-                &json_field(&[v.get(r#"tmpresult"#)].join(" "), &".")?,
-                &[r#"country_code"#.to_owned()],
-            )?,
-            &[r#"-f4"#.to_owned(), r#"-d""#.to_owned()],
-        )?,
-    );
-    v.set(
-        r#"AllowedCode"#,
-        r#"FR,GP,MQ,GF,RE,YT,PM,BL,MF,WF,PF,NC"#.to_owned(),
-    );
-    v.set(
-        "?",
-        if (select_lines(
-            &[v.get(r#"AllowedCode"#)].join(" "),
-            &[v.get(r#"CountryCode"#)],
-        )?)
-        .is_empty()
-        {
-            "1"
-        } else {
-            "0"
-        }
-        .to_owned(),
-    );
-    if (number(&v.get(r#"?"#)) == number(&r#"0"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r Salto:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Salto:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    Ok(output)
-}
-
 async fn mediaunlocktest_sky_ch(ctx: &mut Context) -> Result<String> {
     let mut v = Variables::new();
     let mut output = String::new();
@@ -10385,114 +9409,28 @@ async fn mediaunlocktest_skyshowtime(ctx: &mut Context) -> Result<String> {
 }
 
 async fn mediaunlocktest_viaplay(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result1"#,
-        ctx.request(Request {
-            url: r#"https://viaplay.pl/package?recommended=viaplay"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: false,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{url_effective}"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    v.set(
-        r#"result2"#,
-        ctx.request(Request {
-            url: r#"https://viaplay.com/"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]],
-            body: None,
-            follow: false,
-            headers_only: false,
-            include_headers: false,
-            fail_status: false,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{redirect_url}"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (matches_pattern(&v.get(r#"result1"#), &r#"curl*"#.to_owned()))
-        || (matches_pattern(&v.get(r#"result2"#), &r#"curl*"#.to_owned()))
-    {
-        output = decode_escapes(
-            &[[
-                r#"\r Viaplay:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    if (matches_pattern(&v.get(r#"result1"#), &r#"*region-blocked*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r Viaplay:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        v.set(
-            r#"region"#,
-            select_fields(
-                &[v.get(r#"result2"#)].join(" "),
-                &[r#"-F/"#.to_owned(), r#"{print $4}"#.to_owned()],
-            )?,
-        );
-        output = decode_escapes(
-            &[[
-                r#"\r Viaplay:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes (Region: "#.to_owned(),
-                v.get(r#"region"#).to_uppercase(),
-                r#")"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    output = decode_escapes(
-        &[[
-            r#"\r Viaplay:\t\t\t\t"#.to_owned(),
-            v.get(r#"Font_Red"#),
-            r#"Failed"#.to_owned(),
-            v.get(r#"Font_Suffix"#),
-            r#"\n"#.to_owned(),
-        ]
-        .concat()]
-        .join(" "),
-    );
-    Ok(output)
+    // Served countries are redirected to viaplay.<country> or viaplay.com/<country>/.
+    let mut request = Request::get("https://viaplay.com/");
+    request
+        .headers
+        .push(["user-agent".into(), Variables::new().get("UA_Browser")]);
+    request.discard_body = true;
+    request.writeout = "%{http_code} %{redirect_url}".into();
+    let response = ctx.request(request).await?;
+    let region = response.split_once(' ').and_then(|(status, target)| {
+        if !matches!(status, "301" | "302" | "307" | "308") {
+            return None;
+        }
+        let target = target.strip_prefix("https://viaplay.")?;
+        let region = target.strip_prefix("com/").unwrap_or(target);
+        crate::countries::country_code(&region.split('/').next()?.to_ascii_uppercase())
+    });
+    let result = match region {
+        Some(region) => format!("Yes (Region: {region})"),
+        None if response.starts_with("403 ") => "No".into(),
+        None => "Unknown".into(),
+    };
+    Ok(format!("Viaplay: {result}"))
 }
 
 async fn mediaunlocktest_videoland(ctx: &mut Context) -> Result<String> {
@@ -11369,173 +10307,44 @@ async fn mediaunlocktest_stan(ctx: &mut Context) -> Result<String> {
 }
 
 async fn mediaunlocktest_threenow(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result"#,
-        ctx.request(Request {
-            url: r#"https://bravo-livestream.fullscreen.nz/index.m3u8"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: true,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{http_code}"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
+    // The live channel manifest is only signed by the player. Unsigned requests from New Zealand
+    // pass the region filter and are rejected as malformed, other regions are refused earlier.
+    let mut request = Request::get(
+        "https://sky-three-lsai-prod.fullscreen.nz/v1/master/db5eac5fd0a381d9ac535832f897ecd44a6f32c9/sky-three-prod-v1/index.m3u8",
     );
-    if (v.get(r#"result"#) == r#"000"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r ThreeNow:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"200"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r ThreeNow:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"403"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r ThreeNow:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r ThreeNow:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Unexpected Result: "#.to_owned(),
-                v.get(r#"result"#),
-                r#")"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    Ok(output)
+    request.writeout = "\n%{http_code}".into();
+    let response = ctx.request(request).await?;
+    let result = match response.rsplit_once('\n') {
+        Some((body, "200")) if body.starts_with("#EXTM3U") => "Yes",
+        Some((body, "400")) if body.contains("Malformed playback request") => "Yes",
+        Some((_, "403")) => "No",
+        _ => "Unknown",
+    };
+    Ok(format!("ThreeNow: {result}"))
 }
 
 async fn mediaunlocktest_afreeca(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"tmpresult"#,
-        ctx.request(Request {
-            url: r#"https://vod.afreecatv.com/player/97464151"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: true,
-            discard_body: false,
-            timeout: 10,
-            writeout: String::new(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (matches_pattern(&v.get(r#"tmpresult"#), &r#"curl*"#.to_owned()))
-        && (v.get(r#"1"#) == r#"6"#.to_owned())
-    {
-        output = decode_escapes(
-            &[[
-                r#"\r Afreeca TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"IPv6 Not Support"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (matches_pattern(&v.get(r#"tmpresult"#), &r#"curl*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r Afreeca TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"result1"#,
-        select_lines(
-            &[v.get(r#"tmpresult"#)].join(" "),
-            &[r#"document.location.href='https://vod.afreecatv.com'"#.to_owned()],
-        )?,
-    );
-    if ((v.get(r#"result1"#)).is_empty()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Afreeca TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Afreeca TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    }
-    Ok(output)
+    // A public recording from the official ASL channel that is not scheduled for deletion.
+    let mut request = Request::get("https://api.m.sooplive.com/station/video/a/view");
+    request.method = "POST".into();
+    request
+        .headers
+        .push(["user-agent".into(), Variables::new().get("UA_Browser")]);
+    request.body = Some("nTitleNo=39472092&nApiLevel=10&nPlaylistIdx=0".into());
+    let body = ctx.request(request).await?;
+    let response: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+    let data = &response["data"];
+    let playable = response["result"] == 1
+        && data["media_exception"]["code"] == 1
+        && data["files"]
+            .as_array()
+            .is_some_and(|files| !files.is_empty());
+    let result = match (playable, data["country"].as_str()) {
+        (true, Some(region)) if !region.is_empty() => format!("Yes (Region: {region})"),
+        (true, _) => "Yes".into(),
+        _ => "Unknown".into(),
+    };
+    Ok(format!("SOOP: {result}"))
 }
 
 async fn mediaunlocktest_coupangplay(ctx: &mut Context) -> Result<String> {
@@ -11790,90 +10599,6 @@ async fn mediaunlocktest_pandatv(ctx: &mut Context) -> Result<String> {
     Ok(output)
 }
 
-async fn mediaunlocktest_aisplay(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(r#"result"#, ctx.request(Request { url: r#"https://49-231-37-237-rewriter.ais-vidnt.com/ais/play/origin/VOD/playlist/ais-yMzNH1-bGUxc/index.m3u8"#.to_owned(), method: r#"HEAD"#.to_owned(), headers: vec![], body: None, follow: true, headers_only: true, include_headers: false, fail_status: false, discard_body: false, timeout: 10, writeout: String::new(), cookie_store: false, cookie_load: false, retries: 0, tls13: false }).await?);
-    if (matches_pattern(&v.get(r#"result"#), &r#"curl*"#.to_owned()))
-        && (v.get(r#"1"#) == r#"6"#.to_owned())
-    {
-        output = decode_escapes(
-            &[[
-                r#"\r AIS Play:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"IPv6 Not Support"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (matches_pattern(&v.get(r#"result"#), &r#"curl*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r AIS Play:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"result1"#,
-        select_fields(
-            &select_lines(
-                &[v.get(r#"result"#)].join(" "),
-                &[r#"X-Geo-Protection-System-Status"#.to_owned()],
-            )?,
-            &[r#"{print $2}"#.to_owned()],
-        )?,
-    );
-    if (matches_pattern(&v.get(r#"result1"#), &r#"*ALLOW*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r AIS Play:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (matches_pattern(&v.get(r#"result1"#), &r#"*BLOCK*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r AIS Play:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    output = decode_escapes(
-        &[[
-            r#"\r AIS Play:\t\t\t\t"#.to_owned(),
-            v.get(r#"Font_Red"#),
-            r#"Failed"#.to_owned(),
-            v.get(r#"Font_Suffix"#),
-            r#"\n"#.to_owned(),
-        ]
-        .concat()]
-        .join(" "),
-    );
-    Ok(output)
-}
-
 async fn mediaunlocktest_bein_sports(ctx: &mut Context) -> Result<String> {
     let mut v = Variables::new();
     let mut output = String::new();
@@ -11929,103 +10654,6 @@ async fn mediaunlocktest_bein_sports(ctx: &mut Context) -> Result<String> {
             .join(" "),
         );
     }
-    Ok(output)
-}
-
-async fn mediaunlocktest_cliptv(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result"#,
-        ctx.request(Request {
-            url: r#"https://cliptv.vn/the-forgiven-2022,lvDoN0JrP/Jx52YAKL2v"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: false,
-            discard_body: false,
-            timeout: 10,
-            writeout: String::new(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (matches_pattern(&v.get(r#"result"#), &r#"*curl*"#.to_owned()))
-        && (v.get(r#"1"#) == r#"6"#.to_owned())
-    {
-        output = decode_escapes(
-            &[[
-                r#"\r Clip TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"IPv6 Not Support"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (matches_pattern(&v.get(r#"result"#), &r#"*curl*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r Clip TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    if (matches_pattern(
-        &v.get(r#"result"#),
-        &r#"*Sorry, this video is not available in your country.*"#.to_owned(),
-    )) {
-        output = decode_escapes(
-            &[[
-                r#"\r Clip TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Clip TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    output = decode_escapes(
-        &[[
-            r#"\r Clip TV:\t\t\t\t"#.to_owned(),
-            v.get(r#"Font_Red"#),
-            r#"Failed"#.to_owned(),
-            v.get(r#"Font_Suffix"#),
-            r#"\n"#.to_owned(),
-        ]
-        .concat()]
-        .join(" "),
-    );
     Ok(output)
 }
 
@@ -12112,104 +10740,6 @@ async fn mediaunlocktest_galaxyplay(ctx: &mut Context) -> Result<String> {
     output = decode_escapes(
         &[[
             r#"\r Galaxy Play:\t\t\t\t"#.to_owned(),
-            v.get(r#"Font_Red"#),
-            r#"Failed"#.to_owned(),
-            v.get(r#"Font_Suffix"#),
-            r#"\n"#.to_owned(),
-        ]
-        .concat()]
-        .join(" "),
-    );
-    Ok(output)
-}
-
-async fn mediaunlocktest_jiocinema(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"tmpresult"#,
-        ctx.request(Request {
-            url: r#"https://content-jiovoot.voot.com/psapi/"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: false,
-            discard_body: false,
-            timeout: 10,
-            writeout: String::new(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (matches_pattern(&v.get(r#"tmpresult"#), &r#"curl*"#.to_owned()))
-        && (v.get(r#"1"#) == r#"6"#.to_owned())
-    {
-        output = decode_escapes(
-            &[[
-                r#"\r Jio Cinema:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"IPv6 Not Support"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (matches_pattern(&v.get(r#"tmpresult"#), &r#"curl*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r Jio Cinema:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"code"#,
-        json_field(&[v.get(r#"tmpresult"#)].join(" "), &r#".code"#.to_owned())?,
-    );
-    if (v.get(r#"code"#) == r#"474"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Jio Cinema:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Jio Cinema:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    output = decode_escapes(
-        &[[
-            r#"\r Jio Cinema:\t\t\t\t"#.to_owned(),
             v.get(r#"Font_Red"#),
             r#"Failed"#.to_owned(),
             v.get(r#"Font_Suffix"#),
@@ -12610,90 +11140,6 @@ async fn mediaunlocktest_sonyliv(ctx: &mut Context) -> Result<String> {
     Ok(output)
 }
 
-async fn mediaunlocktest_sooka(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result"#,
-        ctx.request(Request {
-            url:
-                r#"https://app-expmanager-proxy.sooka.my/prod/api/v1/enveu_prod/screen?screenId=0"#
-                    .to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: true,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{http_code}"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (v.get(r#"result"#) == r#"000"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Sooka:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"200"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Sooka:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"403"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Sooka:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Sooka:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Unexpected Result: "#.to_owned(),
-                v.get(r#"result"#),
-                r#")"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    Ok(output)
-}
-
 async fn mediaunlocktest_starhubtvplus(ctx: &mut Context) -> Result<String> {
     let mut v = Variables::new();
     let mut output = String::new();
@@ -12869,98 +11315,6 @@ async fn mediaunlocktest_tataplay(ctx: &mut Context) -> Result<String> {
     output = decode_escapes(
         &[[
             r#"\r Tata Play:\t\t\t\t"#.to_owned(),
-            v.get(r#"Font_Red"#),
-            r#"Failed"#.to_owned(),
-            v.get(r#"Font_Suffix"#),
-            r#"\n"#.to_owned(),
-        ]
-        .concat()]
-        .join(" "),
-    );
-    Ok(output)
-}
-
-async fn mediaunlocktest_vidio(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result"#,
-        ctx.request(Request {
-            url: r#"https://geo-id-media-001-vidio-com.akamaized.net/2x2.png"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: true,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{http_code}"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (v.get(r#"result"#) == r#"000"#.to_owned()) && (v.get(r#"1"#) == r#"6"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Vidio:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"IPv6 Not Support"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"000"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Vidio:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    if (v.get(r#"result"#) == r#"200"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Vidio:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r Vidio:\t\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    output = decode_escapes(
-        &[[
-            r#"\r Vidio:\t\t\t\t\t"#.to_owned(),
             v.get(r#"Font_Red"#),
             r#"Failed"#.to_owned(),
             v.get(r#"Font_Suffix"#),
@@ -13367,342 +11721,6 @@ async fn mediaunlocktest_beinconnect(ctx: &mut Context) -> Result<String> {
             .join(" "),
         );
         return Ok(output);
-    }
-    Ok(output)
-}
-
-async fn mediaunlocktest_molatv(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"tmpresult"#,
-        ctx.request(Request {
-            url: r#"https://mola.tv/api/v2/videos/geoguard/check/vd30491025"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![],
-            body: None,
-            follow: false,
-            headers_only: false,
-            include_headers: false,
-            fail_status: false,
-            discard_body: false,
-            timeout: 10,
-            writeout: String::new(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (matches_pattern(&v.get(r#"tmpresult"#), &r#"curl*"#.to_owned()))
-        && (v.get(r#"1"#) == r#"6"#.to_owned())
-    {
-        output = decode_escapes(
-            &[[
-                r#"\r Mola TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"IPv6 Not Support"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (matches_pattern(&v.get(r#"tmpresult"#), &r#"curl*"#.to_owned())) {
-        output = decode_escapes(
-            &[[
-                r#"\r Mola TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"result"#,
-        select_fields(
-            &select_lines(
-                &json_field(&[v.get(r#"tmpresult"#)].join(" "), &".")?,
-                &[r#"isAllowed"#.to_owned()],
-            )?,
-            &[r#"{print $2}"#.to_owned()],
-        )?,
-    );
-    if (v.get(r#"result"#) == r#"true"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Mola TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"false"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r Mola TV:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    output = decode_escapes(
-        &[[
-            r#"\r Mola TV:\t\t\t\t"#.to_owned(),
-            v.get(r#"Font_Red"#),
-            r#"Failed "#.to_owned(),
-            v.get(r#"Font_Suffix"#),
-            r#"\n"#.to_owned(),
-        ]
-        .concat()]
-        .join(" "),
-    );
-    return Ok(output);
-    Ok(output)
-}
-
-async fn mediaunlocktest_cinemax(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result"#,
-        ctx.request(Request {
-            url: r#"https://play.maxgo.com/"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: true,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{http_code}"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (v.get(r#"result"#) == r#"000"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r CineMax Go:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"200"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r CineMax Go:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"403"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r CineMax Go:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    Ok(output)
-}
-
-async fn mediaunlocktest_hbonow(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"result"#,
-        ctx.request(Request {
-            url: r#"https://play.hbonow.com/"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![[r#"user-agent"#.to_owned(), v.get(r#"UA_Browser"#)]],
-            body: None,
-            follow: true,
-            headers_only: false,
-            include_headers: false,
-            fail_status: true,
-            discard_body: true,
-            timeout: 10,
-            writeout: r#"%{url_effective}\n"#.to_owned(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if (!matches_pattern(&v.get(r#"result"#), &r#"curl*"#.to_owned())) {
-        if (v.get(r#"result"#) == r#"https://play.hbonow.com"#.to_owned())
-            || (v.get(r#"result"#) == r#"https://play.hbonow.com/"#.to_owned())
-        {
-            output = decode_escapes(
-                &[[
-                    r#"\r HBO Now:\t\t\t\t"#.to_owned(),
-                    v.get(r#"Font_Green"#),
-                    r#"Yes"#.to_owned(),
-                    v.get(r#"Font_Suffix"#),
-                    r#"\n"#.to_owned(),
-                ]
-                .concat()]
-                .join(" "),
-            );
-        } else if (v.get(r#"result"#)
-            == r#"http://hbogeo.cust.footprint.net/hbonow/geo.html"#.to_owned())
-            || (v.get(r#"result"#) == r#"http://geocust.hbonow.com/hbonow/geo.html"#.to_owned())
-        {
-            output = decode_escapes(
-                &[[
-                    r#"\r HBO Now:\t\t\t\t"#.to_owned(),
-                    v.get(r#"Font_Red"#),
-                    r#"No"#.to_owned(),
-                    v.get(r#"Font_Suffix"#),
-                    r#"\n"#.to_owned(),
-                ]
-                .concat()]
-                .join(" "),
-            );
-        }
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Now:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-    }
-    Ok(output)
-}
-
-async fn mediaunlocktest_hbo_portugal(ctx: &mut Context) -> Result<String> {
-    let mut v = Variables::new();
-    let mut output = String::new();
-    v.set(
-        r#"tmpresult"#,
-        ctx.request(Request {
-            url: r#"https://api.ugw.hbogo.eu/v3.0/GeoCheck/json/PRT"#.to_owned(),
-            method: r#"GET"#.to_owned(),
-            headers: vec![],
-            body: None,
-            follow: false,
-            headers_only: false,
-            include_headers: false,
-            fail_status: false,
-            discard_body: false,
-            timeout: 10,
-            writeout: String::new(),
-            cookie_store: false,
-            cookie_load: false,
-            retries: 0,
-            tls13: false,
-        })
-        .await?,
-    );
-    if ((v.get(r#"tmpresult"#)).is_empty()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Portugal:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed (Network Connection)"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    }
-    v.set(
-        r#"result"#,
-        split_fields(
-            &select_fields(
-                &select_lines(
-                    &json_field(&[v.get(r#"tmpresult"#)].join(" "), &".")?,
-                    &[r#"allow"#.to_owned()],
-                )?,
-                &[r#"{print $2}"#.to_owned()],
-            )?,
-            &[r#"-f1"#.to_owned(), r#"-d,"#.to_owned()],
-        )?,
-    );
-    if (v.get(r#"result"#) == r#"1"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Portugal:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Green"#),
-                r#"Yes"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else if (v.get(r#"result"#) == r#"0"#.to_owned()) {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Portugal:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"No"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
-        return Ok(output);
-    } else {
-        output = decode_escapes(
-            &[[
-                r#"\r HBO Portugal:\t\t\t\t"#.to_owned(),
-                v.get(r#"Font_Red"#),
-                r#"Failed"#.to_owned(),
-                v.get(r#"Font_Suffix"#),
-                r#"\n"#.to_owned(),
-            ]
-            .concat()]
-            .join(" "),
-        );
     }
     Ok(output)
 }

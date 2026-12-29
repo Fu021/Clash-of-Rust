@@ -3862,12 +3862,7 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                         let status = core::ip_report::Status::of(slot);
                         let (value, country) = match slot {
                             Some(Ok(result)) => (
-                                if result.authentication_check_skipped {
-                                    status.label_in(language)
-                                } else {
-                                    status.summary_in(&result.summary, language)
-                                }
-                                .to_owned(),
+                                status.summary_in(&result.summary, language).to_owned(),
                                 result.country.clone(),
                             ),
                             Some(Err(_)) => (
@@ -4815,12 +4810,7 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
         }
         let (value, country, tone) = match slot {
             Some(Ok(value)) => (
-                if value.authentication_check_skipped {
-                    status.label_in(language)
-                } else {
-                    status.summary_in(&value.summary, language)
-                }
-                .to_owned(),
+                status.summary_in(&value.summary, language).to_owned(),
                 value.country.clone(),
                 match value.state {
                     core::ip_check::State::Confirmed | core::ip_check::State::Identified => 1,
@@ -4866,11 +4856,11 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
             source: service.group.clone(),
             status_label: status,
             tone,
-            country_label: site_report::country_label(slot, &country, language),
+            country_label: site_report::country_label(&country, language),
             country,
             millis: slot
                 .and_then(|result| result.as_ref().ok())
-                .and_then(core::ip_check::CheckResult::response_millis),
+                .and_then(|result| result.millis),
             block_tone: 0,
             block_items: 0,
         });

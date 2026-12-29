@@ -69,10 +69,7 @@ pub(super) fn ip_results(out: &mut dyn Write, value: &Value, language: Language)
     let cells = results
         .iter()
         .map(|row| {
-            let skipped = row["authentication_check_skipped"].as_bool() == Some(true);
-            let summary = if skipped {
-                ip_report::authentication_check_skipped_in(language).into()
-            } else if row["state"] == "Failed"
+            let summary = if row["state"] == "Failed"
                 && row["summary"].as_str().is_none_or(str::is_empty)
                 && let Some(error) = row["detail"].as_str()
             {
@@ -82,18 +79,13 @@ pub(super) fn ip_results(out: &mut dyn Write, value: &Value, language: Language)
             } else {
                 text_in(row, "summary", language)
             };
-            let duration = if skipped {
-                ip_report::no_response_measurement_in(language).into()
-            } else {
-                text_in(row, "millis", language)
-            };
             let country = text_in(row, "country", language);
             vec![
                 text_in(row, "name", language),
                 text_in(row, "state", language),
                 summary,
-                ip_report::country_in(&country, skipped, language).into(),
-                duration,
+                ip_report::country_in(&country, language).into(),
+                text_in(row, "millis", language),
             ]
         })
         .collect::<Vec<_>>();
@@ -596,7 +588,7 @@ mod tests {
             {"state":"Identified"},
             {"state":"Restricted"},
             {"state":"Unknown"},
-            {"state":"Unknown","authentication_check_skipped":true},
+            {"state":"Unknown"},
             {"state":"Failed"}
         ]});
         for (language, expected) in [
@@ -617,44 +609,32 @@ mod tests {
     }
 
     #[test]
-    fn ip_results_distinguish_skipped_authentication_from_legacy_durations() {
-        let report = serde_json::json!({"total": 3, "confirmed_available": 0, "non_red": 2, "results": [
-            {"name":"Skipped","state":"Unknown","summary":"opaque summary",
-             "country":"未提供","detail":"opaque detail","millis":null,"authentication_check_skipped":true},
-            {"name":"Legacy zero","state":"Unknown","summary":"未执行认证检测","country":"未提供","millis":0},
-            {"name":"Legacy failure","state":"Failed","detail":"fixture error","millis":null}
+    fn ip_results_keep_zero_durations_and_localize_missing_regions() {
+        let report = serde_json::json!({"total": 2, "confirmed_available": 0, "non_red": 1, "results": [
+            {"name":"Zero","state":"Unknown","summary":"opaque summary","country":"未提供","millis":0},
+            {"name":"Failure","state":"Failed","detail":"fixture error","millis":null}
         ]});
-        for (language, duration, reason, summary) in [
+        for (language, region, summary) in [
             (
                 Language::SimplifiedChinese,
-                "无响应测量",
-                "未执行认证检测",
-                "IP 检测完成 · 共 3 项 · 结果未确认 2 · 超时或失败 1",
+                "未提供",
+                "IP 检测完成 · 共 2 项 · 结果未确认 1 · 超时或失败 1",
             ),
             (
                 Language::English,
-                "No response measurement",
-                "Authentication check was not run",
-                "IP check complete · Total 3 · Unconfirmed 2 · Timed out or failed 1",
+                "Not provided",
+                "IP check complete · Total 2 · Unconfirmed 1 · Timed out or failed 1",
             ),
         ] {
             let mut output = Vec::new();
             ip_results(&mut output, &report, language).unwrap();
             let output = String::from_utf8(output).unwrap();
             assert_eq!(output.lines().next(), Some(summary));
-            assert_eq!(output.matches(duration).count(), 1, "{output}");
-            assert!(output.contains(reason), "{output}");
             assert_eq!(output.matches("0 ms").count(), 1, "{output}");
+            assert_eq!(output.matches(region).count(), 1, "{output}");
+            assert!(output.contains("opaque summary"), "{output}");
             assert!(output.contains("fixture error"), "{output}");
-            assert!(!output.contains("opaque summary"), "{output}");
-            if language == Language::English {
-                assert_eq!(output.matches("Not provided").count(), 1, "{output}");
-                assert_eq!(output.matches("未提供").count(), 1, "{output}");
-            } else {
-                assert_eq!(output.matches("未提供").count(), 2, "{output}");
-            }
         }
-        assert_eq!(report["non_red"], 2);
     }
 
     #[test]

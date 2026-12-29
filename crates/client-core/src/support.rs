@@ -32,14 +32,10 @@ pub fn incident(message: &str, critical: bool) -> Value {
 }
 
 pub fn ip_result(result: &crate::ip_check::CheckResult) -> Value {
-    let mut row = json!({
+    json!({
         "state":format!("{:?}",result.state),"summary":result.summary,
-        "country":result.country,"millis":result.response_millis(),"detail":result.detail
-    });
-    if result.authentication_check_skipped {
-        row["authentication_check_skipped"] = json!(true);
-    }
-    row
+        "country":result.country,"millis":result.millis,"detail":result.detail
+    })
 }
 
 pub fn ip_results(results: &[crate::ip_report::ResultSlot]) -> Value {
@@ -706,7 +702,6 @@ mod tests {
                 summary: "partial".into(),
                 country: String::new(),
                 millis: Some(12),
-                authentication_check_skipped: false,
                 detail: "sampling incomplete".into(),
                 target_exit: None,
             })),
@@ -721,20 +716,15 @@ mod tests {
     }
 
     #[test]
-    fn ip_report_preserves_json_duration_types_and_adds_only_the_skip_marker() {
+    fn ip_report_preserves_json_duration_types() {
         let measured = crate::ip_check::CheckResult {
             state: crate::ip_check::State::Unknown,
             summary: "fixture".into(),
             country: String::new(),
             millis: Some(0),
-            authentication_check_skipped: false,
-            detail: "未执行认证检测 · 原始证据".into(),
+            detail: "fixture · 原始证据".into(),
             target_exit: None,
         };
-        let mut skipped = measured.clone();
-        skipped.authentication_check_skipped = true;
-        assert_eq!(skipped.response_millis(), None);
-        assert_eq!(measured.response_millis(), Some(0));
         let failed_after_response = crate::ip_check::CheckResult {
             state: crate::ip_check::State::Failed,
             ..measured.clone()
@@ -744,21 +734,14 @@ mod tests {
             ..failed_after_response.clone()
         };
         let report = redact(ip_results(&[
-            Some(Ok(skipped)),
             Some(Ok(measured)),
             Some(Ok(failed_without_response)),
             Some(Ok(failed_after_response)),
         ]));
-        assert_eq!(report[0]["authentication_check_skipped"], true);
-        assert_eq!(report[0].get("millis"), Some(&Value::Null));
-        assert_eq!(report[1]["millis"], 0);
-        assert_eq!(report[2].get("millis"), Some(&Value::Null));
-        assert_eq!(report[3]["millis"], 0);
-        for row in [&report[1], &report[2], &report[3]] {
-            assert!(row.get("authentication_check_skipped").is_none());
-        }
-        assert_eq!(report[0]["detail"], "未执行认证检测 · 原始证据");
-        assert_eq!(report[1]["detail"], report[0]["detail"]);
+        assert_eq!(report[0]["millis"], 0);
+        assert_eq!(report[1].get("millis"), Some(&Value::Null));
+        assert_eq!(report[2]["millis"], 0);
+        assert_eq!(report[0]["detail"], "fixture · 原始证据");
     }
 
     #[test]

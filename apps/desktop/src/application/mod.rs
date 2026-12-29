@@ -3851,12 +3851,7 @@ fn site_result_value(
 ) -> Cow<'_, str> {
     let label = status.label_in(language);
     match result {
-        Some(Ok(result))
-            if result.authentication_check_skipped
-                || status.summary_is_generic(&result.summary) =>
-        {
-            Cow::Borrowed(label)
-        }
+        Some(Ok(result)) if status.summary_is_generic(&result.summary) => Cow::Borrowed(label),
         Some(Ok(result)) => {
             let summary = status.summary_in(&result.summary, language);
             if summary == label {
@@ -3871,11 +3866,8 @@ fn site_result_value(
 }
 
 fn site_result_country(result: &ip_check::CheckResult, language: Language) -> &str {
-    let country = clash_of_rust::flags::country_text(ip_report::country_in(
-        &result.country,
-        result.authentication_check_skipped,
-        language,
-    ));
+    let country =
+        clash_of_rust::flags::country_text(ip_report::country_in(&result.country, language));
     match language {
         Language::SimplifiedChinese => country,
         _ => clash_client_core::countries::country_code(country)
@@ -4872,7 +4864,6 @@ mod dev2_tests {
             summary: "可用".into(),
             country: country.into(),
             millis: Some(20),
-            authentication_check_skipped: false,
             detail: "test evidence".into(),
             target_exit: None,
         })
@@ -4965,11 +4956,11 @@ mod dev2_tests {
             .resize_with(ip_check::services().len(), || None);
         let index = ip_check::services()
             .iter()
-            .position(|service| service.id == "MediaUnlockTest_DisneyPlus")
+            .position(|service| service.id == "MediaUnlockTest_Netflix")
             .unwrap();
         let mut unconfirmed = result(ip_check::State::Unknown, "未提供").unwrap();
         unconfirmed.summary = "未确认可用性".into();
-        for (language, region, skipped_region, missing_region, summary) in [
+        for (language, region, unprovided_region, missing_region, summary) in [
             (
                 Language::SimplifiedChinese,
                 "美国",
@@ -4987,12 +4978,13 @@ mod dev2_tests {
         ] {
             app.presentation_language = language;
             let status = Status::Unknown.label_in(language).to_lowercase();
-            unconfirmed.authentication_check_skipped = true;
             unconfirmed.country = "未提供".into();
             app.site_results[index] = Some(Ok(unconfirmed.clone()));
             assert!(app.site_matches(index, &status), "{status}");
-            assert!(app.site_matches(index, skipped_region), "{skipped_region}");
-            unconfirmed.authentication_check_skipped = false;
+            assert!(
+                app.site_matches(index, unprovided_region),
+                "{unprovided_region}"
+            );
             unconfirmed.country = "美国".into();
             app.site_results[index] = Some(Ok(unconfirmed.clone()));
             assert!(app.site_matches(index, &format!("{status} · {summary}")));

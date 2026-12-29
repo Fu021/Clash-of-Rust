@@ -777,7 +777,6 @@ fn home_overview_reports_host_exit_dns_and_each_service_without_overclaiming() {
             summary: "203.0.113.2".into(),
             country: "🇩🇪 德国".into(),
             millis: Some(188),
-            authentication_check_skipped: false,
             detail: String::new(),
             target_exit: None,
         }),
@@ -1705,7 +1704,6 @@ fn ip_response_times_preserve_availability_and_use_independent_latency_tones() {
             country: String::new(),
             detail: String::new(),
             millis: Some(millis),
-            authentication_check_skipped: false,
             target_exit: None,
         })));
     }
@@ -3496,7 +3494,6 @@ fn ip_report_uses_emoji_in_summary_rows_and_details() {
         summary: "203.0.113.2".into(),
         country: "🇩🇪 德国".into(),
         millis: Some(4),
-        authentication_check_skipped: false,
         detail: String::new(),
         target_exit: None,
     })));
@@ -3560,7 +3557,6 @@ fn ip_report_shows_each_target_exit_and_its_measurement_state() {
         summary: "203.0.113.42".into(),
         country: "香港".into(),
         millis: Some(4),
-        authentication_check_skipped: false,
         detail: String::new(),
         target_exit: None,
     }));
@@ -3575,7 +3571,6 @@ fn ip_report_shows_each_target_exit_and_its_measurement_state() {
         summary: "网页可达".into(),
         country: String::new(),
         millis: Some(12),
-        authentication_check_skipped: false,
         detail: String::new(),
         target_exit: Some(ip_check::TargetExit {
             host: "claude.ai".into(),
@@ -3588,7 +3583,6 @@ fn ip_report_shows_each_target_exit_and_its_measurement_state() {
         summary: "确认可用".into(),
         country: "美国".into(),
         millis: Some(218),
-        authentication_check_skipped: false,
         detail: String::new(),
         target_exit: Some(ip_check::TargetExit {
             host: "chatgpt.com".into(),
@@ -3654,7 +3648,6 @@ fn ip_report_shows_each_target_exit_and_its_measurement_state() {
         summary: "确认可用".into(),
         country: "美国".into(),
         millis: Some(150),
-        authentication_check_skipped: false,
         detail: String::new(),
         target_exit: Some(ip_check::TargetExit {
             host: "www.netflix.com".into(),
@@ -3698,7 +3691,7 @@ fn ip_report_localizes_details_and_preserves_raw_evidence_in_both_languages() {
     let (index, service) = ip_check::services()
         .iter()
         .enumerate()
-        .find(|(_, service)| service.id == "MediaUnlockTest_DisneyPlus")
+        .find(|(_, service)| service.id == "MediaUnlockTest_Netflix")
         .unwrap();
     app.site_category = CategoryFilter::Group(&service.group);
     app.site_results.resize_with(index + 1, || None);
@@ -3714,7 +3707,6 @@ fn ip_report_localizes_details_and_preserves_raw_evidence_in_both_languages() {
         summary: "仅自制内容".into(),
         country: "🇯🇵 日本".into(),
         millis: Some(0),
-        authentication_check_skipped: false,
         detail,
         target_exit: None,
     }));
@@ -3769,103 +3761,72 @@ fn ip_report_localizes_details_and_preserves_raw_evidence_in_both_languages() {
 }
 
 #[test]
-fn ip_report_projects_skipped_authentication_and_real_zero_in_both_languages() {
+fn ip_report_keeps_zero_durations_and_localizes_missing_regions() {
     ui_testing::initialize(950, 700);
     let mut app = fixture(Page::Websites);
     app.site_show_results = true;
-    let service = ip_check::services()
+    let (index, service) = ip_check::services()
         .iter()
-        .find(|service| service.id == "MediaUnlockTest_DisneyPlus")
+        .enumerate()
+        .find(|(_, service)| service.id == "MediaUnlockTest_Netflix")
         .unwrap();
     app.site_category = CategoryFilter::Group(&service.group);
     app.site_status = StatusFilter::Status(Status::Unknown);
-    let index = ip_check::services()
-        .iter()
-        .position(|entry| entry.id == service.id)
-        .unwrap();
     app.site_results
         .resize_with(ip_check::services().len(), || None);
+    app.site_results[index] = Some(Ok(ip_check::CheckResult {
+        state: ip_check::State::Unknown,
+        summary: "fixture".into(),
+        country: "未提供".into(),
+        millis: Some(0),
+        detail: "fixture evidence".into(),
+        target_exit: None,
+    }));
     let window = AppWindow::new().unwrap();
     let data = window.global::<UiData>();
     let mut models = ViewModels::default();
     models.attach(&data);
     let _ = app.ui_intent(Intent::SiteDetail, &service.id, "");
-    for (language, status, duration, reason, exit) in [
+    let category_total = ip_check::services()
+        .iter()
+        .filter(|item| item.group == service.group)
+        .count();
+    let pending = category_total - 1;
+    for (language, country, exit, counts) in [
         (
             Language::SimplifiedChinese,
-            "结果未确认",
-            "无响应测量",
-            "未执行认证检测",
+            "未提供",
             "同域出口：",
+            format!("结果未确认 1 · 未检测 {pending}"),
         ),
         (
             Language::English,
-            "Unconfirmed",
-            "No response measurement",
-            "Authentication check was not run",
+            "Not provided",
             "Same-domain exit: ",
+            format!("Unconfirmed 1 · Not checked {pending}"),
         ),
     ] {
         app.presentation_language = language;
-        for skipped in [true, false] {
-            app.site_results[index] = Some(Ok(ip_check::CheckResult {
-                state: ip_check::State::Unknown,
-                summary: "fixture".into(),
-                country: "未提供".into(),
-                millis: Some(0),
-                authentication_check_skipped: skipped,
-                detail: "fixture evidence".into(),
-                target_exit: None,
-            }));
-            app.present_slint(&data, &mut models);
-            let row = data
-                .get_site_results()
-                .iter()
-                .find(|row| row.id == service.id.as_str())
-                .unwrap();
-            let detail = data.get_modal_description();
-            let category = data
-                .get_categories()
-                .iter()
-                .find(|category| category.id == service.group.as_str())
-                .unwrap();
-            let category_total = ip_check::services()
-                .iter()
-                .filter(|item| item.group == service.group)
-                .count();
-            assert_eq!(category.count, format!("{category_total}"));
-            let pending = category_total - 1;
-            assert_eq!(
-                category.detail,
-                match language {
-                    Language::SimplifiedChinese => format!("结果未确认 1 · 未检测 {pending}"),
-                    _ => format!("Unconfirmed 1 · Not checked {pending}"),
-                }
-            );
-            let country = if skipped && language == Language::English {
-                "Not provided"
-            } else {
-                "未提供"
-            };
-            assert_eq!(row.source, country);
-            assert_eq!(data.get_modal_country(), country);
-            assert!(row.detail.contains(exit));
-            if skipped {
-                assert_eq!(row.value, status);
-                assert_eq!(detail.lines().next(), Some(status));
-                assert_eq!(data.get_modal_copy(), format!("{country}\n{detail}"));
-                assert!(row.delay.is_empty());
-                assert_eq!(row.delay_tone, 4);
-                assert!(row.detail.contains(duration));
-                assert!(detail.contains(duration) && detail.contains(reason));
-                assert!(!detail.contains("0 ms"));
-            } else {
-                assert_eq!(row.delay, "0 ms");
-                assert_eq!(row.delay_tone, 1);
-                assert!(detail.contains("0 ms") && detail.contains("fixture evidence"));
-                assert!(!row.detail.contains(duration));
-            }
-        }
+        app.present_slint(&data, &mut models);
+        let row = data
+            .get_site_results()
+            .iter()
+            .find(|row| row.id == service.id.as_str())
+            .unwrap();
+        let detail = data.get_modal_description();
+        let category = data
+            .get_categories()
+            .iter()
+            .find(|category| category.id == service.group.as_str())
+            .unwrap();
+        assert_eq!(category.count, format!("{category_total}"));
+        assert_eq!(category.detail, counts);
+        assert_eq!(row.source, country);
+        assert_eq!(data.get_modal_country(), country);
+        assert!(row.detail.contains(exit));
+        assert_eq!(row.delay, "0 ms");
+        assert_eq!(row.delay_tone, 1);
+        assert!(detail.contains("0 ms") && detail.contains("fixture evidence"));
     }
 }
 
@@ -3883,7 +3844,6 @@ fn ip_report_uses_the_china_flag_for_hong_kong_macao_and_taiwan() {
             summary: "203.0.113.2".into(),
             country: country.into(),
             millis: Some(4),
-            authentication_check_skipped: false,
             detail: String::new(),
             target_exit: None,
         })));
@@ -5713,7 +5673,6 @@ fn failed_subscription_update_keeps_measurements_and_reports_until_a_successful_
         summary: "203.0.113.2".into(),
         country: String::new(),
         millis: Some(4),
-        authentication_check_skipped: false,
         detail: String::new(),
         target_exit: None,
     })));

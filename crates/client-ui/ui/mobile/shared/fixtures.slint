@@ -27,7 +27,7 @@ export component MobileFixture inherits Rectangle {
     width: 0px; height: 0px;
     init => {
         MobileData.version = "0.7.7";
-        MobileData.site-counts = [{id: "确认可用", label: "确认可用 73"}, {id: "部分可用", label: "部分可用 1"}, {id: "仅网页可达", label: "仅网页可达 20"}, {id: "信息已识别", label: "信息已识别 5"}, {id: "不可用或受限", label: "不可用或受限 36"}, {id: "结果未确认", label: "结果未确认 47"}, {id: "超时或失败", label: "超时或失败 0"}, {id: "未检测", label: "未检测 0"}];
+        MobileData.site-counts = [{id: "确认可用", label: "确认可用 73"}, {id: "部分可用", label: "部分可用 1"}, {id: "仅网页可达", label: "仅网页可达 20"}, {id: "信息已识别", label: "信息已识别 5"}, {id: "不可用或受限", label: "不可用或受限 24"}, {id: "结果未确认", label: "结果未确认 8"}, {id: "超时或失败", label: "超时或失败 0"}, {id: "未检测", label: "未检测 0"}];
         MobileData.site-categories = ["all", "AI", "全球", "日本", "香港", "欧洲", "台湾", "美国"];
         MobileData.core-running = true;
         MobileView.test-url = PreviewNetwork.target(root.network-tool);
@@ -137,7 +137,7 @@ export component MobileFixture inherits Rectangle {
             {time: "", level: "WARN", message: "[DNS] query example.invalid: temporary failure; retrying with the configured resolver. 演示长日志，可点击查看并复制全文。", original: "", tone: 2},
             {time: "", level: "DEBUG", message: "配置已更新，规则与 DNS 覆盖已生效。", original: "", tone: 4}
         ];
-        MobileData.site-progress = "完成 182 / 182";
+        MobileData.site-progress = "完成 131 / 131";
         MobileData.exit-ip = "203.0.113.42"; MobileData.exit-country = "香港";
         MobileData.exit-flag = "🇨🇳";
         MobileData.categories = PreviewReports.ip-categories;
