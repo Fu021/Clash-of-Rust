@@ -42,15 +42,11 @@ impl Observer {
                 return;
             };
             for _ in 0..5 {
-                let host = host.clone();
-                let lookup = api.get_decoded("connections", move |reader| {
-                    let mut json = serde_json::Deserializer::from_reader(reader);
-                    let result = Match { local, host: &host }.deserialize(&mut json)?;
-                    json.end()?;
-                    Ok(result)
-                });
-                if let Ok(Ok(Some(route))) =
-                    tokio::time::timeout(Duration::from_millis(500), lookup).await
+                if let Ok(Ok(Some(route))) = tokio::time::timeout(
+                    Duration::from_millis(500),
+                    find(&api, local, Some(host.clone())),
+                )
+                .await
                 {
                     *outbound.lock().unwrap() = Some(route);
                     return;
@@ -77,6 +73,27 @@ impl Observer {
         self.outbound.lock().unwrap().clone()
     }
 }
+
+/// The core lists a connection only after its outbound finished dialing.
+/// Without a host the live loopback source port alone identifies the socket.
+pub(crate) async fn find(
+    api: &Api,
+    local: SocketAddr,
+    host: Option<Arc<str>>,
+) -> anyhow::Result<Option<ObservedRoute>> {
+    api.get_decoded("connections", move |reader| {
+        let mut json = serde_json::Deserializer::from_reader(reader);
+        let result = Match {
+            local,
+            host: host.as_deref(),
+        }
+        .deserialize(&mut json)?;
+        json.end()?;
+        Ok(result)
+    })
+    .await
+}
+
 impl Drop for Observer {
     fn drop(&mut self) {
         if let Some(task) = &self.task {
@@ -131,7 +148,7 @@ struct Row {
 #[derive(Clone, Copy)]
 struct Match<'a> {
     local: SocketAddr,
-    host: &'a str,
+    host: Option<&'a str>,
 }
 impl Match<'_> {
     fn accepts(self, row: &Row) -> bool {
@@ -142,9 +159,11 @@ impl Match<'_> {
                 .parse::<IpAddr>()
                 .is_ok_and(|ip| ip.to_canonical() == self.local.ip().to_canonical())
             && row.metadata.network == "tcp"
-            && (row.metadata.host.eq_ignore_ascii_case(self.host)
-                || row.metadata.sniff.eq_ignore_ascii_case(self.host)
-                || (row.metadata.host.is_empty() && row.metadata.sniff.is_empty()))
+            && self.host.is_none_or(|host| {
+                row.metadata.host.eq_ignore_ascii_case(host)
+                    || row.metadata.sniff.eq_ignore_ascii_case(host)
+                    || (row.metadata.host.is_empty() && row.metadata.sniff.is_empty())
+            })
             && row.chains.as_ref().is_some_and(|chains| {
                 !chains.is_empty()
                     && chains.len() <= 16
@@ -330,7 +349,7 @@ mod tests {
     fn matched(value: serde_json::Value) -> Option<ObservedRoute> {
         Match {
             local: "127.0.0.1:32100".parse().unwrap(),
-            host: "release-assets.githubusercontent.com",
+            host: Some("release-assets.githubusercontent.com"),
         }
         .deserialize(value)
         .unwrap()

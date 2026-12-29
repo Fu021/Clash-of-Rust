@@ -24,6 +24,19 @@ pub(super) fn label(value: &str, language: Language) -> String {
         "本机代理" => "Local proxy",
         "本机代理 TCP" => "Local proxy TCP",
         "代理建立目标连接" => "Proxy connection to target",
+        "线路建连" => "Outbound connection",
+        "目标端口" => "Target port",
+        "反向查询" => "Reverse lookup",
+        "首次请求" => "First request",
+        "后续请求耗时" => "Later requests",
+        "下载速度" => "Download speed",
+        "建连与首次响应" => "Connection and first response",
+        "下载来源" => "Download source",
+        "适用域名" => "Valid for",
+        "丢包" => "Packet loss",
+        "往返延迟" => "Round-trip time",
+        "目标 IP" => "Target IP",
+        "说明" => "Note",
         "检查范围" => "Scope",
         "检查路径" | "路径" => "Route",
         "采用协议" => "Protocol",
@@ -68,10 +81,14 @@ pub(super) fn label(value: &str, language: Language) -> String {
             if let Some(number) = value
                 .strip_prefix("第 ")
                 .and_then(|part| part.strip_suffix(" 跳"))
-                && !number.is_empty()
-                && number.bytes().all(|byte| byte.is_ascii_digit())
+                && number.split('～').count() <= 2
+                && number.split('～').all(|hop| hop.parse::<u8>().is_ok())
             {
-                return format!("Hop {number}");
+                return if number.contains('～') {
+                    format!("Hops {}", number.replace('～', "–"))
+                } else {
+                    format!("Hop {number}")
+                };
             }
             return value.to_owned();
         }
@@ -184,6 +201,30 @@ pub(super) fn detail(label: &str, value: &str, code: &str, language: Language) -
         (_, "tls_certificate_invalid", "证书验证失败，未绕过验证") => {
             "Certificate validation failed"
         }
+        (_, "tls_failed", "连接在 TLS 握手完成前断开，目标可能不可达或未提供 TLS") => {
+            "Connection closed during the TLS handshake; the target may be unreachable or not offer TLS"
+        }
+        (_, "proxy_rule_denied", "命中拒绝规则，未连接目标") => {
+            "Matched a reject rule; target not contacted"
+        }
+        (_, "proxy_target_failed", "线路未连上目标：目标不可达、规则拒绝或目标立即断开") => {
+            "Target not connected: unreachable, rejected by a rule, or closed immediately"
+        }
+        (_, "connection_timeout", "TCP 连接超时，目标未在时限内连通") => {
+            "TCP connection timed out before the target was reached"
+        }
+        (_, "connection_timeout", "下载服务器未在时限内响应") => {
+            "Download server did not respond in time"
+        }
+        (_, "http_redirect_failed", "跳转次数过多，已停止") => {
+            "Too many redirects; stopped"
+        }
+        (_, "trace_unavailable", "系统没有路由追踪命令，请安装 traceroute 后重试") => {
+            "No trace command found; install traceroute and retry"
+        }
+        (_, "trace_unavailable", "此手机系统没有提供路由追踪命令，无法执行") => {
+            "This Android system has no trace command"
+        }
         (_, "tls_failed", "TLS 握手失败，未降级或绕过验证") => "TLS handshake failed",
         (_, "invalid_target", "请输入主机和端口，端口应为 1～65535") => {
             "Enter a host and port between 1 and 65535"
@@ -278,6 +319,9 @@ pub(super) fn detail(label: &str, value: &str, code: &str, language: Language) -
         ("结束原因", "byte_limit", "达到流量上限") => "Size limit reached",
         ("结束原因", "time_limit", "达到时间上限") => "Time limit reached",
         ("结束原因", "completed", "目标响应结束") => "Response completed",
+        ("结束原因", "source_limited", "下载服务器停止提供数据") => {
+            "Download server stopped sending data"
+        }
         ("结束原因", "interrupted", "连接中断") => "Connection interrupted",
         ("HTTP 状态分布", "information", "未收到 HTTP 响应") => {
             "No HTTP response received"
@@ -286,6 +330,9 @@ pub(super) fn detail(label: &str, value: &str, code: &str, language: Language) -
             "System command finished; inspect the probe result"
         }
         ("执行结果", "ok", "系统命令已结束") => "System command finished",
+        ("执行结果", "process_failed", "系统探针未正常结束") => {
+            "System probe did not finish normally"
+        }
         ("执行结果", "timeout", "达到时限，已停止系统探针") => {
             "Time limit reached; system probe stopped"
         }

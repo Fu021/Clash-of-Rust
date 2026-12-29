@@ -211,6 +211,11 @@ fn sanitize_log(contents: &str, secrets: &[String]) -> String {
                 "private-key",
                 "auth-str",
                 "auth_str",
+                "auth-key",
+                "auth_key",
+                "tskey-",
+                "hskey-",
+                "login.tailscale.com/",
                 "preshared",
                 "pre-shared",
                 "uuid",
@@ -633,6 +638,7 @@ pub fn sensitive_field(key: &str) -> bool {
         "authorization",
         "auth",
         "auth_str",
+        "auth_key",
         "psk",
         "preshared_key",
         "pre_shared_key",
@@ -1108,12 +1114,14 @@ prepend-proxies:
             json!({"error": "failed override-hy2-password override-wg-private-key"}),
             vec![
                 "log override-auth-str override-wg-psk header-secret-value".into(),
+                "[Tailscale](node) go to: https://login.tailscale.com/a/device-login-code".into(),
                 "normal core line".into(),
             ],
             None,
         );
         let serialized = report.to_string();
         for secret in [
+            "device-login-code",
             "override-provider-url",
             "header-secret-value",
             "override-hy2-password",

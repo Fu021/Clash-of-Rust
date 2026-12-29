@@ -624,6 +624,27 @@ mod tests {
         assert_eq!(doc.rows(&ProfileRules::default()).0.len(), 2);
     }
     #[test]
+    fn enabled_shortcuts_reach_runtime_before_the_fallback_even_with_a_saved_order() {
+        let raw = "proxies: []\nrules: [\"DOMAIN,a.test,REJECT\", \"MATCH,REJECT\"]";
+        let doc = document(&["DOMAIN,a.test,REJECT", "MATCH,REJECT"]);
+        for order in [
+            Vec::new(),
+            [1, 0].map(|index| doc.original[index].id.clone()).to_vec(),
+        ] {
+            let mut map = parse_profile(raw).unwrap();
+            let draft = ProfileRules {
+                enabled: [false, false, false, true, true],
+                order,
+                ..Default::default()
+            };
+            apply(&mut map, &draft, false).unwrap();
+            let rules = map[Value::from("rules")].as_sequence().unwrap();
+            assert_eq!(rules.len(), 4);
+            assert_eq!(rules[0].as_str(), Some("GEOSITE,CN,DIRECT"));
+            assert_eq!(rules[1].as_str(), Some("GEOIP,CN,DIRECT,no-resolve"));
+        }
+    }
+    #[test]
     fn disabled_custom_rules_do_not_reach_runtime() {
         let mut map = parse_profile("proxies: []\nrules: [\"MATCH,DIRECT\"]").unwrap();
         let draft = ProfileRules {

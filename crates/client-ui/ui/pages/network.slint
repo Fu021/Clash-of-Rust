@@ -40,7 +40,9 @@ export component NetworkPage inherits PageSurface {
                         clicked => { UiActions.dispatch(UiData.probing ? Intent.probe-cancel : Intent.probe, "", parameters.encoded); }
                     }
                 }
-                parameters := NetworkToolOptions { tool: UiData.network-tool; enabled: !UiData.probing; }
+                parameters := NetworkToolOptions { tool: UiData.network-tool; enabled: !UiData.probing; target: UiData.test-url;
+                    target-chosen(value) => { UiData.test-url = value; UiActions.dispatch(Intent.test-url, value, ""); }
+                }
                 VerticalLayout {
                     spacing: 0px;
                     for line in UiData.network-results: VerticalLayout {

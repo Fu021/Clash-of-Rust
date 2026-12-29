@@ -1,7 +1,11 @@
 use super::*;
 use reqwest::{Client, Url};
 
-fn client(context: &Environment, seconds: u64) -> Result<Client> {
+fn client(
+    context: &Environment,
+    seconds: u64,
+    redirect: reqwest::redirect::Policy,
+) -> Result<Client> {
     Ok(crate::network::client_builder()
         .no_proxy()
         .proxy(reqwest::Proxy::all(format!(
@@ -10,7 +14,7 @@ fn client(context: &Environment, seconds: u64) -> Result<Client> {
         ))?)
         .connect_timeout(Duration::from_secs(seconds.min(5)))
         .timeout(Duration::from_secs(seconds))
-        .redirect(reqwest::redirect::Policy::none())
+        .redirect(redirect)
         .build()?)
 }
 
@@ -24,12 +28,29 @@ pub(super) async fn dns(
         .host_str()
         .context("目标缺少域名")?
         .trim_matches(['[', ']']);
-    if host.parse::<std::net::IpAddr>().is_ok() {
-        report.entries.push(Entry::unknown(
-            "DNS",
-            "目标已经是 IP 地址，无需解析",
-            "literal_ip",
-        ));
+    if let Ok(address) = host.parse::<std::net::IpAddr>() {
+        if matches!(options.record_type.as_str(), "ADDR" | "PTR") {
+            let name = reverse_name(address);
+            report.entries.push(Entry::unknown(
+                "反向查询",
+                format!("{address} · {name}"),
+                "information",
+            ));
+            report
+                .entries
+                .extend(dns_records(&name, context, "PTR").await?);
+        } else {
+            report.entries.push(
+                Entry::unknown(
+                    "DNS",
+                    "目标是 IP 地址，只能反查域名，请选择 ADDR 或 PTR",
+                    "literal_ip",
+                )
+                .with_english_detail(
+                    "Target is an IP address; select ADDR or PTR for a reverse lookup",
+                ),
+            );
+        }
         return Ok(());
     }
     let system = async {
@@ -82,6 +103,54 @@ pub(super) async fn dns(
     Ok(())
 }
 
+pub(super) fn reverse_name(address: std::net::IpAddr) -> String {
+    match address {
+        std::net::IpAddr::V4(address) => {
+            let [a, b, c, d] = address.octets();
+            format!("{d}.{c}.{b}.{a}.in-addr.arpa")
+        }
+        std::net::IpAddr::V6(address) => {
+            let mut name = String::with_capacity(72);
+            for byte in address.octets().into_iter().rev() {
+                name.push_str(&format!("{:x}.{:x}.", byte & 15, byte >> 4));
+            }
+            name + "ip6.arpa"
+        }
+    }
+}
+
+fn dns_status(status: u64) -> (&'static str, &'static str) {
+    match status {
+        1 => ("查询格式错误", "malformed query"),
+        2 => ("DNS 服务器处理失败", "server failure"),
+        3 => ("域名不存在", "domain does not exist"),
+        4 => ("服务器不支持此查询", "query not supported"),
+        5 => ("DNS 服务器拒绝查询", "query refused"),
+        _ => ("查询失败", "query failed"),
+    }
+}
+
+fn dns_type(number: u64) -> Option<&'static str> {
+    Some(match number {
+        1 => "A",
+        2 => "NS",
+        5 => "CNAME",
+        6 => "SOA",
+        12 => "PTR",
+        15 => "MX",
+        16 => "TXT",
+        28 => "AAAA",
+        33 => "SRV",
+        39 => "DNAME",
+        43 => "DS",
+        46 => "RRSIG",
+        64 => "SVCB",
+        65 => "HTTPS",
+        257 => "CAA",
+        _ => return None,
+    })
+}
+
 async fn dns_records(host: &str, context: &Environment, kind: &str) -> Result<Vec<Entry>> {
     let api = context
         .api
@@ -102,11 +171,15 @@ pub(super) fn dns_entries(value: &serde_json::Value, kind: &str) -> Result<Vec<E
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| error::failure("dns_response_invalid", "DNS 响应缺少状态码"))?;
     if status != 0 {
-        return Ok(vec![Entry::error(
-            "内核 DNS",
-            format!("{kind} · DNS 状态 {status}"),
-            "dns_failed",
-        )]);
+        let (reason, english) = dns_status(status);
+        return Ok(vec![
+            Entry::error(
+                "内核 DNS",
+                format!("{kind} · {reason}（DNS 状态 {status}）"),
+                "dns_failed",
+            )
+            .with_english_detail(format!("{kind} · {english} (DNS status {status})")),
+        ]);
     }
     let answers = value.get("Answer").and_then(serde_json::Value::as_array);
     let mut entries = vec![Entry::ok(
@@ -125,12 +198,7 @@ pub(super) fn dns_entries(value: &serde_json::Value, kind: &str) -> Result<Vec<E
         ),
     )];
     if let Some(answers) = answers {
-        entries.extend(
-            answers
-                .iter()
-                .take(16)
-                .map(|answer| dns_record(answer, kind)),
-        );
+        entries.extend(answers.iter().take(16).map(dns_record));
         if answers.len() > 16 {
             entries.push(Entry::unknown(
                 "回答上限",
@@ -149,34 +217,23 @@ pub(super) fn dns_entries(value: &serde_json::Value, kind: &str) -> Result<Vec<E
     Ok(entries)
 }
 
-fn dns_record(answer: &serde_json::Value, query_type: &str) -> Entry {
-    let record_type = answer.get("type").and_then(serde_json::Value::as_u64);
-    let hidden = matches!(query_type, "TXT" | "SOA") || matches!(record_type, Some(6 | 16));
-    let data = if hidden {
-        None
-    } else {
-        answer
-            .get("data")
-            .and_then(serde_json::Value::as_str)
-            .map(|data| bounded(data, 256))
-    };
-    let record_type = record_type.map(|number| number.to_string());
-    let ttl = answer
-        .get("TTL")
-        .and_then(serde_json::Value::as_u64)
-        .map(|number| number.to_string());
+fn dns_record(answer: &serde_json::Value) -> Entry {
+    let number = |key| answer.get(key).and_then(serde_json::Value::as_u64);
+    let record_type = number("type")
+        .map(|value| dns_type(value).map_or_else(|| value.to_string(), |name| name.to_owned()));
+    let ttl = number("TTL").map(|value| value.to_string());
+    let data = answer
+        .get("data")
+        .and_then(serde_json::Value::as_str)
+        .map(|data| bounded(data, 256));
     let detail = |language: Language| {
         let unavailable = language.text("未提供", "unavailable");
-        let data = if hidden {
-            language.text("正文已隐藏", "Content hidden")
-        } else {
-            data.as_deref().unwrap_or(unavailable)
-        };
         format!(
-            "{} {} · TTL {} s · {data}",
+            "{} {} · TTL {} s · {}",
             language.text("类型", "Type"),
             record_type.as_deref().unwrap_or(unavailable),
             ttl.as_deref().unwrap_or(unavailable),
+            data.as_deref().unwrap_or(unavailable),
         )
     };
     Entry::ok("记录", detail(Language::SimplifiedChinese))
@@ -224,7 +281,8 @@ pub(super) async fn inspect(
     options: &Options,
     report: &mut Report,
 ) -> Result<()> {
-    let mut response = client(context, options.seconds)?
+    let start = Instant::now();
+    let mut response = client(context, options.seconds, reqwest::redirect::Policy::none())?
         .request(
             reqwest::Method::from_bytes(options.method.as_bytes())?,
             url.clone(),
@@ -235,10 +293,11 @@ pub(super) async fn inspect(
     report.entries.push(Entry::ok(
         "网站响应",
         format!(
-            "{} · HTTP {} · {:?}",
+            "{} · HTTP {} · {:?} · {} ms",
             options.method,
             response.status().as_u16(),
-            response.version()
+            response.version(),
+            start.elapsed().as_millis()
         ),
     ));
     report.entries.push(Entry::unknown(
@@ -266,11 +325,22 @@ pub(super) async fn inspect(
         }
     }
     if response.status().is_redirection() {
-        report.entries.push(Entry::unknown(
-            "重定向",
-            "未跟随；Location、Cookie 和认证响应头不进入报告",
-            "information",
-        ));
+        let destination = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| response.url().join(value).ok())
+            .map(|url| url.origin().ascii_serialization());
+        report.entries.push(match destination {
+            Some(origin) => Entry::unknown(
+                "重定向",
+                format!("跳转到 {origin}，未继续访问"),
+                "information",
+            )
+            .with_english_detail(format!("Redirects to {origin}; not followed")),
+            None => Entry::unknown("重定向", "没有可用的跳转地址", "information")
+                .with_english_detail("No usable redirect address"),
+        });
     }
     if options.method != "HEAD" {
         let mut size = 0usize;
@@ -303,8 +373,10 @@ pub(super) async fn stability(
     options: &Options,
     report: &mut Report,
 ) -> Result<()> {
-    let client = client(context, options.seconds)?;
+    let client = client(context, options.seconds, reqwest::redirect::Policy::none())?;
+    let mut first = None;
     let mut delays = Vec::with_capacity(usize::from(options.count));
+    let mut received = 0;
     let mut failed = 0;
     let mut statuses = std::collections::BTreeMap::<u16, usize>::new();
     for index in 0..options.count {
@@ -312,7 +384,12 @@ pub(super) async fn stability(
         match client.get(url.clone()).send().await {
             Ok(response) => {
                 let millis = start.elapsed().as_millis();
-                delays.push(millis);
+                received += 1;
+                if index == 0 {
+                    first = Some(millis);
+                } else {
+                    delays.push(millis);
+                }
                 *statuses.entry(response.status().as_u16()).or_default() += 1;
                 report.entries.push(Entry::ok(
                     &format!("请求 {}", index + 1),
@@ -330,14 +407,12 @@ pub(super) async fn stability(
             tokio::time::sleep(Duration::from_millis(options.interval_ms)).await;
         }
     }
-    delays.sort_unstable();
     report.entries.insert(
         0,
         Entry::new(
             "请求结果",
             format!(
-                "收到响应 {} / {} · 传输失败 {failed}；HTTP 业务状态另列",
-                delays.len(),
+                "收到响应 {received} / {} · 传输失败 {failed}；HTTP 业务状态另列",
                 options.count
             ),
             Some(failed == 0),
@@ -357,16 +432,64 @@ pub(super) async fn stability(
         },
         "information",
     ));
-    if let (Some(first), Some(last)) = (delays.first(), delays.last()) {
-        report.entries.push(Entry::ok(
-            "响应头耗时",
-            format!(
-                "最低 {first} · 中位 {} · 最高 {last} ms",
-                delays[delays.len() / 2]
-            ),
-        ));
+    if let Some(first) = first {
+        report.entries.push(
+            Entry::ok("首次请求", format!("{first} ms，含建立连接"))
+                .with_english_detail(format!("{first} ms, including connection setup")),
+        );
+    }
+    if let Some((minimum, average, maximum, jitter)) = distribution(&delays) {
+        report.entries.push(
+            Entry::ok(
+                "后续请求耗时",
+                format!("最低 {minimum} · 平均 {average} · 最高 {maximum} ms · 抖动 {jitter} ms"),
+            )
+            .with_english_detail(format!(
+                "Min {minimum} · Average {average} · Max {maximum} ms · Jitter {jitter} ms"
+            )),
+        );
     }
     Ok(())
+}
+
+/// Jitter is the mean difference between neighbouring samples in request order.
+pub(super) fn distribution(delays: &[u128]) -> Option<(u128, u128, u128, u128)> {
+    let count = delays.len() as u128;
+    let minimum = *delays.iter().min()?;
+    let maximum = *delays.iter().max()?;
+    let average = delays.iter().sum::<u128>() / count;
+    let jitter = delays
+        .windows(2)
+        .map(|pair| pair[0].abs_diff(pair[1]))
+        .sum::<u128>()
+        / (count - 1).max(1);
+    Some((minimum, average, maximum, jitter))
+}
+
+const CLOUDFLARE_REQUEST: u64 = 50 * MEGABYTE;
+
+/// Cloudflare rejects one large request, so a bigger sample is fetched in parts.
+fn next_part(url: &Url, remaining: u64) -> Option<Url> {
+    (url.host_str() == Some("speed.cloudflare.com") && url.path() == "/__down").then(|| {
+        let mut url = url.clone();
+        url.set_query(Some(&format!(
+            "bytes={}",
+            remaining.min(CLOUDFLARE_REQUEST)
+        )));
+        url
+    })
+}
+
+pub(super) fn size(bytes: u64) -> String {
+    let value = bytes as f64;
+    let (value, unit) = match bytes {
+        0..1000 => return format!("{bytes} B"),
+        1000..1_000_000 => (value / 1e3, "KB"),
+        1_000_000..1_000_000_000 => (value / 1e6, "MB"),
+        _ => (value / 1e9, "GB"),
+    };
+    let text = format!("{value:.1}");
+    format!("{} {unit}", text.strip_suffix(".0").unwrap_or(&text))
 }
 
 pub(super) async fn download(
@@ -375,35 +498,59 @@ pub(super) async fn download(
     options: &Options,
     report: &mut Report,
 ) -> Result<()> {
-    let client = client(context, options.seconds)?;
+    let client = client(
+        context,
+        options.seconds * 2,
+        reqwest::redirect::Policy::limited(5),
+    )?;
+    let limit = Duration::from_secs(options.seconds);
     let start = Instant::now();
-    let mut response = client
-        .get(url.clone())
-        .send()
+    let first = next_part(url, options.max_bytes).unwrap_or_else(|| url.clone());
+    let mut response = tokio::time::timeout(limit, client.get(first).send())
         .await
+        .map_err(|_| error::failure("connection_timeout", "下载服务器未在时限内响应"))?
         .map_err(reqwest::Error::without_url)?;
+    let waiting = start.elapsed().as_millis();
+    let source = response.url().origin().ascii_serialization();
     if !response.status().is_success() {
-        report.entries.push(Entry::error(
-            "网站响应",
-            format!(
-                "HTTP {}，未接收正文；重定向不会自动跳转",
-                response.status().as_u16()
-            ),
-            "download_http_status",
-        ));
+        let status = response.status().as_u16();
+        report.entries.push(
+            Entry::error(
+                "网站响应",
+                format!("{source} 返回 HTTP {status}，没有可下载的内容，请换一个地址"),
+                "download_http_status",
+            )
+            .with_english_detail(format!(
+                "{source} returned HTTP {status} with nothing to download; try another address"
+            )),
+        );
         return Ok(());
     }
-    let deadline = tokio::time::Instant::from_std(start) + Duration::from_secs(options.seconds);
+    let mut observer = crate::update::RouteObserver::new(&response, context.api.clone());
+    let transfer = Instant::now();
+    let deadline = tokio::time::Instant::from_std(transfer) + limit;
     let mut bytes = 0u64;
+    let mut part_start = 0;
     let reason = loop {
         if bytes >= options.max_bytes {
             break "byte_limit";
         }
         match tokio::time::timeout_at(deadline, response.chunk()).await {
             Err(_) => break "time_limit",
-            Ok(Ok(None)) => break "completed",
             Ok(Ok(Some(chunk))) => {
                 bytes += (chunk.len() as u64).min(options.max_bytes - bytes);
+            }
+            Ok(Ok(None)) if bytes == part_start => break "completed",
+            Ok(Ok(None)) => {
+                part_start = bytes;
+                let Some(part) = next_part(url, options.max_bytes - bytes) else {
+                    break "completed";
+                };
+                match tokio::time::timeout_at(deadline, client.get(part).send()).await {
+                    Err(_) => break "time_limit",
+                    Ok(Ok(next)) if next.status().is_success() => response = next,
+                    Ok(_) => break "source_limited",
+                }
             }
             Ok(Err(error)) if error.is_timeout() => break "time_limit",
             Ok(Err(error)) => {
@@ -412,38 +559,73 @@ pub(super) async fn download(
             }
         }
     };
-    let elapsed = start.elapsed().as_secs_f64();
-    report.entries.insert(
-        0,
+    let elapsed = transfer.elapsed().as_secs_f64();
+    let speed = bytes as f64 / elapsed.max(0.001);
+    let mut results = Vec::new();
+    if bytes > 0 {
+        results.push(
+            Entry::ok(
+                "下载速度",
+                format!("{}/s（{:.1} Mbps）", size(speed as u64), speed * 8.0 / 1e6),
+            )
+            .with_english_detail(format!(
+                "{}/s ({:.1} Mbps)",
+                size(speed as u64),
+                speed * 8.0 / 1e6
+            )),
+        );
+    }
+    let (received, maximum) = (size(bytes), size(options.max_bytes));
+    results.push(
         Entry::new(
             "已接收",
-            format!("{bytes} B / {} B 上限", options.max_bytes),
+            format!("{received} / 上限 {maximum} · 用时 {elapsed:.1} 秒"),
             Some(bytes > 0 && reason != "interrupted"),
             if bytes == 0 { "empty_response" } else { "ok" },
-        ),
+        )
+        .with_english_detail(format!("{received} / {maximum} limit in {elapsed:.1} s")),
     );
-    report.entries.push(Entry::unknown(
-        "平均速度",
-        format!(
-            "{:.1} KiB/s · {elapsed:.2} 秒",
-            bytes as f64 / elapsed.max(0.001) / 1024.0
+    results.push(
+        Entry::ok("建连与首次响应", format!("{waiting} ms，不计入下载速度"))
+            .with_english_detail(format!("{waiting} ms, not included in the speed")),
+    );
+    results.push(match observer.observation().await {
+        Some(route) => from_check(
+            "实际线路",
+            probe::route_check(&route.chain, &route.rule, &route.rule_payload),
         ),
-        "information",
-    ));
+        None => Entry::unknown("实际线路", "未捕获到此请求的连接记录", "not_observed"),
+    });
+    results.append(&mut report.entries);
+    report.entries = results;
+    report.entries.push(Entry::ok("下载来源", source));
     report.entries.push(Entry::unknown(
         "结束原因",
         match reason {
             "byte_limit" => "达到流量上限",
             "time_limit" => "达到时间上限",
             "completed" => "目标响应结束",
+            "source_limited" => "下载服务器停止提供数据",
             _ => "连接中断",
         },
         reason,
     ));
-    report.entries.push(Entry::unknown(
-        "接收内容",
-        "即时丢弃，不写文件或保留正文；平均吞吐包含建连等待，仅代表本次限量样本",
-        "information",
-    ));
+    report.entries.push(if bytes < MEGABYTE {
+        Entry::unknown(
+            "说明",
+            "接收的数据不足 1 MB，速度没有参考价值，请换用更大的文件",
+            "information",
+        )
+        .with_english_detail("Less than 1 MB received; use a larger file for a meaningful speed")
+    } else {
+        Entry::unknown(
+            "说明",
+            "单连接测速，内容即时丢弃，结果也受下载服务器影响",
+            "information",
+        )
+        .with_english_detail(
+            "Single connection; content is discarded, and the server also affects the result",
+        )
+    });
     Ok(())
 }

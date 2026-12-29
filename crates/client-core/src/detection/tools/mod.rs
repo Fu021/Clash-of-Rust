@@ -4,15 +4,28 @@ mod http;
 #[cfg(test)]
 mod inspection_tests;
 mod process;
+mod targets;
 #[cfg(test)]
 mod tests;
 mod text;
 mod transport;
 
+pub use targets::{DOWNLOAD_SOURCES, Targets, UDP_SERVERS};
+
 use crate::{api::Api, config::Language, messages, probe};
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
-use std::time::{Duration, Instant};
+use std::{
+    ops::RangeInclusive,
+    time::{Duration, Instant},
+};
+
+pub const MEGABYTE: u64 = 1_000_000;
+const COUNT: RangeInclusive<u16> = 1..=20;
+const INTERVAL_MS: RangeInclusive<u64> = 100..=5000;
+const SECONDS: RangeInclusive<u64> = 1..=60;
+const MAX_BYTES: RangeInclusive<u64> = 1000..=1000 * MEGABYTE;
+const MAX_HOPS: RangeInclusive<u8> = 1..=30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -107,16 +120,16 @@ impl Tool {
         match self {
             Self::Website => "快速定位解析、响应和实际命中规则；详细分析使用专项工具",
             Self::Dns => "查询记录、TTL 和返回码，对照系统与内核解析",
-            Self::Phase => "分段测量代理建连、TLS 与首字节；代理建连含代理侧处理",
+            Self::Phase => "分段测量线路建连、TLS 与首字节；线路建连含解析与规则处理",
             Self::Family => "经当前代理分别访问目标 IPv4 / IPv6，不代表本机地址族能力",
             Self::Tls => "仅检查 TLS 握手和证书，不发送 HTTP 请求",
-            Self::Stability => "分别统计传输失败、HTTP 状态与耗时分布",
+            Self::Stability => "连续请求同一地址，单列首次建连，再统计平均与抖动",
             Self::Udp => "经内核 UDP 中继向目标 DNS 服务器发送探针",
-            Self::Ping => "系统 ICMP 探针，不代表代理节点延迟",
+            Self::Ping => "系统 ICMP 往返与丢包，不代表代理节点延迟",
             Self::Trace => "系统逐跳探针，部分跳不响应属于常见情况",
-            Self::Download => "限时限量测量接收吞吐，样本不代表线路最大带宽",
-            Self::Tcp => "经当前代理连接指定端口，不发送应用数据",
-            Self::Http => "分析方法、状态和安全响应头；Cookie 和认证头不展示",
+            Self::Download => "经当前线路单连接测速，达到流量或时间上限即停止",
+            Self::Tcp => "经当前线路连接指定端口，确认目标是否有回应",
+            Self::Http => "分析状态、耗时、跳转和安全响应头；Cookie 和认证头不展示",
         }
     }
 
@@ -142,8 +155,8 @@ impl Default for Options {
             count: 5,
             interval_ms: 1000,
             seconds: 10,
-            max_bytes: 8 * 1024 * 1024,
-            max_hops: 8,
+            max_bytes: 100 * MEGABYTE,
+            max_hops: 20,
             record_type: "ADDR".into(),
             method: "HEAD".into(),
         }
@@ -151,37 +164,38 @@ impl Default for Options {
 }
 
 impl Options {
+    /// Fields arrive as `count|interval|seconds|megabytes|hops[|type|method]`.
+    /// An unreadable number becomes zero so validation names its own range.
     pub fn from_fields(fields: &str) -> Self {
         if fields.is_empty() {
             return Self::default();
         }
-        let parse = || -> Result<Self> {
-            ensure!(fields.len() <= 128, "检查参数过长");
-            let values: Vec<_> = fields.split('|').collect();
-            ensure!(matches!(values.len(), 5 | 7), "检查参数格式无效");
-            Ok(Self {
-                count: values[0].parse()?,
-                interval_ms: values[1].parse()?,
-                seconds: values[2].parse()?,
-                max_bytes: values[3]
-                    .parse::<u64>()?
-                    .checked_mul(1024 * 1024)
-                    .context("下载上限溢出")?,
-                max_hops: values[4].parse()?,
-                record_type: values.get(5).copied().unwrap_or("ADDR").into(),
-                method: values.get(6).copied().unwrap_or("HEAD").into(),
-            })
-        };
-        parse().unwrap_or(Self {
-            count: 0,
-            ..Self::default()
-        })
+        let values: Vec<_> = fields.split('|').collect();
+        if fields.len() > 128 || !matches!(values.len(), 5 | 7) {
+            return Self {
+                count: 0,
+                ..Self::default()
+            };
+        }
+        let number = |index: usize| values[index].trim();
+        Self {
+            count: number(0).parse().unwrap_or(0),
+            interval_ms: number(1).parse().unwrap_or(0),
+            seconds: number(2).parse().unwrap_or(0),
+            max_bytes: number(3)
+                .parse::<u64>()
+                .unwrap_or(0)
+                .saturating_mul(MEGABYTE),
+            max_hops: number(4).parse().unwrap_or(0),
+            record_type: values.get(5).copied().unwrap_or("ADDR").into(),
+            method: values.get(6).copied().unwrap_or("HEAD").into(),
+        }
     }
 
     fn budget(&self, tool: Tool) -> Duration {
         let seconds = match tool {
             Tool::Stability => 120,
-            Tool::Family => self.seconds * 2 + 10,
+            Tool::Family | Tool::Download => self.seconds * 2 + 10,
             Tool::Trace => u64::from(self.max_hops) * 3 + 10,
             Tool::Ping => u64::from(self.count) * 2 + 10,
             Tool::Website | Tool::Dns => 40,
@@ -196,27 +210,27 @@ impl Options {
 
     pub fn validate_for_language(&self, language: Language) -> Result<()> {
         ensure!(
-            (1..=20).contains(&self.count),
+            COUNT.contains(&self.count),
             "{}",
             messages::network_tool_invalid_count(language)
         );
         ensure!(
-            (100..=5000).contains(&self.interval_ms),
+            INTERVAL_MS.contains(&self.interval_ms),
             "{}",
             messages::network_tool_invalid_interval(language)
         );
         ensure!(
-            (1..=30).contains(&self.seconds),
+            SECONDS.contains(&self.seconds),
             "{}",
             messages::network_tool_invalid_timeout(language)
         );
         ensure!(
-            (1024..=16 * 1024 * 1024).contains(&self.max_bytes),
+            MAX_BYTES.contains(&self.max_bytes),
             "{}",
             messages::network_tool_invalid_size_limit(language)
         );
         ensure!(
-            (1..=16).contains(&self.max_hops),
+            MAX_HOPS.contains(&self.max_hops),
             "{}",
             messages::network_tool_invalid_hop_limit(language)
         );
@@ -423,12 +437,13 @@ pub async fn run(
         status: "unavailable",
         entries: Vec::new(),
     };
-    if options.validate().is_err() {
-        report.entries.push(Entry::error(
-            "检查参数",
-            "参数无效，请检查次数、间隔、时限、流量上限、跳数、DNS 类型或 HTTP 方法",
-            "invalid_options",
-        ));
+    if let Err(error) = options.validate() {
+        let english = options.validate_for_language(Language::English);
+        report.entries.push(
+            Entry::error("检查参数", error.to_string(), "invalid_options").with_english_detail(
+                english.map_or_else(|error| error.to_string(), |()| String::new()),
+            ),
+        );
         report.finish(start);
         return Ok(report);
     }

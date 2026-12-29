@@ -766,7 +766,11 @@ impl App {
         );
         text!(get_profile_name, set_profile_name, &self.profile_name);
         text!(get_profile_source, set_profile_source, &self.profile_source);
-        text!(get_test_url, set_test_url, &self.test_url);
+        text!(
+            get_test_url,
+            set_test_url,
+            self.network_targets.get(self.current_network_tool())
+        );
         set!(get_probing, set_probing, self.probing);
         set!(get_network_tool, set_network_tool, self.network_tool);
         text!(get_mixed_port, set_mixed_port, &self.mixed_port);

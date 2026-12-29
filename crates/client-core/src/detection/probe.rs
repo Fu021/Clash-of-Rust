@@ -194,7 +194,7 @@ async fn protocol_check(
     }
 }
 
-fn route_check(chain: &str, rule: &str, rule_payload: &str) -> DiagnosticCheck {
+pub(crate) fn route_check(chain: &str, rule: &str, rule_payload: &str) -> DiagnosticCheck {
     if rule.is_empty() {
         return DiagnosticCheck::success(chain);
     }

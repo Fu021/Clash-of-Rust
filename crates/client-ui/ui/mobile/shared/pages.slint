@@ -986,7 +986,7 @@ export component MobileNetwork inherits PageSurface {
                 detail-size: MobileTypography.font-size(12);
                 enabled: !MobileView.modal && !MobileView.notice-modal;
                 chosen(index) => {
-                    MobileActions.request(MobileIntent.network-tool, "" + index, "");
+                    MobileActions.request(MobileIntent.network-tool, "" + index, MobileView.test-url);
                     root.opened = true;
                 }
             }
@@ -1028,7 +1028,9 @@ export component MobileNetwork inherits PageSurface {
                     clicked => { MobileActions.request(MobileData.probe-busy ? MobileIntent.probe-cancel : MobileIntent.probe, MobileView.test-url, parameters.encoded); }
                 }
             }
-            parameters := NetworkToolOptions { tool: MobileData.network-tool; touch-input: true; enabled: !MobileData.probe-busy && !MobileView.modal && !MobileView.notice-modal; }
+            parameters := NetworkToolOptions { tool: MobileData.network-tool; touch-input: true; enabled: !MobileData.probe-busy && !MobileView.modal && !MobileView.notice-modal; target: MobileView.test-url;
+                target-chosen(value) => { MobileView.test-url = value; }
+            }
             VerticalLayout {
                 spacing: 0px;
                 for line in MobileData.probe-results: VerticalLayout {
@@ -1056,7 +1058,7 @@ export component MobileNetwork inherits PageSurface {
                 for tool[index] in [1, 2, 4, 11]: MButton {
                     col: mod(index, 2); row: floor(index / 2);
                     text: NetworkTools.titles[tool]; quiet: true;
-                    clicked => { MobileActions.request(MobileIntent.network-tool, "" + tool, ""); }
+                    clicked => { MobileActions.request(MobileIntent.network-tool, "" + tool, MobileView.test-url); }
                 }
             }
         }

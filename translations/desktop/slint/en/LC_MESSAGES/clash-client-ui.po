@@ -1034,14 +1034,14 @@ msgstr "ICMP round-trip time and packet loss"
 msgid "逐跳响应与未响应"
 msgstr "Hop-by-hop responses"
 
-msgid "有上限的下载速度检查"
-msgstr "Download speed with a size limit"
+msgid "经当前线路的下载速度"
+msgstr "Download speed through the current route"
 
-msgid "指定端口的握手"
-msgstr "Handshake on a specified port"
+msgid "目标端口能否连通"
+msgstr "Whether a target port responds"
 
-msgid "方法、状态与安全响应头"
-msgstr "Method, status, and security headers"
+msgid "状态、跳转与安全响应头"
+msgstr "Status, redirects, and security headers"
 
 msgid "网址"
 msgstr "URL"
@@ -1052,8 +1052,8 @@ msgstr "Domain"
 msgid "域名或网址"
 msgstr "Domain or URL"
 
-msgid "DNS 响应目标"
-msgstr "DNS server"
+msgid "DNS 服务器地址"
+msgstr "DNS server address"
 
 msgid "域名或 IP"
 msgstr "Domain or IP"
@@ -1070,8 +1070,8 @@ msgstr "Resolution, response, and matching rules."
 msgid "对照系统与内核的解析结果"
 msgstr "Compare system and core DNS results."
 
-msgid "分段测量代理建连、TLS 与首字节"
-msgstr "Measure proxy connection, TLS, and first-byte timing separately."
+msgid "分段测量线路建连、TLS 与首字节"
+msgstr "Measure the outbound connection, TLS, and first-byte timing separately."
 
 msgid "经代理连接，不代表本机 IPv6 能力"
 msgstr "Connects through the proxy; does not reflect local IPv6 support."
@@ -1079,8 +1079,8 @@ msgstr "Connects through the proxy; does not reflect local IPv6 support."
 msgid "仅验证 TLS 握手和证书"
 msgstr "Checks only the TLS handshake and certificate."
 
-msgid "统计失败、HTTP 状态与耗时分布"
-msgstr "Failures, HTTP status, and response times."
+msgid "单列首次建连，再统计平均与抖动"
+msgstr "Compares the first connection with average and jitter."
 
 msgid "经内核 UDP 中继探测 DNS 服务器"
 msgstr "Probes the DNS server through the core's UDP relay."
@@ -1091,11 +1091,11 @@ msgstr "Does not reflect proxy node latency."
 msgid "部分跳不响应属正常现象"
 msgstr "Some hops not responding is normal."
 
-msgid "限时限量，不代表最大带宽"
-msgstr "Time and size limited; not maximum bandwidth."
+msgid "单连接测速，达到流量或时间上限即停止"
+msgstr "Single connection; stops at the size or time limit."
 
-msgid "经当前代理连接，不发送数据"
-msgstr "Connects through the current proxy without sending data."
+msgid "经当前线路连接，确认目标有回应"
+msgstr "Connects through the current route and checks for a response."
 
 msgid "不展示 Cookie 和认证头"
 msgstr "Cookies and auth headers are hidden."
@@ -1103,17 +1103,26 @@ msgstr "Cookies and auth headers are hidden."
 msgid "次数 · 1～20"
 msgstr "Count · 1–20"
 
-msgid "间隔 · 毫秒"
-msgstr "Interval · ms"
+msgid "间隔 · 100～5000 毫秒"
+msgstr "Interval · 100–5000 ms"
 
-msgid "时限 · 秒"
-msgstr "Timeout · seconds"
+msgid "时限 · 1～60 秒"
+msgstr "Timeout · 1–60 s"
 
-msgid "流量上限 · MiB"
-msgstr "Size limit · MiB"
+msgid "流量上限 · 1～1000 MB"
+msgstr "Size limit · 1–1000 MB"
 
-msgid "最大跳数 · 1～16"
-msgstr "Maximum hops · 1–16"
+msgid "最大跳数 · 1～30"
+msgstr "Maximum hops · 1–30"
+
+msgid "阿里云 · 223.5.5.5"
+msgstr "Alibaba Cloud · 223.5.5.5"
+
+msgid "常用服务器"
+msgstr "Common servers"
+
+msgid "测速服务器"
+msgstr "Speed test server"
 
 msgid "记录类型"
 msgstr "Record type"

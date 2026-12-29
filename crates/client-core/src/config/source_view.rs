@@ -577,7 +577,7 @@ flow: [one, two]";
 
     #[test]
     fn runtime_view_redacts_global_override_proxy_and_provider_credentials() {
-        let source = "proxies: [{name: Origin, type: socks5, server: 192.0.2.1, port: 1080}]\nrules: ['MATCH,Origin']\n";
+        let source = "proxies: [{name: Origin, type: socks5, server: 192.0.2.1, port: 1080}, {name: Tailnet, type: tailscale, auth-key: tailnet-key-value}]\nrules: ['MATCH,Origin']\n";
         let overlay = crate::config::overrides::GlobalOverride::parse(
             "\
 proxy-providers:
@@ -629,6 +629,7 @@ prepend-proxies:
             "provider-secret-token",
             "provider-header-secret",
             "node-auth-str-secret",
+            "tailnet-key-value",
             "node-password-secret",
             "wg-private-key-secret",
             "wg-preshared-secret",

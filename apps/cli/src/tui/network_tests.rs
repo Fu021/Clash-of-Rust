@@ -57,7 +57,7 @@ fn english_network_controls_keep_stable_options_and_validate_the_draft() {
     state.form.as_mut().unwrap().fields[2].value = "0".into();
     assert_eq!(
         network::apply(&mut state).unwrap_err().to_string(),
-        "Timeout must be between 1 and 30 seconds"
+        "Timeout must be between 1 and 60 seconds"
     );
     assert_eq!(state.network_options.seconds, Options::default().seconds);
     assert_eq!(state.form.as_ref().unwrap().fields[2].value, "0");
@@ -149,7 +149,7 @@ fn confirming_a_tool_choice_keeps_the_value_without_starting_a_probe() {
 
 #[test]
 fn invalid_parameters_preserve_both_applied_values_and_the_current_draft() {
-    for invalid in ["", "not-a-number", "0", "31", "-1", "18446744073709551616"] {
+    for invalid in ["", "not-a-number", "0", "61", "-1", "18446744073709551616"] {
         let mut state = state(Tool::Http);
         state.network_options.seconds = 4;
         state.network_results.push("保留结果".into());
@@ -186,7 +186,10 @@ fn download_limits_reject_overflow_and_keep_the_smallest_supported_size() {
     assert!(network::apply(&mut state).is_err());
     state.form.as_mut().unwrap().fields[1].value = "1".into();
     network::apply(&mut state).unwrap();
-    assert_eq!(state.network_options.max_bytes, 1024);
+    assert_eq!(
+        state.network_options.max_bytes,
+        clash_client_core::network_tools::MEGABYTE
+    );
     assert_eq!(state.network_options.seconds, Options::default().seconds);
 }
 
@@ -577,4 +580,20 @@ fn long_generic_form_edits_show_the_tail_without_revealing_secret_fields() {
     let frame = render::frame(&state, 40, 10);
     assert!(!frame.iter().any(|line| line.text.contains("INPUT_END")));
     assert!(frame.iter().any(|line| line.text.contains("••••••")));
+}
+
+#[test]
+fn each_tool_opens_its_own_target_and_reuses_an_entered_website() {
+    let mut state = State::new(false);
+    state.key(Key::Char('6'));
+    state.release_page();
+    state.query = "https://example.test/path".into();
+    state.key(Key::Right);
+    assert_eq!(state.query, "example.test");
+    state.key(Key::Left);
+    assert_eq!(state.query, "https://example.test/path");
+    for _ in 0..Tool::Download.index() {
+        state.key(Key::Right);
+    }
+    assert_eq!(state.query, Tool::Download.default_target());
 }

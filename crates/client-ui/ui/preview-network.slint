@@ -1,8 +1,8 @@
 export global PreviewNetwork {
     pure public function target(tool: int) -> string {
-        return tool == 6 ? "203.0.113.53:53"
+        return tool == 6 ? "1.1.1.1"
             : tool == 7 || tool == 8 ? "203.0.113.42"
-            : tool == 9 ? "https://example.com/test.bin"
+            : tool == 9 ? "https://speed.cloudflare.com/__down?bytes=50000000"
             : tool == 10 ? "example.com:22" : "example.com";
     }
     pure public function results(tool: int) -> [string] {
@@ -13,35 +13,36 @@ export global PreviewNetwork {
         }
         if tool == 2 {
             return ["预览 · 固定演示结果，未发送请求", "目标 · https://example.com",
-                "本机代理 TCP · 1 ms", "代理建立目标连接 · 23 ms（含代理侧 DNS、规则及出站处理）",
+                "本机代理 TCP · 1 ms", "实际线路 · PROXY → AUTO → 🇩🇪 德国 01 · 命中 DomainSuffix (example.com)",
+                "线路建连 · 节点已接受请求 · 23 ms；目标是否连通看后续结果",
                 "TLS 握手 · 46 ms", "等待首字节 · 128 ms",
                 "路径 · 经本机 SOCKS5 代理，沿用当前线路"];
         }
         if tool == 3 {
             return ["预览 · 固定演示结果，未发送请求", "目标 · https://example.com",
-                "IPv4 · 203.0.113.42 · 连接与 TLS 通过 · 128 ms",
-                "IPv6 · 2001:db8::42 · 连接与 TLS 通过 · 143 ms",
+                "IPv4 · 203.0.113.42 · 128 ms · PROXY → 🇩🇪 德国 01",
+                "IPv6 · 2001:db8::42 · 143 ms · PROXY → 🇩🇪 德国 01",
                 "检查范围 · 代理访问目标地址族，不代表本机 IPv6 能力"];
         }
         if tool == 4 {
             return ["预览 · 固定演示结果，未发送请求", "目标 · https://example.com",
-                "TLS 握手 · 46 ms", "证书信任 · 域名与信任链验证通过",
-                "协议 · TLS 1.3", "检查范围 · 未发送 HTTP 请求"];
+                "TLS 握手 · 46 ms", "证书验证 · 域名、有效期和信任链验证通过 · 服务端提供 2 张证书",
+                "适用域名 · example.com、*.example.com", "有效期（UTC） · 2026-11-01 ～ 2027-01-30 · 剩余 32 天"];
         }
         if tool == 5 {
             return ["预览 · 固定演示结果，未发送请求", "目标 · https://example.com",
                 "请求结果 · 收到响应 5 / 5 · 传输失败 0",
                 "HTTP 状态分布 · 200 × 4 · 403 × 1",
-                "响应头耗时 · 最低 112 · 中位 128 · 最高 169 ms"];
+                "首次请求 · 169 ms，含建立连接",
+                "后续请求耗时 · 最低 112 · 平均 121 · 最高 134 ms · 抖动 9 ms"];
         }
         if tool == 6 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · 203.0.113.53:53",
+            return ["预览 · 固定演示结果，未发送请求", "目标 · 1.1.1.1",
                 "SOCKS5 UDP · 中继已建立", "DNS 探针 · 收到匹配响应 · 24 ms"];
         }
         if tool == 7 {
             return ["预览 · 固定演示结果，未发送请求", "目标 · 203.0.113.42",
-                "系统 ICMP · 5 次发送 / 5 次响应", "丢包 · 0%",
-                "说明 · 不代表代理节点延迟"];
+                "丢包 · 发送 5 · 收到 5 · 丢包 0%", "往返延迟 · 最低 21.3 · 平均 23.8 · 最高 28.1 ms"];
         }
         if tool == 8 {
             return ["预览 · 固定演示结果，未发送请求", "目标 · 203.0.113.42",
@@ -49,18 +50,19 @@ export global PreviewNetwork {
                 "第 3 跳 · 203.0.113.42 · 23 ms"];
         }
         if tool == 9 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · https://example.com",
-                "已接收 · 8 MiB", "平均速度 · 4.2 MiB/s",
-                "实际耗时 · 1.90 秒", "结束原因 · 已达到流量上限",
-                "检查范围 · 仅代表本次限量样本"];
+            return ["预览 · 固定演示结果，未发送请求", "目标 · https://speed.cloudflare.com",
+                "下载速度 · 12.4 MB/s（99.2 Mbps）", "已接收 · 100 MB / 上限 100 MB · 用时 8.1 秒",
+                "建连与首次响应 · 312 ms，不计入下载速度",
+                "实际线路 · PROXY → AUTO → 🇩🇪 德国 01 · 命中 Match",
+                "结束原因 · 达到流量上限"];
         }
         if tool == 10 {
             return ["预览 · 固定演示结果，未发送请求", "目标 · example.com:22",
-                "本机代理 TCP · 1 ms", "代理建立目标连接 · 端口 22 · 128 ms",
-                "检查范围 · 不发送应用数据，不代表服务可用"];
+                "本机代理 TCP · 1 ms", "实际线路 · PROXY → 🇩🇪 德国 01 · 命中 Match",
+                "目标端口 · 端口 22 已连通，收到目标回应"];
         }
         if tool == 11 {
-            return ["预览 · 固定演示结果，未发送请求", "网站响应 · HEAD · HTTP 200",
+            return ["预览 · 固定演示结果，未发送请求", "网站响应 · HEAD · HTTP 200 · HTTP/2.0 · 128 ms",
                 "content-type · text/html", "cache-control · max-age=300",
                 "业务状态 · 已收到响应，业务是否可用还取决于目标服务"];
         }

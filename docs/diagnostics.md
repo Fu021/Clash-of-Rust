@@ -192,15 +192,18 @@ Android 文档选择、导出和导入失败另外在应用日志中记录 `DOCU
 | `dns_response_invalid` / `dns_no_record` | 记录响应缺少状态，或查询成功但没有指定类型的回答 |
 | `controller_query_failed` / `controller_response_limit` / `controller_response_invalid` | 控制查询被拒、响应超过上限或格式/完整性异常 |
 | `family_no_address` / `family_timeout` | 此地址族无记录或实际连接超时；无 IPv6 不等于绕行 |
+| `ping_no_response` | 全部 ICMP 探测均未收到响应；可能被过滤，不等于断网 |
+| `trace_unavailable` | 系统没有可用的路由追踪命令 |
+| `target_unconfirmed` | 节点已接受连接，但目标端口没有主动回应，无法确认是否开放 |
 | `trace_destination_unconfirmed` | 未观察到目标逐跳响应；可能达到跳数上限、设备不回包或输出无法识别，不等于网站不可用 |
 | `proxy_authentication` / `proxy_response_invalid` | 本机 SOCKS5 认证拒绝或响应不合规 |
 | `proxy_rule_denied` / `proxy_target_unreachable` / `proxy_target_refused` | 规则拒绝、目标不可达或连接拒绝 |
 | `proxy_command_unsupported` / `proxy_family_unsupported` / `proxy_target_failed` | 代理不支持命令、地址族或其他连接失败 |
-| `http_timeout` / `http_connect_failed` / `http_body_failed` / `http_failed` | HTTP 超时、连接、正文或其他请求失败 |
+| `http_timeout` / `http_connect_failed` / `http_body_failed` / `http_redirect_failed` / `http_failed` | HTTP 超时、连接、正文、跳转过多或其他请求失败 |
 | `tls_failed` / `certificate_display_invalid` | TLS/证书验证失败，或握手成功后证书字段无法展示 |
 | `tls_certificate_expired` / `tls_certificate_not_yet_valid` | 证书过期或尚未生效 |
 | `tls_certificate_name` / `tls_certificate_issuer` / `tls_certificate_invalid` | 域名不匹配、未知颁发机构/链不完整或其他证书验证失败 |
-| `download_http_status` / `empty_response` | 下载收到非成功状态或无正文 |
+| `download_http_status` / `empty_response` / `source_limited` | 下载收到非成功状态、无正文，或服务器中途停止提供数据 |
 | `udp_invalid_response` / `udp_no_response` / `udp_io_failed` | DNS 响应不匹配、无响应或 UDP 通信失败 |
 | `component_unavailable` / `permission_denied` / `process_failed` | 系统组件缺失、拒绝权限或探针非零退出 |
 | `connection_refused` / `connection_timeout` / `connection_closed` / `connection_interrupted` | 拨号拒绝、超时、提前关闭或断连 |

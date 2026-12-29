@@ -473,7 +473,7 @@ export component Select inherits Rectangle {
     min-width: 100px;
     ActionButton {
         geometry-key: root.geometry-key;
-        width: parent.width;
+        width: parent.width; height: parent.height;
         text: root.display-value(root.value);
         dropdown: true;
         modal-control: root.modal-control;

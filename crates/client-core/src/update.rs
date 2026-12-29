@@ -14,6 +14,7 @@ pub mod schedule;
 pub use error::{CheckErrorText, localize_check_error, localize_check_error_with};
 pub use retry::check as retry_check;
 pub use route::Observer as RouteObserver;
+pub(crate) use route::{ObservedRoute, find as find_route};
 
 use metadata::{API, CHECKSUM_LIMIT, Endpoints, PACKAGE_LIMIT, Release};
 

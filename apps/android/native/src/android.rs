@@ -401,6 +401,7 @@ struct State {
     probe: NetworkProbe,
     probe_busy: bool,
     network_tool: i32,
+    network_targets: core::network_tools::Targets,
     geo: Option<String>,
     geo_updating: bool,
     node_pages: BTreeMap<String, usize>,
@@ -1210,6 +1211,7 @@ async fn run_loop(
         probe: Default::default(),
         probe_busy: false,
         network_tool: 0,
+        network_targets: Default::default(),
         geo: None,
         geo_updating: false,
         node_pages: BTreeMap::new(),
@@ -1446,6 +1448,9 @@ async fn run_loop(
                     state.probe_busy = false;
                     if intent == MobileIntent::NetworkTool {
                         if let Some(tool) = request.a.parse::<i32>().ok().and_then(|index| core::network_tools::Tool::at(index).ok()) {
+                            let previous = current_network_tool(&state);
+                            state.network_targets.set(previous, request.b.as_str());
+                            state.network_targets.open(previous, tool);
                             state.network_tool = tool.index();
                         }
                     } else {
@@ -1461,7 +1466,8 @@ async fn run_loop(
                         let port = state.session.running.then_some(state.session.settings.mixed_port);
                         let api = port.map(|_| state.session.api.clone());
                         let protected = state.session.settings.claude_protection.is_some();
-                        let tool = core::network_tools::Tool::at(state.network_tool).unwrap_or(core::network_tools::Tool::Website);
+                        let tool = current_network_tool(&state);
+                        state.network_targets.set(tool, target.as_str());
                         let environment = core::network_tools::Environment {
                             port, api, protected, udp_enabled: state.session.settings.udp,
                         };
@@ -4581,6 +4587,7 @@ struct Projection {
     probe: Vec<String>,
     probe_busy: bool,
     network_tool: i32,
+    network_target: String,
     geo: String,
     group_page: (usize, usize),
     profile_page: (usize, usize),
@@ -4624,6 +4631,10 @@ struct ReportRow {
     block_tone: i32,
     block_items: i32,
 }
+fn current_network_tool(state: &State) -> core::network_tools::Tool {
+    core::network_tools::Tool::at(state.network_tool).unwrap_or(core::network_tools::Tool::Website)
+}
+
 fn project(state: &mut State, appearance: config::appearance::Appearance) -> Projection {
     let s = &state.session;
     let language = state.presentation_language;
@@ -5177,6 +5188,10 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
         probe: state.probe.lines(language),
         probe_busy: state.probe_busy,
         network_tool: state.network_tool,
+        network_target: state
+            .network_targets
+            .get(current_network_tool(state))
+            .into(),
         geo: state
             .geo
             .as_deref()
@@ -5372,7 +5387,10 @@ fn apply(ui: &AndroidWindow, p: Projection) {
         rows(p.probe.into_iter().map(Into::into).collect()),
     ));
     data.set_probe_busy(p.probe_busy);
-    data.set_network_tool(p.network_tool);
+    if data.get_network_tool() != p.network_tool {
+        data.set_network_tool(p.network_tool);
+        view.set_test_url(p.network_target.into());
+    }
     data.set_geo_status(p.geo.into());
     data.set_site_counts(stable(
         data.get_site_counts(),

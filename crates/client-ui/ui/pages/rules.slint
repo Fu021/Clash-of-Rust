@@ -73,7 +73,7 @@ component RulesRow inherits Rectangle {
                     if !root.wide: Label { text: root.item.value == "" ? root.item.kind : root.item.value; font-size: Theme.detail-size; opacity: root.item.enabled ? 1 : 0.5; }
                     if !root.wide: Caption { text: (root.item.value == "" ? "" : root.item.kind + " · ") + root.source-label; font-size: 12px * Theme.text-scale; }
                 }
-                if root.wide: Caption { text: root.source-label; width: 80px * Theme.text-scale; horizontal-stretch: 0; }
+                if root.wide: Caption { text: root.source-label; width: 96px * Theme.text-scale; horizontal-stretch: 0; }
                 HorizontalLayout { alignment: end; horizontal-stretch: 0; width: root.policy-width-limit;
                     Badge { text: root.item.policy; width-limit: parent.width;
                         border-width: Theme.seasonal ? 1px : 0px; border-color: Theme.accent;

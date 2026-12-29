@@ -32,7 +32,7 @@ fn tool_identifiers_and_parameter_bounds_reject_invalid_requests() {
             ..Options::default()
         },
         Options {
-            seconds: 31,
+            seconds: 61,
             ..Options::default()
         },
         Options {
@@ -40,7 +40,7 @@ fn tool_identifiers_and_parameter_bounds_reject_invalid_requests() {
             ..Options::default()
         },
         Options {
-            max_bytes: 17 * 1024 * 1024,
+            max_bytes: 1000 * MEGABYTE + 1,
             ..Options::default()
         },
         Options {
@@ -56,7 +56,7 @@ fn tool_identifiers_and_parameter_bounds_reject_invalid_requests() {
             ..Options::default()
         },
         Options {
-            max_hops: 17,
+            max_hops: 31,
             ..Options::default()
         },
     ] {
@@ -67,9 +67,9 @@ fn tool_identifiers_and_parameter_bounds_reject_invalid_requests() {
 #[test]
 fn form_parameters_preserve_defaults_and_reject_overflow_or_malformed_values() {
     assert_eq!(Options::from_fields("").count, 5);
-    let values = Options::from_fields("20|5000|30|16|16");
+    let values = Options::from_fields("20|5000|60|1000|30");
     values.validate().unwrap();
-    assert_eq!(values.max_bytes, 16 * 1024 * 1024);
+    assert_eq!(values.max_bytes, 1000 * MEGABYTE);
     for fields in [
         "1|100|1|1|1|extra",
         "1|100",
@@ -81,6 +81,33 @@ fn form_parameters_preserve_defaults_and_reject_overflow_or_malformed_values() {
         "a|100|1|1|1",
     ] {
         assert!(Options::from_fields(fields).validate().is_err(), "{fields}");
+    }
+}
+
+#[tokio::test]
+async fn rejected_parameters_name_the_field_and_its_allowed_range() {
+    for (fields, chinese, english) in [
+        ("5|1000|10|1001|20", "1～1000 MB", "1 and 1000 MB"),
+        ("5|1000|10||20", "1～1000 MB", "1 and 1000 MB"),
+        ("5|1000|61|100|20", "1～60 秒", "1 and 60 seconds"),
+        ("5|1000|10|100|31", "1～30", "1 and 30"),
+        ("5|50|10|100|20", "100～5000 毫秒", "100 and 5000 ms"),
+        ("21|1000|10|100|20", "1～20", "1 and 20"),
+    ] {
+        let report = run(
+            Tool::Download,
+            "https://example.test",
+            environment(),
+            Options::from_fields(fields),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.entries[0].code, "invalid_options");
+        assert!(report.lines()[2].contains(chinese), "{fields}");
+        assert!(
+            report.lines_in(Language::English)[2].contains(english),
+            "{fields}"
+        );
     }
 }
 
@@ -221,8 +248,8 @@ fn english_dns_report_translates_generated_fields_without_changing_evidence() {
         lines[2],
         "DNS response · A · 2 answers · AA=yes · RA=unavailable"
     );
-    assert_eq!(lines[3], "Record · Type 1 · TTL 60 s · 保留原文");
-    assert_eq!(lines[4], "Record · Type 16 · TTL 0 s · Content hidden");
+    assert_eq!(lines[3], "Record · Type A · TTL 60 s · 保留原文");
+    assert_eq!(lines[4], "Record · Type TXT · TTL 0 s · hidden");
     assert_eq!(serde_json::to_value(&report).unwrap(), original);
     assert!(report.lines()[2].contains("2 条回答"));
 }
@@ -252,7 +279,7 @@ fn dns_record_placeholders_follow_language_without_translating_record_data() {
         http::dns_entries(
             &serde_json::json!({
                 "Status": 0,
-                "Answer": [{"data": "private text"}]
+                "Answer": [{"data": "public text"}]
             }),
             "TXT",
         )
@@ -260,21 +287,23 @@ fn dns_record_placeholders_follow_language_without_translating_record_data() {
     );
     let original = serde_json::to_value(&report).unwrap();
     let chinese = report.lines_in(Language::SimplifiedChinese);
-    assert_eq!(chinese[3], "记录 · 类型 5 · TTL 60 s · 未提供");
+    assert_eq!(chinese[3], "记录 · 类型 CNAME · TTL 60 s · 未提供");
     assert_eq!(chinese[3], chinese[4]);
-    assert_eq!(chinese[7], "记录 · 类型 未提供 · TTL 未提供 s · 正文已隐藏");
+    assert_eq!(
+        chinese[7],
+        "记录 · 类型 未提供 · TTL 未提供 s · public text"
+    );
 
     let english = report.lines_in(Language::English);
-    assert_eq!(english[3], "Record · Type 5 · TTL 60 s · unavailable");
-    assert_eq!(english[4], "Record · Type 5 · TTL 60 s · 未提供");
-    assert_eq!(english[5], "Record · Type 5 · TTL 60 s · 正文已隐藏");
+    assert_eq!(english[3], "Record · Type CNAME · TTL 60 s · unavailable");
+    assert_eq!(english[4], "Record · Type CNAME · TTL 60 s · 未提供");
+    assert_eq!(english[5], "Record · Type CNAME · TTL 60 s · 正文已隐藏");
     assert_eq!(
         english[7],
-        "Record · Type unavailable · TTL unavailable s · Content hidden"
+        "Record · Type unavailable · TTL unavailable s · public text"
     );
     assert_eq!(report.lines_in(Language::SimplifiedChinese), chinese);
     assert_eq!(serde_json::to_value(&report).unwrap(), original);
-    assert!(!original.to_string().contains("private text"));
     assert_eq!(original["entries"][1], original["entries"][2]);
 }
 
@@ -754,23 +783,22 @@ async fn http_fixture(response: Vec<u8>) -> (Environment, tokio::task::JoinHandl
 }
 
 #[tokio::test]
-async fn download_rejects_redirect_empty_and_truncated_bodies_and_honors_byte_limit() {
+async fn download_rejects_error_empty_and_truncated_bodies_and_honors_byte_limit() {
     for (response, code, expected) in [
         (
-            b"HTTP/1.1 302 Found\r\nLocation: http://private.invalid/\r\nContent-Length: 0\r\n\r\n"
-                .to_vec(),
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".to_vec(),
             "download_http_status",
             "failed",
         ),
         (
             b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_vec(),
             "empty_response",
-            "failed",
+            "partial",
         ),
         (
             b"HTTP/1.1 200 OK\r\nContent-Length: 9999\r\n\r\nx".to_vec(),
             "http_body_failed",
-            "failed",
+            "partial",
         ),
     ] {
         let (context, task) = http_fixture(response).await;
@@ -788,9 +816,7 @@ async fn download_rejects_redirect_empty_and_truncated_bodies_and_honors_byte_li
             report.entries.iter().any(|entry| entry.code == code),
             "{report:?}"
         );
-        let json = serde_json::to_string(&report).unwrap();
-        assert!(!json.contains("hidden"));
-        assert!(!json.contains("private.invalid"));
+        assert!(!serde_json::to_string(&report).unwrap().contains("hidden"));
     }
     let mut response = b"HTTP/1.1 200 OK\r\nContent-Length: 8192\r\n\r\n".to_vec();
     response.extend(vec![b'x'; 8192]);
@@ -807,13 +833,222 @@ async fn download_rejects_redirect_empty_and_truncated_bodies_and_honors_byte_li
     .await
     .unwrap();
     task.await.unwrap();
-    assert_eq!(report.entries[0].detail, "1024 B / 1024 B 上限");
+    assert!(
+        report.entries[1].detail.starts_with("1 KB / 上限 1 KB"),
+        "{report:?}"
+    );
     assert!(
         report
             .entries
             .iter()
             .any(|entry| entry.code == "byte_limit")
     );
+}
+
+#[tokio::test]
+async fn download_follows_a_redirect_without_saving_its_path() {
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move {
+        for response in [
+            "HTTP/1.1 302 Found\r\nLocation: http://mirror.invalid/file?secret=hidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nbody",
+        ] {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                request.push(socket.read_u8().await.unwrap());
+                assert!(request.len() < 4096);
+            }
+            socket.write_all(response.as_bytes()).await.unwrap();
+        }
+    });
+    let report = run(
+        Tool::Download,
+        "http://example.invalid/latest",
+        Environment {
+            port: Some(port),
+            ..environment()
+        },
+        Options::default(),
+    )
+    .await
+    .unwrap();
+    server.await.unwrap();
+    let encoded = serde_json::to_string(&report).unwrap();
+    assert!(encoded.contains("http://mirror.invalid"), "{encoded}");
+    assert!(encoded.contains("4 B / 上限 100 MB"), "{encoded}");
+    assert!(!encoded.contains("hidden"));
+}
+
+/// Answers `/connections` for the socket that a fake SOCKS5 proxy accepted.
+async fn controlled_proxy(
+    chain: Option<&'static str>,
+    reply: &'static [u8],
+    speaks_first: bool,
+) -> (Environment, tokio::task::JoinHandle<()>) {
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+    let controller = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let settings = crate::config::Settings {
+        controller_port: controller.local_addr().unwrap().port(),
+        ..Default::default()
+    };
+    let context = Environment {
+        port: Some(proxy.local_addr().unwrap().port()),
+        api: Some(Api::new(&settings).unwrap()),
+        ..environment()
+    };
+    let task = tokio::spawn(async move {
+        let (mut socket, peer) = proxy.accept().await.unwrap();
+        let mut greeting = [0; 3];
+        socket.read_exact(&mut greeting).await.unwrap();
+        socket.write_all(&[5, 0]).await.unwrap();
+        let mut request = [0; 10];
+        socket.read_exact(&mut request).await.unwrap();
+        socket
+            .write_all(&[5, 0, 0, 1, 127, 0, 0, 1, 0, 0])
+            .await
+            .unwrap();
+        if speaks_first {
+            // The core dials a bare IP only after seeing the first client bytes.
+            tokio::time::timeout(Duration::from_secs(1), socket.peek(&mut [0]))
+                .await
+                .expect("the client must send data before waiting for the route")
+                .unwrap();
+        }
+        for ready in [false, true] {
+            let (mut query, _) = controller.accept().await.unwrap();
+            let mut bytes = Vec::new();
+            while !bytes.ends_with(b"\r\n\r\n") {
+                bytes.push(query.read_u8().await.unwrap());
+            }
+            let rows = match chain.filter(|_| ready) {
+                Some(chain) => serde_json::json!([{
+                    "metadata": {
+                        "sourceIP": "127.0.0.1", "sourcePort": peer.port().to_string(),
+                        "network": "tcp", "host": ""
+                    },
+                    "chains": [chain, "PROXY"], "rule": "Match", "rulePayload": ""
+                }]),
+                None => serde_json::json!([]),
+            };
+            let body = serde_json::json!({"connections": rows}).to_string();
+            query
+                .write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+            if chain.is_none() {
+                return;
+            }
+        }
+        if !reply.is_empty() {
+            socket.write_all(reply).await.unwrap();
+        }
+        let _ = socket.read(&mut [0]).await;
+    });
+    (context, task)
+}
+
+#[tokio::test]
+async fn tcp_ports_need_a_real_connection_after_the_early_socks_reply() {
+    for (chain, reply, status, code) in [
+        (None, b"".as_slice(), "partial", "proxy_target_failed"),
+        (Some("DIRECT"), b"".as_slice(), "complete", "ok"),
+        (
+            Some("REJECT"),
+            b"".as_slice(),
+            "partial",
+            "proxy_rule_denied",
+        ),
+        (
+            Some("node"),
+            b"".as_slice(),
+            "partial",
+            "target_unconfirmed",
+        ),
+        (Some("node"), b"SSH-2.0".as_slice(), "complete", "ok"),
+    ] {
+        let (context, task) = controlled_proxy(chain, reply, false).await;
+        let report = run(Tool::Tcp, "192.0.2.1:22", context, Options::default())
+            .await
+            .unwrap();
+        task.await.unwrap();
+        assert_eq!(report.status, status, "{chain:?}: {report:?}");
+        assert!(
+            report.entries.iter().any(|entry| entry.code == code),
+            "{chain:?}: {report:?}"
+        );
+        assert_eq!(
+            report
+                .entries
+                .iter()
+                .any(|entry| entry.label == "目标端口" && entry.success == Some(true)),
+            status == "complete"
+        );
+    }
+}
+
+#[tokio::test]
+async fn inspected_ports_send_data_before_waiting_for_the_connection() {
+    for target in ["192.0.2.1:443", "192.0.2.1:80", "192.0.2.1:8080"] {
+        let (context, task) = controlled_proxy(Some("DIRECT"), b"", true).await;
+        let report = run(Tool::Tcp, target, context, Options::default())
+            .await
+            .unwrap();
+        task.await.unwrap();
+        assert_eq!(report.status, "complete", "{target}: {report:?}");
+    }
+    for target in ["https://192.0.2.1/", "http://192.0.2.1/"] {
+        let (context, task) = controlled_proxy(Some("DIRECT"), b"", true).await;
+        let report = run(Tool::Phase, target, context, Options::default())
+            .await
+            .unwrap();
+        task.await.unwrap();
+        assert!(
+            report.entries.iter().any(|entry| entry.label == "线路建连"),
+            "{target}: {report:?}"
+        );
+    }
+}
+
+#[test]
+fn stability_statistics_use_request_order_for_jitter() {
+    assert_eq!(http::distribution(&[]), None);
+    assert_eq!(http::distribution(&[7]), Some((7, 7, 7, 0)));
+    assert_eq!(http::distribution(&[10, 20, 12]), Some((10, 14, 20, 9)));
+}
+
+#[test]
+fn sizes_and_reverse_names_use_familiar_forms() {
+    for (bytes, text) in [
+        (999, "999 B"),
+        (1500, "1.5 KB"),
+        (100 * MEGABYTE, "100 MB"),
+        (1000 * MEGABYTE, "1 GB"),
+    ] {
+        assert_eq!(http::size(bytes), text);
+    }
+    assert_eq!(
+        http::reverse_name("192.0.2.1".parse().unwrap()),
+        "1.2.0.192.in-addr.arpa"
+    );
+    let name = http::reverse_name("2001:db8::1".parse().unwrap());
+    assert!(name.starts_with("1.0.0.0."));
+    assert!(name.ends_with("8.b.d.0.1.0.0.2.ip6.arpa"));
 }
 
 #[tokio::test]

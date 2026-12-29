@@ -1200,11 +1200,11 @@ mod tests {
         for (tool, option, value) in [
             ("stability", "--count", "0"),
             ("stability", "--count", "999999999999999999999999"),
-            ("stability", "--seconds", "31"),
+            ("stability", "--seconds", "61"),
             ("stability", "--seconds", "not-a-number"),
             ("stability", "--interval-ms", "99"),
             ("download", "--max-bytes", "0"),
-            ("trace", "--max-hops", "17"),
+            ("trace", "--max-hops", "31"),
         ] {
             let args = crate::args::parse(
                 ["network", tool, "example.test", option, value]

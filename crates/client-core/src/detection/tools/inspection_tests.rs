@@ -39,24 +39,18 @@ fn tls_certificate_failures_keep_specific_causes_without_bypassing_verification(
 
 #[test]
 fn dns_details_keep_empty_answers_and_limits_explicit() {
-    for kind in ["TXT", "A"] {
-        let records = http::dns_entries(
-            &json!({"Status":0, "Answer":[{"type":16,"TTL":30,"data":"private-token"},{"type":6,"TTL":30,"data":"private-contact"}]}),
-            kind,
-        )
-        .unwrap();
-        assert!(
-            !serde_json::to_string(&records)
-                .unwrap()
-                .contains("private-")
-        );
-    }
+    let records = http::dns_entries(
+        &json!({"Status":0, "Answer":[{"type":16,"TTL":30,"data":"v=spf1 -all"},{"type":99,"TTL":30,"data":"x"}]}),
+        "TXT",
+    )
+    .unwrap();
+    assert_eq!(records[1].detail, "类型 TXT · TTL 30 s · v=spf1 -all");
+    assert_eq!(records[2].detail, "类型 99 · TTL 30 s · x");
     let empty = http::dns_entries(&json!({"Status":0, "Answer":[]}), "MX").unwrap();
     assert_eq!(empty.last().unwrap().code, "dns_no_record");
-    assert_eq!(
-        http::dns_entries(&json!({"Status":3}), "A").unwrap()[0].code,
-        "dns_failed"
-    );
+    let missing = &http::dns_entries(&json!({"Status":3}), "A").unwrap()[0];
+    assert_eq!(missing.code, "dns_failed");
+    assert_eq!(missing.detail, "A · 域名不存在（DNS 状态 3）");
     assert!(http::dns_entries(&json!({}), "A").is_err());
     for fields in ["5|1000|10|8|8|AAAA|GET", "5|1000|10|8|8|TXT|OPTIONS"] {
         Options::from_fields(fields).validate().unwrap();
@@ -95,7 +89,7 @@ async fn invalid_tcp_ports_are_rejected_before_opening_the_proxy() {
 }
 
 #[tokio::test]
-async fn tcp_probe_sends_no_application_bytes_and_cancellation_closes_the_socket() {
+async fn tcp_probe_sends_nothing_to_unknown_ports_and_cancellation_closes_the_socket() {
     for cancel in [false, true] {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -117,7 +111,7 @@ async fn tcp_probe_sends_no_application_bytes_and_cancellation_closes_the_socket
             let _ = ready.send(());
             let mut data = [0];
             assert_eq!(
-                tokio::time::timeout(Duration::from_secs(2), socket.read(&mut data))
+                tokio::time::timeout(Duration::from_secs(5), socket.read(&mut data))
                     .await
                     .unwrap()
                     .unwrap(),
@@ -140,10 +134,9 @@ async fn tcp_probe_sends_no_application_bytes_and_cancellation_closes_the_socket
             assert!(task.await.unwrap_err().is_cancelled());
         } else {
             let report = task.await.unwrap().unwrap();
-            assert_eq!(report.status, "complete");
+            assert_eq!(report.status, "partial");
             assert!(report.lines_in(Language::English).iter().any(|line| {
-                line.starts_with("Proxy connection to target · Port 22 · ")
-                    && line.ends_with("ms (includes proxy DNS, rules and outbound processing)")
+                line == "Target port · Port 22 sent no data; its state cannot be confirmed through a node"
             }));
         }
         server.await.unwrap();
@@ -238,15 +231,15 @@ async fn http_details_do_not_follow_redirects_or_save_private_headers_and_bodies
                 |entry| entry.label == "网站响应" && entry.detail.contains(&status.to_string())
             )
         );
-        assert!(!report.entries.iter().any(|entry| entry.label == "实际线路"));
+        assert_eq!(
+            report
+                .entries
+                .iter()
+                .any(|entry| entry.detail == "跳转到 http://private.invalid，未继续访问"),
+            status == 302
+        );
         let encoded = serde_json::to_string(&report).unwrap();
-        for hidden in [
-            "private-body",
-            "private-cookie",
-            "private.invalid",
-            "hidden",
-            "/path",
-        ] {
+        for hidden in ["private-body", "private-cookie", "hidden", "/path"] {
             assert!(!encoded.contains(hidden), "{encoded}");
         }
     }

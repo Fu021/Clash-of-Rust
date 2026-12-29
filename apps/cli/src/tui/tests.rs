@@ -300,7 +300,7 @@ fn network_check_in_demo_does_not_query_the_backend_and_clears_on_navigation() {
     let mut state = State::new(true);
     state.key(Key::Char('6'));
     state.release_page();
-    assert_eq!(state.query, "github.com");
+    assert_eq!(state.query, "https://www.gstatic.com/generate_204");
     state.key(Key::Char('/'));
     state.key(Key::Paste("example.com".into()));
     state.key(Key::Enter);

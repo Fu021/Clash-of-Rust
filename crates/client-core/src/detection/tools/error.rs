@@ -27,6 +27,8 @@ pub(super) fn entry(label: &str, error: &anyhow::Error) -> Entry {
         if let Some(http) = cause.downcast_ref::<reqwest::Error>() {
             let (code, detail) = if http.is_timeout() {
                 ("http_timeout", "网站请求超时，未自动切换线路")
+            } else if http.is_redirect() {
+                ("http_redirect_failed", "跳转次数过多，已停止")
             } else if http.is_connect() {
                 (
                     "http_connect_failed",

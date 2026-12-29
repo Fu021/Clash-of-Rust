@@ -163,6 +163,7 @@ pub(super) struct State {
     pub network_outcome: Option<Result<clash_client_core::network_tools::Report>>,
     pub network_tool: usize,
     pub network_options: clash_client_core::network_tools::Options,
+    pub network_targets: clash_client_core::network_tools::Targets,
     pub form: Option<Form>,
     pub fake_ip: Option<super::fake_ip::Editor>,
     pub execution: Option<crate::args::Args>,
@@ -194,6 +195,7 @@ impl State {
             network_outcome: None,
             network_tool: 0,
             network_options: Default::default(),
+            network_targets: Default::default(),
             form: None,
             fake_ip: None,
             execution: None,
@@ -312,6 +314,13 @@ impl State {
         self.network_outcome.as_ref()?.as_ref().ok()
     }
 
+    pub fn keep_network_target(&mut self) {
+        if !self.query.trim().is_empty() {
+            let tool = clash_client_core::network_tools::Tool::ALL[self.network_tool];
+            self.network_targets.set(tool, self.query.as_str());
+        }
+    }
+
     pub fn clear_network_outcome(&mut self) {
         self.network_results.clear();
         self.network_outcome = None;
@@ -332,7 +341,9 @@ impl State {
         self.poll = self.demo.then(demo_poll);
         self.group = None;
         self.query = if self.page == Page::Network {
-            "github.com".into()
+            self.network_targets
+                .get(clash_client_core::network_tools::Tool::ALL[self.network_tool])
+                .into()
         } else {
             String::new()
         };
@@ -800,12 +811,18 @@ impl State {
                 }
             }
             Key::Left | Key::Right | Key::Char('[' | ']') if self.page == Page::Network => {
-                let count = clash_client_core::network_tools::Tool::ALL.len();
+                let tools = clash_client_core::network_tools::Tool::ALL;
+                let previous = tools[self.network_tool];
+                self.keep_network_target();
                 self.network_tool = if matches!(key, Key::Right | Key::Char(']')) {
-                    (self.network_tool + 1) % count
+                    (self.network_tool + 1) % tools.len()
                 } else {
-                    (self.network_tool + count - 1) % count
+                    (self.network_tool + tools.len() - 1) % tools.len()
                 };
+                self.query = self
+                    .network_targets
+                    .open(previous, tools[self.network_tool])
+                    .into();
                 self.selected = 0;
                 self.clear_network_outcome();
                 self.network_options = Default::default();

@@ -6,7 +6,7 @@ use super::{
 use crate::messages;
 use anyhow::{Context, Result, ensure};
 use clash_client_core::config::Language;
-use clash_client_core::network_tools::{Options, Report, Tool};
+use clash_client_core::network_tools::{MEGABYTE, Options, Report, Tool};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Editor {
@@ -131,16 +131,22 @@ pub(super) fn hint(tool: Tool, language: Language) -> &'static str {
         match tool {
             Tool::Website => "Check resolution, response, and matching rules.",
             Tool::Dns => "Compare system and core DNS records, TTLs, and response codes.",
-            Tool::Phase => "Measure proxy connection, TLS, and first-byte timing separately.",
+            Tool::Phase => {
+                "Measure the outbound connection, TLS, and first-byte timing separately."
+            }
             Tool::Family => "Connect to each target address family through the proxy.",
             Tool::Tls => "Check the TLS handshake and certificate without an HTTP request.",
-            Tool::Stability => "Measure transfer failures, HTTP status, and response times.",
+            Tool::Stability => {
+                "Repeat requests; compare the first connection with average and jitter."
+            }
             Tool::Udp => "Send a probe to the DNS server through the core's UDP relay.",
-            Tool::Ping => "Measure ICMP latency through the system network.",
+            Tool::Ping => "Measure ICMP round trips and loss through the system network.",
             Tool::Trace => "Trace hops through the system network; some may not respond.",
-            Tool::Download => "Measure throughput with time and size limits.",
-            Tool::Tcp => "Connect through the current proxy without sending application data.",
-            Tool::Http => "Inspect method, status, and security headers; credentials are hidden.",
+            Tool::Download => "Measure single-connection speed until the size or time limit.",
+            Tool::Tcp => "Connect to a port through the current route and check for a response.",
+            Tool::Http => {
+                "Inspect status, timing, redirects, and security headers; credentials are hidden."
+            }
         },
     )
 }
@@ -169,19 +175,19 @@ pub(super) fn editor(tool: Tool, target: &str, options: &Options, language: Lang
                 options.count.to_string(),
             ),
             Some("interval-ms") => (
-                language.text("间隔（毫秒）", "Interval (ms)"),
+                language.text("间隔（100～5000 毫秒）", "Interval (100–5000 ms)"),
                 options.interval_ms.to_string(),
             ),
             Some("seconds") => (
-                language.text("时限（秒）", "Timeout (seconds)"),
+                language.text("时限（1～60 秒）", "Timeout (1–60 seconds)"),
                 options.seconds.to_string(),
             ),
             Some("max-bytes") => (
-                language.text("接收上限（KiB）", "Size limit (KiB)"),
-                (options.max_bytes / 1024).to_string(),
+                language.text("流量上限（1～1000 MB）", "Size limit (1–1000 MB)"),
+                (options.max_bytes / MEGABYTE).to_string(),
             ),
             Some("max-hops") => (
-                language.text("最大跳数", "Maximum hops"),
+                language.text("最大跳数（1～30）", "Maximum hops (1–30)"),
                 options.max_hops.to_string(),
             ),
             Some("type") => (
@@ -294,8 +300,7 @@ pub(super) fn apply(state: &mut State) -> Result<()> {
                 options.max_bytes = value
                     .parse::<u64>()
                     .with_context(parse_error)?
-                    .checked_mul(1024)
-                    .context(language.text("接收上限过大", "Size limit is too large"))?;
+                    .saturating_mul(MEGABYTE);
             }
             Some("max-hops") => options.max_hops = value.parse().with_context(parse_error)?,
             Some("type") => options.record_type = value.to_ascii_uppercase(),
@@ -314,6 +319,7 @@ pub(super) fn apply(state: &mut State) -> Result<()> {
     options.validate_for_language(language)?;
     state.network_options = options;
     state.query = target;
+    state.keep_network_target();
     state.selected = 0;
     state.clear_network_outcome();
     state.form = None;
@@ -341,7 +347,7 @@ pub(super) fn summary(tool: Tool, options: &Options, language: Language) -> Stri
         Tool::Ping => messages::tui_network_requests(language, options.count),
         Tool::Trace => messages::tui_network_trace(language, options.max_hops),
         Tool::Download => {
-            messages::tui_network_download(language, options.max_bytes / 1024, options.seconds)
+            messages::tui_network_download(language, options.max_bytes / MEGABYTE, options.seconds)
         }
         Tool::Http => messages::tui_network_http(language, &options.method, options.seconds),
         _ => messages::tui_network_timeout(language, options.seconds),

@@ -651,7 +651,7 @@ struct App {
     window_state_debounce: Option<desktop_runtime::task::Handle>,
     dark: bool,
     autostart: bool,
-    test_url: String,
+    network_targets: network_tools::Targets,
     test_results: Vec<String>,
     network_result: Option<NetworkResult>,
     network_test_generation: u64,
@@ -931,7 +931,7 @@ impl App {
             list_offset: 0,
             profile_name: String::new(),
             profile_source: String::new(),
-            test_url: "https://www.gstatic.com/generate_204".into(),
+            network_targets: Default::default(),
             test_results: vec![],
             network_result: None,
             network_test_generation: 0,
@@ -1255,6 +1255,10 @@ impl App {
         self.claude.close();
         self.claude.reports = Default::default();
         self.claude.status = claude_view::Status::NetworkChanged;
+    }
+
+    fn current_network_tool(&self) -> network_tools::Tool {
+        network_tools::Tool::at(self.network_tool).unwrap_or(network_tools::Tool::Website)
     }
 
     fn clear_network_test(&mut self) {
@@ -2108,7 +2112,9 @@ impl App {
                     self.schedule_window_state(id),
                 ]);
             }
-            Message::TestUrl(value) => self.test_url = value,
+            Message::TestUrl(value) => {
+                self.network_targets.set(self.current_network_tool(), value);
+            }
             Message::Action(Action::DeleteProfile(id)) => {
                 return self.confirm_delete(id);
             }
@@ -3342,8 +3348,9 @@ impl App {
                 return Task::batch([update_task, next_task, protection_test]);
             }
             Message::NetworkTool(index) => {
-                if network_tools::Tool::at(index).is_ok() {
+                if let Ok(tool) = network_tools::Tool::at(index) {
                     self.clear_network_test();
+                    self.network_targets.open(self.current_network_tool(), tool);
                     self.network_tool = index;
                 }
             }
@@ -3365,13 +3372,12 @@ impl App {
                 self.network_result = None;
                 self.network_test_generation = self.network_test_generation.wrapping_add(1);
                 let generation = self.network_test_generation;
-                let url = self.test_url.clone();
+                let tool = self.current_network_tool();
+                let url = self.network_targets.get(tool).to_owned();
                 let port = self.snapshot.running.then_some(self.settings.mixed_port);
                 let api = port.and_then(|_| clash_of_rust::api::Api::new(&self.settings).ok());
                 let protected = self.settings.claude_protection.is_some()
                     || self.claude.protection_pending.is_some();
-                let tool = network_tools::Tool::at(self.network_tool)
-                    .unwrap_or(network_tools::Tool::Website);
                 let environment = network_tools::Environment {
                     port,
                     api,

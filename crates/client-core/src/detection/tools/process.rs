@@ -66,6 +66,27 @@ fn command(tool: Tool, address: IpAddr, options: &Options) -> Command {
     command
 }
 
+/// Distributions often ship tracepath without traceroute.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn tracepath(address: IpAddr, options: &Options) -> Command {
+    let mut command = Command::new(if cfg!(target_os = "android") {
+        "/system/bin/tracepath"
+    } else {
+        "tracepath"
+    });
+    command
+        .arg(if address.is_ipv6() { "-6" } else { "-4" })
+        .args(["-n", "-m", &options.max_hops.to_string()])
+        .arg(address.to_string());
+    command
+}
+
+struct Output {
+    text: String,
+    errors: String,
+    success: bool,
+}
+
 async fn capture(
     mut stream: impl tokio::io::AsyncRead + Unpin,
 ) -> std::io::Result<(Vec<u8>, bool)> {
@@ -88,61 +109,30 @@ async fn execute(
     mut command: Command,
     budget: Duration,
     report: &mut Report,
-) -> Result<Option<String>> {
+) -> Result<Option<Output>> {
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let mut child = match command.spawn() {
-        Ok(child) => child,
-        Err(failure) => {
-            report
-                .entries
-                .push(error::entry("系统探针", &failure.into()));
-            return Ok(None);
-        }
-    };
+    #[cfg(unix)]
+    command.env("LC_ALL", "C");
+    let mut child = command.spawn()?;
     let stdout = child.stdout.take().context("无法读取探针输出")?;
     let stderr = child.stderr.take().context("无法读取探针错误")?;
     let collect = async {
         let (status, output, errors) = tokio::join!(child.wait(), capture(stdout), capture(stderr));
         Ok::<_, anyhow::Error>((status?, output?, errors?))
     };
-    let mut trace_output = (report.tool == Tool::Trace).then(String::new);
     match tokio::time::timeout(budget, collect).await {
-        Ok(Ok((status, output, errors))) => {
-            for (label, (bytes, truncated)) in [("系统探针结果", output), ("系统探针说明", errors)]
-            {
-                if !bytes.is_empty() {
-                    if report.tool == Tool::Trace && label == "系统探针结果" {
-                        trace_output = Some(String::from_utf8_lossy(&bytes).into_owned());
-                        if !truncated {
-                            continue;
-                        }
-                    }
-                    report.entries.push(Entry::unknown(
-                        label,
-                        bounded(&String::from_utf8_lossy(&bytes), 2048),
-                        if truncated {
-                            "output_truncated"
-                        } else {
-                            "process_output"
-                        },
-                    ));
-                }
-            }
-            report.entries.push(if status.success() {
-                Entry::ok("执行结果", "系统命令已结束；目标是否到达请看探针结果")
-            } else {
-                Entry::error(
-                    "执行结果",
-                    format!("探针退出状态 {status}；可能为未响应或系统权限限制，请查看探针说明"),
-                    "process_failed",
-                )
-            });
+        Ok(result) => {
+            let (status, (output, _), (errors, _)) = result?;
+            Ok(Some(Output {
+                text: String::from_utf8_lossy(&output).into_owned(),
+                errors: String::from_utf8_lossy(&errors).into_owned(),
+                success: status.success(),
+            }))
         }
-        Ok(Err(failure)) => report.entries.push(error::entry("系统探针", &failure)),
         Err(_) => {
             child.kill().await?;
             report.entries.push(Entry::error(
@@ -150,20 +140,94 @@ async fn execute(
                 "达到时限，已停止系统探针",
                 "probe_timeout",
             ));
+            Ok(None)
         }
     }
-    Ok(trace_output)
+}
+
+/// Every system prints one `time=1.2 ms` (or localized `=1ms`, `<1ms`) per
+/// reply, while its summary has none or several, so the wording is irrelevant.
+fn reply_delays(output: &str) -> Vec<f64> {
+    output
+        .lines()
+        .filter(|line| !line.contains("DUP!"))
+        .filter_map(|line| {
+            let mut values = line.match_indices("ms").filter_map(|(end, _)| {
+                let before = line[..end].trim_end();
+                let start = before
+                    .rfind(|character: char| !character.is_ascii_digit() && character != '.')?;
+                matches!(before.as_bytes()[start], b'=' | b'<')
+                    .then(|| before[start + 1..].parse::<f64>().ok())
+                    .flatten()
+            });
+            let value = values.next()?;
+            values.next().is_none().then_some(value)
+        })
+        .collect()
+}
+
+fn ping_entries(output: &Output, sent: u16, report: &mut Report) {
+    let delays = reply_delays(&output.text);
+    let received = delays.len().min(usize::from(sent));
+    let loss = 100.0 * (1.0 - received as f64 / f64::from(sent));
+    let detail = format!("发送 {sent} · 收到 {received} · 丢包 {loss:.0}%");
+    let english = format!("Sent {sent} · Received {received} · Loss {loss:.0}%");
+    if received == 0 {
+        report
+            .entries
+            .push(Entry::error("丢包", detail, "ping_no_response").with_english_detail(english));
+        process_output(output, report);
+        return;
+    }
+    report
+        .entries
+        .push(Entry::ok("丢包", detail).with_english_detail(english));
+    let minimum = delays.iter().copied().fold(f64::INFINITY, f64::min);
+    let maximum = delays.iter().copied().fold(0.0, f64::max);
+    let average = delays.iter().sum::<f64>() / delays.len() as f64;
+    report.entries.push(
+        Entry::ok(
+            "往返延迟",
+            format!("最低 {minimum:.1} · 平均 {average:.1} · 最高 {maximum:.1} ms"),
+        )
+        .with_english_detail(format!(
+            "Min {minimum:.1} · Average {average:.1} · Max {maximum:.1} ms"
+        )),
+    );
+}
+
+fn process_output(output: &Output, report: &mut Report) {
+    for (label, text) in [
+        ("系统探针结果", &output.text),
+        ("系统探针说明", &output.errors),
+    ] {
+        // Localized Windows tools do not write UTF-8; keep only legible lines.
+        let legible = text
+            .lines()
+            .filter(|line| !line.contains('\u{fffd}'))
+            .collect::<Vec<_>>()
+            .join("\n");
+        if !legible.trim().is_empty() {
+            report.entries.push(Entry::unknown(
+                label,
+                bounded(legible.trim(), 2048),
+                "process_output",
+            ));
+        }
+    }
 }
 
 fn trace_entries(output: &str, target: IpAddr, max_hops: u8, report: &mut Report) {
     let mut observed = 0;
+    let mut last = 0;
+    let mut silent = None;
     let mut reached = false;
     for line in output.lines() {
         let mut fields = line.split_whitespace();
         let Some(hop) = fields
             .next()
-            .and_then(|value| value.parse::<u8>().ok())
-            .filter(|hop| (1..=max_hops).contains(hop))
+            .and_then(|value| value.trim_end_matches(':').parse::<u8>().ok())
+            .filter(|hop| (1..=max_hops).contains(hop) && *hop != last)
         else {
             continue;
         };
@@ -172,21 +236,35 @@ fn trace_entries(output: &str, target: IpAddr, max_hops: u8, report: &mut Report
             .iter()
             .filter_map(|value| value.trim_matches(['(', ')', '[', ']']).parse().ok())
             .collect();
-        let unanswered = details.iter().filter(|value| **value == "*").count();
-        if addresses.is_empty() && unanswered == 0 {
+        let unanswered = details.contains(&"*") || details.starts_with(&["no", "reply"]);
+        if addresses.is_empty() && !unanswered {
             continue;
         }
+        last = hop;
         observed += 1;
         reached |= addresses.contains(&target);
-        report.entries.push(if addresses.is_empty() {
-            Entry::unknown(
+        if !addresses.is_empty() {
+            silent = None;
+            report.entries.push(Entry::ok(
                 &format!("第 {hop} 跳"),
-                "未收到该跳响应（*）；可能未回包、被过滤或超过等待时间，不能据此判定断网",
-                "information",
-            )
-        } else {
-            Entry::ok(&format!("第 {hop} 跳"), bounded(&details.join(" "), 256))
-        });
+                bounded(&details.join(" "), 256),
+            ));
+            continue;
+        }
+        // One line covers a run of silent hops.
+        let label = match silent {
+            Some(first) => {
+                report.entries.pop();
+                format!("第 {first}～{hop} 跳")
+            }
+            None => format!("第 {hop} 跳"),
+        };
+        silent.get_or_insert(hop);
+        report.entries.push(Entry::unknown(
+            &label,
+            "未收到该跳响应（*）；可能未回包、被过滤或超过等待时间，不能据此判定断网",
+            "information",
+        ));
     }
     report.entries.push(if reached {
         Entry::ok("追踪结果", "已观察到目标地址响应；中间跳的 * 不影响此结论")
@@ -215,6 +293,12 @@ fn trace_entries(output: &str, target: IpAddr, max_hops: u8, report: &mut Report
     ));
 }
 
+fn missing(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<std::io::Error>()
+        .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+}
+
 pub(super) async fn run(
     tool: Tool,
     url: &reqwest::Url,
@@ -226,10 +310,49 @@ pub(super) async fn run(
     let addresses = resolve(url, context).await?;
     let address = *addresses.first().context("目标没有可用 IP")?;
     let budget = options.budget(tool).saturating_sub(Duration::from_secs(6));
-    if let Some(output) = execute(command(tool, address, options), budget, report).await?
-        && tool == Tool::Trace
-    {
-        trace_entries(&output, address, options.max_hops, report);
+    report.entries.push(Entry::unknown(
+        "目标 IP",
+        address.to_string(),
+        "information",
+    ));
+    let output = execute(command(tool, address, options), budget, report).await;
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    let output = match output {
+        Err(error) if tool == Tool::Trace && missing(&error) => {
+            execute(tracepath(address, options), budget, report).await
+        }
+        output => output,
+    };
+    match output {
+        Ok(Some(output)) if tool == Tool::Ping => ping_entries(&output, options.count, report),
+        Ok(Some(output)) => {
+            trace_entries(&output.text, address, options.max_hops, report);
+            if !output.success {
+                report.entries.push(Entry::error(
+                    "执行结果",
+                    "系统探针未正常结束",
+                    "process_failed",
+                ));
+                process_output(
+                    &Output {
+                        text: String::new(),
+                        ..output
+                    },
+                    report,
+                );
+            }
+        }
+        Ok(None) => {}
+        Err(error) if tool == Tool::Trace && missing(&error) => report.entries.push(Entry::error(
+            "系统探针",
+            if cfg!(target_os = "android") {
+                "此手机系统没有提供路由追踪命令，无法执行"
+            } else {
+                "系统没有路由追踪命令，请安装 traceroute 后重试"
+            },
+            "trace_unavailable",
+        )),
+        Err(error) => report.entries.push(error::entry("系统探针", &error)),
     }
     report.entries.push(Entry::unknown(
         "路径",
@@ -312,21 +435,120 @@ mod tests {
         assert_eq!(result.status, "partial");
     }
 
+    #[test]
+    fn ping_statistics_ignore_the_system_language_and_encoding() {
+        let output = |text: &str| Output {
+            text: text.into(),
+            errors: String::new(),
+            success: true,
+        };
+        let windows = b"\xd5\xfd\xd4\xda Ping 1.1.1.1 \xbe\xdf\xd3\xd0 32 \xd7\xd6\xbd\xda\r\n\xc0\xb4\xd7\xd4 1.1.1.1: \xca\xb1\xbc\xe4<1ms TTL=57\r\n\xc0\xb4\xd7\xd4 1.1.1.1: \xca\xb1\xbc\xe4=3ms TTL=57\r\n\xd7\xee\xb6\xcc = 1ms\xa3\xac\xd7\xee\xb3\xa4 = 3ms\xa3\xac\xc6\xbd\xbe\xf9 = 2ms\r\n";
+        for (text, sent, loss, delay) in [
+            (
+                "64 bytes from 1.1.1.1: icmp_seq=1 ttl=57 time=1.20 ms\n64 bytes from 1.1.1.1: icmp_seq=2 ttl=57 time=3.60 ms\n\n2 packets transmitted, 2 received, 0% packet loss, time 1001ms\nrtt min/avg/max/mdev = 1.200/2.400/3.600/1.200 ms\n",
+                2,
+                "发送 2 · 收到 2 · 丢包 0%",
+                "最低 1.2 · 平均 2.4 · 最高 3.6 ms",
+            ),
+            (
+                &String::from_utf8_lossy(windows),
+                4,
+                "发送 4 · 收到 2 · 丢包 50%",
+                "最低 1.0 · 平均 2.0 · 最高 3.0 ms",
+            ),
+            (
+                "Reply from ::1: time=5ms\nReply from ::1: time=7 ms\n    Minimum = 5ms, Maximum = 7ms, Average = 6ms\n",
+                2,
+                "发送 2 · 收到 2 · 丢包 0%",
+                "最低 5.0 · 平均 6.0 · 最高 7.0 ms",
+            ),
+        ] {
+            let mut result = report();
+            ping_entries(&output(text), sent, &mut result);
+            assert_eq!(result.entries[0].detail, loss);
+            assert_eq!(result.entries[1].detail, delay);
+            assert_eq!(result.entries.len(), 2);
+        }
+        let mut result = report();
+        ping_entries(
+            &output("5 packets transmitted, 0 received, 100% packet loss, time 4096ms\n"),
+            5,
+            &mut result,
+        );
+        result.finish(Instant::now());
+        assert_eq!(result.status, "failed");
+        assert_eq!(result.entries[0].code, "ping_no_response");
+        assert_eq!(result.entries[1].code, "process_output");
+
+        let mut result = report();
+        ping_entries(
+            &output(&String::from_utf8_lossy(
+                b"\xc7\xeb\xc7\xf3\xb3\xac\xca\xb1\xa1\xa3\r\n",
+            )),
+            1,
+            &mut result,
+        );
+        assert_eq!(result.entries.len(), 1, "{result:?}");
+    }
+
+    #[test]
+    fn consecutive_silent_hops_share_one_line() {
+        let mut result = report();
+        result.tool = Tool::Trace;
+        trace_entries(
+            " 1  192.0.2.1  1 ms\n 2  * * *\n 3  192.0.2.3  2 ms\n 4  * * *\n 5  * * *\n 6  * * *\n",
+            "203.0.113.42".parse().unwrap(),
+            6,
+            &mut result,
+        );
+        let labels = result
+            .entries
+            .iter()
+            .map(|entry| entry.label.as_str())
+            .filter(|label| label.starts_with("第 "))
+            .collect::<Vec<_>>();
+        assert_eq!(labels, ["第 1 跳", "第 2 跳", "第 3 跳", "第 4～6 跳"]);
+        assert_eq!(
+            super::super::entry_label_in("第 4～6 跳", crate::config::Language::English),
+            "Hops 4–6"
+        );
+    }
+
+    #[test]
+    fn tracepath_output_is_read_like_traceroute() {
+        let mut result = report();
+        result.tool = Tool::Trace;
+        trace_entries(
+            " 1?: [LOCALHOST]                      pmtu 1500\n 1:  192.0.2.1    0.512ms \n 1:  192.0.2.1    0.498ms \n 2:  no reply\n 3:  203.0.113.42  4.2ms reached\n     Resume: pmtu 1500 hops 3 back 3 \n",
+            "203.0.113.42".parse().unwrap(),
+            20,
+            &mut result,
+        );
+        result.finish(Instant::now());
+        assert_eq!(result.status, "complete", "{result:?}");
+        assert_eq!(
+            result
+                .entries
+                .iter()
+                .filter(|entry| entry.label.starts_with("第 "))
+                .count(),
+            3
+        );
+    }
+
     #[tokio::test]
     async fn missing_component_is_an_explicit_failure() {
         let directory = tempfile::tempdir().unwrap();
-        let mut result = report();
-        assert!(
-            execute(
-                Command::new(directory.path().join("missing-probe")),
-                Duration::from_secs(1),
-                &mut result,
-            )
-            .await
-            .unwrap()
-            .is_none()
-        );
-        assert_eq!(result.entries[0].code, "component_unavailable");
+        let failure = execute(
+            Command::new(directory.path().join("missing-probe")),
+            Duration::from_secs(1),
+            &mut report(),
+        )
+        .await
+        .err()
+        .unwrap();
+        assert!(missing(&failure));
+        assert_eq!(error::entry("探针", &failure).code, "component_unavailable");
     }
 
     #[cfg(unix)]
@@ -335,18 +557,15 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let executable = directory.path().join("probe");
         std::fs::write(&executable, b"not an executable").unwrap();
-        let mut result = report();
-        assert!(
-            execute(
-                Command::new(executable),
-                Duration::from_secs(1),
-                &mut result,
-            )
-            .await
-            .unwrap()
-            .is_none()
-        );
-        assert_eq!(result.entries[0].code, "permission_denied");
+        let failure = execute(
+            Command::new(executable),
+            Duration::from_secs(1),
+            &mut report(),
+        )
+        .await
+        .err()
+        .unwrap();
+        assert_eq!(error::entry("探针", &failure).code, "permission_denied");
     }
 
     #[tokio::test]

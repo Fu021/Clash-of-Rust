@@ -10,9 +10,11 @@ export global NetworkTools {
         @tr("解析、响应与出口"), @tr("系统与内核解析"), @tr("TCP、TLS 与首字节"),
         @tr("目标地址族连接能力"), @tr("证书、域名与有效期"),
         @tr("有限次请求与延迟波动"), @tr("UDP 响应与当前线路"), @tr("ICMP 往返与丢包"),
-        @tr("逐跳响应与未响应"), @tr("有上限的下载速度检查"),
-        @tr("指定端口的握手"), @tr("方法、状态与安全响应头")
+        @tr("逐跳响应与未响应"), @tr("经当前线路的下载速度"),
+        @tr("目标端口能否连通"), @tr("状态、跳转与安全响应头")
     ];
+    out property <[string]> download-addresses: ["https://speed.cloudflare.com/__down?bytes=50000000", "https://proof.ovh.net/files/10Gb.dat"];
+    out property <[string]> udp-servers: ["1.1.1.1", "8.8.8.8", "223.5.5.5"];
     out property <[image]> icons: [
         @image-url("../icons/globe.svg"), @image-url("../icons/network-dns.svg"),
         @image-url("../icons/timer.svg"), @image-url("../icons/split.svg"),
@@ -24,21 +26,21 @@ export global NetworkTools {
     ];
     out property <[string]> target-labels: [
         @tr("网址"), @tr("域名"), @tr("网址"), @tr("网址"), @tr("域名或网址"),
-        @tr("网址"), @tr("DNS 响应目标"), @tr("域名或 IP"), @tr("域名或 IP"), @tr("下载网址"),
+        @tr("网址"), @tr("DNS 服务器地址"), @tr("域名或 IP"), @tr("域名或 IP"), @tr("下载网址"),
         @tr("主机与端口"), @tr("网址")
     ];
     out property <[string]> hints: [
         @tr("解析、响应与实际规则"),
         @tr("对照系统与内核的解析结果"),
-        @tr("分段测量代理建连、TLS 与首字节"),
+        @tr("分段测量线路建连、TLS 与首字节"),
         @tr("经代理连接，不代表本机 IPv6 能力"),
         @tr("仅验证 TLS 握手和证书"),
-        @tr("统计失败、HTTP 状态与耗时分布"),
+        @tr("单列首次建连，再统计平均与抖动"),
         @tr("经内核 UDP 中继探测 DNS 服务器"),
         @tr("不代表代理节点延迟"),
         @tr("部分跳不响应属正常现象"),
-        @tr("限时限量，不代表最大带宽"),
-        @tr("经当前代理连接，不发送数据"),
+        @tr("单连接测速，达到流量或时间上限即停止"),
+        @tr("经当前线路连接，确认目标有回应"),
         @tr("不展示 Cookie 和认证头")
     ];
 }
@@ -47,30 +49,36 @@ export component NetworkToolOptions inherits Rectangle {
     in property <int> tool;
     in property <bool> touch-input;
     in property <bool> enabled: true;
+    in property <string> target;
+    callback target-chosen(string);
+    property <[string]> presets: root.tool == 6 ? NetworkTools.udp-servers : NetworkTools.download-addresses;
+    property <[string]> preset-names: root.tool == 6 ? ["Cloudflare · 1.1.1.1", "Google · 8.8.8.8", @tr("阿里云 · 223.5.5.5"), @tr("自定义")] : ["Cloudflare", "OVH", @tr("自定义")];
+    property <int> preset: root.target == root.presets[0] ? 0 : root.target == root.presets[1] ? 1 : root.presets.length > 2 && root.target == root.presets[2] ? 2 : root.presets.length;
     property <string> count: "5";
     property <string> interval: "1000";
     property <string> seconds: "10";
-    property <string> megabytes: "8";
-    property <string> hops: "8";
+    property <string> default-megabytes: root.touch-input ? "10" : "100";
+    property <string> megabytes: root.default-megabytes;
+    property <string> hops: "20";
     property <int> record-index: 0;
     property <int> method-index: 0;
     property <[string]> record-types: ["ADDR", "A", "AAAA", "CNAME", "MX", "TXT", "NS", "SOA", "PTR", "CAA"];
     property <[string]> methods: ["HEAD", "GET", "OPTIONS"];
     out property <string> encoded: root.count + "|" + root.interval + "|" + root.seconds + "|" + root.megabytes + "|" + root.hops + "|" + root.record-types[root.record-index] + "|" + root.methods[root.method-index];
-    property <[int]> fields: root.tool == 1 ? [5] : root.tool == 11 ? [6, 2] : root.tool == 5 ? [0, 1, 2] : root.tool == 7 ? [0] : root.tool == 8 ? [4] : root.tool == 9 ? [2, 3] : (root.tool == 2 || root.tool == 3 || root.tool == 4 || root.tool == 6 || root.tool == 10) ? [2] : [];
-    property <[string]> titles: [@tr("次数 · 1～20"), @tr("间隔 · 毫秒"), @tr("时限 · 秒"), @tr("流量上限 · MiB"), @tr("最大跳数 · 1～16")];
+    property <[int]> fields: root.tool == 1 ? [5] : root.tool == 11 ? [6, 2] : root.tool == 5 ? [0, 1, 2] : root.tool == 7 ? [0] : root.tool == 8 ? [4] : root.tool == 9 ? [7, 3, 2] : root.tool == 6 ? [7, 2] : (root.tool == 2 || root.tool == 3 || root.tool == 4 || root.tool == 10) ? [2] : [];
+    property <[string]> titles: [@tr("次数 · 1～20"), @tr("间隔 · 100～5000 毫秒"), @tr("时限 · 1～60 秒"), @tr("流量上限 · 1～1000 MB"), @tr("最大跳数 · 1～30")];
     property <[string]> values: [root.count, root.interval, root.seconds, root.megabytes, root.hops];
     property <int> columns: root.width >= 520px * Theme.text-scale ? 3 : root.width >= 300px * Theme.text-scale ? 2 : 1;
     property <length> row-height: max(80px, Theme.detail-size * 1.5 + max(48px, Theme.control-height) + 16px);
     height: ceil(root.fields.length / root.columns) * root.row-height;
     horizontal-stretch: 1; vertical-stretch: 0; min-width: 0px;
-    changed tool => { root.count = "5"; root.interval = "1000"; root.seconds = "10"; root.megabytes = "8"; root.hops = "8"; root.record-index = 0; root.method-index = 0; }
+    changed tool => { root.count = "5"; root.interval = "1000"; root.seconds = "10"; root.megabytes = root.default-megabytes; root.hops = "20"; root.record-index = 0; root.method-index = 0; }
     for field[index] in root.fields: VerticalLayout {
         x: mod(index, root.columns) * (root.width + 12px) / root.columns;
         y: floor(index / root.columns) * root.row-height;
         width: (root.width - (root.columns - 1) * 12px) / root.columns;
         height: root.row-height - 10px; spacing: 6px;
-        Caption { text: field == 5 ? @tr("记录类型") : field == 6 ? @tr("请求方法") : root.titles[field]; }
+        Caption { text: field == 5 ? @tr("记录类型") : field == 6 ? @tr("请求方法") : field == 7 ? (root.tool == 6 ? @tr("常用服务器") : @tr("测速服务器")) : root.titles[field]; }
         if field < 5: Field {
             enabled: root.enabled;
             placeholder: root.titles[field];
@@ -85,7 +93,18 @@ export component NetworkToolOptions inherits Rectangle {
                 else { root.hops = value; }
             }
         }
-        if field >= 5: Select {
+        if field == 7: Select {
+            geometry-key: "network-preset";
+            enabled: root.enabled;
+            height: root.touch-input ? max(48px, Theme.control-height) : Theme.control-height;
+            options: root.preset-names;
+            value: root.preset-names[root.preset];
+            selected(index, value) => {
+                if index < root.presets.length { root.target-chosen(root.presets[index]); }
+                else if root.preset < root.presets.length { root.target-chosen(""); }
+            }
+        }
+        if field == 5 || field == 6: Select {
             enabled: root.enabled;
             height: root.touch-input ? max(48px, Theme.control-height) : Theme.control-height;
             options: field == 5 ? root.record-types : root.methods;
