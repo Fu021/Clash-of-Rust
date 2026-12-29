@@ -184,6 +184,8 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       ANDROID_CI_TEST: '1'
+    outputs:
+      cache_key: ${{ steps.maven_cache.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -277,14 +279,6 @@ jobs:
           retention-days: 3
           if-no-files-found: error
           overwrite: true
-      - name: Save verified Android Maven dependencies for main
-        if: github.ref == 'refs/heads/main' && steps.maven_cache.outputs.cache-hit != 'true' && steps.maven_cache.outputs.cache-primary-key != '' && !inputs.cold_cache
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        continue-on-error: true
-        timeout-minutes: 5
-        with:
-          path: ${{ env.GRADLE_USER_HOME }}/caches/modules-2
-          key: ${{ steps.maven_cache.outputs.cache-primary-key }}
   android:
     if: ${{ !inputs.refresh_dependencies }}
     name: android-${{ matrix.arch }}
@@ -760,7 +754,7 @@ jobs:
           retention-days: 3
   cache_budget:
     name: Actions cache budget
-    needs: [inputs, android, check]
+    needs: [inputs, android_maven, android, check]
     if: ${{ !cancelled() && !inputs.refresh_dependencies }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -805,3 +799,30 @@ jobs:
           command = [sys.executable, os.environ['CACHE_POLICY_SCRIPT']]
           if os.environ['CACHE_READ_ONLY'] == 'true': command.append('--read-only')
           subprocess.run(command, check=True)
+      # GitHub evicts the least recently used entry while the larger compiler
+      # caches are being replaced, so this one is written after the cleanup.
+      - name: Set the isolated Gradle home
+        run: printf 'GRADLE_USER_HOME=%s/cor-android-gradle\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Check that Android Maven dependencies are still cached
+        if: github.ref == 'refs/heads/main' && needs.android_maven.result == 'success' && needs.android_maven.outputs.cache_key != '' && !inputs.cold_cache
+        id: maven_cached
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          path: ${{ env.GRADLE_USER_HOME }}/caches/modules-2
+          key: ${{ needs.android_maven.outputs.cache_key }}
+          lookup-only: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: steps.maven_cached.outcome == 'success' && steps.maven_cached.outputs.cache-hit != 'true'
+        with:
+          name: android-maven-dependencies
+          path: ${{ env.GRADLE_USER_HOME }}/caches/modules-2
+      - name: Save verified Android Maven dependencies for main
+        if: steps.maven_cached.outcome == 'success' && steps.maven_cached.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          path: ${{ env.GRADLE_USER_HOME }}/caches/modules-2
+          key: ${{ needs.android_maven.outputs.cache_key }}

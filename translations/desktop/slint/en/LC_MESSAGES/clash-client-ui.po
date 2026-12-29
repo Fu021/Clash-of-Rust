@@ -657,11 +657,17 @@ msgstr "Choose a node"
 msgid "启动内核以恢复连接"
 msgstr "Start the core to connect"
 
-msgid "TUN  ·  全局网络接管"
-msgstr "TUN · System-wide routing"
+msgid "TUN 已接管"
+msgstr "TUN on"
 
-msgid "系统代理  ·  按当前规则路由"
-msgstr "System proxy · Route by current rules"
+msgid "全局模式"
+msgstr "Global mode"
+
+msgid "直连模式"
+msgstr "Direct mode"
+
+msgid "规则模式"
+msgstr "Rule mode"
 
 msgid "系统网络"
 msgstr "System network"

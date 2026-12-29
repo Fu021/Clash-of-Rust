@@ -361,6 +361,10 @@ fn serve(socket: &Path, uid: u32, token: &str, idle_limit: Duration) -> Result<(
         .tempdir()?;
     let core = frozen.path().join("mihomo");
     std::fs::copy(&source, &core)?;
+    super::service::log_event(format_args!(
+        "TUN session: private core copied in {:.3}s",
+        started.elapsed().as_secs_f64()
+    ));
     ensure!(
         crate::assets::hash_file(&core)?.0 == expected,
         "授权过程中内核文件发生变化"

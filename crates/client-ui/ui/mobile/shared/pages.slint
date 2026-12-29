@@ -61,7 +61,7 @@ component StatusCard inherits MCard {
                 name := MHeading { width: parent.width; height: parent.height; text: MobileData.node == "" ? @tr("选择一个节点") : MobileData.node; font-size: MobileTypography.font-size(26); }
                 TouchArea { mouse-cursor: pointer; clicked => { MobileView.navigate(1); } }
             }
-            MSmall { text: MobileData.vpn-connected ? @tr("VPN  ·  全局网络接管") : MobileData.vpn-pending ? @tr("等待系统授权") : @tr("系统网络"); }
+            MSmall { text: MobileData.vpn-connected ? @tr("VPN 已接管") + "  ·  " + (MobileData.mode == 1 ? @tr("全局模式") : MobileData.mode == 2 ? @tr("直连模式") : @tr("规则模式")) : MobileData.vpn-pending ? @tr("等待系统授权") : @tr("系统网络"); }
         }
         ConnectionPower {
             width: 52px; height: 52px;

@@ -8625,8 +8625,13 @@ runpy.run_path(str(script), run_name='__main__')
                          '**/gradle/verification-metadata.xml', '**/gradle.lockfile'):
             self.assertIn(f'apps/android/{identity}', producer)
         self.assertNotIn('restore-keys:', producer)
-        self.assertIn("if: github.ref == 'refs/heads/main' && steps.maven_cache.outputs.cache-hit != 'true'", producer)
-        self.assertLess(producer.index('prepare_maven_cache()'), producer.index('actions/cache/save@'))
+        self.assertNotIn('actions/cache/save@', producer)
+        # Entries saved before the compiler caches are the first ones evicted.
+        budget = workflow.split('\n  cache_budget:\n')[1]
+        self.assertIn('needs: [inputs, android_maven, android, check]', budget)
+        self.assertIn("if: github.ref == 'refs/heads/main' && needs.android_maven.result == 'success'", budget)
+        self.assertIn('key: ${{ needs.android_maven.outputs.cache_key }}', budget)
+        self.assertLess(budget.index('CACHE_POLICY_SCRIPT'), budget.index('actions/cache/save@'))
 
     def test_android_sdk_bootstrap_prefers_the_native_cli_and_reuses_the_pinned_install(self):
         versions = build_inputs.android_versions()

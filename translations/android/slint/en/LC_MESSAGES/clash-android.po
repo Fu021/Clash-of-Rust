@@ -1093,8 +1093,17 @@ msgstr "Unknown region"
 msgid "+ 新建"
 msgstr "+ New"
 
-msgid "VPN  ·  全局网络接管"
-msgstr "VPN · Device traffic"
+msgid "VPN 已接管"
+msgstr "VPN on"
+
+msgid "全局模式"
+msgstr "Global mode"
+
+msgid "直连模式"
+msgstr "Direct mode"
+
+msgid "规则模式"
+msgstr "Rule mode"
 
 msgid "{} 条活跃连接"
 msgstr "{} active"

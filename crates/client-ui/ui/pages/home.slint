@@ -53,7 +53,7 @@ export component HomePage inherits PageSurface {
                                 node := Label { width: parent.width; height: parent.height; text: UiData.node == "" ? @tr("选择一个节点") : UiData.node; font-size: 30px * Theme.text-scale; font-weight: 600; }
                                 TouchArea { mouse-cursor: pointer; clicked => { UiActions.dispatch(Intent.navigate, "1", ""); } }
                             }
-                            Caption { text: !UiData.running ? @tr("启动内核以恢复连接") : UiData.proxy-mode == 1 ? @tr("TUN  ·  全局网络接管") : UiData.proxy-mode == 0 ? @tr("系统代理  ·  按当前规则路由") : @tr("系统网络"); }
+                            Caption { text: !UiData.running ? @tr("启动内核以恢复连接") : UiData.proxy-mode != 2 ? (UiData.proxy-mode == 1 ? @tr("TUN 已接管") : @tr("系统代理")) + "  ·  " + (UiData.mode == 1 ? @tr("全局模式") : UiData.mode == 2 ? @tr("直连模式") : @tr("规则模式")) : @tr("系统网络"); }
                         }
                         ConnectionPower {
                             connected: UiData.running && UiData.proxy-mode != 2;

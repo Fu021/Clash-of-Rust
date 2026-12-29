@@ -6,7 +6,7 @@
 
 仓库不再启用付费 Actions 缓存，使用 GitHub 每仓库自带的 **10 GB 免费上限**。2026-12-09 通过 GitHub API 将仓库 `max_cache_size_gb` 从 38 调回 **10 GB** 并读回确认，`scripts/workflow_storage.py` 保留预算同步设为 **10 GiB**。见 [GitHub 仓库缓存设置](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)及[缓存计费](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。
 
-为保证稳态与换代期间均落在 10 GiB 免费额度内，常规 CI 停用全部六种桌面平台的跨运行 Rust 缓存（仅 `windows-x64` 5.36 GiB 与 `macos-x64` 4.91 GiB 两项已超过 10 GiB，且 `windows-arm64` / `macos-arm64` 冷构建仍快于并行运行的 x64 平台，不决定整轮关键路径）；保留单位体积提速最高的 Android 三 ABI Rust（约 4.25 GiB）、Android 三组 Go（约 0.65 GiB）、Android 共享 Maven（约 0.21 GiB，并防 429 限流）与 Memory Benchmark Linux x64 release（约 0.56 GiB）。稳态合计约 **5.7 GiB**，即使三个 Android ABI 同时换代，瞬时峰值也低于 **10 GiB**，不产生超额计费。GitHub 计费中的 GB 为 2³⁰ 字节，与日志中的 GiB 相同。
+为保证稳态与换代期间均落在 10 GiB 免费额度内，常规 CI 停用全部六种桌面平台的跨运行 Rust 缓存（仅 `windows-x64` 5.36 GiB 与 `macos-x64` 4.91 GiB 两项已超过 10 GiB，且 `windows-arm64` / `macos-arm64` 冷构建仍快于并行运行的 x64 平台，不决定整轮关键路径）；保留单位体积提速最高的 Android 三 ABI Rust（约 4.25 GiB）、Android 三组 Go（约 0.65 GiB）、Android 共享 Maven（约 0.21 GiB，并防 429 限流）与 Memory Benchmark Linux x64 release（约 0.56 GiB）。稳态合计约 **5.7 GiB**。2026-12-29 核对时，Android x64 工作区缓存因包含本机界面测试已达 5.2 GiB，三 ABI 合计约 7.6 GiB，换代期间新旧并存会短时达到 14.6 GiB，GitHub 随即淘汰最久未用的条目。Maven 缓存在每轮最早使用，因此连续几轮都被淘汰并重新下载；现改由预算作业在清理旧代之后检查，缺失时用本轮附件补存。GitHub 计费中的 GB 为 2³⁰ 字节，与日志中的 GiB 相同。
 
 ## 近期 CI 耗时依据
 

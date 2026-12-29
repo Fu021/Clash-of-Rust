@@ -200,6 +200,18 @@ fn peer_uid(stream: &UnixStream) -> Result<u32> {
     Ok(uid)
 }
 
+/// Copying and hashing the core normally takes under two seconds, but a busy
+/// disk has stalled it for longer than ten.
+const TUN_READY_TIMEOUT: Duration = Duration::from_secs(20);
+
+fn response_timeout(request: &Request) -> Duration {
+    match request {
+        // Outlast the helper so that its own error reaches the client.
+        Request::Tun { .. } => TUN_READY_TIMEOUT + Duration::from_secs(5),
+        _ => Duration::from_secs(15),
+    }
+}
+
 fn exchange(request: &Request) -> Result<Response> {
     let uid = unsafe { libc::getuid() };
     let context = |stage| ExchangeStage {
@@ -211,7 +223,7 @@ fn exchange(request: &Request) -> Result<Response> {
         return Err(anyhow::anyhow!("网络助手不是管理员进程").context(context("verify_peer")));
     }
     stream
-        .set_read_timeout(Some(Duration::from_secs(15)))
+        .set_read_timeout(Some(response_timeout(request)))
         .context(context("set_timeout"))?;
     stream
         .set_write_timeout(Some(Duration::from_secs(5)))
@@ -1068,7 +1080,7 @@ pub fn serve(uid: u32) -> Result<()> {
                             .stdout(Stdio::null())
                             .stderr(Stdio::inherit());
                         ensure!(!short_idle, "TUN 会话参数无效");
-                        children.push(start_tun_session(&mut command, Duration::from_secs(10))?);
+                        children.push(start_tun_session(&mut command, TUN_READY_TIMEOUT)?);
                     }
                 }
                 Ok(())
@@ -1168,6 +1180,20 @@ mod tests {
         assert!(child.try_wait().unwrap().is_none());
         child.kill().unwrap();
         child.wait().unwrap();
+    }
+
+    #[test]
+    fn the_client_waits_longer_for_a_tun_session_than_the_helper_does() {
+        let request = Request::Tun {
+            socket: "/tmp/core.sock".into(),
+            token: String::new(),
+            short_idle: false,
+        };
+        assert!(response_timeout(&request) > TUN_READY_TIMEOUT);
+        assert_eq!(
+            response_timeout(&Request::Status {}),
+            Duration::from_secs(15)
+        );
     }
 
     #[test]
