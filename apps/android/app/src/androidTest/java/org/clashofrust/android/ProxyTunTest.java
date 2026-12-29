@@ -3967,14 +3967,18 @@ public class ProxyTunTest {
             verifyExpiredRecoveryConsent(context);
             verifyRecoveryConnectTimeout(context, false);
             verifyRecoveryConnectTimeout(context, true);
-            verifyClaimedRecoverySettlesBeforeRetry(context);
-            long generation = TunnelService.generation();
-            TunnelService.start(context, true);
-            await("The retained VPN could not reconfigure after recovery timed out",
-                () -> TunnelService.connected() && TunnelService.generation() > generation);
-            tunResolvesAndCarriesHttp();
-            if (Build.VERSION.SDK_INT >= 36) {
-                sampleForegroundAndBackgroundMemory(controller, secret);
+            int rounds = Integer.parseInt(InstrumentationRegistry.getArguments().getString("background_rounds", "1"));
+            for (int round = 1; round <= rounds; round++) {
+                Log.i("CorBackgroundRound", round + "/" + rounds);
+                verifyClaimedRecoverySettlesBeforeRetry(context);
+                long generation = TunnelService.generation();
+                TunnelService.start(context, true);
+                await("The retained VPN could not reconfigure after recovery timed out",
+                    () -> TunnelService.connected() && TunnelService.generation() > generation);
+                tunResolvesAndCarriesHttp();
+                if (Build.VERSION.SDK_INT >= 36 || rounds > 1) {
+                    sampleForegroundAndBackgroundMemory(controller, secret);
+                }
             }
         } finally {
             TunnelService.stop(context);
@@ -3996,12 +4000,83 @@ public class ProxyTunTest {
             SystemClock.sleep(3000);
             recordProcessMemory("background");
             assertTrue("Backgrounding the Activity disconnected the VPN", TunnelService.connected());
-            tunCarriesSocket(controller, secret);
+            try {
+                tunCarriesSocket(controller, secret);
+            } catch (IOException stalled) {
+                try {recordBackgroundStall(controller, secret);}
+                catch (Exception | AssertionError error) {stalled.addSuppressed(error);}
+                throw stalled;
+            }
         } finally {
             shell("am start -W -n org.clashofrust.android/.MainActivity");
             await("Activity did not resume after memory sampling",
                 () -> inStage(androidx.test.runner.lifecycle.Stage.RESUMED, true));
         }
+    }
+
+    /**
+     * A stalled VPN looks connected. Tell packets the system dropped before the
+     * TUN apart from packets the core never read, then retry in the foreground.
+     */
+    private static void recordBackgroundStall(String controller, String secret) throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        File directory = new File(context.getExternalFilesDir(null), "background-stall");
+        assertTrue(directory.isDirectory() || directory.mkdirs());
+        StringBuilder timeline = new StringBuilder("before\n").append(descriptorState());
+        String device = String.valueOf(tunnelField("interfaceName").get(tunnelField("instance").get(null)));
+        assertTrue(device, device.matches("[A-Za-z0-9_.-]+"));
+        java.util.concurrent.ExecutorService capture = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            Future<String> packets = capture.submit(() -> shell("su 0 timeout 8 tcpdump -l -n -i " + device));
+            SystemClock.sleep(1500);
+            timeline.append("background probe: ").append(probeResult(controller, secret)).append('\n').append(descriptorState());
+            saveStall(directory, "timeline.txt", timeline.toString());
+            saveStall(directory, "packets.txt", packets.get(20, TimeUnit.SECONDS));
+        } finally {capture.shutdownNow();}
+        int pid = android.os.Process.myPid();
+        for (String[] command : new String[][]{
+                {"interfaces.txt", "su 0 cat /proc/net/dev"},
+                {"netpolicy.txt", "dumpsys netpolicy"},
+                {"traffic-controller.txt", "su 0 dumpsys connectivity trafficcontroller"},
+                {"processes.txt", "dumpsys activity processes org.clashofrust.android"},
+                {"threads.txt", "su 0 debuggerd -b " + pid}}) {
+            saveStall(directory, command[0], shell(command[1]));
+        }
+        shell("am start -W -n org.clashofrust.android/.MainActivity");
+        await("Activity did not resume after the background stall",
+            () -> inStage(androidx.test.runner.lifecycle.Stage.RESUMED, true));
+        timeline.append("foreground probe: ").append(probeResult(controller, secret)).append('\n').append(descriptorState());
+        saveStall(directory, "timeline.txt", timeline.toString());
+        Log.e("CorBackgroundStall", timeline.toString());
+    }
+
+    private static String probeResult(String controller, String secret) {
+        try {
+            assertTunSocket(controller, secret, "198.51.100.1", false, "CI-TUN-origin");
+            return "passed";
+        } catch (Exception | AssertionError error) {return error.toString();}
+    }
+
+    private static void saveStall(File directory, String name, String contents) throws IOException {
+        Files.write(new File(directory, name).toPath(), contents.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The TUN position is the size of the last packet read; an eventfd stops the reader. */
+    private static String descriptorState() throws IOException {
+        StringBuilder details = new StringBuilder();
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> files = Files.newDirectoryStream(
+                java.nio.file.Paths.get("/proc/self/fdinfo"))) {
+            for (java.nio.file.Path file : files) {
+                try {
+                    String info = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+                    if (info.contains("iff:") || info.contains("eventfd-count:")) {
+                        details.append(file.getFileName()).append(' ')
+                            .append(info.trim().replaceAll("\\s+", " ")).append('\n');
+                    }
+                } catch (IOException closed) { /* Descriptors can retire during enumeration. */ }
+            }
+        }
+        return details.toString();
     }
 
     private static void recordProcessMemory(String stage) {

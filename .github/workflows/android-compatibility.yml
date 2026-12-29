@@ -18,6 +18,10 @@ on:
         description: Also verify application scopes and per-application outbounds
         default: false
         type: boolean
+      background_rounds:
+        description: Rounds of the VPN rebuild and background traffic check (1-100)
+        default: '1'
+        type: string
 env:
   BUILD_INPUTS_DIR: dependency-snapshot
   PYTHONDONTWRITEBYTECODE: '1'
@@ -95,8 +99,9 @@ jobs:
           VERIFY_DIAGNOSTICS: ${{ inputs.verify_diagnostics && 'true' || 'false' }}
           CAPTURE_SCREENSHOTS: ${{ inputs.capture_screenshots && 'true' || 'false' }}
           VERIFY_APPLICATION_RULES: ${{ inputs.verify_application_rules && 'true' || 'false' }}
+          BACKGROUND_ROUNDS: ${{ inputs.background_rounds }}
         run: |
-          args=(--compatibility)
+          args=(--compatibility --background-rounds "$BACKGROUND_ROUNDS")
           if [[ "$VERIFY_DIAGNOSTICS" == true ]]; then args+=(--verify-diagnostics); fi
           if [[ "$CAPTURE_SCREENSHOTS" == true ]]; then args+=(--screenshots); fi
           if [[ "$VERIFY_APPLICATION_RULES" == true ]]; then args+=(--verify-application-rules); fi

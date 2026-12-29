@@ -1444,7 +1444,7 @@ def run_protection_death_test(apk, test_apk, report):
 
 def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
          ime_rounds=1, applications_only=False, diagnostics_only=False, basic_only=False,
-         routing_only=False, protection_death_only=False):
+         routing_only=False, protection_death_only=False, background_rounds=1):
     if not 1 <= ime_rounds <= 3 or ((ime_probe or ime_rounds != 1) and not ime_only):
         raise ValueError('IME probe options require IME-only testing and one to three rounds')
     if sum((ime_only, applications_only, diagnostics_only, basic_only, routing_only, protection_death_only)) > 1:
@@ -1536,8 +1536,9 @@ def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
                     f'org.clashofrust.android.{test_class}#{case}',
                     '-e','ime_round',str(iteration),
                     '-e','ime_probe',str(ime_probe).lower(),
+                    '-e','background_rounds',str(background_rounds),
                     'org.clashofrust.android.test/androidx.test.runner.AndroidJUnitRunner']
-                timeout = 600 if applications_only else 240
+                timeout = 600 if applications_only else 240 + 20 * (background_rounds - 1)
                 try:
                     result = subprocess.run(command,text=True,capture_output=True,timeout=timeout)
                 except subprocess.TimeoutExpired as error:
@@ -1625,6 +1626,10 @@ def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
                                 raise RuntimeError('IME evidence is incomplete: '+str(expected.relative_to(report)))
         except Exception as error:
             capture_error=error
+        if any(status['case'] == 'basicSystemProxyAndTun' and not status['passed'] for status in statuses):
+            # Present only when traffic stalled in the background.
+            pull_device_report('/sdcard/Android/data/org.clashofrust.android/files/background-stall',
+                               report, name='background-stall')
         diagnostics=ANDROID_TEST_DIAGNOSTICS.copy()
         if ime_only:
             diagnostics['input-method']=['dumpsys','input_method']
@@ -1822,7 +1827,7 @@ def validate_measurement_diagnostics(directory, api):
 
 
 def application_preview(build, api, verify_diagnostics=False, compatibility=False,
-                        screenshots=False, verify_application_rules=False):
+                        screenshots=False, verify_application_rules=False, background_rounds=1):
     from workflow_artifacts import extract_build
     actual_api = device_property('ro.build.version.sdk')
     if actual_api != str(api):
@@ -1839,7 +1844,7 @@ def application_preview(build, api, verify_diagnostics=False, compatibility=Fals
     verify_build(root, 'x64', commit())
     if compatibility and not verify_diagnostics:
         test('x64', apk=root / 'payload/app.apk', test_apk=root / 'tests/androidTest.apk',
-             basic_only=True)
+             basic_only=True, background_rounds=background_rounds)
     if verify_diagnostics:
         test('x64', apk=root / 'payload/app.apk', test_apk=root / 'tests/androidTest.apk',
              applications_only=False, diagnostics_only=True)
@@ -1910,6 +1915,8 @@ def main():
                         help='Also capture pages after compatibility verification')
     parser.add_argument('--verify-application-rules', action='store_true',
                         help='Verify application scope and outbound routing after basic compatibility')
+    parser.add_argument('--background-rounds', type=int, choices=range(1, 101), default=1, metavar='1-100',
+                        help='Repeat the VPN rebuild and background traffic check')
     parser.add_argument('--arch',choices=ABIS,required=True)
     parser.add_argument('--gradle-offline', action='store_true', help='Build using previously resolved Maven dependencies')
     parser.add_argument('--run-id',type=int)
@@ -1931,6 +1938,8 @@ def main():
         parser.error('--screenshots requires --compatibility')
     if args.verify_application_rules and (args.operation != 'application-preview' or not args.compatibility):
         parser.error('--verify-application-rules requires application-preview --compatibility')
+    if args.background_rounds != 1 and (not args.compatibility or args.verify_diagnostics):
+        parser.error('--background-rounds requires application-preview --compatibility without --verify-diagnostics')
     if args.build is not None and args.operation != 'application-preview' and (args.operation!='package' or not args.check):
         parser.error('--build requires package --check or application-preview')
     if args.operation == 'application-preview' and (args.arch != 'x64' or args.build is None or args.api is None):
@@ -1993,7 +2002,8 @@ def main():
         test(args.arch, ime_only=args.ime_only, protection_death_only=args.protection_death_only)
     elif args.operation=='application-preview':
         application_preview(args.build, args.api, args.verify_diagnostics,
-                            args.compatibility, args.screenshots, args.verify_application_rules)
+                            args.compatibility, args.screenshots, args.verify_application_rules,
+                            args.background_rounds)
     else: package(args.arch,args.run_id,args.check,args.build)
 
 

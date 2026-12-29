@@ -36,6 +36,8 @@
 
 SDK、模拟器和系统镜像来自 Google 官方源。使用已校验 Google 归档时，创建 AVD 期间在 SDK 中临时注册同版本模拟器，让 `avdmanager` 从该版本读取硬件定义，随后恢复 runner 原有的 SDK 路径。AVD 安装目录、运行中快照和测试写入层只在当次 runner 使用。
 
+Android 16 的默认用例在 VPN 重建后切到后台，核对新连接仍经过 TUN。排查偶发中断时用 `background_rounds`（1～100，默认 1）在各版本重复这一步；它不能与 `verify_diagnostics` 同用。连接失败时，在应用仍处于后台时保存 `background-stall/`：TUN 抓包、描述符读取位置、系统联网限制和线程调用栈，再回到前台重测一次。抓包看得到连接首包而读取位置不变，说明内核没有读取；抓包看不到首包，说明数据在进入 TUN 前已被系统丢弃。抓包和调用栈依赖可调试的模拟器镜像。
+
 ## 测速与诊断专项
 
 手动选择 `verify_diagnostics=true` 后，在基础代理/TUN 外增加 `measurementDiagnosticsDistinguishFailuresAndExport`，不重复基础测试。使用隔离 HTTP 源站及故意拒绝连接的端口，验证一个成功和一个失败节点；临时改变隔离内核认证密钥，确认准备阶段错误不误报节点失联，再恢复复测。

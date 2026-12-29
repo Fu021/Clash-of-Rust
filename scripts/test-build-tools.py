@@ -6965,6 +6965,36 @@ runpy.run_path(str(script), run_name='__main__')
                 self.assertEqual([(entry['case'], entry['passed']) for entry in statuses],
                                  [(case.split('#')[1], case != failed) for case in observed])
 
+    def test_android_background_rounds_extend_the_deadline_and_keep_stall_evidence(self):
+        for rounds, failed in ((1, False), (40, True)):
+            with self.subTest(rounds=rounds), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                timeouts = []
+                def invoke(command, **kwargs):
+                    if 'instrument' in command:
+                        self.assertEqual(command[command.index('background_rounds') + 1], str(rounds))
+                        timeouts.append(kwargs['timeout'])
+                        return subprocess.CompletedProcess(command, 0, 'FAILURES!!!' if failed else 'OK (1 test)', '')
+                    return subprocess.CompletedProcess(command, 0, '', '')
+                with patch.object(android_build, 'ROOT', root), \
+                        patch.object(android_build, 'run'), \
+                        patch.object(android_build.subprocess, 'check_output', return_value='36\n'), \
+                        patch.object(android_build.subprocess, 'run', side_effect=invoke), \
+                        patch('http.server.ThreadingHTTPServer'), \
+                        patch('threading.Thread'), \
+                        patch.object(android_build, 'start_test_log'), \
+                        patch.object(android_build, 'finish_test_log', return_value=('', None)), \
+                        patch.object(android_build, 'pull_device_report') as pull:
+                    if failed:
+                        with self.assertRaisesRegex(RuntimeError, 'Android integration test failed'):
+                            android_build.test('x64', root/'app.apk', root/'test.apk', basic_only=True,
+                                               background_rounds=rounds)
+                    else:
+                        android_build.test('x64', root/'app.apk', root/'test.apk', basic_only=True)
+                self.assertEqual(timeouts, [240 + 20 * (rounds - 1)])
+                self.assertEqual([call.kwargs['name'] for call in pull.call_args_list],
+                                 ['background-stall'] if failed else [])
+
     def test_device_properties_retry_only_transient_adb_errors_and_keep_terminal_failure(self):
         command = [android_build.ADB, 'shell', 'getprop', 'ro.product.manufacturer']
         transient = subprocess.CalledProcessError(255, command, stderr='device offline')
@@ -7257,11 +7287,14 @@ runpy.run_path(str(script), run_name='__main__')
                         patch.object(android_build, 'verify_build'), \
                         patch.object(android_build, 'commit', return_value='b' * 40), \
                         patch.object(android_build, 'test') as run_test:
-                    android_build.application_preview(source, 31, diagnostics, True, screenshots, routing)
+                    android_build.application_preview(source, 31, diagnostics, True, screenshots, routing,
+                                                      background_rounds=40)
                 self.assertEqual(
                     [{key: value for key, value in call.kwargs.items()
-                      if key not in ('apk', 'test_apk')} for call in run_test.call_args_list],
+                      if key not in ('apk', 'test_apk', 'background_rounds')} for call in run_test.call_args_list],
                     expected)
+                self.assertEqual([call.kwargs['background_rounds'] for call in run_test.call_args_list
+                                  if 'basic_only' in call.kwargs], [] if diagnostics else [40])
 
     def test_application_preview_never_starts_network_tests_and_requires_exported_evidence(self):
         with tempfile.TemporaryDirectory() as temporary:
