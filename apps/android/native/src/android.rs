@@ -1329,7 +1329,7 @@ async fn run_loop(
                     | MobileIntent::SavePorts | MobileIntent::ClaudeProtection | MobileIntent::DnsOverride
                     | MobileIntent::FakeIp | MobileIntent::FakeIpAdd | MobileIntent::FakeIpRemove
                     | MobileIntent::FakeIpRestoreDefaults | MobileIntent::Ipv6 | MobileIntent::Udp
-                    | MobileIntent::LanSharing | MobileIntent::LanAuth | MobileIntent::SaveLan
+                    | MobileIntent::LanSharing | MobileIntent::LanAuth | MobileIntent::SaveLan | MobileIntent::Tailscale
                     | MobileIntent::RuleApply) {
                     state.overview_epoch = state.overview_epoch.wrapping_add(1);
                 }
@@ -1344,7 +1344,7 @@ async fn run_loop(
                     | MobileIntent::ClaudeProtection | MobileIntent::DnsOverride | MobileIntent::FakeIp
                     | MobileIntent::FakeIpAdd | MobileIntent::FakeIpRemove | MobileIntent::FakeIpRestoreDefaults
                     | MobileIntent::Ipv6 | MobileIntent::Udp | MobileIntent::SavePorts | MobileIntent::RuleApply
-                    | MobileIntent::LanSharing | MobileIntent::LanAuth | MobileIntent::SaveLan) {
+                    | MobileIntent::LanSharing | MobileIntent::LanAuth | MobileIntent::SaveLan | MobileIntent::Tailscale) {
                     network_generation = network_generation.wrapping_add(1);
                     if let Some(job) = network_job.take() { job.abort(); }
                     state.probe = Default::default();
@@ -1690,7 +1690,7 @@ async fn run_loop(
                             if matches!(intent,MobileIntent::SelectNode|MobileIntent::ActivateProfile|MobileIntent::UpdateProfile
                                 |MobileIntent::SaveProfile|MobileIntent::DeleteProfile|MobileIntent::RestartCore|MobileIntent::Mode
                                 |MobileIntent::DnsOverride|MobileIntent::FakeIp|MobileIntent::FakeIpAdd|MobileIntent::FakeIpRemove|MobileIntent::FakeIpRestoreDefaults|MobileIntent::Ipv6|MobileIntent::Udp|MobileIntent::SavePorts
-                                |MobileIntent::LanSharing|MobileIntent::LanAuth|MobileIntent::SaveLan
+                                |MobileIntent::LanSharing|MobileIntent::LanAuth|MobileIntent::SaveLan|MobileIntent::Tailscale
                                 |MobileIntent::RuleApply|MobileIntent::ClaudeProtection) {
                                 cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
                             }
@@ -3539,6 +3539,7 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                     | MobileIntent::LanSharing
                     | MobileIntent::LanAuth
                     | MobileIntent::SaveLan
+                    | MobileIntent::Tailscale
                     | MobileIntent::ClaudeProtection
             ),
         "{}",
@@ -4155,6 +4156,32 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                     .text("局域网共享设置已保存", "LAN sharing settings saved")
                     .into();
             }
+        }
+        MobileIntent::Tailscale => {
+            let mut next = session.settings.clone();
+            next.tailscale = a == "true";
+            session.commit_settings(next)?;
+        }
+        MobileIntent::TailscaleLogin => {
+            let native = session.native.clone();
+            // The login server's address may take a few seconds.
+            let url = tokio::task::spawn_blocking(move || {
+                native.request(json!({"op":"tailscale-login"}))
+            })
+            .await?
+            .map_err(|error| error.context(crate::messages::tailscale_login_failed(language)))?;
+            if let Some(url) = url["url"].as_str().filter(|url| !url.is_empty()) {
+                session.native.request(json!({"op":"open-url","url":url}))?;
+            }
+        }
+        MobileIntent::TailscaleLogout => {
+            let native = session.native.clone();
+            tokio::task::spawn_blocking(move || native.request(json!({"op":"tailscale-logout"})))
+                .await?
+                .map_err(|error| {
+                    error.context(crate::messages::tailscale_logout_failed(language))
+                })?;
+            state.notice = crate::messages::tailscale_logged_out(language).into();
         }
         MobileIntent::DnsOverride | MobileIntent::Udp => {
             let mut next = session.settings.clone();
@@ -5765,6 +5792,13 @@ fn apply(ui: &AndroidWindow, p: Projection) {
     if !android.get_ports_dirty() {
         data.set_mixed_port(p.settings.mixed_port.to_string().into());
     }
+    let tailscale = &p.platform["tailscale"];
+    let detail = |key: &str| tailscale[key].as_str().unwrap_or_default().into();
+    android.set_tailscale(p.settings.tailscale);
+    android.set_tailscale_state(detail("state"));
+    android.set_tailscale_name(detail("name"));
+    android.set_tailscale_address(detail("address"));
+    android.set_tailscale_tailnet(detail("tailnet"));
     android.set_lan_sharing(p.settings.lan_sharing);
     android.set_lan_auth(p.settings.lan_password_required);
     if !android.get_lan_dirty() || p.completed == Some(MobileIntent::SaveLan) {

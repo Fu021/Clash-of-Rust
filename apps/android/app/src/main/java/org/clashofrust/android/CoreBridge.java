@@ -1,6 +1,11 @@
 package org.clashofrust.android;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -99,14 +104,38 @@ public final class CoreBridge {
         ApplicationOwners.install(context);
         File home = new File(context.getFilesDir(), "client/runtime");
         if (!home.isDirectory() && !home.mkdirs()) throw new IOException(AppLanguage.current(context).getString(R.string.core_directory_failed));
-        if (!started) seedGeo(context, home);
+        if (!started) {
+            seedGeo(context, home);
+            Mobile.setDeviceName(android.os.Build.MODEL);
+        }
         String next = checkedRoutes(context, raw, ipv6, false);
-        if (started) Mobile.reload(raw); else { Mobile.start(home.toString(), raw); started = true; }
+        if (started) Mobile.reload(raw);
+        else {
+            Mobile.start(home.toString(), raw);
+            started = true;
+            // Callback quotas can be exhausted. Keep the core usable and let
+            // Tailscale fall back to its own periodic network check.
+            try { watchNetworks(context); }
+            catch (RuntimeException error) {
+                android.util.Log.w("ClashOfRust", "Network changes will be polled", error);
+            }
+        }
         routePlan = next;
         generation++;
         lastConfig = raw;
         ipv6Enabled = ipv6;
         return home.toString();
+    }
+
+    // Lives as long as the core, so it is never unregistered.
+    private static void watchNetworks(Context context) {
+        context.getApplicationContext().getSystemService(ConnectivityManager.class).registerNetworkCallback(
+            new NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
+            new ConnectivityManager.NetworkCallback() {
+                @Override public void onLinkPropertiesChanged(Network network, LinkProperties value) { Mobile.networkChanged(); }
+                @Override public void onLost(Network network) { Mobile.networkChanged(); }
+            });
     }
 
     public static synchronized void reload(Context context, String raw) throws Exception {
@@ -177,6 +206,7 @@ public final class CoreBridge {
         JSONObject state = new JSONObject().put("running", ready());
         TunnelService.writeState(context, state);
         return state.put("protection", ProtectionRuntime.state())
+            .put("tailscale", new JSONObject(Mobile.tailscaleStatus()))
             .put("application_routing", new JSONObject(Mobile.applicationRoutingDiagnostics()));
     }
 }

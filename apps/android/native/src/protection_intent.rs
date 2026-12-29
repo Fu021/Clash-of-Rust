@@ -98,6 +98,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tailscale_changes_are_locked_during_protection() {
+        for intent in [
+            MobileIntent::Tailscale,
+            MobileIntent::TailscaleLogin,
+            MobileIntent::TailscaleLogout,
+        ] {
+            for (configured, pending) in
+                [(false, false), (true, false), (false, true), (true, true)]
+            {
+                assert_eq!(
+                    check(intent, "true", configured, pending, Language::English).is_ok(),
+                    !(configured || pending)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn connection_close_is_blocked_while_protection_is_configured_or_changing() {
         for (configured, pending) in [(false, false), (true, false), (false, true), (true, true)] {
             let check =

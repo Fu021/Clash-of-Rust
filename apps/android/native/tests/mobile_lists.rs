@@ -4682,3 +4682,96 @@ fn turning_off_the_sharing_password_waits_three_seconds() {
         frame(&adapter, 393, 852);
     }
 }
+
+#[test]
+fn tailscale_offers_the_action_that_fits_its_state() {
+    let (adapter, clock) = headless(393, 852);
+    let probe = AndroidPreview::new().unwrap();
+    let targets = Rc::new(RefCell::new(
+        std::collections::BTreeMap::<String, Vec<f32>>::new(),
+    ));
+    let observed = targets.clone();
+    probe
+        .global::<UiGeometry>()
+        .on_measured(move |key, bounds| {
+            observed
+                .borrow_mut()
+                .insert(key.to_string(), bounds.iter().collect());
+        });
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let recorded = events.clone();
+    probe
+        .global::<MobileActions>()
+        .on_request(move |intent, value, _| {
+            recorded.borrow_mut().push((intent, value.to_string()));
+        });
+    probe.global::<UiGeometry>().set_enabled(true);
+    probe.set_preview_page(9);
+    probe.show().unwrap();
+    probe.global::<MobileView>().set_detail(23);
+    let data = probe.global::<AndroidData>();
+    let render = || {
+        for _ in 0..2 {
+            advance(&clock, Duration::from_millis(300));
+            frame(&adapter, 393, 852);
+            targets.borrow_mut().clear();
+            let geometry = probe.global::<UiGeometry>();
+            geometry.set_revision(geometry.get_revision().wrapping_add(1));
+            frame(&adapter, 393, 852);
+        }
+    };
+    let click = |key: &str| {
+        let bounds = targets.borrow()[key].clone();
+        let position = LogicalPosition::new(bounds[0] + bounds[2] / 2., bounds[1] + bounds[3] / 2.);
+        for event in [
+            WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            },
+        ] {
+            probe.window().dispatch_event(event);
+            advance(&clock, Duration::from_millis(50));
+        }
+    };
+    for (state, login, logout) in [
+        ("starting", false, false),
+        ("failed", false, false),
+        ("login", true, false),
+        ("approval", false, true),
+        ("connected", false, true),
+    ] {
+        data.set_tailscale_state(state.into());
+        render();
+        assert_eq!(
+            targets.borrow().contains_key("tailscale-login"),
+            login,
+            "{state}"
+        );
+        assert_eq!(
+            targets.borrow().contains_key("tailscale-logout"),
+            logout,
+            "{state}"
+        );
+    }
+    events.borrow_mut().clear();
+    click("tailscale-logout");
+    data.set_tailscale_state("login".into());
+    render();
+    click("tailscale-login");
+    assert_eq!(
+        *events.borrow(),
+        [
+            (MobileIntent::TailscaleLogout, String::new()),
+            (MobileIntent::TailscaleLogin, String::new()),
+        ]
+    );
+    // Protection pauses Tailscale and locks its controls.
+    probe.global::<MobileData>().set_protected(true);
+    render();
+    assert!(!targets.borrow().contains_key("tailscale-login"));
+    probe.hide().unwrap();
+}

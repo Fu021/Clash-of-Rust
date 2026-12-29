@@ -60,6 +60,9 @@
   "startup_failed": "App initialization failed: {error}\nCheck the problem and retry.",
   "status_refresh_failed": "Status refresh failed: {detail}",
   "subscription_source_conflict": "Choose either a local file or a subscription URL",
+  "tailscale_login_failed": "Could not get the login address. Check the network and try again",
+  "tailscale_logout_failed": "Could not sign out. Check the network and try again",
+  "tailscale_logged_out": "Signed out of Tailscale",
   "update_download_failed": "Update failed: {detail}",
   "vpn_disconnect_unconfirmed": "Could not confirm the VPN is disconnected",
   "wait_for_file_selection": "Wait for file selection to finish"

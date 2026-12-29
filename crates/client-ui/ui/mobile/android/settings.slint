@@ -86,6 +86,54 @@ export component AndroidLanSharing inherits VerticalLayout {
         }
     }
 }
+component TailscaleDetail inherits VerticalLayout {
+    in property <string> title;
+    in property <string> value;
+    spacing: 4px;
+    HorizontalLayout { spacing: MobileTypography.gap; cross-axis-alignment: center;
+        MSmall { text: root.title; min-width: 0px; wrap: word-wrap; horizontal-stretch: 1; }
+        MCopyButton { value: root.value; compact: true; width: max(88px, self.natural-width + 16px); horizontal-stretch: 0; }
+    }
+    MText { text: root.value; font-weight: 600; wrap: word-wrap; }
+}
+export component AndroidTailscale inherits VerticalLayout {
+    property <bool> editable: !MobileData.working && !MobileData.protected && !MobileData.protection-pending;
+    property <string> state: AndroidData.tailscale-state;
+    alignment: start; spacing: MobileTypography.small-gap;
+    MSwitch { geometry-key: "tailscale"; title: @tr("启用 Tailscale"); checked: AndroidData.tailscale; enabled: root.editable;
+        subtitle: MobileData.protected && AndroidData.tailscale ? @tr("Claude 保护期间暂停 Tailscale") : @tr("访问你的 Tailscale 设备，其他流量照常处理");
+        toggled(value) => { MobileActions.request(MobileIntent.tailscale, value ? "true" : "false", ""); }
+    }
+    tailscale-disclosure := Disclosure {
+        expanded: AndroidData.tailscale && !MobileData.protected;
+        if tailscale-disclosure.mounted: VerticalLayout { spacing: MobileTypography.small-gap;
+            MDivider { }
+            if root.state == "connected": VerticalLayout { spacing: MobileTypography.small-gap;
+                if AndroidData.tailscale-name != "": TailscaleDetail { title: @tr("本机名称"); value: AndroidData.tailscale-name; }
+                if AndroidData.tailscale-address != "": TailscaleDetail { title: @tr("本机地址"); value: AndroidData.tailscale-address; }
+                if AndroidData.tailscale-tailnet != "": VerticalLayout { spacing: 4px;
+                    MSmall { text: @tr("所属网络"); }
+                    MText { text: AndroidData.tailscale-tailnet; font-weight: 600; wrap: word-wrap; }
+                }
+                MDivider { }
+            }
+            MText { wrap: word-wrap;
+                text: root.state == "connected" ? (MobileData.vpn-connected ? @tr("已连接，可用完整设备名称或 100 开头的地址访问") : @tr("已登录，连接 VPN 后即可访问你的设备"))
+                    : root.state == "login" ? @tr("需要登录 Tailscale")
+                    : root.state == "approval" ? @tr("请在 Tailscale 管理页批准此设备")
+                    : root.state == "failed" ? @tr("启动失败，请关闭后重新开启")
+                    : @tr("正在连接…");
+            }
+            if root.state == "login": MButton { geometry-key: "tailscale-login"; text: @tr("在浏览器登录"); primary: true; enabled: root.editable;
+                clicked => { MobileActions.request(MobileIntent.tailscale-login, "", ""); }
+            }
+            if root.state == "connected" || root.state == "approval": MButton { geometry-key: "tailscale-logout"; text: @tr("退出登录"); enabled: root.editable;
+                clicked => { MobileActions.request(MobileIntent.tailscale-logout, "", ""); }
+            }
+            MSmall { text: @tr("只能从这台手机访问其他设备，其他设备不能主动连接它"); wrap: word-wrap; }
+        }
+    }
+}
 component AndroidNetwork inherits VerticalLayout {
     alignment: start; spacing: 10px;
     MSmall { text: @tr("网络"); font-weight: 600; }
@@ -117,6 +165,25 @@ component AndroidNetwork inherits VerticalLayout {
                 text: @tr("管理"); compact: true;
                 width: max(72px, self.natural-width + 16px); horizontal-stretch: 0;
                 clicked => { MobileView.detail = 22; }
+            }
+        }
+        MDivider { }
+        HorizontalLayout { spacing: MobileTypography.gap; cross-axis-alignment: center;
+            VerticalLayout { spacing: 4px; min-width: 0px; horizontal-stretch: 1;
+                MText { text: "Tailscale"; }
+                MSmall { wrap: word-wrap;
+                    text: !AndroidData.tailscale ? @tr("未开启")
+                        : MobileData.protected ? @tr("Claude 保护期间暂停 Tailscale")
+                        : AndroidData.tailscale-state == "connected" ? @tr("已连接 · {}", AndroidData.tailscale-address)
+                        : AndroidData.tailscale-state == "login" ? @tr("需要登录 Tailscale")
+                        : AndroidData.tailscale-state == "approval" ? @tr("请在 Tailscale 管理页批准此设备")
+                        : AndroidData.tailscale-state == "failed" ? @tr("启动失败，请关闭后重新开启") : @tr("正在连接…");
+                }
+            }
+            MButton { geometry-key: "tailscale-manage";
+                text: @tr("管理"); compact: true;
+                width: max(72px, self.natural-width + 16px); horizontal-stretch: 0;
+                clicked => { MobileView.detail = 23; }
             }
         }
     }

@@ -12,7 +12,6 @@ import (
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/component/process"
 	C "github.com/metacubex/mihomo/constant"
-	"github.com/metacubex/mihomo/hub"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/listener/sing_tun"
 	"github.com/metacubex/mihomo/tunnel"
@@ -72,7 +71,7 @@ func Start(home, raw string) error {
 	if err != nil {
 		return err
 	}
-	if err := hub.Parse([]byte(raw)); err != nil {
+	if err := applyConfig(raw, routes); err != nil {
 		return err
 	}
 	routes.proxies = tunnel.Proxies()
@@ -92,7 +91,7 @@ func Reload(raw string) error {
 	if err != nil {
 		return err
 	}
-	if err := hub.Parse([]byte(raw)); err != nil {
+	if err := applyConfig(raw, routes); err != nil {
 		return err
 	}
 	routes.proxies = tunnel.Proxies()
@@ -140,7 +139,7 @@ func StartTun(fd int32, ipv6 bool) error {
 	}
 	before := eventDescriptors()
 	// Fixed valid options reach tunNew, which takes ownership of copyFD.
-	listener, err := sing_tun.New(options, tunnel.Tunnel)
+	listener, err := sing_tun.New(options, tailscaleTunnel{tunnel.Tunnel})
 	if err != nil {
 		return fmt.Errorf("Android TUN: %w", err)
 	}

@@ -5,7 +5,7 @@ import { MobileFrame } from "../shared/frame.slint";
 import { MCard, MScroll } from "../shared/controls.slint";
 import { ThemeManager } from "../../components/theme-manager.slint";
 import { MobileHome, MobileProxies, MobileSubscriptions, MobileConnections, MobileRules, MobileLogs, MobileNetwork, MobileIpCheck, MobileAiCheck, MobileTools } from "../shared/pages.slint";
-import { AndroidSettings, AndroidLanSharing } from "settings.slint";
+import { AndroidSettings, AndroidLanSharing, AndroidTailscale } from "settings.slint";
 import { AndroidApplications } from "applications.slint";
 import { AndroidApplicationPolicies } from "application-policies.slint";
 import { YamlDocument, YamlDocumentPanel } from "../../components/yaml-document.slint";
@@ -34,16 +34,18 @@ export component AndroidSurface inherits MobileFrame {
     property <bool> theme-manager-visible: MobileView.detail == 20;
     // Keep the page behind its confirmation dialog.
     property <bool> lan-visible: MobileView.detail == 22 || MobileView.detail == 21;
+    property <bool> tailscale-visible: MobileView.detail == 23;
     changed policies-visible => {
         if !root.policies-visible { MobileActions.request(MobileIntent.application-policy, "close", ""); }
     }
-    standalone-detail: YamlDocument.mode > 0 || root.theme-manager-visible || root.lan-visible || MobileView.detail == 18 || MobileView.detail == 19 || (MobileView.detail == 12 && (MobileView.pending-detail == 18 || MobileView.pending-detail == 19));
+    standalone-detail: YamlDocument.mode > 0 || root.theme-manager-visible || root.lan-visible || root.tailscale-visible || MobileView.detail == 18 || MobileView.detail == 19 || (MobileView.detail == 12 && (MobileView.pending-detail == 18 || MobileView.pending-detail == 19));
     standalone-title: YamlDocument.mode > 0 ? (YamlDocument.mode == 1 ? @tr("全局覆写") : @tr("订阅源码"))
         : root.theme-manager-visible ? @tr("外观主题")
         : root.lan-visible ? @tr("局域网共享")
+        : root.tailscale-visible ? "Tailscale"
         : root.policies-visible ? (AndroidData.policies-choosing ? @tr("选择应用") : @tr("应用规则"))
         : @tr("应用分流");
-    allow-compact-status: root.theme-manager-visible;
+    allow-compact-status: root.theme-manager-visible || root.tailscale-visible;
     callback document-back();
     document-back => { YamlDocument.back(); }
     centered-modal: false;
@@ -69,7 +71,7 @@ export component AndroidSurface inherits MobileFrame {
     if MobileView.page == 7: MobileIpCheck { }
     if MobileView.page == 8: MobileAiCheck { protection-retry: AndroidData.protection-retry; }
     if MobileView.page == 9 && !root.standalone-detail: AndroidSettings { }
-    if root.standalone-detail && !root.theme-manager-visible && !root.lan-visible && !root.policies-visible && YamlDocument.mode == 0: AndroidApplications { }
+    if root.standalone-detail && !root.theme-manager-visible && !root.lan-visible && !root.tailscale-visible && !root.policies-visible && YamlDocument.mode == 0: AndroidApplications { }
     if root.standalone-detail && root.policies-visible: AndroidApplicationPolicies { }
     if MobileView.page == 10: MobileTools { protection-retry: AndroidData.protection-retry; }
     if YamlDocument.mode > 0: YamlDocumentPanel { compact: true; }
@@ -78,6 +80,14 @@ export component AndroidSurface inherits MobileFrame {
         MScroll {
             VerticalLayout { alignment: start; padding-bottom: 12px;
                 MCard { AndroidLanSharing { } }
+            }
+        }
+    }
+    if root.tailscale-visible && YamlDocument.mode == 0: PageSurface {
+        motion-enabled: Motion.layout-active;
+        MScroll {
+            VerticalLayout { alignment: start; padding-bottom: 12px;
+                MCard { AndroidTailscale { } }
             }
         }
     }

@@ -1468,7 +1468,11 @@ fn mobile_runtime_with_override(
         .filter(|_| !builtin && settings.claude_protection.is_none())
         .map(|config| config.route_exclusions())
         .unwrap_or_default();
-    android_config_with_exclusions(&raw, exclusions)
+    android_config_with_exclusions(
+        &raw,
+        exclusions,
+        settings.tailscale_active().then_some(settings.udp),
+    )
 }
 
 fn validate_custom_rule_references(runtime: &str, draft: &ProfileRules) -> Result<()> {
@@ -1660,11 +1664,21 @@ pub async fn prepare_protection(
 
 /// OS routing belongs to VpnService, never to subscription YAML or Linux ioctls.
 pub fn android_safe_config(raw: &str) -> Result<String> {
-    android_config_with_exclusions(raw, &[])
+    android_config_with_exclusions(raw, &[], None)
 }
 
-fn android_config_with_exclusions(raw: &str, exclusions: &[String]) -> Result<String> {
+fn android_config_with_exclusions(
+    raw: &str,
+    exclusions: &[String],
+    tailscale_udp: Option<bool>,
+) -> Result<String> {
     let mut value: yaml_serde::Value = yaml_serde::from_str(raw)?;
+    // Only local settings may ask the bridge to install this outbound.
+    if let Some(udp) = tailscale_udp {
+        value["cor-tailscale"] = yaml_serde::to_value(serde_json::json!({"udp": udp}))?;
+    } else if let Some(map) = value.as_mapping_mut() {
+        map.remove(yaml_serde::Value::from("cor-tailscale"));
+    }
     let tun = value["tun"].as_mapping_mut().context("TUN 配置无效")?;
     tun.clear();
     tun.insert("enable".into(), false.into());

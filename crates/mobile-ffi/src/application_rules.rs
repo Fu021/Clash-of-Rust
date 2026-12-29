@@ -334,6 +334,7 @@ mod tests {
             session.activate(&profile).unwrap();
             let mut settings = session.settings.clone();
             settings.udp = enabled;
+            settings.tailscale = true;
             session.commit_settings(settings).unwrap();
             session
                 .save_application_rules(
@@ -351,6 +352,8 @@ mod tests {
                 .unwrap();
             let before = session.settings.clone();
             let original = session.runtime(&before).unwrap();
+            let normal: yaml_serde::Value = yaml_serde::from_str(&original).unwrap();
+            assert_eq!(normal["cor-tailscale"]["udp"].as_bool(), Some(enabled));
             for _ in 0..3 {
                 session.running = true;
                 let protection = Protection::new(
@@ -373,6 +376,8 @@ mod tests {
                 );
                 let protected: yaml_serde::Value = yaml_serde::from_str(&protected_raw).unwrap();
                 assert!(protected["cor-application-rules"].is_null());
+                assert!(protected["cor-tailscale"].is_null());
+                assert!(session.settings.tailscale);
                 assert_eq!(protected["proxies"][0]["udp"].as_bool(), Some(true));
                 assert_eq!(session.settings.udp, enabled);
                 assert_eq!(

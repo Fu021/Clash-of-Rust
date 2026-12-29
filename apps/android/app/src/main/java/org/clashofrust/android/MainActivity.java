@@ -359,6 +359,7 @@ public final class MainActivity extends NativeActivity {
                         : networkOverview.diagnostics())
                     .put("socket_protection", new JSONObject(
                         Mobile.socketDiagnostics()))
+                    .put("tailscale", new JSONObject(Mobile.tailscaleStatus()).getString("state"))
                     .put("vpn", new JSONObject().put("connected", TunnelService.connected())
                         .put("pending", TunnelService.pending()).put("generation", TunnelService.generation())
                         .put("failures", TunnelService.failures()).put("error", TunnelService.error())).toString();
@@ -401,6 +402,8 @@ public final class MainActivity extends NativeActivity {
                     } else SystemNotifications.show(this, title, message);
                     break;
                 }
+                case "tailscale-login": return new JSONObject().put("url", Mobile.tailscaleLogin()).toString();
+                case "tailscale-logout": Mobile.tailscaleLogout(); break;
                 case "open-url": {
                     Uri url = Uri.parse(data.getString("url"));
                     if (!"https".equals(url.getScheme()) && !"http".equals(url.getScheme()))

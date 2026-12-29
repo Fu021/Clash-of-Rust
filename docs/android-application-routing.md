@@ -12,6 +12,8 @@
 
 Android 系统 VPN 的“阻止不使用 VPN 的连接”若开启，仍可能阻止这些直连应用；该开关由用户在系统设置决定，客户端不会擅自修改。
 
+启用[内置 Tailscale](network-paths.md#android-的-tailscale)后，应用是否进入 VPN 仍由上表决定。规则模式下，发往 Tailscale 设备的连接优先使用内置出站，应用规则要求拒绝的连接仍会被拦截。
+
 ## 选择与保存
 
 应用选择页使用 Slint，与规则和 Fake-IP 编辑沿用“已保存状态 → 修改 → 保存”的操作顺序；Java 仅通过 `ApplicationCatalog` 枚举应用和持久化选择，不绘制业务页面。

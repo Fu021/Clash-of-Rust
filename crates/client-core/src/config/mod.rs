@@ -49,6 +49,7 @@ pub const READABLE_SETTINGS: &[&str] = &[
     "lan_password_required",
     "lan_username",
     "lan_password",
+    "tailscale",
     "direct_download_port",
     "secret",
     "dark",
@@ -286,6 +287,9 @@ pub struct Settings {
     pub lan_password_required: bool,
     pub lan_username: String,
     pub lan_password: String,
+    /// Used by the Android app, which has no room for a second VPN app.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tailscale: bool,
     pub direct_download_port: u16,
     pub secret: String,
     pub dark: bool,
@@ -366,6 +370,7 @@ impl Default for Settings {
             lan_password_required: true,
             lan_username: lan::DEFAULT_USERNAME.into(),
             lan_password: String::new(),
+            tailscale: false,
             direct_download_port: 0,
             secret: uuid::Uuid::new_v4().to_string(),
             dark: defaults.dark,
@@ -446,6 +451,11 @@ impl Settings {
         self.proxy_off_direct
             && self.proxy_mode == crate::model::ProxyMode::Off
             && self.claude_protection.is_none()
+    }
+
+    /// Protection pins every connection to its own node, so Tailscale pauses.
+    pub fn tailscale_active(&self) -> bool {
+        self.tailscale && self.claude_protection.is_none()
     }
 
     /// The mode the core runs in. `run_mode` stays the user's choice and comes
@@ -598,6 +608,9 @@ impl Settings {
         object
             .entry("global_override_enabled")
             .or_insert(serde_json::Value::Bool(self.global_override_enabled));
+        object
+            .entry("tailscale")
+            .or_insert(serde_json::Value::Bool(self.tailscale));
         Ok(value)
     }
 
@@ -1394,6 +1407,7 @@ mod tests {
             oxidepath_update_interval_minutes: 120,
             proxy_off_direct: true,
             global_override_enabled: true,
+            tailscale: true,
             ..Settings::default()
         };
         let settings = serde_json::to_value(&populated).unwrap();
@@ -1430,6 +1444,7 @@ mod tests {
         assert_eq!(default_readable["appearance_style"], "automatic");
         assert_eq!(default_readable["theme_pack_disabled"], false);
         assert_eq!(default_readable["global_override_enabled"], false);
+        assert_eq!(default_readable["tailscale"], false);
         let mutable = MUTABLE_SETTINGS
             .iter()
             .copied()
@@ -2549,7 +2564,7 @@ dns:
 
     #[test]
     fn subscription_cannot_expose_controller_or_enable_tun() {
-        let raw = "proxies: []\nexternal-controller: 0.0.0.0:9090\nexternal-ui: ui\nlisteners: [{name: evil}]\nallow-lan: true\ntun: {enable: true}\ntunnels: ['tcp/udp,0.0.0.0:5555,example.invalid:443,DIRECT']\nexternal-doh-server: ':443'\ndns: {listen: '0.0.0.0:53', nameserver: [1.1.1.1]}\niptables: {enable: true}\nntp: {enable: true, write-to-system: true}\n";
+        let raw = "proxies: []\nexternal-controller: 0.0.0.0:9090\nexternal-ui: ui\nlisteners: [{name: evil}]\nallow-lan: true\ntun: {enable: true}\ntunnels: ['tcp/udp,0.0.0.0:5555,example.invalid:443,DIRECT']\nexternal-doh-server: ':443'\ndns: {listen: '0.0.0.0:53', nameserver: [1.1.1.1]}\niptables: {enable: true}\nntp: {enable: true, write-to-system: true}\ncor-tailscale: true\n";
         let settings = Settings::default();
         let result: Value = yaml_serde::from_str(&runtime_config(raw, &settings).unwrap()).unwrap();
         assert_eq!(
@@ -2564,6 +2579,7 @@ dns:
         assert!(result["external-doh-server"].is_null());
         assert!(result["dns"]["listen"].is_null());
         assert!(result["iptables"].is_null());
+        assert!(result["cor-tailscale"].is_null());
         assert_eq!(result["ntp"]["write-to-system"], false);
         let settings = Settings {
             dns_override: false,

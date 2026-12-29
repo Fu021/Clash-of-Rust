@@ -34,8 +34,9 @@ type applicationRules struct {
 	Routes []applicationRule `yaml:"routes"`
 }
 type resolvedApplicationRules struct {
-	owners  map[uint32]applicationRule
-	proxies map[string]C.Proxy
+	tailscale *tailscaleOptions
+	owners    map[uint32]applicationRule
+	proxies   map[string]C.Proxy
 }
 
 var (
@@ -61,12 +62,13 @@ func SetConnectionOwner(value ConnectionOwner) {
 
 func parseApplicationRules(raw string) (*resolvedApplicationRules, error) {
 	var config struct {
-		Rules applicationRules `yaml:"cor-application-rules"`
+		Rules     applicationRules  `yaml:"cor-application-rules"`
+		Tailscale *tailscaleOptions `yaml:"cor-tailscale"`
 	}
 	if err := yaml.Unmarshal([]byte(raw), &config); err != nil {
 		return nil, err
 	}
-	resolved := &resolvedApplicationRules{owners: make(map[uint32]applicationRule)}
+	resolved := &resolvedApplicationRules{tailscale: config.Tailscale, owners: make(map[uint32]applicationRule)}
 	if len(config.Rules.Routes) == 0 {
 		return resolved, nil
 	}

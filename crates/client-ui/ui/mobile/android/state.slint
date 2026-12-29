@@ -48,6 +48,12 @@ export global AndroidData {
     in-out property <string> lan-username;
     in-out property <string> lan-password;
     in-out property <[string]> lan-addresses;
+    in-out property <bool> tailscale;
+    // off, starting, login, approval, connected or failed
+    in-out property <string> tailscale-state: "off";
+    in-out property <string> tailscale-name;
+    in-out property <string> tailscale-address;
+    in-out property <string> tailscale-tailnet;
     in-out property <bool> ipv6-locked: true;
     in-out property <string> authorization-status: @tr("查看授权");
     in-out property <bool> protection-retry;

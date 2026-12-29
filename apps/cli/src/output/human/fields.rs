@@ -59,6 +59,7 @@ pub(super) fn scalar_in(key: &str, value: &Value, language: Language) -> String 
                 | "dns_override"
                 | "lan_sharing"
                 | "lan_password_required"
+                | "tailscale"
                 | "ipv6"
                 | "udp"
                 | "tray_speed"
@@ -71,6 +72,7 @@ pub(super) fn scalar_in(key: &str, value: &Value, language: Language) -> String 
                 | "dns_override"
                 | "lan_sharing"
                 | "lan_password_required"
+                | "tailscale"
                 | "ipv6"
                 | "udp"
                 | "tray_speed"
@@ -273,6 +275,7 @@ pub(super) fn label_in(key: &str, language: Language) -> &str {
         "text_scale" => messages::output_label_text_scale(language),
         "tray_speed" => messages::output_label_tray_speed(language),
         "dns_override" => messages::output_label_dns_override(language),
+        "tailscale" => "Tailscale",
         "ipv6" => "IPv6",
         "udp" => "UDP",
         "delay_interval_minutes" => messages::output_label_delay_interval_minutes(language),

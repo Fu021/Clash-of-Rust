@@ -60,6 +60,9 @@
   "startup_failed": "应用初始化失败：{error}\n请检查问题后重试。",
   "status_refresh_failed": "状态刷新失败：{detail}",
   "subscription_source_conflict": "请选择本地文件或输入订阅链接，两者只能选一个",
+  "tailscale_login_failed": "暂时拿不到登录网址，请检查网络后重试",
+  "tailscale_logout_failed": "没有退出，请检查网络后重试",
+  "tailscale_logged_out": "已退出 Tailscale",
   "update_download_failed": "更新失败：{detail}",
   "vpn_disconnect_unconfirmed": "无法确认 VPN 已断开",
   "wait_for_file_selection": "请等待文件选择完成"

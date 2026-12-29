@@ -16,6 +16,7 @@ const FORBIDDEN: &[&str] = &[
     "skip-auth-prefixes",
     "lan-disallowed-ips",
     "cor-application-rules",
+    "cor-tailscale",
     "iptables",
 ];
 

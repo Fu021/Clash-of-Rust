@@ -57,6 +57,7 @@ export component AndroidPreview inherits Window {
     in-out property <float> preview-update-progress <=> AndroidData.update-progress;
     in-out property <int> preview-applications-mode <=> AndroidData.applications-mode;
     in-out property <int> preview-applications-filter <=> AndroidData.applications-filter;
+    in-out property <string> preview-tailscale-state <=> AndroidData.tailscale-state;
     in-out property <bool> preview-policies-editing <=> AndroidData.policies-editing;
     in-out property <bool> preview-policies-choosing <=> AndroidData.policies-choosing;
     in-out property <bool> preview-applications-limited <=> AndroidData.applications-visibility-limited;
@@ -75,6 +76,11 @@ export component AndroidPreview inherits Window {
         AndroidData.lan-username = "cor";
         AndroidData.lan-password = "k7mwq2xhd9ra";
         AndroidData.lan-addresses = ["192.168.43.1:7898"];
+        AndroidData.tailscale = true;
+        AndroidData.tailscale-state = "connected";
+        AndroidData.tailscale-name = "pixel-9.example.ts.net";
+        AndroidData.tailscale-address = "100.101.102.103";
+        AndroidData.tailscale-tailnet = "example.org";
         MobileData.protection-supported = true;
         AndroidData.applications-loaded = true;
         AndroidData.policies-supported = true;

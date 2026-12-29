@@ -400,6 +400,54 @@ msgstr "On"
 msgid "启用共享"
 msgstr "Enable sharing"
 
+msgid "启用 Tailscale"
+msgstr "Enable Tailscale"
+
+msgid "Claude 保护期间暂停 Tailscale"
+msgstr "Tailscale is paused during Claude protection"
+
+msgid "访问你的 Tailscale 设备，其他流量照常处理"
+msgstr "Reach your Tailscale devices. Other traffic is handled as usual"
+
+msgid "本机名称"
+msgstr "This phone's name"
+
+msgid "本机地址"
+msgstr "This phone's address"
+
+msgid "所属网络"
+msgstr "Tailnet"
+
+msgid "已连接，可用完整设备名称或 100 开头的地址访问"
+msgstr "Connected. Use a device's full name or its address starting with 100"
+
+msgid "已登录，连接 VPN 后即可访问你的设备"
+msgstr "Signed in. Connect the VPN to reach your devices"
+
+msgid "需要登录 Tailscale"
+msgstr "Sign in to Tailscale"
+
+msgid "请在 Tailscale 管理页批准此设备"
+msgstr "Approve this device in the Tailscale admin console"
+
+msgid "启动失败，请关闭后重新开启"
+msgstr "Could not start. Turn it off and on again"
+
+msgid "正在连接…"
+msgstr "Connecting…"
+
+msgid "在浏览器登录"
+msgstr "Sign in with the browser"
+
+msgid "退出登录"
+msgstr "Sign out"
+
+msgid "只能从这台手机访问其他设备，其他设备不能主动连接它"
+msgstr "This phone can reach other devices, but they cannot connect to it"
+
+msgid "已连接 · {}"
+msgstr "Connected · {}"
+
 msgid "混合端口"
 msgstr "Mixed port"
 
