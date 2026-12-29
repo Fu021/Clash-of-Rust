@@ -128,6 +128,7 @@
   "ip_network_information_retrieved": "已获取地区或网络信息",
   "ip_not_provided": "未提供",
   "ip_originals_only": "仅自制内容",
+  "ip_overseas_only": "仅海外内容",
   "ip_probe_exit_evidence": "{evidence}\n同域探针出口（{host}）：{value}",
   "ip_rate_limited": "请求限流",
   "ip_region_identified": "已识别地区",

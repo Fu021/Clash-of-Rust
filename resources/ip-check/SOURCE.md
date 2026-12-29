@@ -2,7 +2,7 @@
 
 [网络工具箱](../../docs/network-tools.md)
 
-`services.json` 为 131 项检测目录。出口 IP、GitHub 由 `crates/client-core/src/detection/ip/mod.rs` 实现，其余项目由 `crates/client-core/src/detection/regions/platforms.rs` 分派。OpenAI 已于 2026 年 4 月 26 日[停止 Sora 网页和应用服务](https://help.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation)，因此检测目录不再包含 Sora。
+`services.json` 为 120 项检测目录。出口 IP、GitHub 由 `crates/client-core/src/detection/ip/mod.rs` 实现，其余项目由 `crates/client-core/src/detection/regions/platforms.rs` 分派。OpenAI 已于 2026 年 4 月 26 日[停止 Sora 网页和应用服务](https://help.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation)，因此检测目录不再包含 Sora。
 
 检测逻辑移植自 [RegionRestrictionCheck](https://github.com/1-stream/RegionRestrictionCheck)，固定上游提交 `ef841d0a2910a44a6ca565e3a03de0f2282d83b3`。原作者及版权属于上游贡献者。上游派生检测逻辑和保留的机场代码数据沿用 **AGPL-3.0-only**，完整许可证见 [LICENSE](LICENSE)。上游原始参考源码可在上述固定提交中获取，仓库不再保留旧 Shell 实现和迁移生成工具。
 
@@ -16,28 +16,43 @@
 
 检测只使用公开参数和当次产生的匿名会话，不收录必须使用账号、固定密钥、令牌、签名地址或固定设备标识才能检测的项目。与上游相比，2026 年 12 月 29 日核对后的目录有以下差异：
 
-- 需要账号或固定密钥，不再收录：Disney+、ESPN+、Hulu、HBO Max、Neon TV、NLZIET、Eurosport RO、CatchPlay+、TrueID、Epix、Joyn、Setanta Sports、TVer、Tving、Wavve、DMM、Sky DE、Maori TV、SPOTV NOW、Netflix Preferred CDN、7plus、Naver TV、TV360、K+、ofiii、Now E、Viu.TV、4GTV.TV、Channel 5。
+- 需要账号或固定密钥，不再收录：Disney+、ESPN+、Hulu、HBO Max、Neon TV、NLZIET、Eurosport RO、CatchPlay+、TrueID、Epix、Joyn、Setanta Sports、TVer、Tving、Wavve、DMM、Sky DE、Maori TV、SPOTV NOW、Netflix Preferred CDN、7plus、Naver TV、TV360、K+、ofiii、Now E、Viu.TV、4GTV.TV、Channel 5、Instagram Licensed Music、Stan、MYTV、VTVcab。
 - 已停运、并入其他服务或检测入口失效，不再收录：Directv Stream（原检测域名已易主）、Salto、Optus Sports、Mola TV、Clip TV、Crackle、Popcornflix、Konosuba Fantastic Days、Paravi、Jio Cinema、SHOWTIME、encoreTVB、CineMax Go、HBO Now、HBO GO Asia、HBO Nordic、HBO Spain、HBO Portugal。
-- 服务仍在运营，但原检测地址失效且没有找到无需账号的替代方式，不再收录：AIS Play、Vidio、Sooka、Pretty Derby Japan。
-- 更换检测方式：Viaplay、ThreeNow、SOOP（原 Afreeca TV）和 Microsoft Copilot。
+- 服务仍在运营，但原检测地址失效且没有找到无需账号的替代方式，不再收录：AIS Play、Vidio、Sooka、Pretty Derby Japan、Princess Connect Re、videoland、Molotov。
+- 原检测地址在各地返回相同内容，无法判断地区，不再收录：FOX、Binge、Kayo Sports、Tata Play。
+- 更换检测方式：Viaplay、ThreeNow、SOOP（原 Afreeca TV）、Microsoft Copilot，以及下文「失灵检测的更换依据」所列项目。
 - 只改显示名称、检测项目 ID 不变：JioHotstar、J:COM On Demand、Sling TV、ITVX、DGO。
 
-四项新检测的判断依据如下，均由 2026 年 12 月 29 日的匿名响应核对得出：
+先行更换的四项判断依据如下，均由 2026 年 12 月 29 日的匿名响应核对得出：
 
 - Viaplay 首页对已开通国家跳转到 `viaplay.<国家>` 或 `viaplay.com/<国家>/`，据此确认可用及地区；返回 `403` 视为受限。部分机房出口在已开通国家也会得到 `403`。
 - ThreeNow 请求公开直播清单，不携带播放签名。新西兰出口通过地区筛选后得到「请求格式错误」的 `400`，视为可用；其他地区得到 `403`，视为受限。部分新西兰机房出口也会得到 `403`。
 - SOOP 查询官方赛事频道的一个公开录像，接口返回可播放文件时视为可用，并采用接口给出的国家。未找到有地区限制的样例，因此不代表全部内容可用。
 - Microsoft Copilot 只确认网页可达；地区限制错误 `1009` 视为受限。原对话接口已停用，不再判断对话功能。
 
-内容编号、客户端类型等公开参数沿用匿名检测。Prime Video、Discovery+、Discovery+ UK 和 Telasa 使用每次检测新生成的临时设备标识；Discovery+ 只使用本次响应返回的临时会话值。Instagram Music 移除固定会话及跟踪参数，YouTube Premium 不再发送浏览器 Cookie；这些项目与 Discovery+ 无法识别响应时显示检测失败。Mora 以当次时间生成请求参数，MathsSpot 移除固定跟踪标识。这些请求的真实第三方接口兼容性未在离线回归中验证。
+### 失灵检测的更换依据
 
-LiTV 每次检测生成新的匿名标识，保留原有内容编号。U-NEXT 移除固定用户和实验字段，保留播放查询。MEGOGO 移除固定会话字段并生成当次毫秒时间戳。FOX 移除固定播放会话 ID，保留公开内容路径和客户端参数。相关目录地址同步移除固定字段。
+以下依据来自 2026 年 12 月 29 日本机及多个国家的匿名响应。部分判断思路参考仍在维护的 [lmc999/RegionRestrictionCheck](https://github.com/lmc999/RegionRestrictionCheck)（AGPL-3.0，提交 `b6d4a6f9`），未复制其请求中的固定标识。
 
-FOX 在最终响应为 HTTP `200` 时检查样本。MPEG-TS 只读三个 188 字节包，校验同步字节、传输错误标志及 adaptation field 长度。离线夹具是本仓库自行构造的合成样本，包含带 CRC 的 PAT 和 PMT，以及带 PCR、PTS 的 MPEG-1 Layer I 静音载荷，可随项目再分发。HLS 前缀上限为 8 KiB，触顶时只使用已换行的完整行，并要求媒体或子清单标签后有可解析、无凭据、明确指向资源的 HTTP(S) URI。仅有裸标识符的相对地址，或前缀内找不到完整条目的清单，保留未确认。检测只核验样本文档或分片前缀，不请求清单中的资源。匿名请求与第三方实际返回的分片格式未做实网验证。
+- 只看状态码或最终地址的检测不再下载网页正文，状态码为 `4xx`、`5xx` 时也按实际状态判断。此前这类响应一律记为请求失败，超过 2 MiB 的首页同样失败。
+- Netflix 用两部授权影片判断：页面可播放为可用，两部都显示「Oh no!」为仅自制内容。
+- Google 与 Gemini 读取 Google 对出口显示的位置，只作地区信息。YouTube CDN 显示节点所在城市，机场代码不在表中时显示节点名。
+- 按服务给出的国家判断：A&E TV、LINE TV、Discovery+ UK、DGO、JioHotstar。LINE TV 的地区接口会缓存其他访客的结果，每次请求使用不同来源以取得本次结果。JioHotstar 只在跳转到对应国家页面时视为可用，机房出口在印度也会停在静态提示页。
+- 按服务返回的地区限制判断：AbemaTV、Lemino、LiTV、Niconico、VideoMarket、Rakuten TV、SonyLiv、Channel 9。VideoMarket 和 SonyLiv 使用服务当次发给所有访客的匿名凭证。AbemaTV 对机房出口一律返回 `anonymous_ip`，显示为出口网络受限。
+- 原样例或凭证字段已失效、改用当前公开内容：Crave（公开有效期至 2036 年的免费剧集）、meWATCH、NPO Start Plus。此前这三项遇到无法识别的响应也显示可用。Crave 先检查地区再要求登录，返回「未登录」时视为可用。
+- 按最终跳转地址判断：NFL+（未开通地区跳转到 DAZN）、Peacock、Canal+、MyVideo、Amediateka。没有跳转但状态不是 `200` 时为未确认。
+- 网页在各地都能打开、不再证明可以观看的，只显示网页可达：Sky CH、Sky Go、Movistar+、MEGOGO、Maths Spot、舰队 Collection、Docplay。Coupang Play 拦截了包括韩国家庭宽带在内的多数匿名请求，页面打开时同样只显示网页可达。
+- Acorn TV 按「未在所在国家提供」的提示页判断，此前提示文字变化后误报可用；CW TV 对不支持的国家返回 `452`。
+- Zee5 网站拦截机房出口，改用其公开位置接口，只识别地区。beIN Connect 在开通地区返回 `200`，其他地区返回 `451`。
+- 动画疯和 EroGameSpace 对机房出口要求浏览器验证，保留「验证拦截，未确认」。
+
+内容编号、客户端类型等公开参数沿用匿名检测。Prime Video、Discovery+ 和 Telasa 使用每次检测新生成的临时设备标识；Discovery+ 只使用本次响应返回的临时会话值。YouTube Premium 不再发送浏览器 Cookie，与 Discovery+ 无法识别响应时均显示检测失败。Mora 以当次时间生成请求参数。这些请求的真实第三方接口兼容性未在离线回归中验证。
+
+LiTV 每次检测生成新的匿名标识，保留原有内容编号。U-NEXT 移除固定用户和实验字段，保留播放查询。相关目录地址同步移除固定字段。
 
 跨源跳转仅保留显式设置的 User-Agent、Accept-Language 和 Accept-Encoding，凭据、Cookie 和保留方法的请求体不跨源重发。如果目标依赖其他自定义头（如 AnimeFesta 的 `X-Requested-With`），或要求跨源重发 POST（如 VideoMarket 遇到 `307` 或 `308`），检测结果可能变化。目标域和兼容性尚未经实网确认。
 
-LiTV 和 U-NEXT 按已知服务响应码判断地区。U-NEXT 返回 `475` 时只确认接口可达。MEGOGO 依据接口返回的业务成功码确认可用。空响应、通用拒绝以及 MEGOGO 的 `502` 保留未确认或请求失败。
+LiTV 和 U-NEXT 按已知服务响应码判断地区。U-NEXT 返回 `475` 时只确认接口可达。空响应和通用拒绝保留未确认或请求失败。
 
 平台无响应测量时 `millis` 为 `null`，有响应时为向下取整的毫秒数，首个响应不足一毫秒时为数值 `0`。后续步骤失败仍保留已测得的耗时。旧报告中的数值 `0` 保持显示为 `0 ms`，历史哨兵值与实测值只有数值、缺少区分依据。
 

@@ -29,6 +29,7 @@ impl Service {
         matches!(
             self.id.as_str(),
             "exit-ip"
+                | "AIUnlockTest_Gemini_location"
                 | "MediaUnlockTest_Google"
                 | "MediaUnlockTest_Spotify"
                 | "GameTest_Steam"
@@ -658,7 +659,7 @@ mod tests {
 
     #[test]
     fn catalog_is_complete_unique_and_only_http() {
-        assert_eq!(services().len(), 131);
+        assert_eq!(services().len(), 120);
         assert!(
             !services()
                 .iter()

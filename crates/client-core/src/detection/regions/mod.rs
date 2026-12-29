@@ -5,7 +5,7 @@ use crate::probe::country_name;
 use anyhow::{Context as _, Result, bail, ensure};
 use regex::{Regex, RegexBuilder};
 use reqwest::cookie::{CookieStore, Jar};
-use reqwest::{Client, Method, StatusCode, Url};
+use reqwest::{Client, Method, Url};
 use std::{
     collections::HashMap,
     time::{Duration, Instant},
@@ -31,10 +31,10 @@ fn platform_result(service: &Service, ctx: &Context, text: &str) -> CheckResult 
     let mut result = output::parse_output(text);
     result.millis = ctx.first_response_ms;
     if service.information_only()
-        && matches!(
+        && (matches!(
             result.state,
             State::Confirmed | State::Partial | State::Reachable
-        )
+        ) || result.summary == output::INFORMATION)
     {
         result.state = State::Identified;
         result.summary = "已获取地区或网络信息".into();
@@ -88,27 +88,6 @@ struct Request {
     tls13: bool,
 }
 
-#[derive(Clone, Copy)]
-struct PrefixRead {
-    status: StatusCode,
-    limit_for_first_byte: fn(u8) -> usize,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BodyEnd {
-    Complete,
-    Truncated,
-    LimitReached,
-    Skipped,
-}
-
-struct ByteResponse {
-    status: StatusCode,
-    url: Url,
-    body: Vec<u8>,
-    end: BodyEnd,
-}
-
 impl Request {
     fn get(url: &str) -> Self {
         Self {
@@ -128,6 +107,15 @@ impl Request {
             retries: 0,
             tls13: false,
         }
+    }
+
+    fn browser(url: &str) -> Self {
+        let mut request = Self::get(url);
+        request.timeout = 10;
+        request
+            .headers
+            .push(["user-agent".into(), Variables::new().get("UA_Browser")]);
+        request
     }
 }
 
@@ -219,58 +207,24 @@ impl Context {
     }
 
     async fn request(&mut self, request: Request) -> Result<String> {
-        Ok(match self.request_bytes(request, None).await {
-            Ok(response) => decode_body(response.body),
-            Err(_) => "curl: request failed (000)".into(),
-        })
-    }
-
-    async fn request_bytes(
-        &mut self,
-        request: Request,
-        prefix: Option<PrefixRead>,
-    ) -> Result<ByteResponse> {
         for attempt in 0..=request.retries {
-            let response = tokio::time::timeout(
-                Duration::from_secs(request.timeout),
-                self.perform_bytes(&request, prefix),
-            )
-            .await;
+            let response =
+                tokio::time::timeout(Duration::from_secs(request.timeout), self.perform(&request))
+                    .await;
             match response {
                 Ok(Ok(response)) => return Ok(response),
                 _ if attempt < request.retries => {
                     tokio::time::sleep(Duration::from_millis(250)).await
                 }
-                _ => {
-                    self.failed = true;
-                    // Request errors never expose URL credentials or response bodies.
-                    bail!("检测请求失败");
-                }
+                _ => self.failed = true,
             }
         }
-        unreachable!()
+        // Request errors never expose URL credentials or response bodies.
+        Ok("curl: request failed (000)".into())
     }
 
-    #[cfg(test)]
     async fn perform(&mut self, request: &Request) -> Result<String> {
-        Ok(decode_body(self.perform_bytes(request, None).await?.body))
-    }
-
-    async fn perform_bytes(
-        &mut self,
-        request: &Request,
-        prefix: Option<PrefixRead>,
-    ) -> Result<ByteResponse> {
         const BODY_LIMIT: usize = 2 * 1024 * 1024;
-        if prefix.is_some() {
-            ensure!(
-                !request.headers_only
-                    && !request.include_headers
-                    && !request.discard_body
-                    && request.writeout.is_empty(),
-                "无效的检测响应前缀选项"
-            );
-        }
         let mut url = Url::parse(&request.url)?;
         ensure!(
             matches!(url.scheme(), "http" | "https")
@@ -388,62 +342,28 @@ impl Context {
                 );
                 continue;
             }
-            if request.fail_status && status.as_u16() >= 400 {
+            let status_failed = request.fail_status && status.as_u16() >= 400;
+            if status_failed && !request.writeout.contains("%{http_code}") {
                 // Upstream's -f requests regard HTTP errors as failed transports.
                 bail!("HTTP 请求失败");
             }
-            if prefix.is_some_and(|read| status != read.status) {
-                return Ok(ByteResponse {
-                    status,
-                    url,
-                    body: Vec::new(),
-                    end: BodyEnd::Skipped,
-                });
-            }
             let mut bytes = Vec::new();
-            let mut received = 0usize;
-            let mut prefix_limit = None;
-            let mut end = BodyEnd::Complete;
-            let content_length = response.content_length();
-            if !request.headers_only {
+            // Checks that only need the status or final address never download the page.
+            if !request.headers_only && !request.discard_body && !status_failed {
                 while let Some(chunk) = response.chunk().await? {
-                    if let Some(read) = prefix
-                        && prefix_limit.is_none()
-                        && let Some(&first) = chunk.first()
-                    {
-                        let limit = (read.limit_for_first_byte)(first);
-                        ensure!((1..=BODY_LIMIT).contains(&limit), "无效的检测响应前缀长度");
-                        prefix_limit = Some(limit);
-                    }
-                    let length = if let Some(limit) = prefix_limit {
-                        chunk.len().min(limit - received)
-                    } else {
-                        ensure!(chunk.len() <= BODY_LIMIT - received, "检测响应超过 2 MiB");
-                        chunk.len()
-                    };
-                    received += length;
-                    if !request.discard_body {
-                        bytes.extend_from_slice(&chunk[..length]);
-                    }
-                    if prefix_limit == Some(received) {
-                        let retained = received as u64;
-                        end = if length < chunk.len()
-                            || content_length.is_some_and(|length| length > retained)
-                        {
-                            BodyEnd::Truncated
-                        } else if content_length == Some(retained) {
-                            BodyEnd::Complete
-                        } else {
-                            BodyEnd::LimitReached
-                        };
-                        break;
-                    }
+                    ensure!(
+                        chunk.len() <= BODY_LIMIT - bytes.len(),
+                        "检测响应超过 2 MiB"
+                    );
+                    bytes.extend_from_slice(&chunk);
                 }
             }
             let redirect = location
                 .and_then(|location| url.join(&location).ok())
                 .map_or_else(String::new, String::from);
-            let mut output = if request.headers_only {
+            let mut output = if request.discard_body {
+                Vec::new()
+            } else if request.headers_only {
                 header_text.into_bytes()
             } else if request.include_headers {
                 let mut output = header_text.into_bytes();
@@ -462,12 +382,7 @@ impl Context {
                 )
                 .as_bytes(),
             );
-            return Ok(ByteResponse {
-                status,
-                url,
-                body: output,
-                end,
-            });
+            return Ok(decode_body(output));
         }
         bail!("检测重定向超过限制")
     }
@@ -614,18 +529,6 @@ fn matches_pattern(text: &str, pattern: &str) -> bool {
     }
     expression.push('$');
     Regex::new(&expression).is_ok_and(|r| r.is_match(text))
-}
-
-fn trim_prefix_pattern(text: &str, pattern: &str) -> String {
-    for (i, _) in text
-        .char_indices()
-        .chain(std::iter::once((text.len(), '\0')))
-    {
-        if matches_pattern(&text[..i], pattern) {
-            return text[i..].into();
-        }
-    }
-    text.into()
 }
 
 fn json_field(text: &str, path: &str) -> Result<String> {
@@ -970,10 +873,9 @@ mod tests {
         assert!(weak.upgrade().is_none());
     }
     #[tokio::test]
-    async fn discarded_bodies_still_enforce_the_response_limit() {
+    async fn status_checks_skip_the_body_and_report_error_codes() {
         let (mut ctx, server) = mock(&"x".repeat(2 * 1024 * 1024 + 1), "").await;
         let mut request = Request::get("https://example.test/");
-        request.discard_body = true;
         assert!(
             ctx.perform(&request)
                 .await
@@ -981,10 +883,680 @@ mod tests {
                 .to_string()
                 .contains("2 MiB")
         );
+        request.discard_body = true;
+        request.writeout = "%{http_code}".into();
+        assert_eq!(ctx.perform(&request).await.unwrap(), "200");
+        request.headers_only = true;
+        assert_eq!(ctx.perform(&request).await.unwrap(), "200");
         server.abort();
-        let (mut ctx, server) = mock("discard this", "").await;
-        assert_eq!(ctx.perform(&request).await.unwrap(), "");
-        server.abort();
+
+        for (id, status, expected) in [
+            ("Channel4", "200 OK", State::Confirmed),
+            ("Channel4", "403 Forbidden", State::Restricted),
+            ("DStv", "451 Unavailable", State::Restricted),
+            ("DStv", "502 Bad Gateway", State::Failed),
+            ("ITVHUB", "404 Not Found", State::Confirmed),
+            ("ITVHUB", "403 Forbidden", State::Restricted),
+            ("ZDF", "404 Not Found", State::Confirmed),
+            ("ZDF", "403 Forbidden", State::Restricted),
+            ("PeacockTV", "200 OK", State::Confirmed),
+            ("PeacockTV", "403 Forbidden", State::Unknown),
+            ("NFLPlus", "200 OK", State::Confirmed),
+            ("NFLPlus", "403 Forbidden", State::Unknown),
+        ] {
+            let service = media_service(id);
+            let (result, _, _) = capture_platform_request(service, status, "<html>").await;
+            assert_eq!(result.state, expected, "{id} ({status})");
+        }
+    }
+
+    fn media_service(id: &str) -> &'static Service {
+        crate::ip_check::services()
+            .iter()
+            .find(|service| service.id == id || service.id == format!("MediaUnlockTest_{id}"))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn repaired_probes_read_current_replies_without_guessing() {
+        type Replies = &'static [(&'static str, &'static str, &'static str)];
+        const NETFLIX_US: &str = r#""requestCountry":{"supportedLocales":["en"],"id":"US"}"#;
+        const NETFLIX_LIMITED: &str =
+            r#""requestCountry":{"supportedLocales":["en"],"id":"US"} <h1>Oh no!</h1>"#;
+        const NETFLIX_WATCHABLE: &str =
+            r#"<meta property="og:video"> "requestCountry":{"id":"JP"}"#;
+        const PRIME: &str = r#"{"currentTerritory":"US"}"#;
+        const GEMINI: &str = concat!(
+            ")]}'\n\n",
+            r#"[["wrb.fr","K4WWud","[[\"California, USA\",\"FROM_IP\",false]]",null]]"#,
+        );
+        const GEMINI_CITY: &str = r#"[["wrb.fr","K4WWud","[[\"Norfolk, UK\"]]",null]]"#;
+        const PLAYER: &str = r#"notLoggedInTokenPc:"visitor",playingAccessToken:"playing""#;
+        let cases: &[(&str, Replies, State, &str)] = &[
+            (
+                "Netflix",
+                &[
+                    ("200 OK", "", NETFLIX_LIMITED),
+                    ("200 OK", "", NETFLIX_LIMITED),
+                ],
+                State::Partial,
+                "美国",
+            ),
+            (
+                "Netflix",
+                &[
+                    ("200 OK", "", NETFLIX_LIMITED),
+                    ("200 OK", "", NETFLIX_WATCHABLE),
+                ],
+                State::Confirmed,
+                "美国",
+            ),
+            (
+                "Netflix",
+                &[("200 OK", "", NETFLIX_US), ("403 Forbidden", "", "")],
+                State::Unknown,
+                "美国",
+            ),
+            (
+                "MediaUnlockTest_Google",
+                &[("200 OK", "", GEMINI)],
+                State::Identified,
+                "美国",
+            ),
+            (
+                "AIUnlockTest_Gemini_location",
+                &[("200 OK", "", GEMINI_CITY)],
+                State::Identified,
+                "英国",
+            ),
+            (
+                "MediaUnlockTest_Google",
+                &[("200 OK", "", "[]")],
+                State::Unknown,
+                "",
+            ),
+            (
+                "YouTube_CDN",
+                &[("200 OK", "", "192.0.2.1 => sfo03s28 (192.0.2.0/24)")],
+                State::Identified,
+                "",
+            ),
+            (
+                "YouTube_CDN",
+                &[("200 OK", "", "192.0.2.1 => carrier-nrt1 (192.0.2.0/24)")],
+                State::Identified,
+                "",
+            ),
+            (
+                "YouTube_CDN",
+                &[("200 OK", "", "192.0.2.1 => unlisted")],
+                State::Identified,
+                "",
+            ),
+            (
+                "YouTube_CDN",
+                &[("200 OK", "", "<html>")],
+                State::Unknown,
+                "",
+            ),
+            (
+                "PrimeVideo_Region",
+                &[("200 OK", "", PRIME), ("200 OK", "", "{}")],
+                State::Confirmed,
+                "美国",
+            ),
+            (
+                "PrimeVideo_Region",
+                &[
+                    ("200 OK", "", PRIME),
+                    (
+                        "200 OK",
+                        "",
+                        "您的设备使用了 VPN 或代理服务连接互联网请禁用并重试",
+                    ),
+                ],
+                State::Restricted,
+                "",
+            ),
+            (
+                "PrimeVideo_Region",
+                &[("200 OK", "", "<html>")],
+                State::Unknown,
+                "",
+            ),
+            (
+                "AbemaTV_IPTest",
+                &[("200 OK", "", r#"{"isoCountryCode":"JP"}"#)],
+                State::Confirmed,
+                "日本",
+            ),
+            (
+                "AbemaTV_IPTest",
+                &[("200 OK", "", r#"{"isoCountryCode":"US"}"#)],
+                State::Partial,
+                "美国",
+            ),
+            (
+                "AbemaTV_IPTest",
+                &[("403 Forbidden", "", r#"{"message":"anonymous_ip"}"#)],
+                State::Restricted,
+                "",
+            ),
+            (
+                "LineTV.TW",
+                &[("200 OK", "", r#"{"ip":"192.0.2.1","country":"TW"}"#)],
+                State::Confirmed,
+                "台湾",
+            ),
+            (
+                "LineTV.TW",
+                &[("200 OK", "", r#"{"ip":"192.0.2.1","country":"US"}"#)],
+                State::Restricted,
+                "美国",
+            ),
+            ("LineTV.TW", &[("200 OK", "", "<html>")], State::Unknown, ""),
+            (
+                "Lemino",
+                &[("400 Bad Request", "", r#"{"result_code":"WEBW300100"}"#)],
+                State::Confirmed,
+                "",
+            ),
+            (
+                "Lemino",
+                &[("403 Forbidden", "", r#"{"result_code":"WEBW100100"}"#)],
+                State::Restricted,
+                "",
+            ),
+            (
+                "Niconico",
+                &[("200 OK", "", "so23017073 errorCode&quot;:null")],
+                State::Confirmed,
+                "",
+            ),
+            (
+                "Niconico",
+                &[(
+                    "200 OK",
+                    "",
+                    "so23017073 errorCode&quot;:&quot;FORBIDDEN&quot; DOMESTIC_VIDEO",
+                )],
+                State::Restricted,
+                "",
+            ),
+            (
+                "Niconico",
+                &[(
+                    "200 OK",
+                    "",
+                    "so23017073 errorCode&quot;:&quot;NOT_FOUND&quot;",
+                )],
+                State::Unknown,
+                "",
+            ),
+            (
+                "HotStar",
+                &[
+                    (
+                        "302 Found",
+                        "Location: https://www.hotstar.com/sg\r\nSet-Cookie: geo=SG,,SINGAPORE\r\n",
+                        "",
+                    ),
+                    ("200 OK", "", ""),
+                ],
+                State::Confirmed,
+                "新加坡",
+            ),
+            (
+                "HotStar",
+                &[("200 OK", "Set-Cookie: geo=IN,MH,MUMBAI\r\n", "")],
+                State::Restricted,
+                "印度",
+            ),
+            (
+                "HotStar",
+                &[
+                    (
+                        "302 Found",
+                        "Location: https://www.hotstar.com/us\r\nSet-Cookie: geo=US,CA\r\n",
+                        "",
+                    ),
+                    ("200 OK", "", ""),
+                ],
+                State::Restricted,
+                "美国",
+            ),
+            ("HotStar", &[("200 OK", "", "")], State::Unknown, ""),
+            (
+                "VideoMarket",
+                &[
+                    ("200 OK", "", PLAYER),
+                    ("200 OK", "", r#"{"errors":[{"message":"OverseasAccess"}]}"#),
+                ],
+                State::Restricted,
+                "",
+            ),
+            (
+                "VideoMarket",
+                &[
+                    ("200 OK", "", PLAYER),
+                    ("200 OK", "", r#"{"data":{"playingToken":"fixture"}}"#),
+                ],
+                State::Confirmed,
+                "",
+            ),
+            (
+                "VideoMarket",
+                &[("200 OK", "", "<html>")],
+                State::Unknown,
+                "",
+            ),
+            (
+                "AETV",
+                &[(
+                    "200 OK",
+                    "Set-Cookie: Country-Code=CA; AETN-Country-Code=CA; path=/\r\n",
+                    "",
+                )],
+                State::Confirmed,
+                "加拿大",
+            ),
+            (
+                "AETV",
+                &[(
+                    "302 Found",
+                    "Set-Cookie: AETN-Country-Code=DE; path=/\r\n",
+                    "",
+                )],
+                State::Restricted,
+                "德国",
+            ),
+            ("AETV", &[("200 OK", "", "")], State::Unknown, ""),
+            (
+                "MathsSpot",
+                &[("200 OK", "", r#"{"countryCode":"US"}"#)],
+                State::Reachable,
+                "美国",
+            ),
+            (
+                "MathsSpot",
+                &[(
+                    "200 OK",
+                    "",
+                    r#"{"countryCode":"DE","s":"FailureServiceNotInRegion"}"#,
+                )],
+                State::Restricted,
+                "德国",
+            ),
+            (
+                "Starz",
+                &[
+                    ("200 OK", "", "fixture"),
+                    (
+                        "200 OK",
+                        "",
+                        r#"{"isAllowedAccess":true,"isAllowedCountry":true,"isKnownProxy":false}"#,
+                    ),
+                ],
+                State::Confirmed,
+                "",
+            ),
+            (
+                "Starz",
+                &[("200 OK", "", "fixture"), ("403 Forbidden", "", "<html>")],
+                State::Unknown,
+                "",
+            ),
+            (
+                "DiscoveryPlusUK",
+                &[("200 OK", "Set-Cookie: countryCode=GB; path=/\r\n", "")],
+                State::Confirmed,
+                "英国",
+            ),
+            (
+                "DiscoveryPlusUK",
+                &[(
+                    "403 Forbidden",
+                    "Set-Cookie: countryCode=GB; path=/\r\n",
+                    "",
+                )],
+                State::Unknown,
+                "",
+            ),
+            (
+                "DiscoveryPlusUK",
+                &[("301 Moved", "Set-Cookie: countryCode=US; path=/\r\n", "")],
+                State::Restricted,
+                "美国",
+            ),
+            (
+                "MegogoTV",
+                &[("200 OK", "", "<html>")],
+                State::Reachable,
+                "",
+            ),
+            ("MegogoTV", &[("403 Forbidden", "", "")], State::Unknown, ""),
+            (
+                "Zee5",
+                &[("200 OK", "", r#"{"country_code":"IN"}"#)],
+                State::Identified,
+                "印度",
+            ),
+            ("Zee5", &[("200 OK", "", "{}")], State::Unknown, ""),
+            (
+                "Channel9",
+                &[("200 OK", "", "Log in to")],
+                State::Confirmed,
+                "",
+            ),
+            (
+                "Channel9",
+                &[("403 Forbidden", "", "Geoblocked")],
+                State::Restricted,
+                "",
+            ),
+            ("Channel9", &[("403 Forbidden", "", "")], State::Unknown, ""),
+            (
+                "MyVideo",
+                &[
+                    ("302 Found", "Location: /outside-service-area/\r\n", ""),
+                    ("200 OK", "", ""),
+                ],
+                State::Restricted,
+                "",
+            ),
+            (
+                "NFLPlus",
+                &[
+                    ("302 Found", "Location: https://www.dazn.com/nfl\r\n", ""),
+                    ("200 OK", "", ""),
+                ],
+                State::Restricted,
+                "",
+            ),
+            (
+                "CanalPlus",
+                &[
+                    (
+                        "302 Found",
+                        "Location: http://www.canalplus.com/othercountry/\r\n",
+                        "",
+                    ),
+                    ("403 Forbidden", "", ""),
+                ],
+                State::Restricted,
+                "",
+            ),
+            ("Crave", &[("200 OK", "", "<MPD>")], State::Confirmed, ""),
+            (
+                "Crave",
+                &[(
+                    "403 Forbidden",
+                    "",
+                    r#"{"Message":"Access denied. Geo Constraint Restrictions"}"#,
+                )],
+                State::Restricted,
+                "",
+            ),
+            ("Crave", &[("404 Not Found", "", "{}")], State::Unknown, ""),
+            (
+                "Crave",
+                &[(
+                    "401 Unauthorized",
+                    "",
+                    r#"{"Message":"Access denied. User is not authenticated"}"#,
+                )],
+                State::Confirmed,
+                "",
+            ),
+            (
+                "AcornTV",
+                &[("200 OK", "", "<title>Acorn TV</title>")],
+                State::Confirmed,
+                "",
+            ),
+            (
+                "AcornTV",
+                &[(
+                    "302 Found",
+                    "",
+                    "Acorn TV is not yet available in your country",
+                )],
+                State::Restricted,
+                "",
+            ),
+            (
+                "AcornTV",
+                &[("500 Error", "", "<html>")],
+                State::Unknown,
+                "",
+            ),
+            ("CWTV", &[("200 OK", "", "")], State::Confirmed, ""),
+            (
+                "CWTV",
+                &[("452 Unavailable", "", "")],
+                State::Restricted,
+                "",
+            ),
+            ("CWTV", &[("403 Forbidden", "", "")], State::Unknown, ""),
+            ("Kancolle", &[("200 OK", "", "")], State::Reachable, ""),
+            ("Docplay", &[("200 OK", "", "")], State::Reachable, ""),
+            ("CoupangPlay", &[("200 OK", "", "")], State::Reachable, ""),
+            (
+                "CoupangPlay",
+                &[("403 Forbidden", "", "")],
+                State::Unknown,
+                "",
+            ),
+            (
+                "CoupangPlay",
+                &[
+                    ("302 Found", "Location: /not-available\r\n", ""),
+                    ("200 OK", "", ""),
+                ],
+                State::Restricted,
+                "",
+            ),
+            ("meWATCH", &[("200 OK", "", "[]")], State::Confirmed, ""),
+            (
+                "meWATCH",
+                &[(
+                    "403 Forbidden",
+                    "",
+                    r#"{"code":8002,"message":"a location that is not permitted by the license"}"#,
+                )],
+                State::Restricted,
+                "",
+            ),
+            (
+                "meWATCH",
+                &[("400 Bad Request", "", "{}")],
+                State::Unknown,
+                "",
+            ),
+            (
+                "NPO_Start_Plus",
+                &[("200 OK", "", r#"{"jwt":"fixture"}"#), ("200 OK", "", "{}")],
+                State::Confirmed,
+                "",
+            ),
+            (
+                "NPO_Start_Plus",
+                &[
+                    ("200 OK", "", r#"{"jwt":"fixture"}"#),
+                    ("451 Blocked", "", "{}"),
+                ],
+                State::Restricted,
+                "",
+            ),
+            (
+                "NPO_Start_Plus",
+                &[("200 OK", "", "{}")],
+                State::Unknown,
+                "",
+            ),
+            ("SkyGo", &[("200 OK", "", "")], State::Reachable, ""),
+            (
+                "iQYI_Region",
+                &[(
+                    "200 OK",
+                    "X-Custom-Client-Ip: 192.0.2.1:us\r\nSet-Cookie: mod=us; Path=/\r\n",
+                    "",
+                )],
+                State::Confirmed,
+                "美国",
+            ),
+            (
+                "iQYI_Region",
+                &[(
+                    "200 OK",
+                    "X-Custom-Client-Ip: 2001:db8::1:de\r\nSet-Cookie: mod=intl; Path=/\r\n",
+                    "",
+                )],
+                State::Restricted,
+                "德国",
+            ),
+            ("ProjectSekai", &[("200 OK", "", "")], State::Confirmed, ""),
+            (
+                "ProjectSekai",
+                &[("403 Forbidden", "", "")],
+                State::Restricted,
+                "",
+            ),
+            ("Sky_CH", &[("200 OK", "", "")], State::Reachable, ""),
+            ("Sky_CH", &[("403 Forbidden", "", "")], State::Unknown, ""),
+            ("MoviStarPlus", &[("200 OK", "", "")], State::Reachable, ""),
+            ("BeinConnect", &[("200 OK", "", "")], State::Confirmed, ""),
+            (
+                "BeinConnect",
+                &[("451 Unavailable", "", "")],
+                State::Restricted,
+                "",
+            ),
+            (
+                "RakutenTV",
+                &[(
+                    "400 Bad Request",
+                    "",
+                    r#"{"errors":[{"code":"exception.missing_device_metadata"}]}"#,
+                )],
+                State::Confirmed,
+                "",
+            ),
+            (
+                "RakutenTV",
+                &[(
+                    "403 Forbidden",
+                    "",
+                    r#"{"errors":[{"code":"exception.forbidden_market"}]}"#,
+                )],
+                State::Restricted,
+                "",
+            ),
+            (
+                "DirecTVGO",
+                &[("200 OK", "X-User-Country: AR\r\n", "")],
+                State::Confirmed,
+                "阿根廷",
+            ),
+            (
+                "DirecTVGO",
+                &[("200 OK", "X-User-Country: US\r\n", "")],
+                State::Restricted,
+                "美国",
+            ),
+            (
+                "SonyLiv",
+                &[
+                    ("200 OK", "", r#"{"resultObj":"fixture"}"#),
+                    ("200 OK", "", r#"{"resultObj":{"country_code":"IN"}}"#),
+                    ("200 OK", "", r#"{"resultCode":"OK"}"#),
+                ],
+                State::Confirmed,
+                "印度",
+            ),
+            (
+                "SonyLiv",
+                &[
+                    ("200 OK", "", r#"{"resultObj":"fixture"}"#),
+                    ("403 Forbidden", "", r#"{"message":"EPDblocked API"}"#),
+                ],
+                State::Restricted,
+                "",
+            ),
+            (
+                "LiTV",
+                &[("200 OK", "", r#"{"result":{"AssetURLs":["fixture"]}}"#)],
+                State::Confirmed,
+                "",
+            ),
+        ];
+        for (id, replies, state, country) in cases {
+            let service = media_service(id);
+            let (result, requests) = replay_platform(service, replies).await;
+            assert_eq!(result.state, *state, "{id} {replies:?}: {}", result.detail);
+            assert!(
+                result.country.contains(country),
+                "{id} {replies:?}: {}",
+                result.country
+            );
+            assert_eq!(requests.len(), replies.len(), "{id} {replies:?}");
+            assert!(
+                !requests
+                    .iter()
+                    .any(|(headers, _)| headers.lines().any(|line| line.starts_with("cookie:"))),
+                "{id}: a check must not send a stored cookie"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn youtube_cdn_names_the_city_and_carrier_of_the_node() {
+        for (reply, expected) in [
+            (
+                "192.0.2.1 => sfo03s28 (192.0.2.0/24)",
+                "YouTube CDN: San Francisco, CA (sfo03s28)",
+            ),
+            (
+                "192.0.2.1 => carrier-nrt1 (192.0.2.0/24)",
+                "YouTube CDN: CARRIER in Tokyo (carrier-nrt1)",
+            ),
+            ("192.0.2.1 => unlisted", "YouTube CDN: unlisted"),
+        ] {
+            let (mut ctx, task) = mock(reply, "").await;
+            let text = platforms::execute("MediaUnlockTest_YouTube_CDN", &mut ctx)
+                .await
+                .unwrap();
+            assert_eq!(text, expected);
+            task.abort();
+        }
+    }
+
+    /// Runs one check against replies served in order and returns what it sent.
+    async fn replay_platform(
+        service: &Service,
+        replies: &'static [(&'static str, &'static str, &'static str)],
+    ) -> (CheckResult, Vec<(String, Vec<u8>)>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut ctx = loopback_context(listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            for (status, headers, body) in replies {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                requests.push(read_redirect_fixture_request(&mut socket).await);
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            }
+            requests
+        });
+        tokio::time::timeout(Duration::from_secs(3), async {
+            let text = platforms::execute(&service.id, &mut ctx).await.unwrap();
+            (platform_result(service, &ctx, &text), server.await.unwrap())
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{} did not send every expected request", service.id))
     }
 
     async fn mock(body: &str, extra_headers: &str) -> (Context, tokio::task::JoinHandle<()>) {
@@ -1049,7 +1621,8 @@ mod tests {
                 service.id.as_str(),
                 "AIUnlockTest_Gemini_location" | "MediaUnlockTest_Google"
             ) {
-                special = serde_json::json!([["K4WWud", null, "[[\"JP\",\"S"]]).to_string();
+                special =
+                    serde_json::json!([["wrb.fr", "K4WWud", "[[\"Tokyo, Japan\"]]"]]).to_string();
                 &special
             } else if service.id == "MediaUnlockTest_Netflix" {
                 "netflix.reactContext = {\"models\":{\"geo\":{\"data\":{\"requestCountry\":{\"id\":\"JP\"}}}}};\n<meta og:video=yes>"
@@ -1070,20 +1643,12 @@ mod tests {
         status: &str,
         response: &str,
     ) -> (CheckResult, String, Vec<u8>) {
-        capture_platform_request_bytes(service, status, response.as_bytes()).await
-    }
-
-    async fn capture_platform_request_bytes(
-        service: &Service,
-        status: &str,
-        response: &[u8],
-    ) -> (CheckResult, String, Vec<u8>) {
         let mut reply = format!(
             "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             response.len()
         )
         .into_bytes();
-        reply.extend_from_slice(response);
+        reply.extend_from_slice(response.as_bytes());
         capture_platform_reply(service, reply).await
     }
 
@@ -1108,233 +1673,6 @@ mod tests {
         .unwrap()
     }
 
-    fn fixture_transport_stream() -> Vec<u8> {
-        let mut pat = [0xff; 188];
-        let mut pmt = [0xff; 188];
-        let mut audio = [0xff; 188];
-        let pat_payload = [
-            0x47, 0x40, 0x00, 0x10, 0x00, 0x00, 0xb0, 0x0d, 0x00, 0x01, 0xc1, 0x00, 0x00, 0x00,
-            0x01, 0xe1, 0x00, 0xe8, 0xf9, 0x5e, 0x7d,
-        ];
-        let pmt_payload = [
-            0x47, 0x41, 0x00, 0x10, 0x00, 0x02, 0xb0, 0x12, 0x00, 0x01, 0xc1, 0x00, 0x00, 0xe1,
-            0x01, 0xf0, 0x00, 0x03, 0xe1, 0x01, 0xf0, 0x00, 0x8d, 0xff, 0x34, 0x11,
-        ];
-        let pes_header = [
-            0x00, 0x00, 0x01, 0xc0, 0x00, 0x28, 0x80, 0x80, 0x05, 0x21, 0x00, 0x01, 0x46, 0x51,
-        ];
-        let mut silent_audio_frame = [0; 32];
-        silent_audio_frame[..4].copy_from_slice(&[0xff, 0xff, 0x10, 0xc0]);
-        let frame_offset = audio.len() - silent_audio_frame.len();
-        let pes_offset = frame_offset - pes_header.len();
-        pat[..pat_payload.len()].copy_from_slice(&pat_payload);
-        pmt[..pmt_payload.len()].copy_from_slice(&pmt_payload);
-        audio[..4].copy_from_slice(&[0x47, 0x41, 0x01, 0x30]);
-        audio[4] = (pes_offset - 5) as u8;
-        audio[5..12].copy_from_slice(&[0x50, 0x00, 0x00, 0x00, 0x00, 0x7e, 0x00]);
-        audio[pes_offset..frame_offset].copy_from_slice(&pes_header);
-        audio[frame_offset..].copy_from_slice(&silent_audio_frame);
-        [pat, pmt, audio].concat()
-    }
-
-    fn fox_service() -> &'static Service {
-        crate::ip_check::services()
-            .iter()
-            .find(|service| service.id == "MediaUnlockTest_Fox")
-            .unwrap()
-    }
-
-    #[tokio::test]
-    async fn fox_detects_binary_transport_stream_without_mistaking_other_bodies() {
-        let service = fox_service();
-        let stream = fixture_transport_stream();
-        let (result, _, _) = capture_platform_request_bytes(service, "200 OK", &stream).await;
-        assert_eq!(result.state, State::Confirmed);
-
-        let (result, _, _) =
-            capture_platform_request_bytes(service, "403 Forbidden", &stream).await;
-        assert_eq!(result.state, State::Failed);
-
-        for (offset, invalid) in [
-            (188, 0x00),
-            (189, 0xc1),
-            (191, 0x00),
-            (2 * 188 + 3, 0x20),
-            (2 * 188 + 4, 183),
-            (2 * 188 + 4, 255),
-        ] {
-            let mut corrupt = stream.clone();
-            corrupt[offset] = invalid;
-            let (result, _, _) = capture_platform_request_bytes(service, "200 OK", &corrupt).await;
-            assert_eq!(
-                result.state,
-                State::Unknown,
-                "byte {offset} value {invalid}"
-            );
-        }
-
-        let (result, _, _) =
-            capture_platform_request_bytes(service, "200 OK", &stream[..188]).await;
-        assert_eq!(result.state, State::Unknown);
-    }
-
-    #[tokio::test]
-    async fn fox_rejects_terminal_redirects_and_short_http_bodies() {
-        let service = fox_service();
-        let stream = fixture_transport_stream();
-        let (result, _, _) = capture_platform_request_bytes(service, "302 Found", &stream).await;
-        assert_eq!(result.state, State::Unknown);
-
-        let mut reply =
-            b"HTTP/1.1 200 OK\r\nContent-Length: 564\r\nConnection: close\r\n\r\n".to_vec();
-        reply.extend_from_slice(&stream[..563]);
-        let (result, _, _) = capture_platform_reply(service, reply).await;
-        assert_eq!(result.state, State::Failed);
-    }
-
-    #[tokio::test]
-    async fn fox_prefix_reports_terminal_status_and_body_end() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mut ctx = loopback_context(listener.local_addr().unwrap());
-        let server = tokio::spawn(async move {
-            for (path, reply) in [
-                (
-                    "/redirect",
-                    "HTTP/1.1 302 Found\r\nLocation: https://cdn.example.test/exact\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                ),
-                (
-                    "/exact",
-                    "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc",
-                ),
-                (
-                    "/longer",
-                    "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nabcd",
-                ),
-                (
-                    "/chunked",
-                    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\nabc\r\n0\r\n\r\n",
-                ),
-                (
-                    "/short",
-                    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\nab\r\n0\r\n\r\n",
-                ),
-                (
-                    "/terminal",
-                    "HTTP/1.1 302 Found\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc",
-                ),
-            ] {
-                let (mut socket, _) = listener.accept().await.unwrap();
-                let (headers, _) = read_redirect_fixture_request(&mut socket).await;
-                assert!(headers.starts_with(&format!("get {path} ")));
-                socket.write_all(reply.as_bytes()).await.unwrap();
-            }
-        });
-        let prefix = PrefixRead {
-            status: StatusCode::OK,
-            limit_for_first_byte: |_| 3,
-        };
-        for (path, status, body, end) in [
-            ("redirect", StatusCode::OK, "abc", BodyEnd::Complete),
-            ("longer", StatusCode::OK, "abc", BodyEnd::Truncated),
-            ("chunked", StatusCode::OK, "abc", BodyEnd::LimitReached),
-            ("short", StatusCode::OK, "ab", BodyEnd::Complete),
-            ("terminal", StatusCode::FOUND, "", BodyEnd::Skipped),
-        ] {
-            let mut request = Request::get(&format!("https://origin.example.test/{path}"));
-            request.follow = true;
-            request.timeout = 3;
-            let response = ctx.request_bytes(request, Some(prefix)).await.unwrap();
-            assert_eq!(response.status, status, "{path}");
-            assert_eq!(response.body, body.as_bytes(), "{path}");
-            assert_eq!(response.end, end, "{path}");
-            if path == "redirect" {
-                assert_eq!(response.url.as_str(), "https://cdn.example.test/exact");
-            }
-        }
-        server.await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn fox_hls_requires_a_valid_entry_and_complete_uri() {
-        let service = fox_service();
-        for (body, expected) in [
-            (
-                format!("#EXTM3U\n#EXTINF:6,{}\nsegment.ts\n", "x".repeat(1024)),
-                State::Confirmed,
-            ),
-            (
-                "#EXTM3U\r\n#EXT-X-STREAM-INF:CODECS=\"avc1.42e01e,mp4a.40.2\",BANDWIDTH=128000\r\n../variant.m3u8\r\n".into(),
-                State::Confirmed,
-            ),
-            (
-                "#EXTM3U\n#EXTINF:6,\nhttps://media.example.test/segment?index=2\n".into(),
-                State::Confirmed,
-            ),
-            ("#EXTM3U\n#EXTINF:abc,\nsegment.ts\n".into(), State::Unknown),
-            ("#EXTM3U\n#EXT-X-STREAM-INF:CODECS=\"test\"\nvariant.m3u8\n".into(), State::Unknown),
-            ("#EXTM3U\n#EXTINF:6,\nnot a URI\n".into(), State::Unknown),
-            ("#EXTM3U\n#EXTINF:6,\nError\n".into(), State::Unknown),
-            ("#EXTM3U\n#EXTINF:6,\nhttps://user@example.test/segment.ts\n".into(), State::Unknown),
-            ("#EXTM3U\n#EXTINF:6,\nfile:///segment.ts\n".into(), State::Unknown),
-            ("#EXTM3U\n#EXTINF:6,\nsegment%2.ts\n".into(), State::Unknown),
-            (
-                format!("#EXTM3U\n#{}\n#EXTINF:6,\nhttps://[bad\n", "x".repeat(8192 - 22)),
-                State::Unknown,
-            ),
-            (
-                format!("#EXTM3U\n#EXTINF:6,\nsegment.ts\n#{}中\n", "x".repeat(8192 - 32)),
-                State::Confirmed,
-            ),
-        ] {
-            let (result, _, _) = capture_platform_request(service, "200 OK", &body).await;
-            assert_eq!(
-                result.state,
-                expected,
-                "playlist prefix: {:?}",
-                &body[..body.len().min(96)]
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn fox_finishes_after_a_valid_prefix_without_draining_the_response() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mut ctx = loopback_context(listener.local_addr().unwrap());
-        let (release, finish) = tokio::sync::oneshot::channel();
-        let server = tokio::spawn(async move {
-            let (mut socket, _) = listener.accept().await.unwrap();
-            read_redirect_fixture_request(&mut socket).await;
-            socket
-                .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
-                .await
-                .unwrap();
-            let stream = fixture_transport_stream();
-            for part in [&stream[..19], &stream[19..271], &stream[271..]] {
-                socket
-                    .write_all(format!("{:x}\r\n", part.len()).as_bytes())
-                    .await
-                    .unwrap();
-                socket.write_all(part).await.unwrap();
-                socket.write_all(b"\r\n").await.unwrap();
-            }
-            let _ = finish.await;
-        });
-        let service = fox_service();
-        let text = tokio::time::timeout(
-            Duration::from_secs(3),
-            platforms::execute(&service.id, &mut ctx),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        assert_eq!(
-            platform_result(service, &ctx, &text).state,
-            State::Confirmed
-        );
-        let _ = release.send(());
-        server.await.unwrap();
-    }
-
     #[tokio::test]
     async fn active_probes_send_public_parameters_and_fresh_anonymous_ids() {
         for (id, response, expected, query_fields) in [
@@ -1350,34 +1688,13 @@ mod tests {
                 State::Confirmed,
                 &["operationname", "variables", "extensions"][..],
             ),
-            (
-                "MediaUnlockTest_Fox",
-                "#EXTM3U\n#EXTINF:6,\nsegment.ts\n",
-                State::Confirmed,
-                &["cloud", "si"][..],
-            ),
-            (
-                "MediaUnlockTest_MegogoTV",
-                r#"{"status":0}"#,
-                State::Confirmed,
-                &[
-                    "elementid",
-                    "elementalias",
-                    "elementtype",
-                    "withupgradesubscriptionreturnamount",
-                    "forcesvod",
-                    "includeproductsforupsale",
-                ][..],
-            ),
         ] {
             let service = crate::ip_check::services()
                 .iter()
                 .find(|service| service.id == id)
                 .unwrap();
-            let before = timestamp(true).parse::<u128>().unwrap();
             let (result, headers, body) =
                 capture_platform_request(service, "200 OK", response).await;
-            let after = timestamp(true).parse::<u128>().unwrap();
             assert_eq!(result.state, expected, "{id}");
             assert!(
                 !headers.lines().any(|line| {
@@ -1436,16 +1753,6 @@ mod tests {
             } else {
                 assert!(headers.starts_with("get ") && body.is_empty(), "{id}");
             }
-            if id == "MediaUnlockTest_MegogoTV" {
-                let sent = headers
-                    .lines()
-                    .find_map(|line| line.strip_prefix("x-scrapi-client-ts: "))
-                    .and_then(|value| value.parse::<u128>().ok());
-                assert!(
-                    sent.is_some_and(|value| (before..=after).contains(&value)),
-                    "{id}: expected a timestamp generated for this request"
-                );
-            }
         }
     }
 
@@ -1471,16 +1778,6 @@ mod tests {
                 "200 OK",
                 r#"{"resultStatus":475}"#,
                 State::Reachable,
-            ),
-            ("Fox", "200 OK", "", State::Unknown),
-            ("Fox", "200 OK", "<html>Error</html>", State::Unknown),
-            ("Fox", "403 Forbidden", "", State::Failed),
-            ("MegogoTV", "200 OK", "", State::Unknown),
-            (
-                "MegogoTV",
-                "502 Bad Gateway",
-                r#"{"status":502}"#,
-                State::Unknown,
             ),
         ] {
             let service = crate::ip_check::services()
@@ -1759,10 +2056,7 @@ mod tests {
 
     #[tokio::test]
     async fn discovery_plus_does_not_request_user_data_without_a_session() {
-        for service in [
-            "MediaUnlockTest_DiscoveryPlus",
-            "MediaUnlockTest_DiscoveryPlusUK",
-        ] {
+        for service in ["MediaUnlockTest_DiscoveryPlus"] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let mut ctx = loopback_context(listener.local_addr().unwrap());
             let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -1793,57 +2087,6 @@ mod tests {
                     .0
                     .lines()
                     .any(|line| line.starts_with("cookie:"))
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn instagram_music_uses_no_captured_session_and_unexpected_results_fail() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mut ctx = loopback_context(listener.local_addr().unwrap());
-        let server = tokio::spawn(async move {
-            let mut requests = Vec::new();
-            for index in 0..2 {
-                let (mut socket, _) = listener.accept().await.unwrap();
-                requests.push(read_redirect_fixture_request(&mut socket).await);
-                let body = if index == 0 {
-                    r#"{"data":{"xdt_shortcode_media":{"clips_music_attribution_info":{"should_mute_audio":false}}}}"#
-                } else {
-                    "{}"
-                };
-                socket
-                    .write_all(
-                        format!(
-                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                            body.len()
-                        )
-                        .as_bytes(),
-                    )
-                    .await
-                    .unwrap();
-            }
-            requests
-        });
-        for expected in [State::Confirmed, State::Failed] {
-            let text = platforms::execute("MediaUnlockTest_Instagram.Music", &mut ctx)
-                .await
-                .unwrap();
-            assert_eq!(output::parse_output(&text).state, expected);
-        }
-        for (headers, body) in server.await.unwrap() {
-            assert!(!headers.lines().any(|line| line.starts_with("cookie:")));
-            let body = String::from_utf8(body).unwrap();
-            let url = Url::parse(&format!("https://fixture.example/?{body}")).unwrap();
-            let keys: Vec<_> = url.query_pairs().map(|(key, _)| key.into_owned()).collect();
-            assert_eq!(
-                keys,
-                [
-                    "fb_api_caller_class",
-                    "fb_api_req_friendly_name",
-                    "variables",
-                    "server_timestamps",
-                    "doc_id",
-                ]
             );
         }
     }

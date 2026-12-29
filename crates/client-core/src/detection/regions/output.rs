@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use super::*;
 use crate::ip_report::NATIVE_REGION_DETAIL_PREFIX;
+/// Summary of a reply that names something other than an availability decision.
+pub(super) const INFORMATION: &str = "已返回检测信息";
+
 fn strip_ansi(text: &str) -> String {
     let mut chars = text.chars().peekable();
     let mut output = String::new();
@@ -37,11 +40,15 @@ pub(super) fn parse_output(text: &str) -> CheckResult {
         })
         .unwrap_or(line);
     let lower = value.to_ascii_lowercase();
+    // Places such as Norfolk or North Carolina are not a refusal.
+    let refused = lower
+        .strip_prefix("no")
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphabetic()));
     let (state, summary) = if crate::countries::country_code(value.trim()).is_some() {
         (State::Identified, "已识别地区")
     } else if lower.starts_with("failed") {
         (State::Failed, "检测失败")
-    } else if lower.contains("unexpected") || lower.is_empty() {
+    } else if lower.contains("unexpected") || lower.is_empty() || lower == "unknown" {
         (State::Unknown, "检测失败或结果未确认")
     } else if lower.starts_with("web reachable") {
         (State::Reachable, "网页可达")
@@ -49,18 +56,20 @@ pub(super) fn parse_output(text: &str) -> CheckResult {
         (State::Partial, "仅网页可用")
     } else if lower.starts_with("originals only") || lower.starts_with("original only") {
         (State::Partial, "仅自制内容")
+    } else if lower.starts_with("oversea only") {
+        (State::Partial, "仅海外内容")
     } else if lower.starts_with("yes") {
         (State::Confirmed, "可用")
-    } else if lower.starts_with("no") && lower.contains("unsupported region") {
+    } else if refused && lower.contains("unsupported region") {
         (State::Restricted, "地区不支持")
-    } else if lower.starts_with("no") && lower.contains("disallowed isp") {
+    } else if refused && lower.contains("disallowed isp") {
         (State::Restricted, "出口网络受限")
-    } else if lower.starts_with("no") && lower.contains("blocked") {
+    } else if refused && lower.contains("blocked") {
         (State::Unknown, "请求被拦截，未确认")
-    } else if lower.starts_with("no") || lower.starts_with("blocked") {
+    } else if refused || lower.starts_with("blocked") {
         (State::Restricted, "不可用或受限")
     } else {
-        (State::Unknown, "已返回检测信息")
+        (State::Unknown, INFORMATION)
     };
     let country = value
         .split_once("Region:")
@@ -105,6 +114,16 @@ mod tests {
             ("Yes (Region: JP)", State::Confirmed, "Available"),
             ("Originals Only", State::Partial, "Originals only"),
             ("Web Only", State::Partial, "Website only"),
+            (
+                "Oversea Only (Region: US)",
+                State::Partial,
+                "Overseas content only",
+            ),
+            (
+                "Norfolk, VA (ord38s01)",
+                State::Unknown,
+                "Check information returned",
+            ),
             ("Web Reachable", State::Reachable, "Website reachable"),
             (
                 "No (Unsupported Region)",

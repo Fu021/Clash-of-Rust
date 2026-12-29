@@ -263,6 +263,7 @@ impl Status {
             (Self::Available, "可用") => self.label_in(language),
             (Self::Partial, "仅网页可用") => messages::ip_website_only(language),
             (Self::Partial, "仅自制内容") => messages::ip_originals_only(language),
+            (Self::Partial, "仅海外内容") => messages::ip_overseas_only(language),
             (Self::Reachable, "可达 · 解锁未确认") => {
                 messages::ip_unlock_unconfirmed(language)
             }
@@ -583,11 +584,11 @@ mod tests {
         results[5] = result(State::Restricted);
         results[6] = result(State::Unknown);
         let report = Report::from_results(&results);
-        assert_eq!(report.totals.total(), 131);
+        assert_eq!(report.totals.total(), 120);
         assert_eq!(report.totals.completed(), 7);
         assert_eq!(report.totals.count(Status::Available), 1);
         assert_eq!(report.totals.count(Status::Identified), 1);
-        assert_eq!(report.totals.count(Status::Untested), 124);
+        assert_eq!(report.totals.count(Status::Untested), 113);
         assert_eq!(report.categories.len(), 14);
         let ai = report.categories.iter().find(|c| c.name == "AI").unwrap();
         assert_eq!(ai.counts.total(), 4);

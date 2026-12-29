@@ -128,6 +128,7 @@
   "ip_network_information_retrieved": "Region or network information retrieved",
   "ip_not_provided": "Not provided",
   "ip_originals_only": "Originals only",
+  "ip_overseas_only": "Overseas content only",
   "ip_probe_exit_evidence": "{evidence}\nSame-domain probe exit ({host}): {value}",
   "ip_rate_limited": "Rate limited",
   "ip_region_identified": "Region identified",
