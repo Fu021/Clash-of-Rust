@@ -1017,10 +1017,21 @@ export component MobileNetwork inherits PageSurface {
                 detail-size: MobileTypography.font-size(12);
             }
         MCard {
+            if NetworkTools.variants(MobileData.network-tool).length > 0: MChoiceBar {
+                options: NetworkTools.variant-names(MobileData.network-tool);
+                selected: MobileData.network-tool == NetworkTools.variants(MobileData.network-tool)[0] ? 0 : 1;
+                geometry-prefix: "network-variant"; compact: true;
+                enabled: !MobileView.modal && !MobileView.notice-modal;
+                chosen(index) => { MobileActions.request(MobileIntent.network-tool, "" + NetworkTools.variants(MobileData.network-tool)[index], MobileView.test-url); }
+            }
             if NetworkTools.needs-target(MobileData.network-tool): MSmall { text: NetworkTools.target-labels[MobileData.network-tool]; }
             HorizontalLayout { spacing: 8px;
                 if NetworkTools.needs-target(MobileData.network-tool): MField { geometry-key: "network-target"; text <=> MobileView.test-url; placeholder: NetworkTools.target-labels[MobileData.network-tool]; enabled: !MobileData.probe-busy;
                     accepted => { if !MobileData.probe-busy { MobileActions.request(MobileIntent.probe, MobileView.test-url, parameters.encoded); } }
+                }
+                if !NetworkTools.needs-target(MobileData.network-tool): VerticalLayout {
+                    alignment: center;
+                    MSmall { text: @tr("检查当前正在使用的节点"); wrap: word-wrap; }
                 }
                 MButton { text: MobileData.probe-busy ? @tr("取消") : @tr("检查"); primary: !MobileData.probe-busy;
                     geometry-key: "network-run";
@@ -1051,14 +1062,6 @@ export component MobileNetwork inherits PageSurface {
                     text: @tr("导出诊断"); compact: true;
                     width: max(140px, MobileTypography.font-size(14) * 9 + 24px); horizontal-stretch: 0;
                     clicked => { MobileActions.request(MobileIntent.export-diagnostics, "网络工具检查", ""); }
-                }
-            }
-            if MobileData.network-tool == 0 && MobileData.probe-results.length > 0: GridLayout {
-                spacing: 8px;
-                for tool[index] in [1, 2, 4, 11]: MButton {
-                    col: mod(index, 2); row: floor(index / 2);
-                    text: NetworkTools.titles[tool]; quiet: true;
-                    clicked => { MobileActions.request(MobileIntent.network-tool, "" + tool, MobileView.test-url); }
                 }
             }
         }

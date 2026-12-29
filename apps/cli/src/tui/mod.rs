@@ -28,7 +28,7 @@ use input::Key;
 use model::{Action, Page, State, Target};
 use pointer::{Click, Hits};
 use std::{io::IsTerminal, time::Duration};
-use tokio::task::JoinHandle;
+use tokio::{sync::mpsc::UnboundedReceiver, task::JoinHandle};
 
 enum Reply {
     Snapshot(Option<Box<Poll>>, Option<catalog::Shortcuts>),
@@ -390,6 +390,7 @@ pub async fn run(args: &Args) -> Result<()> {
     }
     let mut input = input::Decoder::default();
     let mut request: Option<Request> = None;
+    let mut network_updates = None;
     let mut update_request: Option<Request<Check<Available>>> = None;
     let mut last_refresh = tokio::time::Instant::now() - Duration::from_secs(5);
     let mut dirty = true;
@@ -642,14 +643,23 @@ pub async fn run(args: &Args) -> Result<()> {
                 Action::CancelNetwork => {
                     request = None;
                     state.saving = false;
+                    if state.network_progress.is_some() {
+                        state.clear_network_outcome();
+                    }
                 }
                 Action::CheckNetwork(tool, target, options) => {
                     let args = current_args.clone();
+                    let (updates, received) = tokio::sync::mpsc::unbounded_channel();
+                    network_updates = Some(received);
                     state.saving = true;
                     request = Some(Request(tokio::spawn(async move {
                         Ok(Reply::Network(Box::new(
                             crate::commands::inspection::network_tool(
-                                &args, tool, &target, options,
+                                &args,
+                                tool,
+                                &target,
+                                options,
+                                Some(updates),
                             )
                             .await,
                         )))
@@ -691,6 +701,20 @@ pub async fn run(args: &Args) -> Result<()> {
                 last_refresh -= Duration::from_secs(5);
             }
             dirty = true;
+        }
+        if let Some(progress) = &mut state.network_progress {
+            let mut changed = false;
+            while let Some(entry) = network_updates
+                .as_mut()
+                .and_then(|updates: &mut UnboundedReceiver<_>| updates.try_recv().ok())
+            {
+                progress.push(entry);
+                changed = true;
+            }
+            if changed {
+                network::refresh_result(&mut state);
+                dirty = true;
+            }
         }
         if request.as_ref().is_some_and(|job| job.0.is_finished()) {
             let mut completed = request.take().unwrap();
@@ -829,6 +853,7 @@ pub async fn run(args: &Args) -> Result<()> {
                 }
                 Ok(Ok(Reply::Network(result))) => {
                     state.network_outcome = Some(*result);
+                    state.network_progress = None;
                     network::refresh_result(&mut state);
                 }
                 Ok(Ok(Reply::Exported(result))) => match result {
@@ -873,10 +898,13 @@ pub async fn run(args: &Args) -> Result<()> {
                     }
                     state.failure(detail);
                 }
-                Err(error) => state.failure(format!(
-                    "{}{error}",
-                    state.language.text("读取任务失败：", "Read task failed: ")
-                )),
+                Err(error) => {
+                    state.network_progress = None;
+                    state.failure(format!(
+                        "{}{error}",
+                        state.language.text("读取任务失败：", "Read task failed: ")
+                    ));
+                }
             }
             state.saving = false;
             dirty = true;

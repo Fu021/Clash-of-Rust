@@ -92,6 +92,7 @@
   "help_describe_network_performance": "Removed. Use status or diagnose.",
   "help_describe_network_phase": "Measure TCP, TLS, and time to first byte.",
   "help_describe_network_ping": "Run a system ICMP probe.",
+  "help_describe_network_route": "Show the paths to and from the current node.",
   "help_describe_network_rule": "Removed. Use network check to see the matched rule.",
   "help_describe_network_stability": "Check whether repeated requests succeed over a short interval.",
   "help_describe_network_tcp": "Check TCP connectivity to a specified port.",

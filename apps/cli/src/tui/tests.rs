@@ -353,13 +353,12 @@ fn network_tool_selection_wraps_cancels_and_keeps_input_literal() {
 #[test]
 fn network_tools_require_a_target_and_leave_no_page_history() {
     use clash_client_core::network_tools::Tool;
-    for tool in Tool::ALL {
+    for tool in Tool::ALL.into_iter().filter(|tool| tool.needs_target()) {
         let mut state = State::new(false);
         state.key(Key::Char('6'));
         state.release_page();
         state.query.clear();
         state.network_tool = tool.index() as usize;
-        assert!(tool.needs_target());
         assert!(!matches!(
             state.key(Key::Enter),
             Action::CheckNetwork(_, _, _)

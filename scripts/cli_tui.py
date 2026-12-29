@@ -694,11 +694,11 @@ def verify_network_export(command, data, report):
     path = data/'network.json'
     with Session([*command, 'ui'], columns=120, rows=40) as terminal:
         terminal.wait('内核未运行')
-        terminal.send(b'6\x1b[D')
-        terminal.wait('HTTP 检查')
+        terminal.send(b'6\x1b[C\x1b[C\x1b[C\x1b[C')
+        terminal.wait('稳定性')
         terminal.send(b'/http://127.0.0.1:9/private?token=hidden\r\r')
         terminal.wait('检查状态 · 失败')
-        gallery.capture(terminal, '工具', 'HTTP · 实际失败报告和总耗时', demo=False)
+        gallery.capture(terminal, '工具', '稳定性 · 实际失败报告和总耗时', demo=False)
         terminal.send(b'e')
         terminal.wait('工具 · 导出本次结果')
         gallery.capture(terminal, '工具', '导出本次报告 · 路径和导出入口', demo=False)
@@ -716,7 +716,7 @@ def verify_network_export(command, data, report):
         saved = path.read_text()
         payload = json.loads(saved)
         result = payload['data']
-        if (payload['command'] != 'network http' or result['status'] != 'failed'
+        if (payload['command'] != 'network stability' or result['status'] != 'failed'
                 or not result['entries'] or 'elapsed_ms' not in result):
             raise RuntimeError('TUI export lost the original failed measurement')
         if '/private' in saved or 'token=' in saved or 'hidden' in saved:

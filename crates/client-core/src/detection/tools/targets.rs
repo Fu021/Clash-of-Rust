@@ -14,6 +14,7 @@ impl Tool {
     pub fn default_target(self) -> &'static str {
         match self {
             Self::Website | Self::Phase | Self::Stability => "https://www.gstatic.com/generate_204",
+            Self::Route => "",
             Self::Family | Self::Http => "https://www.google.com",
             Self::Dns | Self::Tls => "www.google.com",
             Self::Tcp => "www.google.com:443",
@@ -87,7 +88,7 @@ mod tests {
 
     #[test]
     fn every_default_target_is_accepted_by_its_own_tool() {
-        for tool in Tool::ALL {
+        for tool in Tool::ALL.into_iter().filter(|tool| tool.needs_target()) {
             let url = probe::diagnostic_url(tool.default_target()).unwrap();
             if tool == Tool::Udp {
                 assert_eq!(url.path(), "/");

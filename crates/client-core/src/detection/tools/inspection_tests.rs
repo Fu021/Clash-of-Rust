@@ -11,6 +11,7 @@ fn offline() -> Environment {
         api: None,
         protected: false,
         udp_enabled: true,
+        tun: false,
     }
 }
 
@@ -334,4 +335,77 @@ fn http_header_placeholders_follow_language_and_keep_machine_values() {
     assert_eq!(serde_json::to_value(&report).unwrap(), original);
     assert_eq!(original["entries"][1]["detail"], "无法显示");
     assert!(!original.to_string().contains("default-src"));
+}
+
+#[tokio::test]
+async fn a_website_check_streams_its_findings_in_report_order() {
+    let (updates, mut received) = tokio::sync::mpsc::unbounded_channel();
+    let report = run_streaming(
+        Tool::Website,
+        "https://192.0.2.1",
+        offline(),
+        Options::default(),
+        updates,
+    )
+    .await
+    .unwrap();
+    let mut streamed = Progress::new(Tool::Website, "https://192.0.2.1/private?token=hidden");
+    while let Ok(entry) = received.try_recv() {
+        streamed.push(entry);
+    }
+    let streamed = streamed.lines_in(Language::English);
+    assert_eq!(streamed[0], "Status · Checking…");
+    // Only the first line changes when the report arrives.
+    assert_eq!(streamed[1..], report.lines_in(Language::English)[1..]);
+    // Without a running core the sections would only repeat the same cause.
+    assert!(report.entries.iter().all(|entry| entry.code != "section"));
+}
+
+#[test]
+fn a_changing_value_is_replaced_by_the_next_finding() {
+    let mut progress = Progress::new(Tool::Route, "");
+    for entry in [
+        Entry::ok("A", "1"),
+        Entry::unknown("B", "10%", "progress"),
+        Entry::unknown("B", "20%", "progress"),
+        Entry::ok("C", "3"),
+    ] {
+        progress.push(entry);
+    }
+    assert_eq!(
+        progress.lines_in(Language::English)[1..],
+        ["Target · Current node", "A · 1", "C · 3"]
+    );
+    assert_eq!(
+        Entry::section("TLS 证书").line_in(Language::English),
+        "[TLS certificate]"
+    );
+    assert_eq!(
+        Entry::section("TLS 证书").line_in(Language::SimplifiedChinese),
+        "【TLS 证书】"
+    );
+}
+
+#[tokio::test]
+async fn the_node_route_needs_no_target_and_stops_before_probing_under_protection() {
+    let report = run(
+        Tool::Route,
+        "",
+        Environment {
+            protected: true,
+            ..offline()
+        },
+        Options::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.entries[0].code, "protection_restricted");
+    let report = run(Tool::Route, "", offline(), Options::default())
+        .await
+        .unwrap();
+    assert_eq!(report.entries[0].code, "core_unavailable");
+    assert_eq!(
+        report.lines_in(Language::English)[1],
+        "Target · Current node"
+    );
 }

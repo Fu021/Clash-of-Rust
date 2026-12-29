@@ -6,6 +6,7 @@ fn environment() -> Environment {
         api: None,
         protected: true,
         udp_enabled: true,
+        tun: false,
     }
 }
 

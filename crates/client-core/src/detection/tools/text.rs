@@ -69,6 +69,18 @@ pub(super) fn label(value: &str, language: Language) -> String {
         "执行结果" => "Result",
         "追踪结果" => "Trace result",
         "探针设置" => "Probe settings",
+        "连接耗时" => "Connection timing",
+        "TLS 证书" => "TLS certificate",
+        "HTTP 检查" => "HTTP details",
+        "当前节点" => "Current node",
+        "节点出口" => "Node exit",
+        "去程：本机到节点入口" => "Outgoing: this device to the node entry",
+        "回程参考：节点机房到国内" => "Return reference: node network to China",
+        "去程线路" => "Outgoing path",
+        "回程 · 电信" => "Return · Telecom",
+        "回程 · 联通" => "Return · Unicom",
+        "回程 · 移动" => "Return · Mobile",
+        "入口与出口" => "Entry and exit",
         "检查失败" => "Check failed",
         "检查停止" => "Check stopped",
         _ => {
@@ -207,9 +219,11 @@ pub(super) fn detail(label: &str, value: &str, code: &str, language: Language) -
         (_, "proxy_rule_denied", "命中拒绝规则，未连接目标") => {
             "Matched a reject rule; target not contacted"
         }
-        (_, "proxy_target_failed", "线路未连上目标：目标不可达、规则拒绝或目标立即断开") => {
-            "Target not connected: unreachable, rejected by a rule, or closed immediately"
-        }
+        (
+            _,
+            "proxy_target_failed" | "probe_failed",
+            "线路未连上目标：目标不可达、规则拒绝或目标立即断开",
+        ) => "Target not connected: unreachable, rejected by a rule, or closed immediately",
         (_, "connection_timeout", "TCP 连接超时，目标未在时限内连通") => {
             "TCP connection timed out before the target was reached"
         }
@@ -395,7 +409,7 @@ pub(super) fn detail(label: &str, value: &str, code: &str, language: Language) -
         ("实际线路", "not_observed", "未建立检测连接") => {
             "No test connection established"
         }
-        ("实际线路", "not_observed", "未捕获到此请求的连接记录") => {
+        ("实际线路" | "当前节点", "not_observed", "未捕获到此请求的连接记录") => {
             "No connection record captured"
         }
         ("实际线路", "not_observed", "请求未完成，无法确认线路") => {

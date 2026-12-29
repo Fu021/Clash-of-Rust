@@ -799,6 +799,7 @@ enum Update {
         connection_detail::AddressRequest,
         String,
     ),
+    NetworkProgress(u64, Vec<core::network_tools::Entry>),
     NetworkProbe(
         u64,
         std::result::Result<core::network_tools::Report, String>,
@@ -1458,7 +1459,6 @@ async fn run_loop(
                     }
                 } else if intent == MobileIntent::Probe {
                     if network_job.is_none() && state.page == 6 {
-                        state.probe = Default::default();
                         state.probe_busy = true;
                         network_generation = network_generation.wrapping_add(1);
                         let generation = network_generation;
@@ -1470,12 +1470,31 @@ async fn run_loop(
                         state.network_targets.set(tool, target.as_str());
                         let environment = core::network_tools::Environment {
                             port, api, protected, udp_enabled: state.session.settings.udp,
+                            // The VPN also carries this app's own probes.
+                            tun: true,
                         };
                         let options = core::network_tools::Options::from_fields(&request.b);
+                        state.probe = NetworkProbe::Running(core::network_tools::Progress::new(tool, &target));
                         let send = updates.clone();
                         network_job = Some(tokio::spawn(async move {
-                            let result = core::network_tools::run(tool, &target, environment, options)
-                                .await.map_err(|error| format!("{error:#}"));
+                            let (progress, mut received) = tokio::sync::mpsc::unbounded_channel();
+                            let check = core::network_tools::run_streaming(
+                                tool, &target, environment, options, progress,
+                            );
+                            tokio::pin!(check);
+                            let result = loop {
+                                tokio::select! {
+                                    result = &mut check => break result,
+                                    Some(entry) = received.recv() => {
+                                        let mut entries = vec![entry];
+                                        while let Ok(entry) = received.try_recv() {
+                                            entries.push(entry);
+                                        }
+                                        let _ = send.send(Update::NetworkProgress(generation, entries)).await;
+                                    }
+                                }
+                            };
+                            let result = result.map_err(|error| format!("{error:#}"));
                             let _ = send.send(Update::NetworkProbe(generation, result)).await;
                         }));
                     }
@@ -1800,6 +1819,15 @@ async fn run_loop(
                             &request,
                             value,
                         ) {
+                            immediate = true;
+                        }
+                    }
+                    Some(Update::NetworkProgress(generation, entries))
+                        if generation == network_generation && state.page == 6 => {
+                        if let NetworkProbe::Running(progress) = &mut state.probe {
+                            for entry in entries {
+                                progress.push(entry);
+                            }
                             immediate = true;
                         }
                     }

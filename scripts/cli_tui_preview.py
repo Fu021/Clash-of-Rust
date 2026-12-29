@@ -363,8 +363,7 @@ def verify_desktop(console, command, report):
         terminal.wait('连接详情')
 
         visit(terminal, 6, '网站检查')
-        tools = [path.split()[1] for path, _ in command_catalog(console)
-                 if path.startswith('network ')]
+        tools = ('check', 'dns', 'tcp', 'udp', 'stability', 'download', 'trace', 'ping', 'route')
         for index, tool in enumerate(tools):
             if index:
                 terminal.send(b'\x1b[C')

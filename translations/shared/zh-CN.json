@@ -176,6 +176,7 @@
   "network_tool_invalid_timeout": "单次时限应为 1～60 秒",
   "network_tool_invalid_url": "请输入 HTTP/HTTPS 地址",
   "network_tool_invalid_website": "请输入有效的网站地址",
+  "network_tool_report_running": "检查状态 · 正在检查…",
   "network_tool_report_status": "检查状态 · {status} · {elapsed_ms} ms",
   "network_tool_report_target": "目标 · {target}",
   "network_tool_status_complete": "完成",

@@ -3,6 +3,7 @@ import { UiData, UiActions, Intent } from "../state.slint";
 import { Theme } from "../theme/palette.slint";
 import { PageScroll, ContentPanel, ActionButton, Field, Paragraph, Caption, Divider } from "../components/controls.slint";
 import { NetworkTools, NetworkToolMenu, NetworkToolHeading, NetworkToolOptions } from "../components/network-tools.slint";
+import { ChoiceBar } from "../components/sections.slint";
 import { GeometryTarget } from "../components/geometry.slint";
 
 export component NetworkPage inherits PageSurface {
@@ -29,6 +30,12 @@ export component NetworkPage inherits PageSurface {
                 padding-right: 8px; spacing: 16px; alignment: start;
             NetworkToolHeading { tool: UiData.network-tool; }
             ContentPanel {
+                if NetworkTools.variants(UiData.network-tool).length > 0: ChoiceBar {
+                    options: NetworkTools.variant-names(UiData.network-tool);
+                    selected: UiData.network-tool == NetworkTools.variants(UiData.network-tool)[0] ? 0 : 1;
+                    geometry-prefix: "network-variant";
+                    chosen(index) => { UiActions.dispatch(Intent.network-tool, "" + NetworkTools.variants(UiData.network-tool)[index], ""); }
+                }
                 if NetworkTools.needs-target(UiData.network-tool): Caption { text: NetworkTools.target-labels[UiData.network-tool]; }
                 HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;
                     if NetworkTools.needs-target(UiData.network-tool): Field {
@@ -36,6 +43,7 @@ export component NetworkPage inherits PageSurface {
                         edited(value) => { UiActions.dispatch(Intent.test-url, value, ""); }
                         accepted => { if !UiData.probing { UiActions.dispatch(Intent.probe, "", parameters.encoded); } }
                     }
+                    if !NetworkTools.needs-target(UiData.network-tool): Caption { text: @tr("检查当前正在使用的节点"); }
                     ActionButton { text: UiData.probing ? @tr("取消") : @tr("检查"); primary: !UiData.probing;
                         clicked => { UiActions.dispatch(UiData.probing ? Intent.probe-cancel : Intent.probe, "", parameters.encoded); }
                     }
@@ -61,14 +69,6 @@ export component NetworkPage inherits PageSurface {
                     ActionButton {
                         text: @tr("导出诊断");
                         clicked => { UiActions.dispatch(Intent.export-diagnostics, "网络工具检查", ""); }
-                    }
-                }
-                if UiData.network-tool == 0 && UiData.network-results.length > 0: GridLayout {
-                    spacing: 8px;
-                    for tool[index] in [1, 2, 4, 11]: ActionButton {
-                        col: mod(index, 2); row: floor(index / 2);
-                        text: NetworkTools.titles[tool]; quiet: true;
-                        clicked => { UiActions.dispatch(Intent.network-tool, "" + tool, ""); }
                     }
                 }
             }

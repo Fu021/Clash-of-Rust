@@ -4,14 +4,20 @@ import { GeometryTarget } from "geometry.slint";
 import { Motion } from "motion.slint";
 
 export global NetworkTools {
-    out property <[string]> titles: [@tr("网站检查"), @tr("DNS 查询"), @tr("连接耗时"), "IPv4 / IPv6", @tr("TLS 证书"), @tr("短时稳定性"), @tr("UDP 连通"), "Ping", @tr("路由追踪"), @tr("限量下载"), @tr("TCP 端口"), @tr("HTTP 检查")];
+    out property <[string]> titles: [@tr("网站检查"), @tr("DNS 查询"), @tr("连接耗时"), "IPv4 / IPv6", @tr("TLS 证书"), @tr("稳定性"), @tr("端口检查"), @tr("路由追踪"), @tr("路由追踪"), @tr("下载测速"), @tr("端口检查"), @tr("HTTP 检查"), @tr("节点线路")];
+    // The website check already covers connection timing, address families, TLS and HTTP.
+    out property <[int]> menu: [0, 1, 10, 5, 9, 8, 12];
+    pure public function group(index: int) -> int { return index == 6 ? 10 : index == 7 ? 8 : index == 2 || index == 3 || index == 4 || index == 11 ? 0 : index; }
+    pure public function variants(index: int) -> [int] { return index == 6 || index == 10 ? [10, 6] : index == 7 || index == 8 ? [8, 7] : []; }
+    pure public function variant-names(index: int) -> [string] { return index == 6 || index == 10 ? ["TCP", "UDP"] : [@tr("逐跳追踪"), "Ping"]; }
     pure public function needs-target(index: int) -> bool { return index >= 0 && index < 12; }
     out property <[string]> summaries: [
-        @tr("解析、响应与出口"), @tr("系统与内核解析"), @tr("TCP、TLS 与首字节"),
+        @tr("解析、耗时、证书与响应"), @tr("系统与内核解析"), @tr("TCP、TLS 与首字节"),
         @tr("目标地址族连接能力"), @tr("证书、域名与有效期"),
-        @tr("有限次请求与延迟波动"), @tr("UDP 响应与当前线路"), @tr("ICMP 往返与丢包"),
-        @tr("逐跳响应与未响应"), @tr("经当前线路的下载速度"),
-        @tr("目标端口能否连通"), @tr("状态、跳转与安全响应头")
+        @tr("有限次请求与延迟波动"), @tr("TCP 与 UDP 能否连通"), @tr("逐跳路径与 Ping 丢包"),
+        @tr("逐跳路径与 Ping 丢包"), @tr("经当前线路的下载速度"),
+        @tr("TCP 与 UDP 能否连通"), @tr("状态、跳转与安全响应头"),
+        @tr("去程与回程经过的骨干网")
     ];
     out property <[string]> download-addresses: ["https://speed.cloudflare.com/__down?bytes=50000000", "https://proof.ovh.net/files/10Gb.dat"];
     out property <[string]> udp-servers: ["1.1.1.1", "8.8.8.8", "223.5.5.5"];
@@ -22,15 +28,15 @@ export global NetworkTools {
         @image-url("../icons/chart-no-axes-combined.svg"), @image-url("../icons/radio-tower.svg"),
         @image-url("../icons/radar.svg"), @image-url("../icons/waypoints.svg"),
         @image-url("../icons/download.svg"), @image-url("../icons/network.svg"),
-        @image-url("../icons/globe.svg")
+        @image-url("../icons/globe.svg"), @image-url("../icons/route.svg")
     ];
     out property <[string]> target-labels: [
         @tr("网址"), @tr("域名"), @tr("网址"), @tr("网址"), @tr("域名或网址"),
         @tr("网址"), @tr("DNS 服务器地址"), @tr("域名或 IP"), @tr("域名或 IP"), @tr("下载网址"),
-        @tr("主机与端口"), @tr("网址")
+        @tr("主机与端口"), @tr("网址"), ""
     ];
     out property <[string]> hints: [
-        @tr("解析、响应与实际规则"),
+        @tr("解析、连接耗时、IPv4 / IPv6、证书和 HTTP 响应"),
         @tr("对照系统与内核的解析结果"),
         @tr("分段测量线路建连、TLS 与首字节"),
         @tr("经代理连接，不代表本机 IPv6 能力"),
@@ -41,7 +47,8 @@ export global NetworkTools {
         @tr("部分跳不响应属正常现象"),
         @tr("单连接测速，达到流量或时间上限即停止"),
         @tr("经当前线路连接，确认目标有回应"),
-        @tr("不展示 Cookie 和认证头")
+        @tr("不展示 Cookie 和认证头"),
+        @tr("去程由本机追踪，回程参考同机房的公共探针")
     ];
 }
 
@@ -65,7 +72,7 @@ export component NetworkToolOptions inherits Rectangle {
     property <[string]> record-types: ["ADDR", "A", "AAAA", "CNAME", "MX", "TXT", "NS", "SOA", "PTR", "CAA"];
     property <[string]> methods: ["HEAD", "GET", "OPTIONS"];
     out property <string> encoded: root.count + "|" + root.interval + "|" + root.seconds + "|" + root.megabytes + "|" + root.hops + "|" + root.record-types[root.record-index] + "|" + root.methods[root.method-index];
-    property <[int]> fields: root.tool == 1 ? [5] : root.tool == 11 ? [6, 2] : root.tool == 5 ? [0, 1, 2] : root.tool == 7 ? [0] : root.tool == 8 ? [4] : root.tool == 9 ? [7, 3, 2] : root.tool == 6 ? [7, 2] : (root.tool == 2 || root.tool == 3 || root.tool == 4 || root.tool == 10) ? [2] : [];
+    property <[int]> fields: root.tool == 1 ? [5] : root.tool == 11 ? [6, 2] : root.tool == 5 ? [0, 1, 2] : root.tool == 7 ? [0] : (root.tool == 8 || root.tool == 12) ? [4] : root.tool == 9 ? [7, 3, 2] : root.tool == 6 ? [7, 2] : (root.tool == 2 || root.tool == 3 || root.tool == 4 || root.tool == 10) ? [2] : [];
     property <[string]> titles: [@tr("次数 · 1～20"), @tr("间隔 · 100～5000 毫秒"), @tr("时限 · 1～60 秒"), @tr("流量上限 · 1～1000 MB"), @tr("最大跳数 · 1～30")];
     property <[string]> values: [root.count, root.interval, root.seconds, root.megabytes, root.hops];
     property <int> columns: root.width >= 520px * Theme.text-scale ? 3 : root.width >= 300px * Theme.text-scale ? 2 : 1;
@@ -185,21 +192,21 @@ export component NetworkToolMenu inherits VerticalLayout {
     in property <length> detail-size: 12px * Theme.text-scale;
     callback chosen(int);
     alignment: start; spacing: 3px;
-    for title[index] in NetworkTools.titles: VerticalLayout {
+    for tool[index] in NetworkTools.menu: VerticalLayout {
         spacing: 3px;
-        if index == 0 || index == 5 || index == 10: Rectangle {
-            height: group-title.preferred-height + (index == 0 ? 14px : 24px);
-            GeometryTarget { key: index == 0 ? "network-group:target" : index == 5 ? "network-group:link" : "network-group:protocol"; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
+        if tool == 0 || tool == 5: Rectangle {
+            height: group-title.preferred-height + (tool == 0 ? 14px : 24px);
+            GeometryTarget { key: tool == 0 ? "network-group:target" : "network-group:link"; bounds: [parent.absolute-position.x, parent.absolute-position.y, parent.width, parent.height]; }
             group-title := Caption {
-                x: 9px; y: index == 0 ? 6px : 16px; width: parent.width - 18px;
-                text: index == 0 ? @tr("目标检查") : index == 5 ? @tr("链路分析") : @tr("端口与 HTTP"); font-size: root.detail-size;
+                x: 9px; y: tool == 0 ? 6px : 16px; width: parent.width - 18px;
+                text: tool == 0 ? @tr("目标检查") : @tr("链路分析"); font-size: root.detail-size;
             }
         }
         NetworkToolEntry {
-            tool: index; selected: root.selected == index;
+            tool: tool; selected: NetworkTools.group(root.selected) == tool;
             descriptions: root.descriptions; touch-input: root.touch-input; enabled: root.enabled;
             body-size: root.body-size; detail-size: root.detail-size;
-            chosen => { root.chosen(index); }
+            chosen => { root.chosen(tool); }
         }
     }
 }

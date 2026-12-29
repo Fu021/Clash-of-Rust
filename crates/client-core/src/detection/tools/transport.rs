@@ -133,9 +133,7 @@ pub(super) async fn tcp(
     let check = async {
         let start = Instant::now();
         let (stream, _, local, _) = socks(proxy, host, port, 1).await?;
-        report
-            .entries
-            .push(Entry::ok("本机代理 TCP", format!("{local} ms")));
+        report.push(Entry::ok("本机代理 TCP", format!("{local} ms")));
         let early = speaks_first(host);
         let mut probe = Probe::Plain(stream);
         if early {
@@ -143,7 +141,7 @@ pub(super) async fn tcp(
         }
         let link = connect(probe.stream()?, context, start, report).await?;
         if link.direct {
-            report.entries.push(
+            report.push(
                 Entry::ok("目标端口", format!("端口 {port} 已连通"))
                     .with_english_detail(format!("Port {port} is reachable")),
             );
@@ -208,7 +206,7 @@ async fn connect(
         }
     };
     let millis = start.elapsed().as_millis();
-    report.entries.push(from_check(
+    report.push(from_check(
         "实际线路",
         probe::route_check(&route.chain, &route.rule, &route.rule_payload),
     ));
@@ -220,7 +218,7 @@ async fn connect(
         ));
     }
     let direct = outbound == "DIRECT";
-    report.entries.push(if direct {
+    report.push(if direct {
         Entry::ok("线路建连", format!("直连目标 · {millis} ms"))
             .with_english_detail(format!("Connected directly to the target · {millis} ms"))
     } else {
@@ -238,11 +236,8 @@ async fn connect(
     })
 }
 
-fn disconnected() -> anyhow::Error {
-    error::failure(
-        "proxy_target_failed",
-        "线路未连上目标：目标不可达、规则拒绝或目标立即断开",
-    )
+pub(super) fn disconnected() -> anyhow::Error {
+    error::failure("proxy_target_failed", crate::probe::UNREACHABLE)
 }
 
 type Handshake = tokio_rustls::Connect<TcpStream>;
@@ -317,7 +312,7 @@ async fn confirm(probe: Probe, port: u16, report: &mut Report) -> Result<()> {
                 Ok(Ok(0) | Err(_)) => return Err(disconnected()),
                 Ok(Ok(_)) => {}
                 Err(_) => {
-                    report.entries.push(
+                    report.push(
                         Entry::unknown(
                             "目标端口",
                             format!("端口 {port} 没有主动回应，经节点访问时无法确认是否开放"),
@@ -332,7 +327,7 @@ async fn confirm(probe: Probe, port: u16, report: &mut Report) -> Result<()> {
             }
         }
     }
-    report.entries.push(
+    report.push(
         Entry::ok("目标端口", format!("端口 {port} 已连通，收到目标回应"))
             .with_english_detail(format!("Port {port} is reachable; the target responded")),
     );
@@ -368,9 +363,7 @@ async fn exchange(
     let port = url.port_or_known_default().context("目标端口未知")?;
     let start = Instant::now();
     let (mut stream, _, local, _) = socks(proxy_port(context)?, destination, port, 1).await?;
-    report
-        .entries
-        .push(Entry::ok("本机代理 TCP", format!("{local} ms")));
+    report.push(Entry::ok("本机代理 TCP", format!("{local} ms")));
     let mut path = url.path().to_owned();
     if let Some(query) = url.query() {
         path.push('?');
@@ -394,31 +387,34 @@ async fn exchange(
         let route = link.route;
         let start = Instant::now();
         let mut secure = handshake.await.map_err(tls_error)?;
-        report.entries.push(Entry::ok(
+        report.push(Entry::ok(
             "TLS 握手",
             format!("{} ms", start.elapsed().as_millis()),
         ));
         let session = secure.get_ref().1;
-        report.entries.push(Entry::ok(
+        report.push(Entry::ok(
             "TLS 协议",
             format!("{:?}", session.protocol_version().context("TLS 协议未知")?),
         ));
         if handshake_only && let Some(chain) = session.peer_certificates() {
-            report.entries.push(Entry::ok(
+            report.push(Entry::ok(
                 "证书验证",
                 format!(
                     "域名、有效期和信任链验证通过 · 服务端提供 {} 张证书",
                     chain.len()
                 ),
             ));
-            if let Some(certificate) = chain.first()
-                && certificate_entries(certificate.as_ref(), &mut report.entries).is_err()
-            {
-                report.entries.push(Entry::unknown(
-                    "证书详情",
-                    "握手已验证证书，但无法展示证书字段",
-                    "certificate_display_invalid",
-                ));
+            if let Some(certificate) = chain.first() {
+                let mut details = Vec::new();
+                let shown = certificate_entries(certificate.as_ref(), &mut details);
+                report.extend(details);
+                if shown.is_err() {
+                    report.push(Entry::unknown(
+                        "证书详情",
+                        "握手已验证证书，但无法展示证书字段",
+                        "certificate_display_invalid",
+                    ));
+                }
             }
         }
         if handshake_only {
@@ -431,7 +427,7 @@ async fn exchange(
         if secure.read(&mut byte).await? != 1 {
             return Err(error::failure("empty_response", "目标在响应前关闭连接"));
         }
-        report.entries.push(Entry::ok(
+        report.push(Entry::ok(
             "等待首字节",
             format!("{} ms（请求写入后）", start.elapsed().as_millis()),
         ));
@@ -451,11 +447,11 @@ async fn exchange(
         if stream.read(&mut byte).await? != 1 {
             return Err(error::failure("empty_response", "目标在响应前关闭连接"));
         }
-        report.entries.push(Entry::ok(
+        report.push(Entry::ok(
             "等待首字节",
             format!("{} ms（请求写入后）", sent.elapsed().as_millis()),
         ));
-        report.entries.push(Entry::unknown(
+        report.push(Entry::unknown(
             "TLS",
             "HTTP 目标没有 TLS 握手",
             "not_applicable",
@@ -477,7 +473,7 @@ pub(super) async fn run(
         let addresses = resolve(url, context).await?;
         for (label, v6) in [("IPv4", false), ("IPv6", true)] {
             let Some(address) = addresses.iter().find(|address| address.is_ipv6() == v6) else {
-                report.entries.push(Entry::unknown(
+                report.push(Entry::unknown(
                     label,
                     "未返回此地址族的目标地址，未发起连接",
                     "family_no_address",
@@ -491,14 +487,14 @@ pub(super) async fn run(
             let start = Instant::now();
             match tokio::time::timeout(
                 Duration::from_secs(options.seconds),
-                exchange(
+                progress::quiet(exchange(
                     url,
                     &address.to_string(),
                     context,
                     &mut sample,
                     true,
                     &connector,
-                ),
+                )),
             )
             .await
             {
@@ -506,19 +502,17 @@ pub(super) async fn run(
                     let millis = start.elapsed().as_millis();
                     let route =
                         route.map_or_else(String::new, |route| format!(" · {}", route.chain));
-                    report
-                        .entries
-                        .push(Entry::ok(label, format!("{address} · {millis} ms{route}")));
+                    report.push(Entry::ok(label, format!("{address} · {millis} ms{route}")));
                 }
-                Ok(Err(error)) => report.entries.push(error::entry(label, &error)),
-                Err(_) => report.entries.push(Entry::error(
+                Ok(Err(error)) => report.push(error::entry(label, &error)),
+                Err(_) => report.push(Entry::error(
                     label,
                     format!("{address} · 连接超时"),
                     "family_timeout",
                 )),
             }
         }
-        report.entries.push(
+        report.push(
             Entry::unknown(
                 "检查路径",
                 "目标 IP 经本机 SOCKS5，IP 与域名可能匹配不同规则；HTTPS 校验证书，HTTP 等待首个响应。",
@@ -543,7 +537,7 @@ pub(super) async fn run(
     if tool == Tool::Phase {
         let start = Instant::now();
         match resolve(&url, context).await {
-            Ok(addresses) => report.entries.push(Entry::ok(
+            Ok(addresses) => report.push(Entry::ok(
                 "内核 DNS（独立查询）",
                 format!(
                     "{} ms · {} 个地址；不计入目标 TCP 耗时",
@@ -551,7 +545,7 @@ pub(super) async fn run(
                     addresses.len()
                 ),
             )),
-            Err(error) => report.entries.push(Entry::unknown(
+            Err(error) => report.push(Entry::unknown(
                 "内核 DNS（独立查询）",
                 format!("{error:#}"),
                 "dns_not_observed",
@@ -564,7 +558,7 @@ pub(super) async fn run(
     )
     .await
     .map_err(|_| error::failure("connection_timeout", "本次连接达到时限，已停止检查"))??;
-    report.entries.push(Entry::unknown(
+    report.push(Entry::unknown(
         "路径",
         "经本机 SOCKS5 代理，不切换模式、节点或 DNS；分阶段值与独立的 DNS 查询不直接相加",
         "information",

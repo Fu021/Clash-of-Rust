@@ -17,6 +17,8 @@ pub struct ObservedRoute {
     pub chain: Arc<str>,
     pub rule: Arc<str>,
     pub rule_payload: Arc<str>,
+    /// The server this connection was dialed to, when the core reports one.
+    pub remote: Arc<str>,
 }
 
 type SharedOutbound = Arc<Mutex<Option<ObservedRoute>>>;
@@ -114,6 +116,8 @@ struct Metadata {
     sniff: String,
     #[serde(default)]
     network: String,
+    #[serde(rename = "remoteDestination", default)]
+    remote: String,
 }
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -232,6 +236,13 @@ impl<'de> Visitor<'de> for Rows<'_> {
                         chain: Arc::from(chain.join(" → ")),
                         rule: Arc::from(row.rule),
                         rule_payload: Arc::from(row.rule_payload),
+                        remote: Arc::from(
+                            Some(row.metadata.remote)
+                                .filter(|remote| {
+                                    remote.len() <= 253 && !remote.chars().any(char::is_control)
+                                })
+                                .unwrap_or_default(),
+                        ),
                     });
                 }
             }

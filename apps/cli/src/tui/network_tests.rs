@@ -592,8 +592,61 @@ fn each_tool_opens_its_own_target_and_reuses_an_entered_website() {
     assert_eq!(state.query, "example.test");
     state.key(Key::Left);
     assert_eq!(state.query, "https://example.test/path");
-    for _ in 0..Tool::Download.index() {
+    while state.network_tool != Tool::Download.index() as usize {
         state.key(Key::Right);
     }
     assert_eq!(state.query, Tool::Download.default_target());
+}
+
+#[test]
+fn the_menu_reaches_every_listed_tool_and_the_node_route_needs_no_target() {
+    let mut state = State::new(false);
+    state.page = Page::Network;
+    state.release_page();
+    for (index, tool) in Tool::MENU.into_iter().enumerate() {
+        assert_eq!(state.network_tool, tool.index() as usize);
+        let page = render::frame(&state, 100, 30)
+            .into_iter()
+            .map(|line| line.text)
+            .collect::<String>();
+        assert!(page.contains(&format!("{}/{}", index + 1, Tool::MENU.len())));
+        if index + 1 < Tool::MENU.len() {
+            assert!(matches!(state.key(Key::Right), Action::CancelNetwork));
+        }
+    }
+    state.key(Key::Char('/'));
+    assert!(!state.searching);
+    state.key(Key::Char('o'));
+    let options = &state.form.as_ref().unwrap().fields;
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0].option, Some("max-hops"));
+    network::apply(&mut state).unwrap();
+    assert!(matches!(
+        state.key(Key::Enter),
+        Action::CheckNetwork(Tool::Route, _, _)
+    ));
+}
+
+#[test]
+fn a_running_check_shows_its_findings_before_the_report() {
+    let mut state = State::new(false);
+    state.page = Page::Network;
+    state.release_page();
+    state.query = "https://example.test/private?token=hidden".into();
+    assert!(matches!(state.key(Key::Enter), Action::CheckNetwork(..)));
+    assert_eq!(
+        state.network_results,
+        ["检查状态 · 正在检查…", "目标 · https://example.test"]
+    );
+    state.network_progress.as_mut().unwrap().push(Entry {
+        label: "系统 DNS".into(),
+        detail: "203.0.113.42".into(),
+        success: Some(true),
+        code: "ok",
+        detail_english: None,
+    });
+    network::refresh_result(&mut state);
+    assert_eq!(state.network_results[2], "系统 DNS · 203.0.113.42");
+    state.key(Key::Escape);
+    assert!(state.network_results.is_empty() && state.network_progress.is_none());
 }

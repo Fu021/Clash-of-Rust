@@ -147,6 +147,18 @@ fn protocol_urls(input: &str) -> Result<(Url, Url)> {
     Ok((https, http))
 }
 
+pub(crate) const UNREACHABLE: &str = "线路未连上目标：目标不可达、规则拒绝或目标立即断开";
+
+/// The core answers a plain HTTP request with its own bare 502 when it cannot
+/// reach the target. Replies from real servers and gateways carry more headers.
+pub(crate) fn unreachable(response: &reqwest::Response) -> bool {
+    response.status() == reqwest::StatusCode::BAD_GATEWAY
+        && response.url().scheme() == "http"
+        && ["date", "server", "content-type", "via"]
+            .iter()
+            .all(|name| !response.headers().contains_key(*name))
+}
+
 async fn protocol_check(
     url: Url,
     port: Option<u16>,
@@ -173,6 +185,7 @@ async fn protocol_check(
             .await
             .map_err(reqwest::Error::without_url)?;
         let elapsed = start.elapsed().as_millis();
+        anyhow::ensure!(!unreachable(&response), UNREACHABLE);
         let mut observer = crate::update::RouteObserver::new(&response, api);
         let route = observer.observation().await;
         Ok::<_, anyhow::Error>((response.status().as_u16(), elapsed, route))

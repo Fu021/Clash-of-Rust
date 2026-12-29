@@ -1,5 +1,9 @@
 use super::*;
-use std::{net::IpAddr, process::Stdio};
+use std::{
+    net::IpAddr,
+    process::Stdio,
+    sync::atomic::{AtomicU8, Ordering},
+};
 use tokio::{io::AsyncReadExt, process::Command};
 
 fn command(tool: Tool, address: IpAddr, options: &Options) -> Command {
@@ -81,18 +85,22 @@ fn tracepath(address: IpAddr, options: &Options) -> Command {
     command
 }
 
-struct Output {
-    text: String,
+pub(super) struct Output {
+    pub(super) text: String,
     errors: String,
-    success: bool,
+    /// `None` when the command was stopped at the time limit.
+    success: Option<bool>,
 }
+
+type OnLine<'a> = &'a (dyn Fn(&str) + Send + Sync);
 
 async fn capture(
     mut stream: impl tokio::io::AsyncRead + Unpin,
-) -> std::io::Result<(Vec<u8>, bool)> {
-    let mut kept = Vec::with_capacity(4096);
+    kept: &mut Vec<u8>,
+    on_line: Option<OnLine<'_>>,
+) -> std::io::Result<()> {
+    let mut announced = 0;
     let mut buffer = [0; 2048];
-    let mut truncated = false;
     loop {
         let size = stream.read(&mut buffer).await?;
         if size == 0 {
@@ -100,16 +108,24 @@ async fn capture(
         }
         let remaining = 8192 - kept.len();
         kept.extend_from_slice(&buffer[..size.min(remaining)]);
-        truncated |= size > remaining;
+        if let Some(on_line) = on_line
+            && let Some(end) = kept[announced..].iter().rposition(|byte| *byte == b'\n')
+        {
+            for line in String::from_utf8_lossy(&kept[announced..announced + end]).lines() {
+                on_line(line);
+            }
+            announced += end + 1;
+        }
     }
-    Ok((kept, truncated))
+    Ok(())
 }
 
 async fn execute(
     mut command: Command,
     budget: Duration,
     report: &mut Report,
-) -> Result<Option<Output>> {
+    on_line: Option<OnLine<'_>>,
+) -> Result<Output> {
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -120,29 +136,34 @@ async fn execute(
     let mut child = command.spawn()?;
     let stdout = child.stdout.take().context("无法读取探针输出")?;
     let stderr = child.stderr.take().context("无法读取探针错误")?;
+    let (mut text, mut errors) = (Vec::with_capacity(4096), Vec::new());
     let collect = async {
-        let (status, output, errors) = tokio::join!(child.wait(), capture(stdout), capture(stderr));
-        Ok::<_, anyhow::Error>((status?, output?, errors?))
+        let (status, output, errors) = tokio::join!(
+            child.wait(),
+            capture(stdout, &mut text, on_line),
+            capture(stderr, &mut errors, None)
+        );
+        output?;
+        errors?;
+        Ok::<_, anyhow::Error>(status?)
     };
-    match tokio::time::timeout(budget, collect).await {
-        Ok(result) => {
-            let (status, (output, _), (errors, _)) = result?;
-            Ok(Some(Output {
-                text: String::from_utf8_lossy(&output).into_owned(),
-                errors: String::from_utf8_lossy(&errors).into_owned(),
-                success: status.success(),
-            }))
-        }
+    let success = match tokio::time::timeout(budget, collect).await {
+        Ok(status) => Some(status?.success()),
         Err(_) => {
             child.kill().await?;
-            report.entries.push(Entry::error(
+            report.push(Entry::error(
                 "执行结果",
                 "达到时限，已停止系统探针",
                 "probe_timeout",
             ));
-            Ok(None)
+            None
         }
-    }
+    };
+    Ok(Output {
+        text: String::from_utf8_lossy(&text).into_owned(),
+        errors: String::from_utf8_lossy(&errors).into_owned(),
+        success,
+    })
 }
 
 /// Every system prints one `time=1.2 ms` (or localized `=1ms`, `<1ms`) per
@@ -173,19 +194,15 @@ fn ping_entries(output: &Output, sent: u16, report: &mut Report) {
     let detail = format!("发送 {sent} · 收到 {received} · 丢包 {loss:.0}%");
     let english = format!("Sent {sent} · Received {received} · Loss {loss:.0}%");
     if received == 0 {
-        report
-            .entries
-            .push(Entry::error("丢包", detail, "ping_no_response").with_english_detail(english));
+        report.push(Entry::error("丢包", detail, "ping_no_response").with_english_detail(english));
         process_output(output, report);
         return;
     }
-    report
-        .entries
-        .push(Entry::ok("丢包", detail).with_english_detail(english));
+    report.push(Entry::ok("丢包", detail).with_english_detail(english));
     let minimum = delays.iter().copied().fold(f64::INFINITY, f64::min);
     let maximum = delays.iter().copied().fold(0.0, f64::max);
     let average = delays.iter().sum::<f64>() / delays.len() as f64;
-    report.entries.push(
+    report.push(
         Entry::ok(
             "往返延迟",
             format!("最低 {minimum:.1} · 平均 {average:.1} · 最高 {maximum:.1} ms"),
@@ -208,7 +225,7 @@ fn process_output(output: &Output, report: &mut Report) {
             .collect::<Vec<_>>()
             .join("\n");
         if !legible.trim().is_empty() {
-            report.entries.push(Entry::unknown(
+            report.push(Entry::unknown(
                 label,
                 bounded(legible.trim(), 2048),
                 "process_output",
@@ -217,38 +234,83 @@ fn process_output(output: &Output, report: &mut Report) {
     }
 }
 
-fn trace_entries(output: &str, target: IpAddr, max_hops: u8, report: &mut Report) {
-    let mut observed = 0;
-    let mut last = 0;
-    let mut silent = None;
-    let mut reached = false;
-    for line in output.lines() {
-        let mut fields = line.split_whitespace();
-        let Some(hop) = fields
-            .next()
-            .and_then(|value| value.trim_end_matches(':').parse::<u8>().ok())
-            .filter(|hop| (1..=max_hops).contains(hop) && *hop != last)
-        else {
-            continue;
-        };
-        let details: Vec<_> = fields.collect();
-        let addresses: Vec<IpAddr> = details
-            .iter()
-            .filter_map(|value| value.trim_matches(['(', ')', '[', ']']).parse().ok())
-            .collect();
-        let unanswered = details.contains(&"*") || details.starts_with(&["no", "reply"]);
-        if addresses.is_empty() && !unanswered {
-            continue;
+pub(super) struct Hop {
+    pub(super) number: u8,
+    pub(super) addresses: Vec<IpAddr>,
+    pub(super) detail: String,
+}
+
+/// The address a field stands for; some systems print it in brackets.
+pub(super) fn address(field: &str) -> Option<IpAddr> {
+    field.trim_matches(['(', ')', '[', ']']).parse().ok()
+}
+
+/// Reads one line of `traceroute`, `tracert` or `tracepath`.
+pub(super) fn hop(line: &str, max_hops: u8) -> Option<Hop> {
+    let mut fields = line.split_whitespace();
+    let number = fields
+        .next()
+        .and_then(|value| value.trim_end_matches(':').parse::<u8>().ok())
+        .filter(|hop| (1..=max_hops).contains(hop))?;
+    let details: Vec<_> = fields.collect();
+    let addresses: Vec<IpAddr> = details.iter().filter_map(|value| address(value)).collect();
+    let unanswered = details.contains(&"*") || details.starts_with(&["no", "reply"]);
+    (!addresses.is_empty() || unanswered).then(|| Hop {
+        number,
+        addresses,
+        detail: bounded(&details.join(" "), 256),
+    })
+}
+
+/// `tracepath` may answer more than once for the same hop.
+pub(super) fn hops(output: &str, max_hops: u8) -> Vec<Hop> {
+    let mut hops: Vec<Hop> = output
+        .lines()
+        .filter_map(|line| hop(line, max_hops))
+        .collect();
+    hops.dedup_by_key(|hop| hop.number);
+    hops
+}
+
+/// Shows each hop once, as soon as its first line is printed.
+pub(super) fn announcer(
+    max_hops: u8,
+    entry: impl Fn(Hop) -> Option<Entry> + Send + Sync,
+) -> impl Fn(&str) + Send + Sync {
+    let last = AtomicU8::new(0);
+    move |line| {
+        if let Some(hop) = hop(line, max_hops)
+            && last.swap(hop.number, Ordering::Relaxed) != hop.number
+            && let Some(entry) = entry(hop)
+        {
+            progress::send(&entry);
         }
-        last = hop;
-        observed += 1;
-        reached |= addresses.contains(&target);
+    }
+}
+
+const SILENT_HOP: &str = "未收到该跳响应（*）；可能未回包、被过滤或超过等待时间，不能据此判定断网";
+
+pub(super) fn silent_hop(label: &str) -> Entry {
+    Entry::unknown(label, SILENT_HOP, "information")
+}
+
+fn trace_entries(output: &str, target: IpAddr, max_hops: u8, report: &mut Report) {
+    let hops = hops(output, max_hops);
+    let observed = hops.len();
+    let reached = hops.iter().any(|hop| hop.addresses.contains(&target));
+    let mut silent = None;
+    // Each hop was already delivered while the command was printing it.
+    for Hop {
+        number: hop,
+        addresses,
+        detail,
+    } in hops
+    {
         if !addresses.is_empty() {
             silent = None;
-            report.entries.push(Entry::ok(
-                &format!("第 {hop} 跳"),
-                bounded(&details.join(" "), 256),
-            ));
+            report
+                .entries
+                .push(Entry::ok(&format!("第 {hop} 跳"), detail));
             continue;
         }
         // One line covers a run of silent hops.
@@ -260,11 +322,7 @@ fn trace_entries(output: &str, target: IpAddr, max_hops: u8, report: &mut Report
             None => format!("第 {hop} 跳"),
         };
         silent.get_or_insert(hop);
-        report.entries.push(Entry::unknown(
-            &label,
-            "未收到该跳响应（*）；可能未回包、被过滤或超过等待时间，不能据此判定断网",
-            "information",
-        ));
+        report.entries.push(silent_hop(&label));
     }
     report.entries.push(if reached {
         Entry::ok("追踪结果", "已观察到目标地址响应；中间跳的 * 不影响此结论")
@@ -293,10 +351,47 @@ fn trace_entries(output: &str, target: IpAddr, max_hops: u8, report: &mut Report
     ));
 }
 
-fn missing(error: &anyhow::Error) -> bool {
+pub(super) fn missing(error: &anyhow::Error) -> bool {
     error
         .downcast_ref::<std::io::Error>()
         .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// Runs the system trace command, or `tracepath` where it is missing.
+pub(super) async fn trace(
+    address: IpAddr,
+    options: &Options,
+    budget: Duration,
+    report: &mut Report,
+    on_line: OnLine<'_>,
+) -> Result<Output> {
+    let output = execute(
+        command(Tool::Trace, address, options),
+        budget,
+        report,
+        Some(on_line),
+    )
+    .await;
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    let output = match output {
+        Err(error) if missing(&error) => {
+            execute(tracepath(address, options), budget, report, Some(on_line)).await
+        }
+        output => output,
+    };
+    output
+}
+
+pub(super) fn trace_unavailable() -> Entry {
+    Entry::error(
+        "系统探针",
+        if cfg!(target_os = "android") {
+            "此手机系统没有提供路由追踪命令，无法执行"
+        } else {
+            "系统没有路由追踪命令，请安装 traceroute 后重试"
+        },
+        "trace_unavailable",
+    )
 }
 
 pub(super) async fn run(
@@ -310,25 +405,35 @@ pub(super) async fn run(
     let addresses = resolve(url, context).await?;
     let address = *addresses.first().context("目标没有可用 IP")?;
     let budget = options.budget(tool).saturating_sub(Duration::from_secs(6));
-    report.entries.push(Entry::unknown(
+    report.push(Entry::unknown(
         "目标 IP",
         address.to_string(),
         "information",
     ));
-    let output = execute(command(tool, address, options), budget, report).await;
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    let output = match output {
-        Err(error) if tool == Tool::Trace && missing(&error) => {
-            execute(tracepath(address, options), budget, report).await
-        }
-        output => output,
+    let announce = announcer(options.max_hops, |hop| {
+        let label = format!("第 {} 跳", hop.number);
+        Some(if hop.addresses.is_empty() {
+            silent_hop(&label)
+        } else {
+            Entry::ok(&label, hop.detail)
+        })
+    });
+    let output = if tool == Tool::Trace {
+        trace(address, options, budget, report, &announce).await
+    } else {
+        execute(command(tool, address, options), budget, report, None).await
     };
     match output {
-        Ok(Some(output)) if tool == Tool::Ping => ping_entries(&output, options.count, report),
-        Ok(Some(output)) => {
+        Ok(output) if tool == Tool::Ping => {
+            // Loss cannot be judged from a run that was cut short.
+            if output.success.is_some() {
+                ping_entries(&output, options.count, report);
+            }
+        }
+        Ok(output) => {
             trace_entries(&output.text, address, options.max_hops, report);
-            if !output.success {
-                report.entries.push(Entry::error(
+            if output.success == Some(false) {
+                report.push(Entry::error(
                     "执行结果",
                     "系统探针未正常结束",
                     "process_failed",
@@ -342,19 +447,10 @@ pub(super) async fn run(
                 );
             }
         }
-        Ok(None) => {}
-        Err(error) if tool == Tool::Trace && missing(&error) => report.entries.push(Entry::error(
-            "系统探针",
-            if cfg!(target_os = "android") {
-                "此手机系统没有提供路由追踪命令，无法执行"
-            } else {
-                "系统没有路由追踪命令，请安装 traceroute 后重试"
-            },
-            "trace_unavailable",
-        )),
-        Err(error) => report.entries.push(error::entry("系统探针", &error)),
+        Err(error) if tool == Tool::Trace && missing(&error) => report.push(trace_unavailable()),
+        Err(error) => report.push(error::entry("系统探针", &error)),
     }
-    report.entries.push(Entry::unknown(
+    report.push(Entry::unknown(
         "路径",
         "系统 ICMP / 逐跳探针，绕过系统代理；TUN 是否接管取决于系统路由。",
         "information",
@@ -435,12 +531,48 @@ mod tests {
         assert_eq!(result.status, "partial");
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_trace_stopped_at_the_limit_keeps_the_hops_it_printed() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "echo ' 1  192.0.2.1  1 ms'; exec sleep 30"]);
+        let mut result = report();
+        let output = execute(command, Duration::from_secs(2), &mut result, None)
+            .await
+            .unwrap();
+        assert_eq!(output.success, None);
+        assert_eq!(hops(&output.text, 8).len(), 1);
+        assert_eq!(result.entries.len(), 1);
+        assert_eq!(result.entries[0].code, "probe_timeout");
+    }
+
+    #[tokio::test]
+    async fn a_hop_printed_twice_is_announced_once() {
+        let (updates, mut received) = tokio::sync::mpsc::unbounded_channel();
+        progress::stream(updates, async {
+            let announce = announcer(8, |hop| Some(Entry::ok("跳", hop.number.to_string())));
+            for line in [
+                " 1:  192.0.2.1  1 ms",
+                " 1:  192.0.2.1  2 ms",
+                " 2:  no reply",
+            ] {
+                announce(line);
+            }
+        })
+        .await;
+        let mut shown = Vec::new();
+        while let Ok(entry) = received.try_recv() {
+            shown.push(entry.detail);
+        }
+        assert_eq!(shown, ["1", "2"]);
+    }
+
     #[test]
     fn ping_statistics_ignore_the_system_language_and_encoding() {
         let output = |text: &str| Output {
             text: text.into(),
             errors: String::new(),
-            success: true,
+            success: Some(true),
         };
         let windows = b"\xd5\xfd\xd4\xda Ping 1.1.1.1 \xbe\xdf\xd3\xd0 32 \xd7\xd6\xbd\xda\r\n\xc0\xb4\xd7\xd4 1.1.1.1: \xca\xb1\xbc\xe4<1ms TTL=57\r\n\xc0\xb4\xd7\xd4 1.1.1.1: \xca\xb1\xbc\xe4=3ms TTL=57\r\n\xd7\xee\xb6\xcc = 1ms\xa3\xac\xd7\xee\xb3\xa4 = 3ms\xa3\xac\xc6\xbd\xbe\xf9 = 2ms\r\n";
         for (text, sent, loss, delay) in [
@@ -543,6 +675,7 @@ mod tests {
             Command::new(directory.path().join("missing-probe")),
             Duration::from_secs(1),
             &mut report(),
+            None,
         )
         .await
         .err()
@@ -561,6 +694,7 @@ mod tests {
             Command::new(executable),
             Duration::from_secs(1),
             &mut report(),
+            None,
         )
         .await
         .err()
@@ -575,10 +709,10 @@ mod tests {
         let writing = async move {
             writer.write_all(&vec![b'x'; 20_000]).await.unwrap();
         };
-        let ((), output) = tokio::join!(writing, capture(reader));
-        let (bytes, truncated) = output.unwrap();
+        let mut bytes = Vec::new();
+        let ((), output) = tokio::join!(writing, capture(reader, &mut bytes, None));
+        output.unwrap();
         assert_eq!(bytes.len(), 8192);
-        assert!(truncated);
     }
 
     #[cfg(unix)]
@@ -592,7 +726,7 @@ mod tests {
             .arg(&pid_file);
         let task = tokio::spawn(async move {
             let mut result = report();
-            execute(command, Duration::from_secs(40), &mut result).await
+            execute(command, Duration::from_secs(40), &mut result, None).await
         });
         let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
         let pid: i32 = loop {
@@ -618,9 +752,10 @@ mod tests {
         command.args(["-c", "exec sleep 30"]);
         let mut result = report();
         assert!(
-            execute(command, Duration::from_millis(30), &mut result)
+            execute(command, Duration::from_millis(30), &mut result, None)
                 .await
                 .unwrap()
+                .success
                 .is_none()
         );
         assert_eq!(result.entries[0].code, "probe_timeout");

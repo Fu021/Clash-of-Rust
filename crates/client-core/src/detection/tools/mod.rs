@@ -4,12 +4,16 @@ mod http;
 #[cfg(test)]
 mod inspection_tests;
 mod process;
+mod progress;
+mod route;
 mod targets;
 #[cfg(test)]
 mod tests;
 mod text;
 mod transport;
+mod website;
 
+pub use progress::Progress;
 pub use targets::{DOWNLOAD_SOURCES, Targets, UDP_SERVERS};
 
 use crate::{api::Api, config::Language, messages, probe};
@@ -42,10 +46,11 @@ pub enum Tool {
     Download,
     Tcp,
     Http,
+    Route,
 }
 
 impl Tool {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Website,
         Self::Dns,
         Self::Phase,
@@ -58,6 +63,22 @@ impl Tool {
         Self::Download,
         Self::Tcp,
         Self::Http,
+        Self::Route,
+    ];
+
+    /// The interfaces list these. The website check covers connection timing,
+    /// both address families, the certificate and HTTP details, so those stay
+    /// reachable only as separate commands.
+    pub const MENU: [Self; 9] = [
+        Self::Website,
+        Self::Dns,
+        Self::Tcp,
+        Self::Udp,
+        Self::Stability,
+        Self::Download,
+        Self::Trace,
+        Self::Ping,
+        Self::Route,
     ];
 
     pub fn parse(value: &str) -> Result<Self> {
@@ -92,6 +113,7 @@ impl Tool {
             Self::Download => "download",
             Self::Tcp => "tcp",
             Self::Http => "http",
+            Self::Route => "route",
         }
     }
 
@@ -102,23 +124,24 @@ impl Tool {
             Self::Phase => "连接耗时",
             Self::Family => "IPv4 / IPv6",
             Self::Tls => "TLS 证书",
-            Self::Stability => "短时稳定性",
+            Self::Stability => "稳定性",
             Self::Udp => "UDP 连通",
             Self::Ping => "Ping",
             Self::Trace => "路由追踪",
-            Self::Download => "限量下载",
+            Self::Download => "下载测速",
             Self::Tcp => "TCP 端口",
             Self::Http => "HTTP 检查",
+            Self::Route => "节点线路",
         }
     }
 
     pub fn restricted(self) -> bool {
-        matches!(self, Self::Udp | Self::Ping | Self::Trace)
+        matches!(self, Self::Udp | Self::Ping | Self::Trace | Self::Route)
     }
 
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Website => "快速定位解析、响应和实际命中规则；详细分析使用专项工具",
+            Self::Website => "依次检查解析、响应、连接耗时、IPv4 / IPv6、证书和 HTTP",
             Self::Dns => "查询记录、TTL 和返回码，对照系统与内核解析",
             Self::Phase => "分段测量线路建连、TLS 与首字节；线路建连含解析与规则处理",
             Self::Family => "经当前代理分别访问目标 IPv4 / IPv6，不代表本机地址族能力",
@@ -130,11 +153,12 @@ impl Tool {
             Self::Download => "经当前线路单连接测速，达到流量或时间上限即停止",
             Self::Tcp => "经当前线路连接指定端口，确认目标是否有回应",
             Self::Http => "分析状态、耗时、跳转和安全响应头；Cookie 和认证头不展示",
+            Self::Route => "查看到当前节点的去程线路，并参考同机房探针的回程线路",
         }
     }
 
     pub fn needs_target(self) -> bool {
-        true
+        self != Self::Route
     }
 }
 
@@ -196,9 +220,11 @@ impl Options {
         let seconds = match tool {
             Tool::Stability => 120,
             Tool::Family | Tool::Download => self.seconds * 2 + 10,
-            Tool::Trace => u64::from(self.max_hops) * 3 + 10,
+            Tool::Trace => u64::from(self.max_hops) * 3 + 16,
             Tool::Ping => u64::from(self.count) * 2 + 10,
-            Tool::Website | Tool::Dns => 40,
+            Tool::Route => (u64::from(self.max_hops) * 3 + 10).max(60) + 40,
+            Tool::Website => 40 + self.seconds * 4,
+            Tool::Dns => 40,
             _ => self.seconds + 10,
         };
         Duration::from_secs(seconds)
@@ -257,6 +283,8 @@ pub struct Environment {
     pub api: Option<Api>,
     pub protected: bool,
     pub udp_enabled: bool,
+    /// System probes would be captured by the core instead of leaving directly.
+    pub tun: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -297,6 +325,29 @@ impl Entry {
         Self::new(label, detail, Some(false), code)
     }
 
+    /// Titles one part of a report that combines several checks.
+    fn section(label: &str) -> Self {
+        Self::new(label, "", None, "section")
+    }
+
+    pub fn line_in(&self, language: Language) -> String {
+        let label = entry_label_in(&self.label, language);
+        if self.code == "section" {
+            return match language {
+                Language::SimplifiedChinese => format!("【{label}】"),
+                Language::English => format!("[{label}]"),
+            };
+        }
+        format!("{label} · {}", self.line_detail(language))
+    }
+
+    fn line_detail(&self, language: Language) -> String {
+        match (&self.detail_english, language) {
+            (Some(detail), Language::English) => detail.clone(),
+            _ => entry_detail_in(&self.label, &self.detail, self.code, language),
+        }
+    }
+
     fn with_english_detail(mut self, detail: impl AsRef<str>) -> Self {
         self.detail_english = Some(bounded(detail.as_ref(), 2048));
         self
@@ -314,6 +365,15 @@ pub struct Report {
 }
 
 impl Report {
+    fn push(&mut self, entry: Entry) {
+        progress::send(&entry);
+        self.entries.push(entry);
+    }
+
+    fn extend(&mut self, entries: impl IntoIterator<Item = Entry>) {
+        entries.into_iter().for_each(|entry| self.push(entry));
+    }
+
     pub fn localize_route_for_display(&mut self, language: Language) {
         if language == Language::English {
             for entry in &mut self.entries {
@@ -350,25 +410,15 @@ impl Report {
                         .any(|entry| matches!(entry.code, "invalid_options" | "invalid_target"))
                 {
                     messages::network_tool_target_not_checked(language)
+                } else if self.tool == Tool::Route {
+                    language.text("当前节点", "Current node")
                 } else {
                     &self.target
                 },
             ),
         ]
         .into_iter()
-        .chain(self.entries.iter().map(|entry| {
-            format!(
-                "{} · {}",
-                entry_label_in(&entry.label, language),
-                if language == Language::English {
-                    entry.detail_english.clone().unwrap_or_else(|| {
-                        entry_detail_in(&entry.label, &entry.detail, entry.code, language)
-                    })
-                } else {
-                    entry_detail_in(&entry.label, &entry.detail, entry.code, language)
-                }
-            )
-        }))
+        .chain(self.entries.iter().map(|entry| entry.line_in(language)))
         .collect()
     }
 
@@ -392,6 +442,7 @@ impl Report {
                         | "byte_limit"
                         | "time_limit"
                         | "completed"
+                        | "section"
                 )
         });
         self.status = match (success, failure) {
@@ -412,12 +463,37 @@ pub fn entry_detail_in(label: &str, detail: &str, code: &str, language: Language
     text::detail(label, detail, code, language)
 }
 
+/// Paths, queries and credentials never leave the input field.
+fn target_name(tool: Tool, target: &str) -> Option<String> {
+    if !tool.needs_target() {
+        return Some("当前节点".into());
+    }
+    Some(
+        probe::diagnostic_url(target)
+            .ok()?
+            .origin()
+            .ascii_serialization(),
+    )
+}
+
 fn bounded(value: &str, limit: usize) -> String {
     value
         .chars()
         .filter(|character| !character.is_control() || *character == '\n')
         .take(limit)
         .collect()
+}
+
+/// Reports every finding as soon as it is known. The returned report stays the
+/// complete and final result.
+pub async fn run_streaming(
+    tool: Tool,
+    target: &str,
+    context: Environment,
+    options: Options,
+    updates: tokio::sync::mpsc::UnboundedSender<Entry>,
+) -> Result<Report> {
+    progress::stream(updates, run(tool, target, context, options)).await
 }
 
 pub async fn run(
@@ -439,7 +515,7 @@ pub async fn run(
     };
     if let Err(error) = options.validate() {
         let english = options.validate_for_language(Language::English);
-        report.entries.push(
+        report.push(
             Entry::error("检查参数", error.to_string(), "invalid_options").with_english_detail(
                 english.map_or_else(|error| error.to_string(), |()| String::new()),
             ),
@@ -447,10 +523,15 @@ pub async fn run(
         report.finish(start);
         return Ok(report);
     }
-    let url = match probe::diagnostic_url(target) {
+    let address = if tool.needs_target() {
+        target
+    } else {
+        route::SERVICES[0]
+    };
+    let url = match probe::diagnostic_url(address) {
         Ok(url) => url,
         Err(_) => {
-            report.entries.push(Entry::error(
+            report.push(Entry::error(
                 "目标地址",
                 "请输入域名、IP 或 HTTP/HTTPS 地址；不支持嵌入账号密码",
                 "invalid_target",
@@ -459,15 +540,15 @@ pub async fn run(
             return Ok(report);
         }
     };
-    report.target = url.origin().ascii_serialization();
+    report.target = target_name(tool, target).unwrap_or_default();
     if context.protected && tool.restricted() {
-        report.entries.push(Entry::unknown(
+        report.push(Entry::unknown(
             "当前工具",
             "Claude 保护开启或状态未知，无法确认探针的受保护出口，未发起请求",
             "protection_restricted",
         ));
     } else if tool == Tool::Udp && !context.udp_enabled {
-        report.entries.push(Entry::unknown(
+        report.push(Entry::unknown(
             "UDP 探针",
             "设置中已关闭 UDP，未发送探针",
             "udp_disabled",
@@ -475,27 +556,7 @@ pub async fn run(
     } else {
         let operation = async {
             match tool {
-                Tool::Website => {
-                    let result = probe::diagnose(
-                        target,
-                        context.port,
-                        context.api.clone(),
-                        context.protected,
-                    )
-                    .await?;
-                    for (label, check) in [
-                        ("系统 DNS", result.system_dns),
-                        ("内核 DNS", result.core_dns),
-                        ("本机代理", result.proxy),
-                        ("HTTPS", result.https),
-                        ("HTTP", result.http),
-                        ("采用协议", result.response),
-                        ("实际线路", result.route),
-                    ] {
-                        report.entries.push(from_check(label, check));
-                    }
-                    Ok(())
-                }
+                Tool::Website => website::run(&url, target, &context, &options, &mut report).await,
                 Tool::Dns => http::dns(&url, &context, &options, &mut report).await,
                 Tool::Tcp => transport::tcp(&url, target, &context, &options, &mut report).await,
                 Tool::Http => http::inspect(&url, &context, &options, &mut report).await,
@@ -504,6 +565,7 @@ pub async fn run(
                 Tool::Phase | Tool::Tls | Tool::Family => {
                     transport::run(tool, &url, &context, &options, &mut report).await
                 }
+                Tool::Route => route::run(&context, &options, &mut report).await,
                 Tool::Udp => datagram::run(&url, target, &context, &options, &mut report).await,
                 Tool::Ping | Tool::Trace => {
                     process::run(tool, &url, &context, &options, &mut report).await
@@ -512,8 +574,8 @@ pub async fn run(
         };
         match tokio::time::timeout(options.budget(tool), operation).await {
             Ok(Ok(())) => {}
-            Ok(Err(error)) => report.entries.push(error::entry("检查失败", &error)),
-            Err(_) => report.entries.push(Entry::error(
+            Ok(Err(error)) => report.push(error::entry("检查失败", &error)),
+            Err(_) => report.push(Entry::error(
                 "检查停止",
                 "已达到本次检查时限",
                 "probe_timeout",

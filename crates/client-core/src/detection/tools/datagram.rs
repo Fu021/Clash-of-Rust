@@ -99,30 +99,30 @@ pub(super) async fn run(
     match received {
         Ok(Ok(size)) => {
             if reply(&response[..size], identifier).is_err() {
-                report.entries.push(Entry::error(
+                report.push(Entry::error(
                     "DNS / UDP",
                     "收到不匹配、截断或错误的 DNS 响应",
                     "udp_invalid_response",
                 ));
                 return Ok(());
             }
-            report.entries.push(Entry::ok(
+            report.push(Entry::ok(
                 "DNS / UDP",
                 format!("收到有效响应 · {} ms", start.elapsed().as_millis()),
             ));
         }
-        Ok(Err(error)) => report.entries.push(Entry::error(
+        Ok(Err(error)) => report.push(Entry::error(
             "DNS / UDP",
             error.to_string(),
             "udp_io_failed",
         )),
-        Err(_) => report.entries.push(Entry::unknown(
+        Err(_) => report.push(Entry::unknown(
             "DNS / UDP",
             "本次探针未获响应；不代表所有 UDP 不可用",
             "udp_no_response",
         )),
     }
-    report.entries.push(Entry::unknown(
+    report.push(Entry::unknown(
         "路径",
         "经本机 SOCKS5 UDP 中继，不修改用户 UDP 设置或绕过当前出站规则",
         "information",
@@ -210,6 +210,7 @@ mod tests {
                     api: None,
                     protected: false,
                     udp_enabled: true,
+                    tun: false,
                 },
                 Options {
                     seconds: 1,

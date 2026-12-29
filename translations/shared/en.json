@@ -176,6 +176,7 @@
   "network_tool_invalid_timeout": "Timeout must be between 1 and 60 seconds",
   "network_tool_invalid_url": "Enter an HTTP/HTTPS URL",
   "network_tool_invalid_website": "Enter a valid website address",
+  "network_tool_report_running": "Status · Checking…",
   "network_tool_report_status": "Status · {status} · {elapsed_ms} ms",
   "network_tool_report_target": "Target · {target}",
   "network_tool_status_complete": "Complete",

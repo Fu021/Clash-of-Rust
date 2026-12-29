@@ -68,6 +68,40 @@ fn completed_report_survives_navigation_but_cancelled_work_cannot_reappear() {
 }
 
 #[test]
+fn a_running_check_lists_its_findings_until_the_report_replaces_them() {
+    let entry = |label: &str, code| network_tools::Entry {
+        label: label.into(),
+        detail: "示例".into(),
+        success: None,
+        code,
+        detail_english: None,
+    };
+    let mut app = fixture(Page::Tests);
+    let _ = app.update(Message::Probe(String::new()));
+    let generation = app.network_test_generation;
+    assert_eq!(app.test_results[0], "检查状态 · 正在检查…");
+    let started = app.test_results.len();
+    let _ = app.update(Message::ProbeProgress(
+        generation,
+        vec![entry("系统 DNS", "ok"), entry("已接收", "progress")],
+    ));
+    let _ = app.update(Message::ProbeProgress(
+        generation,
+        vec![entry("内核 DNS", "ok")],
+    ));
+    assert_eq!(
+        app.test_results[started..],
+        ["系统 DNS · 示例", "内核 DNS · 示例"]
+    );
+    let _ = app.update(Message::ProbeCancel);
+    let _ = app.update(Message::ProbeProgress(
+        generation,
+        vec![entry("迟到", "ok")],
+    ));
+    assert_eq!(app.test_results, ["检查已取消"]);
+}
+
+#[test]
 fn english_network_report_displays_translated_status_and_preserves_raw_evidence() {
     let mut app = fixture(Page::Tests);
     app.presentation_language = Language::English;
@@ -479,16 +513,16 @@ fn network_tools_remain_reachable_after_scrolling_other_pages() {
                     delta_y: -100_000.,
                 });
             motion_frame(&window, 50);
-            let last = target_bounds("network-tool:11");
+            let last = target_bounds("network-tool:12");
             assert!(
                 last[1] >= content[1] && last[1] + last[3] <= content[1] + content[3],
                 "{width}x{height} from page {page}: tool {last:?}, content {content:?}"
             );
             events.borrow_mut().clear();
-            click_target(&window, "network-tool:11");
+            click_target(&window, "network-tool:12");
             assert_eq!(
                 events.borrow().last(),
-                Some(&(Intent::NetworkTool, "11".into(), "".into()))
+                Some(&(Intent::NetworkTool, "12".into(), "".into()))
             );
             clash_desktop_ui::apply(&frame(page, text_scale), &data, &mut models);
             motion_frame(&window, 0);

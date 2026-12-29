@@ -161,6 +161,7 @@ pub(super) struct State {
     pub demo: bool,
     pub network_results: Vec<String>,
     pub network_outcome: Option<Result<clash_client_core::network_tools::Report>>,
+    pub network_progress: Option<clash_client_core::network_tools::Progress>,
     pub network_tool: usize,
     pub network_options: clash_client_core::network_tools::Options,
     pub network_targets: clash_client_core::network_tools::Targets,
@@ -193,6 +194,7 @@ impl State {
             demo,
             network_results: Vec::new(),
             network_outcome: None,
+            network_progress: None,
             network_tool: 0,
             network_options: Default::default(),
             network_targets: Default::default(),
@@ -324,6 +326,7 @@ impl State {
     pub fn clear_network_outcome(&mut self) {
         self.network_results.clear();
         self.network_outcome = None;
+        self.network_progress = None;
     }
 
     pub fn set_language(&mut self, language: Language) {
@@ -811,18 +814,19 @@ impl State {
                 }
             }
             Key::Left | Key::Right | Key::Char('[' | ']') if self.page == Page::Network => {
-                let tools = clash_client_core::network_tools::Tool::ALL;
-                let previous = tools[self.network_tool];
+                use clash_client_core::network_tools::Tool;
+                let previous = Tool::ALL[self.network_tool];
                 self.keep_network_target();
-                self.network_tool = if matches!(key, Key::Right | Key::Char(']')) {
-                    (self.network_tool + 1) % tools.len()
+                let position = Tool::MENU.iter().position(|tool| *tool == previous);
+                let position = position.unwrap_or_default() + Tool::MENU.len();
+                let next = if matches!(key, Key::Right | Key::Char(']')) {
+                    position + 1
                 } else {
-                    (self.network_tool + tools.len() - 1) % tools.len()
+                    position - 1
                 };
-                self.query = self
-                    .network_targets
-                    .open(previous, tools[self.network_tool])
-                    .into();
+                let tool = Tool::MENU[next % Tool::MENU.len()];
+                self.network_tool = tool.index() as usize;
+                self.query = self.network_targets.open(previous, tool).into();
                 self.selected = 0;
                 self.clear_network_outcome();
                 self.network_options = Default::default();
@@ -845,7 +849,12 @@ impl State {
             Key::Char(number @ '1'..='8') => {
                 self.page = Page::ALL[number as usize - '1' as usize];
             }
-            Key::Char('/') if self.page != Page::Home => {
+            Key::Char('/')
+                if self.page != Page::Home
+                    && (self.page != Page::Network
+                        || clash_client_core::network_tools::Tool::ALL[self.network_tool]
+                            .needs_target()) =>
+            {
                 if self.page == Page::Network {
                     self.query.clear();
                     self.clear_network_outcome();
@@ -897,7 +906,9 @@ impl State {
                 self.edit_setting()
             }
             Key::Enter if self.page == Page::Network => {
-                if self.query.trim().is_empty() {
+                if clash_client_core::network_tools::Tool::ALL[self.network_tool].needs_target()
+                    && self.query.trim().is_empty()
+                {
                     self.error = Some(
                         self.language
                             .text(
@@ -948,8 +959,14 @@ impl State {
                         ).into(),
                     ];
                 } else {
+                    let tool = clash_client_core::network_tools::Tool::ALL[self.network_tool];
+                    self.network_progress = Some(clash_client_core::network_tools::Progress::new(
+                        tool,
+                        &self.query,
+                    ));
+                    super::network::refresh_result(self);
                     return Action::CheckNetwork(
-                        clash_client_core::network_tools::Tool::ALL[self.network_tool],
+                        tool,
                         self.query.clone(),
                         self.network_options.clone(),
                     );

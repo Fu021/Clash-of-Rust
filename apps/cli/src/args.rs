@@ -505,6 +505,14 @@ pub static COMMANDS: &[Spec] = &[
         "method seconds output"
     ),
     command!(
+        "network route",
+        help_describe_network_route,
+        "network route [--max-hops N]",
+        0,
+        0,
+        "max-hops output"
+    ),
+    command!(
         "network rule",
         help_describe_network_rule,
         "network rule URL",

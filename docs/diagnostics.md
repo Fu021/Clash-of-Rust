@@ -207,11 +207,13 @@ Android 文档选择、导出和导入失败另外在应用日志中记录 `DOCU
 | `udp_invalid_response` / `udp_no_response` / `udp_io_failed` | DNS 响应不匹配、无响应或 UDP 通信失败 |
 | `component_unavailable` / `permission_denied` / `process_failed` | 系统组件缺失、拒绝权限或探针非零退出 |
 | `connection_refused` / `connection_timeout` / `connection_closed` / `connection_interrupted` | 拨号拒绝、超时、提前关闭或断连 |
+| `route_direct` / `route_tun` / `route_entry_unknown` | 节点线路：检测请求走了直连、TUN/VPN 接管探针，或内核未提供节点入口地址 |
+| `exit_unknown` / `return_unavailable` | 节点线路：未查到出口网络，或公共探针没有返回回程结果 |
 | `probe_timeout` / `probe_io_failed` / `probe_failed` | 总预算耗尽、其他 I/O 或未归类错误 |
 | `route_not_observed` / `dns_not_observed` / `not_observed` | 缺乏观测证据，不能伪造成功 |
 | `cancelled` | 用户取消；迟到结果丢弃 |
 
-`information`、`not_applicable`、`literal_ip`、`process_output`、`output_truncated`、`byte_limit`、`time_limit`、`completed` 是说明或正常结束原因，不单独表示失败。原有网站检查保留 `probe_failed` 分类和逐项详情。
+`information`、`not_applicable`、`literal_ip`、`process_output`、`output_truncated`、`byte_limit`、`time_limit`、`completed`、`section` 是说明、分段标题或正常结束原因，不单独表示失败。原有网站检查保留 `probe_failed` 分类和逐项详情。
 
 ## 回归与现场导出
 

@@ -484,6 +484,7 @@ enum Message {
     Probe(String),
     NetworkTool(i32),
     ProbeCancel,
+    ProbeProgress(u64, Vec<network_tools::Entry>),
     ProbeDone(u64, Result<network_tools::Report, String>),
     OverviewRefresh,
     OverviewPrivacy,
@@ -497,6 +498,7 @@ enum Message {
 }
 
 enum NetworkResult {
+    Running(network_tools::Progress),
     Report(network_tools::Report),
     Cancelled,
     ProtectionPending,
@@ -506,6 +508,7 @@ enum NetworkResult {
 impl NetworkResult {
     fn lines(&self, language: Language) -> Vec<String> {
         match self {
+            Self::Running(progress) => progress.lines_in(language),
             Self::Report(report) => report.lines_in(language),
             Self::Cancelled => vec![shared_messages::network_tool_cancelled(language).into()],
             Self::ProtectionPending => vec![messages::claude_protection_changing(language).into()],
@@ -520,7 +523,7 @@ impl NetworkResult {
         match self {
             Self::Report(report) => report.entries.iter().map(|entry| entry.code).collect(),
             Self::Cancelled => vec!["cancelled"],
-            Self::ProtectionPending | Self::Failed(_) => Vec::new(),
+            Self::Running(_) | Self::ProtectionPending | Self::Failed(_) => Vec::new(),
         }
     }
 }
@@ -3367,13 +3370,13 @@ impl App {
                     return Task::none();
                 }
                 self.probing = true;
-                self.test_results.clear();
-                self.network_codes.clear();
-                self.network_result = None;
                 self.network_test_generation = self.network_test_generation.wrapping_add(1);
                 let generation = self.network_test_generation;
                 let tool = self.current_network_tool();
                 let url = self.network_targets.get(tool).to_owned();
+                self.set_network_result(NetworkResult::Running(network_tools::Progress::new(
+                    tool, &url,
+                )));
                 let port = self.snapshot.running.then_some(self.settings.mixed_port);
                 let api = port.and_then(|_| clash_of_rust::api::Api::new(&self.settings).ok());
                 let protected = self.settings.claude_protection.is_some()
@@ -3383,19 +3386,46 @@ impl App {
                     api,
                     protected,
                     udp_enabled: self.settings.udp,
+                    tun: self.settings.proxy_mode == ProxyMode::Tun,
                 };
                 let options = network_tools::Options::from_fields(&fields);
-                let (task, handle) = Task::perform(
-                    async move {
-                        network_tools::run(tool, &url, environment, options)
-                            .await
-                            .map_err(|error| format!("{error:#}"))
-                    },
-                    move |result| Message::ProbeDone(generation, result),
+                let (task, handle) = Task::run(
+                    desktop_runtime::stream::channel(8, async move |output| {
+                        let (updates, mut received) = tokio::sync::mpsc::unbounded_channel();
+                        let check =
+                            network_tools::run_streaming(tool, &url, environment, options, updates);
+                        tokio::pin!(check);
+                        let result = loop {
+                            tokio::select! {
+                                result = &mut check => break result,
+                                Some(entry) = received.recv() => {
+                                    let mut entries = vec![entry];
+                                    while let Ok(entry) = received.try_recv() {
+                                        entries.push(entry);
+                                    }
+                                    let _ = output.send(Message::ProbeProgress(generation, entries)).await;
+                                }
+                            }
+                        };
+                        let result = result.map_err(|error| format!("{error:#}"));
+                        let _ = output.send(Message::ProbeDone(generation, result)).await;
+                    }),
+                    |message| message,
                 )
                 .abortable();
                 self.network_test_task = Some(handle);
                 return task;
+            }
+            Message::ProbeProgress(generation, entries) => {
+                if self.probing
+                    && generation == self.network_test_generation
+                    && let Some(NetworkResult::Running(progress)) = &mut self.network_result
+                {
+                    for entry in entries {
+                        progress.push(entry);
+                    }
+                    self.refresh_network_result();
+                }
             }
             Message::ProbeDone(generation, result) => {
                 if !self.probing

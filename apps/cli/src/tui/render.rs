@@ -666,8 +666,11 @@ fn network(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
         format!(
             "{}  {}/{}",
             super::network::title(tool, state.language),
-            state.network_tool + 1,
-            clash_client_core::network_tools::Tool::ALL.len()
+            clash_client_core::network_tools::Tool::MENU
+                .iter()
+                .position(|entry| *entry == tool)
+                .map_or(1, |position| position + 1),
+            clash_client_core::network_tools::Tool::MENU.len()
         ),
         Tone::Accent,
     ))];

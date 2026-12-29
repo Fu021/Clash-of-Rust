@@ -38,12 +38,16 @@ pub(super) fn refresh_result(state: &mut State) {
             state.network_results = vec![format!("{label} · {detail}")];
             state.selected = 0;
         }
-        None => {}
+        None => {
+            if let Some(progress) = &state.network_progress {
+                state.network_results = progress.lines_in(state.language);
+            }
+        }
     }
 }
 
 pub(super) fn relocalize_result(state: &mut State, width: usize) {
-    if state.network_outcome.is_some() {
+    if state.network_outcome.is_some() || state.network_progress.is_some() {
         let previous = rows(state, width);
         let anchor = previous.get(state.selected);
         refresh_result(state);
@@ -114,13 +118,14 @@ pub(super) fn title(tool: Tool, language: Language) -> &'static str {
             Tool::Phase => "Connection timing",
             Tool::Family => "IPv4 / IPv6",
             Tool::Tls => "TLS certificate",
-            Tool::Stability => "Short-term stability",
-            Tool::Udp => "UDP connectivity",
+            Tool::Stability => "Stability",
+            Tool::Udp => "UDP port",
             Tool::Ping => "Ping",
             Tool::Trace => "Traceroute",
-            Tool::Download => "Limited download",
+            Tool::Download => "Download speed",
             Tool::Tcp => "TCP port",
             Tool::Http => "HTTP check",
+            Tool::Route => "Node route",
         },
     )
 }
@@ -129,7 +134,9 @@ pub(super) fn hint(tool: Tool, language: Language) -> &'static str {
     language.text(
         tool.hint(),
         match tool {
-            Tool::Website => "Check resolution, response, and matching rules.",
+            Tool::Website => {
+                "Check resolution, response, timing, address families, certificate, and HTTP."
+            }
             Tool::Dns => "Compare system and core DNS records, TTLs, and response codes.",
             Tool::Phase => {
                 "Measure the outbound connection, TLS, and first-byte timing separately."
@@ -147,6 +154,7 @@ pub(super) fn hint(tool: Tool, language: Language) -> &'static str {
             Tool::Http => {
                 "Inspect status, timing, redirects, and security headers; credentials are hidden."
             }
+            Tool::Route => "Show the path to the current node and a reference path back.",
         },
     )
 }
@@ -308,8 +316,9 @@ pub(super) fn apply(state: &mut State) -> Result<()> {
             _ => unreachable!(),
         }
     }
+    let tool = Tool::ALL[state.network_tool];
     ensure!(
-        !target.is_empty() && target.len() <= 256,
+        !tool.needs_target() || !target.is_empty() && target.len() <= 256,
         "{}",
         language.text(
             "目标不能为空且最多 256 字节",
@@ -345,7 +354,7 @@ pub(super) fn summary(tool: Tool, options: &Options, language: Language) -> Stri
             options.seconds,
         ),
         Tool::Ping => messages::tui_network_requests(language, options.count),
-        Tool::Trace => messages::tui_network_trace(language, options.max_hops),
+        Tool::Trace | Tool::Route => messages::tui_network_trace(language, options.max_hops),
         Tool::Download => {
             messages::tui_network_download(language, options.max_bytes / MEGABYTE, options.seconds)
         }

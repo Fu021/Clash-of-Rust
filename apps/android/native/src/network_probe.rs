@@ -9,6 +9,7 @@ pub(crate) enum NetworkProbe {
     Empty,
     Paused,
     Cancelled,
+    Running(network_tools::Progress),
     Failed(String),
     Complete(network_tools::Report),
 }
@@ -19,6 +20,7 @@ impl NetworkProbe {
             Self::Empty => Vec::new(),
             Self::Paused => vec![messages::network_check_paused(language).into()],
             Self::Cancelled => vec![shared_messages::network_tool_cancelled(language).into()],
+            Self::Running(progress) => progress.lines_in(language),
             Self::Failed(error) => vec![shared_messages::network_tool_failed(
                 language,
                 error_message::localize(error, language),

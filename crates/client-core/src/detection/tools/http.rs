@@ -1,7 +1,7 @@
 use super::*;
 use reqwest::{Client, Url};
 
-fn client(
+pub(super) fn client(
     context: &Environment,
     seconds: u64,
     redirect: reqwest::redirect::Policy,
@@ -31,16 +31,14 @@ pub(super) async fn dns(
     if let Ok(address) = host.parse::<std::net::IpAddr>() {
         if matches!(options.record_type.as_str(), "ADDR" | "PTR") {
             let name = reverse_name(address);
-            report.entries.push(Entry::unknown(
+            report.push(Entry::unknown(
                 "反向查询",
                 format!("{address} · {name}"),
                 "information",
             ));
-            report
-                .entries
-                .extend(dns_records(&name, context, "PTR").await?);
+            report.extend(dns_records(&name, context, "PTR").await?);
         } else {
-            report.entries.push(
+            report.push(
                 Entry::unknown(
                     "DNS",
                     "目标是 IP 地址，只能反查域名，请选择 ADDR 或 PTR",
@@ -93,9 +91,9 @@ pub(super) async fn dns(
         }]
     };
     let (system, core) = tokio::join!(system, core);
-    report.entries.push(system);
-    report.entries.extend(core);
-    report.entries.push(Entry::unknown(
+    report.push(system);
+    report.extend(core);
+    report.push(Entry::unknown(
         "解析方式",
         "内核查询返回真实上游地址；两种解析结果不同不单独视为故障",
         "information",
@@ -290,7 +288,10 @@ pub(super) async fn inspect(
         .send()
         .await
         .map_err(reqwest::Error::without_url)?;
-    report.entries.push(Entry::ok(
+    if probe::unreachable(&response) {
+        return Err(transport::disconnected());
+    }
+    report.push(Entry::ok(
         "网站响应",
         format!(
             "{} · HTTP {} · {:?} · {} ms",
@@ -300,7 +301,7 @@ pub(super) async fn inspect(
             start.elapsed().as_millis()
         ),
     ));
-    report.entries.push(Entry::unknown(
+    report.push(Entry::unknown(
         "业务状态",
         if response.status().is_client_error() || response.status().is_server_error() {
             "已收到 HTTP 错误响应；传输连通不代表业务可用"
@@ -321,7 +322,7 @@ pub(super) async fn inspect(
         "referrer-policy",
     ] {
         if let Some(value) = response.headers().get(name) {
-            report.entries.push(header_entry(name, value));
+            report.push(header_entry(name, value));
         }
     }
     if response.status().is_redirection() {
@@ -331,7 +332,7 @@ pub(super) async fn inspect(
             .and_then(|value| value.to_str().ok())
             .and_then(|value| response.url().join(value).ok())
             .map(|url| url.origin().ascii_serialization());
-        report.entries.push(match destination {
+        report.push(match destination {
             Some(origin) => Entry::unknown(
                 "重定向",
                 format!("跳转到 {origin}，未继续访问"),
@@ -349,12 +350,12 @@ pub(super) async fn inspect(
                 Ok(Some(chunk)) => size += chunk.len().min(4096 - size),
                 Ok(None) => break,
                 Err(error) => {
-                    report.entries.push(error::entry("响应正文", &error.into()));
+                    report.push(error::entry("响应正文", &error.into()));
                     break;
                 }
             }
         }
-        report.entries.push(Entry::unknown(
+        report.push(Entry::unknown(
             "响应正文",
             format!("接收 {size} B（最多 4096 B），已丢弃"),
             if size == 4096 {
@@ -382,6 +383,13 @@ pub(super) async fn stability(
     for index in 0..options.count {
         let start = Instant::now();
         match client.get(url.clone()).send().await {
+            Ok(response) if probe::unreachable(&response) => {
+                failed += 1;
+                report.push(error::entry(
+                    &format!("请求 {}", index + 1),
+                    &transport::disconnected(),
+                ));
+            }
             Ok(response) => {
                 let millis = start.elapsed().as_millis();
                 received += 1;
@@ -391,16 +399,14 @@ pub(super) async fn stability(
                     delays.push(millis);
                 }
                 *statuses.entry(response.status().as_u16()).or_default() += 1;
-                report.entries.push(Entry::ok(
+                report.push(Entry::ok(
                     &format!("请求 {}", index + 1),
                     format!("HTTP {} · {millis} ms", response.status().as_u16()),
                 ));
             }
             Err(error) => {
                 failed += 1;
-                report
-                    .entries
-                    .push(error::entry(&format!("请求 {}", index + 1), &error.into()));
+                report.push(error::entry(&format!("请求 {}", index + 1), &error.into()));
             }
         }
         if index + 1 < options.count {
@@ -419,7 +425,7 @@ pub(super) async fn stability(
             if failed == 0 { "ok" } else { "http_failed" },
         ),
     );
-    report.entries.push(Entry::unknown(
+    report.push(Entry::unknown(
         "HTTP 状态分布",
         if statuses.is_empty() {
             "未收到 HTTP 响应".into()
@@ -433,13 +439,13 @@ pub(super) async fn stability(
         "information",
     ));
     if let Some(first) = first {
-        report.entries.push(
+        report.push(
             Entry::ok("首次请求", format!("{first} ms，含建立连接"))
                 .with_english_detail(format!("{first} ms, including connection setup")),
         );
     }
     if let Some((minimum, average, maximum, jitter)) = distribution(&delays) {
-        report.entries.push(
+        report.push(
             Entry::ok(
                 "后续请求耗时",
                 format!("最低 {minimum} · 平均 {average} · 最高 {maximum} ms · 抖动 {jitter} ms"),
@@ -512,9 +518,12 @@ pub(super) async fn download(
         .map_err(reqwest::Error::without_url)?;
     let waiting = start.elapsed().as_millis();
     let source = response.url().origin().ascii_serialization();
+    if probe::unreachable(&response) {
+        return Err(transport::disconnected());
+    }
     if !response.status().is_success() {
         let status = response.status().as_u16();
-        report.entries.push(
+        report.push(
             Entry::error(
                 "网站响应",
                 format!("{source} 返回 HTTP {status}，没有可下载的内容，请换一个地址"),
@@ -531,6 +540,7 @@ pub(super) async fn download(
     let deadline = tokio::time::Instant::from_std(transfer) + limit;
     let mut bytes = 0u64;
     let mut part_start = 0;
+    let mut reported = Instant::now();
     let reason = loop {
         if bytes >= options.max_bytes {
             break "byte_limit";
@@ -539,6 +549,15 @@ pub(super) async fn download(
             Err(_) => break "time_limit",
             Ok(Ok(Some(chunk))) => {
                 bytes += (chunk.len() as u64).min(options.max_bytes - bytes);
+                if reported.elapsed() >= Duration::from_millis(500) {
+                    reported = Instant::now();
+                    let speed = bytes as f64 / transfer.elapsed().as_secs_f64().max(0.001);
+                    let detail = format!("{} · {}/s", size(bytes), size(speed as u64));
+                    progress::update(
+                        Entry::unknown("已接收", detail.clone(), "progress")
+                            .with_english_detail(detail),
+                    );
+                }
             }
             Ok(Ok(None)) if bytes == part_start => break "completed",
             Ok(Ok(None)) => {
@@ -554,7 +573,7 @@ pub(super) async fn download(
             }
             Ok(Err(error)) if error.is_timeout() => break "time_limit",
             Ok(Err(error)) => {
-                report.entries.push(error::entry("接收中断", &error.into()));
+                report.push(error::entry("接收中断", &error.into()));
                 break "interrupted";
             }
         }
@@ -598,8 +617,8 @@ pub(super) async fn download(
     });
     results.append(&mut report.entries);
     report.entries = results;
-    report.entries.push(Entry::ok("下载来源", source));
-    report.entries.push(Entry::unknown(
+    report.push(Entry::ok("下载来源", source));
+    report.push(Entry::unknown(
         "结束原因",
         match reason {
             "byte_limit" => "达到流量上限",
@@ -610,7 +629,7 @@ pub(super) async fn download(
         },
         reason,
     ));
-    report.entries.push(if bytes < MEGABYTE {
+    report.push(if bytes < MEGABYTE {
         Entry::unknown(
             "说明",
             "接收的数据不足 1 MB，速度没有参考价值，请换用更大的文件",

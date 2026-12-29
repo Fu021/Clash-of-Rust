@@ -71,6 +71,7 @@ pub(super) async fn execute(args: &Args) -> Result<()> {
                 tool,
                 args.positional.first().map_or("", String::as_str),
                 options,
+                None,
             )
             .await?;
             if !output::writes_json(args) {
@@ -126,6 +127,7 @@ pub(crate) async fn network_tool(
     tool: clash_client_core::network_tools::Tool,
     target: &str,
     options: clash_client_core::network_tools::Options,
+    updates: Option<tokio::sync::mpsc::UnboundedSender<clash_client_core::network_tools::Entry>>,
 ) -> Result<clash_client_core::network_tools::Report> {
     if options.validate().is_err() {
         return clash_client_core::network_tools::run(
@@ -136,6 +138,7 @@ pub(crate) async fn network_tool(
                 api: None,
                 protected: true,
                 udp_enabled: false,
+                tun: false,
             },
             options,
         )
@@ -152,15 +155,29 @@ pub(crate) async fn network_tool(
                 .transpose()?,
             protected: poll.meta.settings.claude_protection.is_some(),
             udp_enabled: poll.meta.settings.udp,
+            tun: poll.meta.settings.proxy_mode == clash_client_core::model::ProxyMode::Tun,
         },
         None => clash_client_core::network_tools::Environment {
             port: None,
             api: None,
             protected: true,
             udp_enabled: false,
+            tun: false,
         },
     };
-    clash_client_core::network_tools::run(tool, target, environment, options).await
+    match updates {
+        Some(updates) => {
+            clash_client_core::network_tools::run_streaming(
+                tool,
+                target,
+                environment,
+                options,
+                updates,
+            )
+            .await
+        }
+        None => clash_client_core::network_tools::run(tool, target, environment, options).await,
+    }
 }
 
 pub(crate) async fn network_check(
@@ -1217,6 +1234,7 @@ mod tests {
                 clash_client_core::network_tools::Tool::parse(tool).unwrap(),
                 "example.test",
                 network_options(&args),
+                None,
             )
             .await
             .unwrap();

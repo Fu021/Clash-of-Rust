@@ -667,26 +667,26 @@ msgstr "Connection timing"
 msgid "TLS 证书"
 msgstr "TLS certificate"
 
-msgid "短时稳定性"
-msgstr "Short-term stability"
+msgid "稳定性"
+msgstr "Stability"
 
-msgid "UDP 连通"
-msgstr "UDP connectivity"
+msgid "端口检查"
+msgstr "Port check"
 
 msgid "路由追踪"
 msgstr "Traceroute"
 
-msgid "限量下载"
-msgstr "Limited download"
+msgid "下载测速"
+msgstr "Download speed"
 
-msgid "TCP 端口"
-msgstr "TCP port"
+msgid "节点线路"
+msgstr "Node route"
 
 msgid "HTTP 检查"
 msgstr "HTTP check"
 
-msgid "解析、响应与出口"
-msgstr "Resolution, response, and exit"
+msgid "解析、耗时、证书与响应"
+msgstr "DNS, timing, certificate, and response"
 
 msgid "系统与内核解析"
 msgstr "System and core resolution"
@@ -703,20 +703,20 @@ msgstr "Certificate, domain, and validity"
 msgid "有限次请求与延迟波动"
 msgstr "Limited requests and latency variation"
 
-msgid "UDP 响应与当前线路"
-msgstr "UDP response and current route"
+msgid "TCP 与 UDP 能否连通"
+msgstr "Whether TCP and UDP connect"
 
-msgid "ICMP 往返与丢包"
-msgstr "ICMP round-trip time and packet loss"
+msgid "逐跳路径与 Ping 丢包"
+msgstr "Hops and ping loss"
 
-msgid "逐跳响应与未响应"
-msgstr "Hop-by-hop responses"
+msgid "逐跳追踪"
+msgstr "Hops"
 
 msgid "经当前线路的下载速度"
 msgstr "Download speed through the current route"
 
-msgid "目标端口能否连通"
-msgstr "Whether a target port responds"
+msgid "去程与回程经过的骨干网"
+msgstr "Backbones on the way out and back"
 
 msgid "状态、跳转与安全响应头"
 msgstr "Status, redirects, and security headers"
@@ -742,8 +742,8 @@ msgstr "Download URL"
 msgid "主机与端口"
 msgstr "Host and port"
 
-msgid "解析、响应与实际规则"
-msgstr "Resolution, response, and matching rules."
+msgid "解析、连接耗时、IPv4 / IPv6、证书和 HTTP 响应"
+msgstr "DNS, connection timing, IPv4 / IPv6, certificate, and HTTP response"
 
 msgid "对照系统与内核的解析结果"
 msgstr "Compare system and core DNS results."
@@ -817,8 +817,8 @@ msgstr "Target checks"
 msgid "链路分析"
 msgstr "Connection analysis"
 
-msgid "端口与 HTTP"
-msgstr "Ports and HTTP"
+msgid "检查当前正在使用的节点"
+msgstr "Checks the node currently in use"
 
 msgid "修改保留为草稿，请在规则页应用。"
 msgstr "Changes are kept as a draft. Apply them on the Rules page."
@@ -1736,3 +1736,6 @@ msgstr "The built-in Direct profile has fixed rules."
 msgctxt "verb"
 msgid "更新"
 msgstr "Update"
+
+msgid "去程由本机追踪，回程参考同机房的公共探针"
+msgstr "The way out is traced here; the way back uses a public probe near the node"
