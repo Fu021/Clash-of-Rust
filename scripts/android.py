@@ -1895,6 +1895,31 @@ def application_preview(build, api, verify_diagnostics=False, compatibility=Fals
              applications_only=True)
 
 
+def probe_core_process():
+    """Record whether Android runs a downloaded core from the app's files. Never fails the build."""
+    import tarfile
+    name = 'oxidepath-0.1.0-alpha.14-android-x86_64'
+    try:
+        work = ROOT/'target/android-core-probe'
+        archive = work/(name+'.tar.gz')
+        download('https://github.com/Fu021/Oxidepath/releases/download/v0.1.0-alpha.14/'+archive.name, archive,
+                 digest='1df0eb62e66eed47cf9ce506d7050bd917a0fb2c8eb23ba5f6b08b546bdcf7ed')
+        with tarfile.open(archive) as package, package.extractfile(name+'/oxidepath') as source, \
+                (work/'core').open('wb') as output:
+            shutil.copyfileobj(source, output)
+        run([ADB, 'push', work/'core', '/data/local/tmp/core-probe'], timeout=120)
+        run([ADB, 'shell', 'appops', 'set', 'org.clashofrust.android', 'ACTIVATE_VPN', 'allow'], timeout=15)
+        run([ADB, 'shell', 'am', 'instrument', '-w', '-e', 'class',
+             'org.clashofrust.android.CoreProcessProbe#downloadedCoreRunsFromAppFiles',
+             'org.clashofrust.android.test/androidx.test.runner.AndroidJUnitRunner'], timeout=240)
+        run([ADB, 'shell', 'cat', '/sdcard/Android/data/org.clashofrust.android/files/core-probe.txt'], timeout=15)
+        run([ADB, 'logcat', '-d', '-s', 'CoreProcessProbe', 'auditd', 'audit', 'DEBUG', 'libc'], timeout=30)
+    except Exception as error:
+        print('Core process probe stopped: '+str(error), flush=True)
+    finally:
+        subprocess.run([ADB, 'shell', 'rm', '-f', '/data/local/tmp/core-probe'], timeout=15)
+
+
 def package(arch, run_id, check_only, build=None):
     from workflow_artifacts import fetch_build
     from importlib.util import spec_from_file_location, module_from_spec
@@ -1930,6 +1955,7 @@ def package(arch, run_id, check_only, build=None):
     # Collect the normal reports before the process-death test clears app data.
     test(arch,apk,root/'tests/androidTest.apk')
     if arch == 'x64':
+        probe_core_process()
         test(arch, apk, root/'tests/androidTest.apk', protection_death_only=True)
     artifact=json.loads((root/'source-artifact.json').read_text())
     from build_inputs import package_contents
