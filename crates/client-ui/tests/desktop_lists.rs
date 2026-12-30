@@ -24,7 +24,7 @@ slint::slint! {
     import { PreviewReports } from "../ui/preview-reports.slint";
     import "../../../resources/fonts/SourceHanSansCN-Regular.otf";
     import { UiData } from "../ui/state.slint";
-    import { ConnectionItem, LogItem } from "../ui/models.slint";
+    import { ConnectionItem, LogItem, NetworkResultItem } from "../ui/models.slint";
     export { ConnectionItem, LogItem } from "../ui/models.slint";
     export { Intent, UiActions } from "../ui/state.slint";
     import { Theme } from "../ui/theme/palette.slint";
@@ -62,7 +62,7 @@ slint::slint! {
         preferred-width: 950px; preferred-height: 700px;
         in-out property <float> text-scale <=> Theme.text-scale;
         in-out property <int> tool <=> UiData.network-tool;
-        in-out property <[string]> results <=> UiData.network-results;
+        in-out property <[NetworkResultItem]> results <=> UiData.network-results;
         NetworkPage { width: parent.width; height: parent.height; }
     }
 
@@ -1100,7 +1100,15 @@ fn desktop_network_toolbox_keeps_a_stable_detail_viewport() {
                 .insert(key.to_string(), bounds.iter().collect());
         });
     desktop.global::<UiGeometry>().set_enabled(true);
-    desktop.set_results(Rc::new(slint::VecModel::from(vec!["结果 · 示例".into()])).into());
+    desktop.set_results(
+        Rc::new(slint::VecModel::from(vec![NetworkResultItem {
+            kind: 3,
+            label: "结果".into(),
+            value: "示例".into(),
+            ..Default::default()
+        }]))
+        .into(),
+    );
     desktop.show().unwrap();
     for (width, height, scale) in [(800, 450, 1.3), (950, 700, 1.), (1280, 800, 1.)] {
         adapter.set_size(slint::PhysicalSize::new(width, height));

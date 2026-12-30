@@ -130,7 +130,7 @@ export component AndroidTailscale inherits VerticalLayout {
             if root.state == "connected" || root.state == "approval": MButton { geometry-key: "tailscale-logout"; text: @tr("退出登录"); enabled: root.editable;
                 clicked => { MobileActions.request(MobileIntent.tailscale-logout, "", ""); }
             }
-            MSmall { text: @tr("只能从这台手机访问其他设备，其他设备不能主动连接它"); wrap: word-wrap; }
+            MSmall { text: @tr("其他设备可以 ping 通这台手机，但不能访问手机上的服务"); wrap: word-wrap; }
         }
     }
 }

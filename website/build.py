@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 from release_content import validate, render as render_releases, SUFFIXES, OPTIONAL_SUFFIXES
 
 ROOT = Path(__file__).resolve().parent
@@ -352,6 +353,51 @@ def layout(lang, page, title, description, body, release_data, file_links=False)
     return document if file_links else canonical_links(document, lang)
 
 
+def page_sources(lang, page):
+    """The files a page's own content comes from; shared layout is not page content."""
+    content = SRC / "content"
+    if page == "releases":
+        return [content / "releases.json"]
+    sources = [SRC / "pages" / lang / f"{page}.html"]
+    if page == "index":
+        sources += [SRC / "partials" / lang / f"{block}.html" for block in ("memory", "showcase")]
+    text = "".join(path.read_text(encoding="utf-8") for path in sources)
+    for marker, name in (("tools", "tools"), ("shot", "screenshots"), ("terminal", "terminal"),
+                         ("memory", "memory"), ("releases", "releases"), ("stable_", "releases")):
+        if "{{" + marker in text:
+            sources.append(content / f"{name}.json")
+    return sources
+
+
+def git(*arguments):
+    try:
+        result = subprocess.run(["git", *arguments], cwd=SRC, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def has_history():
+    """A shallow checkout dates every file to its newest commit, so fetch the rest of the history first."""
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        git("fetch", "--quiet", "--unshallow", "--filter=blob:none")
+    return git("rev-parse", "--is-shallow-repository") == "false"
+
+
+def render_sitemap():
+    dated = has_history()
+    if not dated:
+        print("  warning: no complete Git history, sitemap.xml is written without lastmod")
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for lang in ("zh", "en"):
+        for page in PAGES:
+            changed = dated and git("log", "-1", "--format=%cs", "--", *map(str, page_sources(lang, page)))
+            lastmod = f"<lastmod>{changed}</lastmod>" if changed else ""
+            lines.append(f"  <url><loc>{SITE_URL}{site_path(lang, page)}</loc>{lastmod}</url>")
+    return "\n".join(lines) + "\n</urlset>\n"
+
+
 def build(file_links=False):
     data = json.loads((SRC / "content" / "tools.json").read_text(encoding="utf-8"))
     release_data = json.loads((SRC / "content" / "releases.json").read_text(encoding="utf-8"))
@@ -378,8 +424,9 @@ def build(file_links=False):
         shutil.copyfile(appearance / name, DIST / "assets" / name)
     for name in ("site.css", "site.js", "theme.js"):
         shutil.copyfile(SRC / name, DIST / name)
-    for name in ("_headers", "_redirects", "robots.txt", "sitemap.xml"):
+    for name in ("_headers", "_redirects", "robots.txt"):
         shutil.copyfile(ROOT / name, DIST / name)
+    (DIST / "sitemap.xml").write_text(render_sitemap(), encoding="utf-8", newline="\n")
     for lang in ("zh", "en"):
         root = "" if lang == "zh" else "../"
         for page in PAGES:

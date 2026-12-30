@@ -1,6 +1,6 @@
 //! Findings are delivered while a check is still running. The finished report
 //! replaces them, so anything sent here is only a preview.
-use super::{Entry, Tool, target_name};
+use super::{Entry, Row, Tool, rows, target_name};
 use crate::{config::Language, messages};
 use std::future::Future;
 use tokio::sync::mpsc::UnboundedSender;
@@ -63,6 +63,17 @@ impl Progress {
     }
 
     pub fn lines_in(&self, language: Language) -> Vec<String> {
+        self.heading(language)
+            .into_iter()
+            .chain(self.entries.iter().map(|entry| entry.line_in(language)))
+            .collect()
+    }
+
+    pub fn rows_in(&self, language: Language) -> Vec<Row> {
+        rows(self.heading(language), &self.entries, language)
+    }
+
+    fn heading(&self, language: Language) -> [String; 2] {
         let target = if self.tool.needs_target() {
             &self.target
         } else {
@@ -72,8 +83,5 @@ impl Progress {
             messages::network_tool_report_running(language).to_owned(),
             messages::network_tool_report_target(language, target),
         ]
-        .into_iter()
-        .chain(self.entries.iter().map(|entry| entry.line_in(language)))
-        .collect()
     }
 }

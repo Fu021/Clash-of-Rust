@@ -12,6 +12,7 @@ fn offline() -> Environment {
         protected: false,
         udp_enabled: true,
         tun: false,
+        networks: None,
     }
 }
 

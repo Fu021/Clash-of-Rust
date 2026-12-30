@@ -5,6 +5,44 @@ pub(super) const CERTIFICATE_NAME_MISSING: (&str, &str) =
 pub(super) const CERTIFICATE_NAME_UNDECODABLE: (&str, &str) =
     ("无法解码的名称", "Could not decode the name");
 
+/// The result a user ran the tool for.
+pub(super) fn headline(label: &str) -> bool {
+    route(label)
+        || matches!(
+            label,
+            "下载速度"
+                | "往返延迟"
+                | "丢包"
+                | "目标端口"
+                | "DNS 探针"
+                | "追踪结果"
+                | "请求结果"
+                | "后续请求耗时"
+        )
+}
+
+fn route(label: &str) -> bool {
+    label == "去程线路" || label.starts_with("回程 · ")
+}
+
+/// Route results name the backbones first and explain them afterwards.
+pub(super) fn split_headline<'a>(label: &str, detail: &'a str) -> (&'a str, &'a str) {
+    let separators = [" · ", "；", "; "];
+    if !route(label) {
+        return (detail, "");
+    }
+    separators
+        .iter()
+        .filter_map(|separator| detail.split_once(separator))
+        .min_by_key(|(value, _)| value.len())
+        .unwrap_or((detail, ""))
+}
+
+/// These describe the check itself, so they read as plain remarks.
+pub(super) fn explains(label: &str) -> bool {
+    matches!(label, "说明" | "检查范围" | "检查路径" | "路径")
+}
+
 pub(super) fn label(value: &str, language: Language) -> String {
     if language == Language::SimplifiedChinese {
         return value.to_owned();
@@ -77,6 +115,9 @@ pub(super) fn label(value: &str, language: Language) -> String {
         "去程：本机到节点入口" => "Outgoing: this device to the node entry",
         "回程参考：公共探针到国内三网" => {
             "Return estimate: public probes to three Chinese networks"
+        }
+        "去程逐跳：没有列出的跳未回应探针，属于常见情况" => {
+            "Outgoing hops: hops that are not listed did not answer, which is common"
         }
         "去程线路" => "Outgoing path",
         "回程 · 电信" => "Return · Telecom",

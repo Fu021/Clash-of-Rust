@@ -1472,6 +1472,7 @@ async fn run_loop(
                             port, api, protected, udp_enabled: state.session.settings.udp,
                             // The VPN also carries this app's own probes.
                             tun: true,
+                            networks: None,
                         };
                         let options = core::network_tools::Options::from_fields(&request.b);
                         state.probe = NetworkProbe::Running(core::network_tools::Progress::new(tool, &target));
@@ -3632,6 +3633,19 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 )
             );
             session.api.select(&a, &b).await?;
+            if session
+                .api
+                .close_replaced_connections(&a, &b)
+                .await
+                .is_err()
+            {
+                state.notice = language
+                    .text(
+                        "节点已切换，但部分已有连接未能断开；可在连接页关闭全部连接",
+                        "Node changed, but some existing connections could not be closed. Close all connections on the Connections page",
+                    )
+                    .into();
+            }
             for group in core::active_route::clear_collapsed_for_selected_group(
                 &mut state.group_expansion,
                 &b,
@@ -4634,7 +4648,7 @@ struct Projection {
     progress: (usize, usize),
     detecting: bool,
     exit: (String, String),
-    probe: Vec<String>,
+    probe: Vec<core::network_tools::Row>,
     probe_busy: bool,
     network_tool: i32,
     network_target: String,
@@ -5230,7 +5244,7 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
         progress: (report.totals.completed(), report.totals.total()),
         detecting: state.detecting,
         exit,
-        probe: state.probe.lines(language),
+        probe: state.probe.rows(language),
         probe_busy: state.probe_busy,
         network_tool: state.network_tool,
         network_target: state
@@ -5429,7 +5443,18 @@ fn apply(ui: &AndroidWindow, p: Projection) {
     data.set_delay_busy(p.delay_busy);
     data.set_probe_results(stable(
         data.get_probe_results(),
-        rows(p.probe.into_iter().map(Into::into).collect()),
+        rows(
+            p.probe
+                .into_iter()
+                .map(|row| NetworkResultItem {
+                    kind: row.kind as i32,
+                    label: row.label.into(),
+                    value: row.value.into(),
+                    note: row.note.into(),
+                    failed: row.failed,
+                })
+                .collect(),
+        ),
     ));
     data.set_probe_busy(p.probe_busy);
     if data.get_network_tool() != p.network_tool {

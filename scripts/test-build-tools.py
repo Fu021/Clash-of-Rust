@@ -13,6 +13,7 @@ import shlex
 import stat
 import tempfile
 import threading
+import time
 import tomllib
 import struct
 import shutil
@@ -8282,6 +8283,48 @@ runpy.run_path(str(script), run_name='__main__')
                     self.assertTrue(cleanup['passed'])
                 else:
                     self.assertIn('Native Android UI/runtime failed', status['error'])
+
+    def test_android_timeout_records_the_stacks_of_the_running_test(self):
+        for pid, expected in (('4321\n', ['-b', '-j']), ('', [])):
+            with self.subTest(pid=pid), tempfile.TemporaryDirectory() as temporary:
+                report = Path(temporary)
+                flags = []
+                def invoke(command, timeout):
+                    if 'pidof' in command:
+                        return subprocess.CompletedProcess(command, 0 if pid else 1, pid, '')
+                    self.assertEqual(command[1:5], ['shell', 'su', '0', 'debuggerd'])
+                    self.assertEqual(command[6], '4321')
+                    flags.append(command[5])
+                    return subprocess.CompletedProcess(command, 0, f'stack {command[5]}\n', '')
+                with patch.object(android_build, 'adb_evidence_command', side_effect=invoke):
+                    android_build.record_stalled_app(report, 'case-round-1')
+                self.assertEqual(flags, expected)
+                saved = (report/'case-round-1-threads.txt').read_text()
+                for flag in expected:
+                    self.assertIn(f'stack {flag}', saved)
+
+    def test_android_origin_tells_an_accepted_connection_from_an_answered_request(self):
+        import http.server
+        import urllib.request
+        accepted = []
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), android_build.network_origin_handler(accepted))
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            address = server.server_address
+            with socket.create_connection(address, timeout=5):
+                deadline = time.monotonic() + 5
+                while not accepted and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual([entry['requests'] for entry in accepted], [0])
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                with opener.open(f'http://127.0.0.1:{address[1]}/probe', timeout=5) as response:
+                    self.assertEqual(response.read(), b'cor-android-network-ok')
+            self.assertEqual(sorted(entry['requests'] for entry in accepted), [0, 1])
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(5)
 
     def test_android_protection_death_timeout_preserves_text_and_raw_adb_output(self):
         command = [android_build.ADB, 'shell', 'am', 'instrument']

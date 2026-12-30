@@ -83,4 +83,6 @@ GUI 画面以无损 WebP 保存，与源 PNG 逐像素一致，体积约为 PNG 
 
 为避免无关客户端提交触发网站构建，在 Workers 项目的 **Settings → Build → Build watch paths** 配置 Include paths，加入 `website/*`、`wrangler.toml`、`resources/icons/app.png`、`resources/icons/wordmark-light.svg`、`resources/icons/wordmark-dark.svg` 和 `resources/appearance/*`，Exclude paths 留空。这覆盖网站源码、构建脚本、部署配置、共享品牌和外观资源。该配置在 Cloudflare 账户中保存，保存后分别用网站输入变化和无关文件变化验证。按 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/)，空 push、至少 20 个提交或至少 3000 个文件变化仍会直接构建。
 
-构建复制 `_headers`、`_redirects`、`robots.txt` 和 `sitemap.xml`，canonical 与双语 alternate 均使用正式域名。旧 `/features` 跳至中文指南，`/zh/*` 跳至对应中文根路径，`/download` 继续有效。间距样式转换为外部规则以兼容 CSP；搜索引擎收录不作保证。
+`sitemap.xml` 在每次构建时生成，各页 `lastmod` 取该页正文、片段和所用 `src/content/` 数据最近一次提交的日期；公共页眉、样式和脚本的改动不计入。浅克隆会先补全 Git 历史，仍无法确定日期时省略该字段。新增数据文件时同步 `build.py` 的 `page_sources`。
+
+构建复制 `_headers`、`_redirects` 和 `robots.txt`，canonical 与双语 alternate 均使用正式域名。旧 `/features` 跳至中文指南，`/zh/*` 跳至对应中文根路径，`/download` 继续有效。间距样式转换为外部规则以兼容 CSP；搜索引擎收录不作保证。

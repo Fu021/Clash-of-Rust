@@ -139,6 +139,7 @@ pub(crate) async fn network_tool(
                 protected: true,
                 udp_enabled: false,
                 tun: false,
+                networks: None,
             },
             options,
         )
@@ -156,6 +157,7 @@ pub(crate) async fn network_tool(
             protected: poll.meta.settings.claude_protection.is_some(),
             udp_enabled: poll.meta.settings.udp,
             tun: poll.meta.settings.proxy_mode == clash_client_core::model::ProxyMode::Tun,
+            networks: Some(crate::backend::store(args)?.networks()),
         },
         None => clash_client_core::network_tools::Environment {
             port: None,
@@ -163,6 +165,7 @@ pub(crate) async fn network_tool(
             protected: true,
             udp_enabled: false,
             tun: false,
+            networks: None,
         },
     };
     match updates {

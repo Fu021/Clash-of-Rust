@@ -896,7 +896,22 @@ impl App {
             .or_else(|| download_status.as_deref().map(Cow::Borrowed))
             .unwrap_or_else(|| self.updates.status_in(language));
         text!(get_update_status, set_update_status, update_status);
-        data.set_network_results(strings(data.get_network_results(), &self.test_results));
+        data.set_network_results(model(
+            data.get_network_results(),
+            self.network_result
+                .as_ref()
+                .map(|result| result.rows(self.presentation_language))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|row| NetworkResultItem {
+                    kind: row.kind as i32,
+                    label: row.label.into(),
+                    value: row.value.into(),
+                    note: row.note.into(),
+                    failed: row.failed,
+                })
+                .collect(),
+        ));
         self.present_overview(data);
         if !self.visible {
             models.clear();

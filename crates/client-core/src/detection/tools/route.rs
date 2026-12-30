@@ -4,7 +4,7 @@
 use super::*;
 use reqwest::Client;
 use serde_json::{Value, json};
-use std::net::IpAddr;
+use std::{net::IpAddr, path::PathBuf};
 
 pub(super) const SERVICES: [&str; 2] = ["https://ipinfo.io/json", "https://ipwho.is/"];
 const RESPONSE_LIMIT: usize = 256 * 1024;
@@ -73,16 +73,36 @@ impl Carrier {
     }
 }
 
+struct Hop {
+    address: Option<IpAddr>,
+    networks: Vec<u64>,
+}
+
 /// Names the backbones in travel order. `None` means none was recognized.
-fn backbones(
-    hops: impl IntoIterator<Item = Option<Carrier>>,
-    language: Language,
-) -> Option<String> {
-    let mut found: Vec<Carrier> = Vec::new();
-    for carrier in hops.into_iter().flatten() {
-        if !found.contains(&carrier) {
-            found.push(carrier);
+fn backbones(hops: &[Hop], language: Language) -> Option<String> {
+    // Local access uses the same networks as the ordinary backbones, so these
+    // only count when nothing more specific was seen.
+    const ACCESS: [u64; 3] = [4134, 4837, 9808];
+    let collect = |access: bool| {
+        let mut found: Vec<Carrier> = Vec::new();
+        for hop in hops {
+            let networks: Vec<_> = hop
+                .networks
+                .iter()
+                .copied()
+                .filter(|network| access || !ACCESS.contains(network))
+                .collect();
+            if let Some(carrier) = Carrier::find(hop.address, &networks)
+                && !found.contains(&carrier)
+            {
+                found.push(carrier);
+            }
         }
+        found
+    };
+    let mut found = collect(false);
+    if found.is_empty() {
+        found = collect(true);
     }
     let mut text = found
         .iter()
@@ -227,13 +247,24 @@ pub(super) async fn run(
             None => Vec::new(),
         }
     };
-    let ((), back) = tokio::join!(outgoing(entry, context, options, report), back);
-    if back.is_empty() {
-        return Ok(());
+    let (hops, back) = tokio::join!(outgoing(entry, context, options, report), back);
+    if !back.is_empty() {
+        returned(report, back, entry, found.and_then(|exit| exit.address));
     }
+    // The hops only support the summary, so they never push the way back away.
+    if !hops.is_empty() {
+        report.push(Entry::section(
+            "去程逐跳：没有列出的跳未回应探针，属于常见情况",
+        ));
+        report.extend(hops);
+    }
+    Ok(())
+}
+
+fn returned(report: &mut Report, back: Vec<Entry>, entry: Option<IpAddr>, exit: Option<IpAddr>) {
     report.push(Entry::section("回程参考：公共探针到国内三网"));
     report.extend(back);
-    if let (Some(entry), Some(exit)) = (entry, found.and_then(|exit| exit.address))
+    if let (Some(entry), Some(exit)) = (entry, exit)
         && entry.is_ipv4() == exit.is_ipv4()
         && entry != exit
     {
@@ -258,7 +289,6 @@ pub(super) async fn run(
             "Return traces prefer public probes on the same network. The data center may differ. For a more accurate result, trace your public IP from the node itself.",
         ),
     );
-    Ok(())
 }
 
 /// Direct outbounds may carry any name, and an empty group falls back to
@@ -300,9 +330,9 @@ async fn entry_address(remote: &str, context: &Environment) -> Option<IpAddr> {
     (!private).then_some(address)
 }
 
-fn hop_entry(hop: &process::Hop, target: IpAddr) -> Option<Entry> {
+fn hop_entry(hop: &process::Hop, target: IpAddr, networks: &[u64]) -> Option<Entry> {
     let address = *hop.addresses.first()?;
-    let carrier = Carrier::find(Some(address), &[]);
+    let carrier = Carrier::find(Some(address), networks);
     let detail = |language: Language| {
         let shown = hop
             .detail
@@ -327,12 +357,51 @@ fn hop_entry(hop: &process::Hop, target: IpAddr) -> Option<Entry> {
     )
 }
 
+/// Many routers answer from addresses outside the known backbone ranges.
+async fn located(hops: &[process::Hop], database: Option<PathBuf>) -> Vec<Hop> {
+    let addresses: Vec<_> = hops
+        .iter()
+        .map(|hop| hop.addresses.first().copied())
+        .collect();
+    let find = move || {
+        let database = database.as_deref().and_then(networks::Networks::open);
+        addresses
+            .into_iter()
+            .map(|address| Hop {
+                address,
+                networks: database
+                    .as_ref()
+                    .zip(address)
+                    .and_then(|(database, address)| database.find(address))
+                    .into_iter()
+                    .collect(),
+            })
+            .collect()
+    };
+    tokio::task::spawn_blocking(find).await.unwrap_or_default()
+}
+
+/// Shows the hop being reached while the trace runs.
+fn tracing_entry(hop: &process::Hop, target: IpAddr) -> Option<Entry> {
+    let found = hop_entry(hop, target, &[])?;
+    let english = format!("Tracing · {}", found.line_in(Language::English));
+    Some(
+        Entry::unknown(
+            "去程线路",
+            format!("正在追踪 · {}", found.line_in(Language::SimplifiedChinese)),
+            "progress",
+        )
+        .with_english_detail(english),
+    )
+}
+
+/// Reports the path as a summary and returns its hops.
 async fn outgoing(
     entry: Option<IpAddr>,
     context: &Environment,
     options: &Options,
     report: &mut Report,
-) {
+) -> Vec<Entry> {
     if context.tun {
         report.push(
             Entry::unknown(
@@ -350,17 +419,17 @@ async fn outgoing(
                 "TUN captures trace probes; switch to the system proxy and retry"
             }),
         );
-        return;
+        return Vec::new();
     }
     let Some(target) = entry else {
         report.push(
             Entry::unknown("去程线路", "未取得节点入口地址", "route_entry_unknown")
                 .with_english_detail("The node's entry address is unknown"),
         );
-        return;
+        return Vec::new();
     };
     let max_hops = options.max_hops;
-    let announce = process::announcer(max_hops, |hop| hop_entry(&hop, target));
+    let announce = process::announcer(max_hops, |hop| tracing_entry(&hop, target));
     let budget = Duration::from_secs(u64::from(max_hops) * 3 + 10);
     let output = match process::trace(target, options, budget, report, &announce).await {
         Ok(output) => output,
@@ -370,18 +439,14 @@ async fn outgoing(
             } else {
                 error::entry("系统探针", &error)
             });
-            return;
+            return Vec::new();
         }
     };
     let hops = process::hops(&output.text, max_hops);
     let reached = hops.iter().any(|hop| hop.addresses.contains(&target));
+    let path = located(&hops, context.networks.clone()).await;
     let detail = |language: Language| {
-        let backbones = backbones(
-            hops.iter()
-                .map(|hop| Carrier::find(hop.addresses.first().copied(), &[])),
-            language,
-        );
-        let path = backbones.unwrap_or_else(|| {
+        let path = backbones(&path, language).unwrap_or_else(|| {
             language
                 .text("未识别到国内骨干网", "No Chinese backbone recognized")
                 .into()
@@ -408,18 +473,11 @@ async fn outgoing(
         code,
     );
     summary.detail_english = Some(detail(Language::English));
-    report.entries.push(summary);
-    report
-        .entries
-        .extend(hops.iter().filter_map(|hop| hop_entry(hop, target)));
-    report.push(
-        Entry::unknown(
-            "说明",
-            "没有列出的跳未回应探针，属于常见情况",
-            "information",
-        )
-        .with_english_detail("Hops that are not listed did not answer, which is common"),
-    );
+    report.push(summary);
+    hops.iter()
+        .zip(&path)
+        .filter_map(|(hop, at)| hop_entry(hop, target, &at.networks))
+        .collect()
 }
 
 async fn returning(client: &Client, exit: &Exit) -> Vec<Entry> {
@@ -487,29 +545,32 @@ async fn measurement(client: &Client, exit: &Exit, target: &str) -> Result<Value
 
 fn return_entry(label: &str, exit: &Exit, record: &Value) -> Entry {
     let result = &record["results"][0];
-    let hops: Vec<(Option<IpAddr>, Vec<u64>, Option<f64>)> = result["result"]["hops"]
+    let (hops, delays): (Vec<Hop>, Vec<Option<f64>>) = result["result"]["hops"]
         .as_array()
         .into_iter()
         .flatten()
         .take(64)
         .map(|hop| {
-            (
-                hop["resolvedAddress"]
+            let place = Hop {
+                address: hop["resolvedAddress"]
                     .as_str()
                     .and_then(|value| value.parse().ok()),
-                hop["asn"]
+                networks: hop["asn"]
                     .as_array()
                     .into_iter()
                     .flatten()
                     .filter_map(Value::as_u64)
                     .collect(),
+            };
+            (
+                place,
                 hop["stats"]["avg"]
                     .as_f64()
                     .filter(|value| value.is_finite() && *value > 0.0),
             )
         })
-        .collect();
-    if hops.iter().all(|(address, ..)| address.is_none()) {
+        .unzip();
+    if hops.iter().all(|hop| hop.address.is_none()) {
         return Entry::unknown(
             label,
             "公共探针没有返回结果，请稍后重试",
@@ -518,29 +579,22 @@ fn return_entry(label: &str, exit: &Exit, record: &Value) -> Entry {
         .with_english_detail("The public probe returned no result; try again later");
     }
     let mut networks: Vec<u64> = Vec::new();
-    for network in hops.iter().filter_map(|(_, networks, _)| networks.first()) {
+    for network in hops.iter().filter_map(|hop| hop.networks.first()) {
         if networks.last() != Some(network) {
             networks.push(*network);
         }
     }
     // Silence at the destination tells us nothing about the remaining distance.
-    let delay = hops.iter().rev().find_map(|(.., delay)| *delay);
+    let delay = delays.into_iter().rev().flatten().next();
     let other = exit
         .network
         .is_none_or(|network| result["probe"]["asn"].as_u64() != Some(network));
     let detail = |language: Language| {
-        let mut parts = vec![
-            backbones(
-                hops.iter()
-                    .map(|(address, networks, _)| Carrier::find(*address, networks)),
-                language,
-            )
-            .unwrap_or_else(|| {
-                language
-                    .text("未识别到国内骨干网", "No Chinese backbone recognized")
-                    .into()
-            }),
-        ];
+        let mut parts = vec![backbones(&hops, language).unwrap_or_else(|| {
+            language
+                .text("未识别到国内骨干网", "No Chinese backbone recognized")
+                .into()
+        })];
         if let Some(delay) = delay {
             parts.push(format!(
                 "{} {delay:.0} ms",
@@ -611,22 +665,35 @@ mod tests {
 
     #[test]
     fn backbones_are_named_in_order_and_cn2_types_stay_a_guess() {
-        let find = |address: &str| Carrier::find(address.parse().ok(), &[]);
-        let path = |addresses: &[&str]| {
-            backbones(
-                addresses.iter().map(|address| find(address)),
-                Language::SimplifiedChinese,
-            )
+        let path = |addresses: &[(&str, u64)]| {
+            let hops: Vec<_> = addresses
+                .iter()
+                .map(|(address, network)| Hop {
+                    address: address.parse().ok(),
+                    networks: (*network != 0).then_some(*network).into_iter().collect(),
+                })
+                .collect();
+            backbones(&hops, Language::SimplifiedChinese)
         };
         assert_eq!(
-            path(&["192.0.2.1", "59.43.1.1", "59.43.2.2"]).unwrap(),
+            path(&[("192.0.2.1", 4134), ("59.43.1.1", 0), ("59.43.2.2", 0)]).unwrap(),
             "电信 CN2（AS4809），疑似 CN2 GIA"
         );
         assert_eq!(
-            path(&["202.97.1.1", "59.43.1.1"]).unwrap(),
+            path(&[("202.97.1.1", 4134), ("59.43.1.1", 0)]).unwrap(),
             "电信 163（AS4134） → 电信 CN2（AS4809），疑似 CN2 GT"
         );
-        assert_eq!(path(&["192.0.2.1"]), None);
+        assert_eq!(path(&[("192.0.2.1", 0)]), None);
+        // Seen between Chinese probes and Oracle Cloud.
+        assert_eq!(
+            path(&[
+                ("61.137.3.137", 4134),
+                ("81.173.22.70", 4134),
+                ("140.91.198.167", 31898)
+            ])
+            .unwrap(),
+            "电信 163（AS4134）"
+        );
         assert_eq!(Carrier::find(None, &[9929]), Some(Carrier::UnicomPremium));
         assert_eq!(
             Carrier::find("223.120.1.1".parse().ok(), &[58807]),
@@ -666,12 +733,54 @@ mod tests {
     }
 
     #[test]
+    fn the_interface_names_the_backbones_before_the_details() {
+        let hops = json!([
+            hop("59.43.1.1", &[], 150.0),
+            hop("202.97.1.1", &[4134], 160.0)
+        ]);
+        let entry = return_entry("回程 · 电信", &origin(), &record(hops));
+        let row = entry.row_in(Language::SimplifiedChinese);
+        assert_eq!(row.kind, RowKind::Headline);
+        assert_eq!(row.label, "回程 · 电信");
+        assert_eq!(
+            row.value,
+            "电信 CN2（AS4809） → 电信 163（AS4134），疑似 CN2 GT"
+        );
+        assert_eq!(row.note, "最后一个响应点约 160 ms · 途经 AS4134");
+        let row = entry.row_in(Language::English);
+        assert_eq!(
+            row.value,
+            "Telecom CN2 (AS4809) → Telecom 163 (AS4134), possibly CN2 GT"
+        );
+        let row = Entry::ok("去程线路", "电信 163（AS4134）；已到达节点入口")
+            .row_in(Language::SimplifiedChinese);
+        assert_eq!(
+            (row.value.as_str(), row.note.as_str()),
+            ("电信 163（AS4134）", "已到达节点入口")
+        );
+        let missing = Entry::unknown("去程线路", "未取得节点入口地址", "route_entry_unknown")
+            .row_in(Language::SimplifiedChinese);
+        assert_eq!(missing.kind, RowKind::Line);
+        let section = Entry::section("去程：本机到节点入口");
+        let row = section.row_in(Language::SimplifiedChinese);
+        assert_eq!(
+            (row.label.as_str(), row.note.as_str()),
+            ("去程", "本机到节点入口")
+        );
+        let row = section.row_in(Language::English);
+        assert_eq!(
+            (row.label.as_str(), row.note.as_str()),
+            ("Outgoing", "this device to the node entry")
+        );
+    }
+
+    #[test]
     fn the_entry_address_never_appears_in_the_outgoing_path() {
         let target: IpAddr = "203.0.113.42".parse().unwrap();
         let hops = process::hops(" 1  192.0.2.1  1 ms\n 2  *\n 3  203.0.113.42  9 ms\n", 20);
         let entries: Vec<_> = hops
             .iter()
-            .filter_map(|hop| hop_entry(hop, target))
+            .filter_map(|hop| hop_entry(hop, target, &[]))
             .collect();
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[1].detail, "节点入口 9 ms");
@@ -680,7 +789,7 @@ mod tests {
             "Hop 3 · Node entry 9 ms"
         );
         let near = process::hop(" 4  203.0.113.42  9 ms", 20).unwrap();
-        let entry = hop_entry(&near, "203.0.113.4".parse().unwrap()).unwrap();
+        let entry = hop_entry(&near, "203.0.113.4".parse().unwrap(), &[]).unwrap();
         assert_eq!(entry.detail, "203.0.113.42 9 ms");
     }
 }

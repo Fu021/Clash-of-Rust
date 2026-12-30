@@ -1,94 +1,102 @@
+import { NetworkResultItem } from "models.slint";
+
 export global PreviewNetwork {
+    pure function status(text: string) -> NetworkResultItem { return { kind: 0, value: text }; }
+    pure function section(title: string, note: string) -> NetworkResultItem { return { kind: 1, label: title, note: note }; }
+    pure function headline(label: string, value: string, note: string) -> NetworkResultItem { return { kind: 2, label: label, value: value, note: note }; }
+    pure function line(label: string, value: string) -> NetworkResultItem { return { kind: 3, label: label, value: value }; }
+    pure function note(text: string) -> NetworkResultItem { return { kind: 4, value: text }; }
     pure public function target(tool: int) -> string {
         return tool == 6 ? "1.1.1.1"
             : tool == 7 || tool == 8 ? "203.0.113.42"
             : tool == 9 ? "https://speed.cloudflare.com/__down?bytes=50000000"
             : tool == 10 ? "example.com:22" : "example.com";
     }
-    pure public function results(tool: int) -> [string] {
+    pure public function results(tool: int) -> [NetworkResultItem] {
         if tool == 1 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · example.com",
-                "系统 DNS · 198.18.0.12", "内核 DNS · 203.0.113.42",
-                "解析对照 · 系统使用 Fake-IP，结果不同不等于故障"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · example.com"),
+                root.line("系统 DNS", "198.18.0.12"), root.line("内核 DNS", "203.0.113.42"),
+                root.line("解析对照", "系统使用 Fake-IP，结果不同不等于故障")];
         }
         if tool == 2 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · https://example.com",
-                "本机代理 TCP · 1 ms", "实际线路 · PROXY → AUTO → 🇩🇪 德国 01 · 命中 DomainSuffix (example.com)",
-                "线路建连 · 节点已接受请求 · 23 ms；目标是否连通看后续结果",
-                "TLS 握手 · 46 ms", "等待首字节 · 128 ms",
-                "路径 · 经本机 SOCKS5 代理，沿用当前线路"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · https://example.com"),
+                root.line("本机代理 TCP", "1 ms"), root.line("实际线路", "PROXY → AUTO → 🇩🇪 德国 01 · 命中 DomainSuffix (example.com)"),
+                root.line("线路建连", "节点已接受请求 · 23 ms；目标是否连通看后续结果"),
+                root.line("TLS 握手", "46 ms"), root.line("等待首字节", "128 ms"),
+                root.note("经本机 SOCKS5 代理，沿用当前线路")];
         }
         if tool == 3 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · https://example.com",
-                "IPv4 · 203.0.113.42 · 128 ms · PROXY → 🇩🇪 德国 01",
-                "IPv6 · 2001:db8::42 · 143 ms · PROXY → 🇩🇪 德国 01",
-                "检查范围 · 代理访问目标地址族，不代表本机 IPv6 能力"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · https://example.com"),
+                root.line("IPv4", "203.0.113.42 · 128 ms · PROXY → 🇩🇪 德国 01"),
+                root.line("IPv6", "2001:db8::42 · 143 ms · PROXY → 🇩🇪 德国 01"),
+                root.note("代理访问目标地址族，不代表本机 IPv6 能力")];
         }
         if tool == 4 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · https://example.com",
-                "TLS 握手 · 46 ms", "证书验证 · 域名、有效期和信任链验证通过 · 服务端提供 2 张证书",
-                "适用域名 · example.com、*.example.com", "有效期（UTC） · 2026-11-01 ～ 2027-01-30 · 剩余 32 天"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · https://example.com"),
+                root.line("TLS 握手", "46 ms"), root.line("证书验证", "域名、有效期和信任链验证通过 · 服务端提供 2 张证书"),
+                root.line("适用域名", "example.com、*.example.com"), root.line("有效期（UTC）", "2026-11-01 ～ 2027-01-30 · 剩余 32 天")];
         }
         if tool == 5 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · https://example.com",
-                "请求结果 · 收到响应 5 / 5 · 传输失败 0",
-                "HTTP 状态分布 · 200 × 4 · 403 × 1",
-                "首次请求 · 169 ms，含建立连接",
-                "后续请求耗时 · 最低 112 · 平均 121 · 最高 134 ms · 抖动 9 ms"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · https://example.com"),
+                root.headline("请求结果", "收到响应 5 / 5 · 传输失败 0", ""),
+                root.line("HTTP 状态分布", "200 × 4 · 403 × 1"),
+                root.line("首次请求", "169 ms，含建立连接"),
+                root.headline("后续请求耗时", "最低 112 · 平均 121 · 最高 134 ms · 抖动 9 ms", "")];
         }
         if tool == 6 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · 1.1.1.1",
-                "SOCKS5 UDP · 中继已建立", "DNS 探针 · 收到匹配响应 · 24 ms"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · 1.1.1.1"),
+                root.line("SOCKS5 UDP", "中继已建立"), root.headline("DNS 探针", "收到匹配响应 · 24 ms", "")];
         }
         if tool == 7 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · 203.0.113.42",
-                "丢包 · 发送 5 · 收到 5 · 丢包 0%", "往返延迟 · 最低 21.3 · 平均 23.8 · 最高 28.1 ms"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · 203.0.113.42"),
+                root.headline("丢包", "发送 5 · 收到 5 · 丢包 0%", ""), root.headline("往返延迟", "最低 21.3 · 平均 23.8 · 最高 28.1 ms", "")];
         }
         if tool == 8 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · 203.0.113.42",
-                "第 1 跳 · 192.0.2.1 · 1 ms", "第 2 跳 · 未响应",
-                "第 3 跳 · 203.0.113.42 · 23 ms"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · 203.0.113.42"),
+                root.line("第 1 跳", "192.0.2.1 · 1 ms"), root.line("第 2 跳", "未响应"),
+                root.line("第 3 跳", "203.0.113.42 · 23 ms")];
         }
         if tool == 9 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · https://speed.cloudflare.com",
-                "下载速度 · 12.4 MB/s（99.2 Mbps）", "已接收 · 100 MB / 上限 100 MB · 用时 8.1 秒",
-                "建连与首次响应 · 312 ms，不计入下载速度",
-                "实际线路 · PROXY → AUTO → 🇩🇪 德国 01 · 命中 Match",
-                "结束原因 · 达到流量上限"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · https://speed.cloudflare.com"),
+                root.headline("下载速度", "12.4 MB/s（99.2 Mbps）", ""), root.line("已接收", "100 MB / 上限 100 MB · 用时 8.1 秒"),
+                root.line("建连与首次响应", "312 ms，不计入下载速度"),
+                root.line("实际线路", "PROXY → AUTO → 🇩🇪 德国 01 · 命中 Match"),
+                root.line("结束原因", "达到流量上限")];
         }
         if tool == 10 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · example.com:22",
-                "本机代理 TCP · 1 ms", "实际线路 · PROXY → 🇩🇪 德国 01 · 命中 Match",
-                "目标端口 · 端口 22 已连通，收到目标回应"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · example.com:22"),
+                root.line("本机代理 TCP", "1 ms"), root.line("实际线路", "PROXY → 🇩🇪 德国 01 · 命中 Match"),
+                root.headline("目标端口", "端口 22 已连通，收到目标回应", "")];
         }
         if tool == 11 {
-            return ["预览 · 固定演示结果，未发送请求", "网站响应 · HEAD · HTTP 200 · HTTP/2.0 · 128 ms",
-                "content-type · text/html", "cache-control · max-age=300",
-                "业务状态 · 已收到响应，业务是否可用还取决于目标服务"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.line("网站响应", "HEAD · HTTP 200 · HTTP/2.0 · 128 ms"),
+                root.line("content-type", "text/html"), root.line("cache-control", "max-age=300"),
+                root.line("业务状态", "已收到响应，业务是否可用还取决于目标服务")];
         }
         if tool == 12 {
-            return ["预览 · 固定演示结果，未发送请求", "目标 · 当前节点",
-                "当前节点 · PROXY → 🇩🇪 德国 01 · 命中 Match", "节点出口 · DE · AS64500 Example Hosting",
-                "【去程：本机到节点入口】", "去程线路 · 电信 163（AS4134）；已到达节点入口",
-                "第 1 跳 · 192.168.1.1 1 ms", "第 4 跳 · 202.97.0.1 8 ms · 电信 163（AS4134）",
-                "第 9 跳 · 节点入口 168 ms",
-                "【回程参考：公共探针到国内三网】",
-                "回程 · 电信 · 电信 163（AS4134） · 最后一个响应点约 171 ms · 途经 AS64500 → AS4134",
-                "回程 · 联通 · 联通 169（AS4837） · 最后一个响应点约 182 ms · 途经 AS64500 → AS4837",
-                "回程 · 移动 · 移动国际 CMI（AS58453） → 移动骨干（AS9808） · 最后一个响应点约 195 ms · 途经 AS64500 → AS58453 → AS9808",
-                "说明 · 回程参考优先选用与出口同一网络的公共探针，无法保证同一机房"];
+            return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · 当前节点"),
+                root.line("当前节点", "PROXY → 🇩🇪 德国 01 · 命中 Match"), root.line("节点出口", "DE · AS64500 Example Hosting"),
+                root.section("去程", "本机到节点入口"), root.headline("去程线路", "电信 163（AS4134）", "已到达节点入口"),
+                root.section("回程参考", "公共探针到国内三网"),
+                root.headline("回程 · 电信", "电信 163（AS4134）", "最后一个响应点约 171 ms · 途经 AS64500 → AS4134"),
+                root.headline("回程 · 联通", "联通 169（AS4837）", "最后一个响应点约 182 ms · 途经 AS64500 → AS4837"),
+                root.headline("回程 · 移动", "移动国际 CMI（AS58453） → 移动骨干（AS9808）", "最后一个响应点约 195 ms · 途经 AS64500 → AS58453 → AS9808"),
+                root.note("回程参考优先选用与出口同一网络的公共探针，无法保证同一机房"),
+                root.section("去程逐跳", "没有列出的跳未回应探针，属于常见情况"),
+                root.line("第 1 跳", "192.168.1.1 1 ms"), root.line("第 4 跳", "202.97.0.1 8 ms · 电信 163（AS4134）"),
+                root.line("第 9 跳", "节点入口 168 ms")];
         }
-        return ["预览 · 固定演示结果，未发送请求", "目标 · https://example.com",
-            "系统 DNS · 198.18.0.12", "内核 DNS · 203.0.113.42",
-            "本机代理 · 端口可连接 · 1 ms", "HTTPS · HTTP 200 · 128 ms",
-            "HTTP · HTTP 301 · 96 ms", "采用协议 · HTTPS",
-            "实际线路 · PROXY → AUTO → 🇩🇪 德国 01 · 命中 DomainSuffix (example.com)",
-            "【连接耗时】", "线路建连 · 节点已接受请求 · 23 ms；目标是否连通看后续结果",
-            "TLS 握手 · 46 ms", "等待首字节 · 128 ms",
-            "【IPv4 / IPv6】", "IPv4 · 203.0.113.42 · 128 ms · PROXY → 🇩🇪 德国 01",
-            "IPv6 · 2001:db8::42 · 143 ms · PROXY → 🇩🇪 德国 01",
-            "【TLS 证书】", "证书验证 · 域名、有效期和信任链验证通过 · 服务端提供 2 张证书",
-            "有效期（UTC） · 2026-11-01 ～ 2027-01-30 · 剩余 32 天",
-            "【HTTP 检查】", "网站响应 · HEAD · HTTP 200 · HTTP/2.0 · 128 ms", "content-type · text/html"];
+        return [root.status("预览 · 固定演示结果，未发送请求"), root.status("目标 · https://example.com"),
+            root.line("系统 DNS", "198.18.0.12"), root.line("内核 DNS", "203.0.113.42"),
+            root.line("本机代理", "端口可连接 · 1 ms"), root.line("HTTPS", "HTTP 200 · 128 ms"),
+            root.line("HTTP", "HTTP 301 · 96 ms"), root.line("采用协议", "HTTPS"),
+            root.line("实际线路", "PROXY → AUTO → 🇩🇪 德国 01 · 命中 DomainSuffix (example.com)"),
+            root.section("连接耗时", ""), root.line("线路建连", "节点已接受请求 · 23 ms；目标是否连通看后续结果"),
+            root.line("TLS 握手", "46 ms"), root.line("等待首字节", "128 ms"),
+            root.section("IPv4 / IPv6", ""), root.line("IPv4", "203.0.113.42 · 128 ms · PROXY → 🇩🇪 德国 01"),
+            root.line("IPv6", "2001:db8::42 · 143 ms · PROXY → 🇩🇪 德国 01"),
+            root.section("TLS 证书", ""), root.line("证书验证", "域名、有效期和信任链验证通过 · 服务端提供 2 张证书"),
+            root.line("有效期（UTC）", "2026-11-01 ～ 2027-01-30 · 剩余 32 天"),
+            root.section("HTTP 检查", ""), root.line("网站响应", "HEAD · HTTP 200 · HTTP/2.0 · 128 ms"), root.line("content-type", "text/html")];
     }
 }

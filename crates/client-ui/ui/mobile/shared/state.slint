@@ -1,6 +1,6 @@
 // Mobile presentation contract. Native hosts supply data and execute requests.
 // Only domain row types are reused; mobile views never read desktop UiData.
-import { GroupItem, ProfileItem, ConnectionItem, RuleItem, LogItem, CategoryItem, ReportItem, DetailItem, FakeIpExclusionItem, OverviewItem } from "../../models.slint";
+import { GroupItem, ProfileItem, ConnectionItem, RuleItem, LogItem, CategoryItem, ReportItem, DetailItem, FakeIpExclusionItem, OverviewItem, NetworkResultItem } from "../../models.slint";
 import { ControlAccess } from "../../components/control-access.slint";
 import { YamlDocument } from "../../components/yaml-document.slint";
 
@@ -133,7 +133,7 @@ export global MobileData {
     in-out property <[string]> site-categories;
     in-out property <string> claude-status;
     in-out property <string> geo-status;
-    in-out property <[string]> probe-results;
+    in-out property <[NetworkResultItem]> probe-results;
     in-out property <bool> probe-busy;
     in-out property <int> network-tool;
     in-out property <string> mixed-port: "7897";

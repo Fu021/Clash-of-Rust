@@ -442,8 +442,8 @@ msgstr "Sign in with the browser"
 msgid "退出登录"
 msgstr "Sign out"
 
-msgid "只能从这台手机访问其他设备，其他设备不能主动连接它"
-msgstr "This phone can reach other devices, but they cannot connect to it"
+msgid "其他设备可以 ping 通这台手机，但不能访问手机上的服务"
+msgstr "Other devices can ping this phone but cannot reach services on it"
 
 msgid "已连接 · {}"
 msgstr "Connected · {}"

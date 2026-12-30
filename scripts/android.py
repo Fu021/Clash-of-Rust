@@ -679,6 +679,29 @@ def record_adb_health(report):
     write_json(report/'adb-transport-health.json',{'schema':1,'observed_at':time.time(),'records':records})
 
 
+def record_origin_sockets(report, name):
+    """Tell a request that never arrived from one the test origin left waiting."""
+    result=adb_evidence_command(['ss','-tanoi','( sport = :18081 or dport = :18081 )'],10)
+    (report/f'{name}-origin-sockets.txt').write_text(result.stdout+result.stderr)
+
+
+def record_stalled_app(report, name):
+    """Save what every thread of the stuck test is waiting for, before it is stopped.
+
+    Instrumentation runs inside the application process, so its stacks also
+    cover the test thread.
+    """
+    package='org.clashofrust.android'
+    found=adb_evidence_command([ADB,'shell','pidof',package],15)
+    output=[found.stdout+found.stderr]
+    pid=next(iter(found.stdout.split()),'')
+    if found.returncode==0 and pid.isdigit():
+        for command in (['debuggerd','-b',pid],['debuggerd','-j',pid]):
+            result=adb_evidence_command([ADB,'shell','su','0',*command],30)
+            output.append('$ '+' '.join(command)+'\n'+result.stdout+result.stderr)
+    (report/f'{name}-threads.txt').write_text('\n'.join(output))
+
+
 def wait_adb_identity(output, expected=None, adb=None):
     adb = adb or [ADB]
     for attempt in range(3):
@@ -1059,11 +1082,21 @@ def platform_ime_control(report, ime_service):
                   'input method crash(es); original regression remains failed.',flush=True)
 
 
-def network_origin_handler():
+def network_origin_handler(accepted=None):
     import http.server
 
     class Origin(http.server.BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
+
+        def setup(self):
+            super().setup()
+            self.arrival = {'accepted_at': time.time(), 'port': self.client_address[1], 'requests': 0}
+            if accepted is not None:
+                accepted.append(self.arrival)
+
+        def parse_request(self):
+            self.arrival['requests'] += 1
+            return super().parse_request()
 
         def do_CONNECT(self):
             if self.path not in ('198.51.100.1:18081', 'application-policy.test:18081'):
@@ -1463,8 +1496,9 @@ def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
     import http.server
     import threading
     server=None
+    accepted=[]
     if network_tests:
-        server=http.server.ThreadingHTTPServer(('0.0.0.0',18081),network_origin_handler())
+        server=http.server.ThreadingHTTPServer(('0.0.0.0',18081),network_origin_handler(accepted))
         threading.Thread(target=server.serve_forever,daemon=True).start()
     # Exercise Android's real first-use dialog; pre-granting consent hides
     # ordering bugs between authorization, protection DNS and VPN startup.
@@ -1539,9 +1573,11 @@ def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
                     '-e','background_rounds',str(background_rounds),
                     'org.clashofrust.android.test/androidx.test.runner.AndroidJUnitRunner']
                 timeout = 600 if applications_only else 270 + 20 * (background_rounds - 1)
+                evidence = f'{case}-round-{iteration}'
                 try:
                     result = subprocess.run(command,text=True,capture_output=True,timeout=timeout)
                 except subprocess.TimeoutExpired as error:
+                    record_stalled_app(report, evidence)
                     stdout = error.stdout or ''
                     stderr = error.stderr or ''
                     if isinstance(stdout, bytes):
@@ -1560,6 +1596,8 @@ def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
                 (report/'instrumentation.txt').write_text('\n\n'.join(outputs))
                 print(result.stdout,flush=True)
                 if not passed:
+                    if network_tests:
+                        record_origin_sockets(report, evidence)
                     record_adb_health(report)
                     failures.append(f'{case} round {iteration}')
         if failures:
@@ -1574,6 +1612,7 @@ def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
     finally:
         if server is not None:
             server.shutdown(); server.server_close()
+            write_json(report/'origin-connections.json',{'schema':1,'connections':accepted})
         captured_log,log_error=finish_test_log(log_capture,report,marker)
         runtime_status=runtime_crash_status(captured_log,log_error is None)
         write_json(report/'runtime-status.json',runtime_status)

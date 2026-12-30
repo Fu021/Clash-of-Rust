@@ -42,7 +42,7 @@ slint::slint! {
     export { ConnectionItem } from "../../../../crates/client-ui/ui/models.slint";
     export { ReportItem } from "../../../../crates/client-ui/ui/models.slint";
     export { MobileActions, MobileIntent, MobileView } from "../../../../crates/client-ui/ui/mobile/shared/state.slint";
-    import { GroupItem, ProfileItem, ConnectionItem, ReportItem, LogItem } from "../../../../crates/client-ui/ui/models.slint";
+    import { GroupItem, ProfileItem, ConnectionItem, ReportItem, LogItem, NetworkResultItem } from "../../../../crates/client-ui/ui/models.slint";
     import { Theme } from "../../../../crates/client-ui/ui/theme/palette.slint";
     export { UiGeometry } from "../../../../crates/client-ui/ui/components/geometry.slint";
 
@@ -71,7 +71,7 @@ slint::slint! {
         in-out property <bool> opened <=> MobileView.network-open;
         in-out property <bool> protected <=> MobileData.protected;
         in-out property <bool> busy <=> MobileData.probe-busy;
-        in-out property <[string]> results <=> MobileData.probe-results;
+        in-out property <[NetworkResultItem]> results <=> MobileData.probe-results;
         MobileNetwork { width: parent.width; height: parent.height; }
     }
 
@@ -529,7 +529,15 @@ fn network_toolbox_keeps_menu_input_cancel_and_export_reachable() {
         probe.set_opened(false);
         probe.set_protected(true);
         probe.set_busy(false);
-        probe.set_results(Rc::new(slint::VecModel::from(vec!["结果 · 示例".into()])).into());
+        probe.set_results(
+            Rc::new(slint::VecModel::from(vec![NetworkResultItem {
+                kind: 3,
+                label: "结果".into(),
+                value: "示例".into(),
+                ..Default::default()
+            }]))
+            .into(),
+        );
         render();
         {
             let bounds = targets.borrow();

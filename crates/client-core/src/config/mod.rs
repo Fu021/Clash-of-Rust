@@ -862,6 +862,10 @@ impl Store {
     pub fn runtime(&self) -> PathBuf {
         self.root.join("runtime")
     }
+    /// The ASN database shared with the core.
+    pub fn networks(&self) -> PathBuf {
+        self.runtime().join("ASN.mmdb")
+    }
 }
 
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {

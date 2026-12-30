@@ -160,7 +160,7 @@ fn network_report_follows_language_changes_from_another_client() {
     assert_eq!(app.test_results[0], "检查状态 · 部分完成 · 42 ms");
     app.present_slint(&data, &mut models);
     assert_eq!(
-        data.get_network_results().row_data(0).unwrap(),
+        data.get_network_results().row_data(0).unwrap().value,
         "检查状态 · 部分完成 · 42 ms"
     );
     let mut english = synchronized_reply(&app);
@@ -171,12 +171,18 @@ fn network_report_follows_language_changes_from_another_client() {
     assert_eq!(app.network_codes, ["dns_failed"]);
     app.present_slint(&data, &mut models);
     assert_eq!(
-        data.get_network_results().row_data(0).unwrap(),
+        data.get_network_results().row_data(0).unwrap().value,
         "Status · Partial · 42 ms"
     );
     assert_eq!(
         data.get_network_results().row_data(2).unwrap(),
-        "System DNS · 保留原始值"
+        clash_client_ui::NetworkResultItem {
+            kind: 3,
+            label: "System DNS".into(),
+            value: "保留原始值".into(),
+            note: Default::default(),
+            failed: true,
+        }
     );
     let mut chinese = synchronized_reply(&app);
     chinese.settings.language = LanguagePreference::SimplifiedChinese;
@@ -429,7 +435,11 @@ fn network_tools_remain_reachable_after_scrolling_other_pages() {
         for page in [1, 2] {
             let mut previous_network = frame(6, text_scale);
             previous_network.network_results = (0..100)
-                .map(|index| format!("Previous diagnostic result {index}").into())
+                .map(|index| clash_desktop_protocol::NetworkResultItem {
+                    kind: 3,
+                    value: format!("Previous diagnostic result {index}").into(),
+                    ..Default::default()
+                })
                 .collect::<Vec<_>>()
                 .into();
             clash_desktop_ui::apply(&previous_network, &data, &mut models);
@@ -633,7 +643,11 @@ fn remounted_long_pages_preserve_valid_scroll_positions() {
         ..Default::default()
     };
     network.network_results = (0..100)
-        .map(|index| format!("Diagnostic result {index}").into())
+        .map(|index| clash_desktop_protocol::NetworkResultItem {
+            kind: 3,
+            value: format!("Diagnostic result {index}").into(),
+            ..Default::default()
+        })
         .collect::<Vec<_>>()
         .into();
     let profiles = clash_desktop_protocol::Frame {

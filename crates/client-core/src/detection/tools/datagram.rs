@@ -211,6 +211,7 @@ mod tests {
                     protected: false,
                     udp_enabled: true,
                     tun: false,
+                    networks: None,
                 },
                 Options {
                     seconds: 1,

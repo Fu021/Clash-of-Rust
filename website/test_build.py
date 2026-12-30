@@ -3,9 +3,11 @@ import copy
 from html.parser import HTMLParser
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -39,7 +41,7 @@ class SiteTests(unittest.TestCase):
         build.ROOT = Path(temporary.name) / "website"
         build.DIST = build.ROOT / "dist"
         build.ROOT.mkdir()
-        for name in ("_headers", "_redirects", "robots.txt", "sitemap.xml"):
+        for name in ("_headers", "_redirects", "robots.txt"):
             shutil.copyfile(original_root/name, build.ROOT/name)
         icons = build.ROOT.parent / "resources/icons"
         icons.mkdir(parents=True)
@@ -130,8 +132,14 @@ class SiteTests(unittest.TestCase):
         commands = (REPO_ROOT/'apps/cli/src/args.rs').read_text()
         identifier_body = core.split("pub fn id(self)")[1].split("pub fn title(self)")[0]
         identifiers = re.findall(r'Self::\w+ => "([^"]+)"', identifier_body)
-        self.assertEqual([tool['id'] for tool in catalog['tools']], identifiers)
-        self.assertEqual({tool for row in catalog['symptoms'] for tool in row['tools']}, set(identifiers))
+        listed = [tool['id'] for tool in catalog['tools']]
+        version = re.search(r'^version = "([^"]+)"', (REPO_ROOT/'Cargo.toml').read_text(), re.M)[1]
+        if self.data['downloads']['stable']['tag'] == f'v{version}':
+            self.assertEqual(listed, identifiers)
+        else:
+            # The site describes the stable release, so tools added since then are not listed yet.
+            self.assertEqual(listed, [tool for tool in identifiers if tool in listed])
+        self.assertEqual({tool for row in catalog['symptoms'] for tool in row['tools']}, set(listed))
         for tool in catalog['tools']:
             self.assertIn('"network '+tool['id']+'"', commands)
             for lang in ('zh', 'en'):
@@ -215,8 +223,55 @@ class SiteTests(unittest.TestCase):
             if page.stem != "tui":
                 self.assertIn("-night-small.webp", source)
         self.assertEqual((build.DIST/"theme.js").read_bytes(), (build.SRC/"theme.js").read_bytes())
+    def test_sitemap_dates_follow_the_content_of_each_page(self):
+        def commit(date, name, text):
+            path = source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-qm", name, environment={"GIT_COMMITTER_DATE": f"{date}T12:00:00Z"})
+
+        def git(*arguments, cwd=None, environment=None):
+            identity = {"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
+                        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
+                        "GIT_CONFIG_GLOBAL": os.devnull}
+            subprocess.run(["git", *arguments], cwd=cwd or source, check=True, capture_output=True,
+                           env={**os.environ, **identity, **(environment or {})})
+
+        def dates():
+            return {urlsplit(entry[0].text).path: entry[1].text if len(entry) > 1 else None
+                    for entry in ET.fromstring(build.render_sitemap())}
+
+        with tempfile.TemporaryDirectory(prefix="cor-website-test-") as temporary:
+            source = Path(temporary) / "origin"
+            shutil.copytree(build.SRC, source, ignore=shutil.ignore_patterns("assets", "art"))
+            git("init", "-q")
+            commit("2026-01-01", "site.css", "one")
+            commit("2026-01-02", "pages/zh/start.html", "start")
+            commit("2026-01-03", "content/tools.json", "{}")
+            commit("2026-01-04", "content/releases.json", "{}")
+            commit("2026-01-05", "partials/en/memory.html", "memory")
+            commit("2026-01-06", "site.css", "two")
+            expected = {"/": "2026-01-04", "/start": "2026-01-02", "/tools": "2026-01-03",
+                        "/guide": "2026-01-01", "/tui": "2026-01-01", "/cli": "2026-01-01",
+                        "/download": "2026-01-04", "/releases": "2026-01-04",
+                        "/en/": "2026-01-05", "/en/start": "2026-01-01", "/en/tools": "2026-01-03",
+                        "/en/guide": "2026-01-01", "/en/tui": "2026-01-01", "/en/cli": "2026-01-01",
+                        "/en/download": "2026-01-04", "/en/releases": "2026-01-04"}
+            with mock.patch.object(build, "SRC", source):
+                self.assertEqual(dates(), expected)
+            shallow = Path(temporary) / "shallow"
+            git("clone", "-q", "--depth", "1", source.as_uri(), str(shallow))
+            with mock.patch.object(build, "SRC", shallow):
+                self.assertEqual(dates(), expected, "a shallow build must fetch the history it dates pages from")
+            offline = Path(temporary) / "offline"
+            git("clone", "-q", "--depth", "1", source.as_uri(), str(offline))
+            git("remote", "remove", "origin", cwd=offline)
+            with mock.patch.object(build, "SRC", offline):
+                self.assertEqual(set(dates().values()), {None}, "an unknown date must be left out")
+
     def test_deployment_metadata_and_content_policy(self):
-        for name in ('_headers', '_redirects', 'robots.txt', 'sitemap.xml'):
+        for name in ('_headers', '_redirects', 'robots.txt'):
             self.assertEqual((build.DIST/name).read_bytes(), (build.ROOT/name).read_bytes())
         rules = {}
         for block in (build.DIST/'_headers').read_text().strip().split('\n\n'):
@@ -236,6 +291,8 @@ class SiteTests(unittest.TestCase):
         self.assertIn(f'VISITOR_HOST = "{site_host}"', worker_config.splitlines())
         entries = ET.parse(build.DIST/'sitemap.xml').getroot()
         self.assertEqual(len(entries), 2 * len(build.PAGES))
+        for entry in entries:
+            self.assertRegex(entry[1].text, r'^\d{4}-\d{2}-\d{2}$')
         self.assertEqual({urlsplit(entry[0].text).path for entry in entries},
                          {prefix + ('' if name == 'index' else name)
                           for prefix in ('/', '/en/') for name in build.PAGES})

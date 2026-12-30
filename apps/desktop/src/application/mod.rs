@@ -519,6 +519,18 @@ impl NetworkResult {
         }
     }
 
+    fn rows(&self, language: Language) -> Vec<network_tools::Row> {
+        match self {
+            Self::Running(progress) => progress.rows_in(language),
+            Self::Report(report) => report.rows_in(language),
+            _ => self
+                .lines(language)
+                .into_iter()
+                .map(network_tools::Row::status)
+                .collect(),
+        }
+    }
+
     fn codes(&self) -> Vec<&'static str> {
         match self {
             Self::Report(report) => report.entries.iter().map(|entry| entry.code).collect(),
@@ -3387,6 +3399,7 @@ impl App {
                     protected,
                     udp_enabled: self.settings.udp,
                     tun: self.settings.proxy_mode == ProxyMode::Tun,
+                    networks: startup_store().ok().map(|store| store.networks()),
                 };
                 let options = network_tools::Options::from_fields(&fields);
                 let (task, handle) = Task::run(

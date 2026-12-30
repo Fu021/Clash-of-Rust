@@ -2575,7 +2575,15 @@ impl Engine {
             "Claude 保护已锁定当前节点，请先关闭保护再切换节点"
         );
         self.clear_header_path();
-        self.api.select(group, node).await
+        self.api.select(group, node).await?;
+        if let Err(error) = self.api.close_replaced_connections(group, node).await {
+            // New connections already use the node, so the switch stands.
+            append(
+                &self.logs,
+                format!("[客户端] 节点已切换，但部分已有连接未能断开：{error:#}"),
+            );
+        }
+        Ok(())
     }
 
     /// The routing mode to show and pick nodes for. Turning the proxy off runs
@@ -3899,6 +3907,11 @@ mod memory_tests {
                 ("GET /proxies/Group ", r#"{"type":"Selector","now":"A"}"#),
                 ("GET /proxies/A ", r#"{"type":"ss"}"#),
                 ("PUT /proxies/Group ", "{}"),
+                (
+                    "GET /connections ",
+                    r#"{"connections":[{"id":"a","chains":["A","Group"]}]}"#,
+                ),
+                ("DELETE /connections/a ", "{}"),
                 (
                     "GET /proxies/Group ",
                     r#"{"type":"Selector","now":"DIRECT"}"#,

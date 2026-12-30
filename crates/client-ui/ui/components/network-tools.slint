@@ -1,7 +1,8 @@
 import { Theme } from "../theme/palette.slint";
-import { Label, Caption, Field, Select } from "controls.slint";
+import { NetworkResultItem } from "../models.slint";
+import { Label, Caption, Paragraph, Divider, Field, Select } from "controls.slint";
 import { GeometryTarget } from "geometry.slint";
-import { Motion } from "motion.slint";
+import { Entrance, Motion } from "motion.slint";
 
 export global NetworkTools {
     out property <[string]> titles: [@tr("网站检查"), @tr("DNS 查询"), @tr("连接耗时"), "IPv4 / IPv6", @tr("TLS 证书"), @tr("稳定性"), @tr("端口检查"), @tr("路由追踪"), @tr("路由追踪"), @tr("下载测速"), @tr("端口检查"), @tr("HTTP 检查"), @tr("节点线路")];
@@ -230,5 +231,61 @@ export component NetworkToolHeading inherits HorizontalLayout {
         alignment: start; spacing: 4px;
         Label { text: NetworkTools.titles[root.tool]; font-size: root.body-size; font-weight: 600; }
         Caption { text: NetworkTools.hints[root.tool]; font-size: root.detail-size; wrap: word-wrap; }
+    }
+}
+
+component NetworkResultRow inherits VerticalLayout {
+    in property <NetworkResultItem> item;
+    in property <bool> divided;
+    in property <length> body-size;
+    in property <length> detail-size;
+    in property <length> label-width;
+    property <color> value-color: root.item.failed ? Theme.danger : Theme.ink;
+    entrance := Entrance { enabled: Motion.layout-active; }
+    opacity: entrance.progress;
+    spacing: 0px; alignment: start;
+    if root.item.kind == 0: VerticalLayout {
+        padding-bottom: 6px;
+        Paragraph { text: root.item.value; font-size: root.detail-size; color: Theme.secondary; }
+    }
+    if root.item.kind == 1: HorizontalLayout {
+        padding-top: 16px; padding-bottom: 6px; spacing: 10px; cross-axis-alignment: center;
+        Label { text: root.item.label; font-size: root.body-size * 1.2; font-weight: 700; color: Theme.accent; horizontal-stretch: 0; }
+        Paragraph { text: root.item.note; font-size: root.detail-size; color: Theme.secondary; }
+    }
+    if root.divided: Divider { }
+    if root.item.kind == 2: HorizontalLayout {
+        padding-top: 9px; padding-bottom: 9px; spacing: 12px; cross-axis-alignment: start;
+        VerticalLayout {
+            width: root.label-width; horizontal-stretch: 0; padding-top: (root.body-size * 1.15 - root.detail-size) * 0.8;
+            Paragraph { text: root.item.label; font-size: root.detail-size; color: Theme.secondary; }
+        }
+        VerticalLayout {
+            spacing: 3px; alignment: start;
+            Paragraph { text: root.item.value; font-size: root.body-size * 1.15; font-weight: 700; color: root.value-color; }
+            if root.item.note != "": Paragraph { text: root.item.note; font-size: root.detail-size; color: Theme.secondary; }
+        }
+    }
+    if root.item.kind == 3: HorizontalLayout {
+        padding-top: 7px; padding-bottom: 7px; spacing: 12px; cross-axis-alignment: start;
+        Paragraph { width: root.label-width; horizontal-stretch: 0; text: root.item.label; font-size: root.detail-size; color: Theme.secondary; }
+        Paragraph { text: root.item.value; font-size: root.detail-size; color: root.value-color; }
+    }
+    if root.item.kind == 4: VerticalLayout {
+        padding-top: 7px; padding-bottom: 7px;
+        Paragraph { text: root.item.value; font-size: root.detail-size; color: Theme.secondary; }
+    }
+}
+
+export component NetworkResults inherits VerticalLayout {
+    in property <[NetworkResultItem]> results;
+    in property <length> body-size: Theme.body-size;
+    in property <length> detail-size: Theme.detail-size;
+    spacing: 0px; alignment: start;
+    for item[index] in root.results: NetworkResultRow {
+        item: item;
+        divided: item.kind >= 2 && (index == 0 || root.results[index - 1].kind != 1);
+        body-size: root.body-size; detail-size: root.detail-size;
+        label-width: min(root.width * 0.3, root.detail-size * 9);
     }
 }

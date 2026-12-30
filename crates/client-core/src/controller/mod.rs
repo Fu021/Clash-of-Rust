@@ -716,6 +716,14 @@ impl ConnectionExit {
             )
         })
     }
+
+    /// The chain lists the final outbound first and the outermost group last,
+    /// so a group's choice comes right before the group itself.
+    fn left_behind(&self, group: &str, node: &str) -> bool {
+        self.chains
+            .windows(2)
+            .any(|pair| pair[1].as_ref() == group && pair[0].as_ref() != node)
+    }
 }
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Connection {
@@ -1813,6 +1821,17 @@ impl Api {
         }
         Ok(())
     }
+    /// Close the connections that went through `group` before it switched to
+    /// `node`; everything else keeps its route and stays open.
+    pub async fn close_replaced_connections(&self, group: &str, node: &str) -> Result<()> {
+        let open: ProxiedConnections = self.get("connections").await?;
+        for connection in &open.connections {
+            if connection.left_behind(group, node) {
+                self.close_connection(&connection.id).await?;
+            }
+        }
+        Ok(())
+    }
     pub async fn close_connection(&self, id: &str) -> Result<()> {
         Self::checked(
             self.request(Method::DELETE, self.url(&["connections", id])?)
@@ -2080,6 +2099,34 @@ rules: ['MATCH,group']\n";
         assert!(requests[4].starts_with("POST /cache/dns/flush "));
         assert!(requests[5].starts_with("DELETE /connections "));
         assert!(!requests.iter().any(|request| request.contains("fakeip")));
+    }
+
+    #[tokio::test]
+    async fn switching_a_node_closes_only_the_connections_it_replaces() {
+        let (api, server) = recovery_controller(vec![
+            (
+                "200 OK",
+                r#"{"connections":[
+                    {"id":"old","chains":["Old","Auto","Proxy"]},
+                    {"id":"kept","chains":["New","Proxy"]},
+                    {"id":"other-group","chains":["Old","Streaming"]},
+                    {"id":"direct","chains":["DIRECT"]},
+                    {"id":"nested","chains":["Old","Proxy","Final"]},
+                    {"id":"unknown"}
+                ]}"#,
+            ),
+            ("204 No Content", ""),
+            ("204 No Content", ""),
+        ])
+        .await;
+        api.close_replaced_connections("Proxy", "New")
+            .await
+            .unwrap();
+        let requests = server.await.unwrap();
+        assert!(requests[0].starts_with("GET /connections "));
+        assert!(requests[1].starts_with("DELETE /connections/old "));
+        assert!(requests[2].starts_with("DELETE /connections/nested "));
+        assert_eq!(requests.len(), 3);
     }
 
     #[tokio::test]

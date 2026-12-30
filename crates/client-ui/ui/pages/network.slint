@@ -1,8 +1,8 @@
 import { Entrance, Motion, PageSurface } from "../components/motion.slint";
 import { UiData, UiActions, Intent } from "../state.slint";
 import { Theme } from "../theme/palette.slint";
-import { PageScroll, ContentPanel, ActionButton, Field, Paragraph, Caption, Divider } from "../components/controls.slint";
-import { NetworkTools, NetworkToolMenu, NetworkToolHeading, NetworkToolOptions } from "../components/network-tools.slint";
+import { PageScroll, ContentPanel, ActionButton, Field, Caption } from "../components/controls.slint";
+import { NetworkTools, NetworkToolMenu, NetworkToolHeading, NetworkToolOptions, NetworkResults } from "../components/network-tools.slint";
 import { ChoiceBar } from "../components/sections.slint";
 import { GeometryTarget } from "../components/geometry.slint";
 
@@ -51,19 +51,7 @@ export component NetworkPage inherits PageSurface {
                 parameters := NetworkToolOptions { tool: UiData.network-tool; enabled: !UiData.probing; target: UiData.test-url;
                     target-chosen(value) => { UiData.test-url = value; UiActions.dispatch(Intent.test-url, value, ""); }
                 }
-                VerticalLayout {
-                    spacing: 0px;
-                    for line in UiData.network-results: VerticalLayout {
-                        result-entrance := Entrance { enabled: Motion.layout-active; }
-                        opacity: result-entrance.progress;
-                        spacing: 0px;
-                        Divider { }
-                        Rectangle {
-                            height: max(32px, result.preferred-height + 14px);
-                            result := Paragraph { y: 7px; width: parent.width; text: line; font-size: Theme.detail-size; }
-                        }
-                    }
-                }
+                NetworkResults { results: UiData.network-results; }
                 if UiData.network-results.length > 0: HorizontalLayout {
                     alignment: start;
                     ActionButton {

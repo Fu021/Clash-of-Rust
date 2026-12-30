@@ -7,6 +7,7 @@ fn environment() -> Environment {
         protected: true,
         udp_enabled: true,
         tun: false,
+        networks: None,
     }
 }
 

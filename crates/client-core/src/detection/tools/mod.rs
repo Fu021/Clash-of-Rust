@@ -3,6 +3,7 @@ mod error;
 mod http;
 #[cfg(test)]
 mod inspection_tests;
+mod networks;
 mod process;
 mod progress;
 mod route;
@@ -21,6 +22,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 use std::{
     ops::RangeInclusive,
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
@@ -285,6 +287,8 @@ pub struct Environment {
     pub udp_enabled: bool,
     /// System probes would be captured by the core instead of leaving directly.
     pub tun: bool,
+    /// The bundled ASN database.
+    pub networks: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -341,6 +345,33 @@ impl Entry {
         format!("{label} · {}", self.line_detail(language))
     }
 
+    fn row_in(&self, language: Language) -> Row {
+        let label = entry_label_in(&self.label, language);
+        if self.code == "section" {
+            let (title, note) = label
+                .split_once('：')
+                .or_else(|| label.split_once(": "))
+                .unwrap_or((&label, ""));
+            return Row::new(RowKind::Section, title, "", note);
+        }
+        let detail = self.line_detail(language);
+        if self.code == "information" && text::explains(&self.label) {
+            return Row::new(RowKind::Note, "", detail, "");
+        }
+        let failed = self.success == Some(false);
+        // Only a measured value deserves to stand out.
+        let (kind, value, note) = if self.success.is_some() && text::headline(&self.label) {
+            let (value, note) = text::split_headline(&self.label, &detail);
+            (RowKind::Headline, value, note)
+        } else {
+            (RowKind::Line, detail.as_str(), "")
+        };
+        Row {
+            failed,
+            ..Row::new(kind, label, value, note)
+        }
+    }
+
     fn line_detail(&self, language: Language) -> String {
         match (&self.detail_english, language) {
             (Some(detail), Language::English) => detail.clone(),
@@ -352,6 +383,55 @@ impl Entry {
         self.detail_english = Some(bounded(detail.as_ref(), 2048));
         self
     }
+}
+
+/// How the graphical interfaces weigh one part of a report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowKind {
+    Status,
+    Section,
+    Headline,
+    Line,
+    Note,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    pub kind: RowKind,
+    pub label: String,
+    pub value: String,
+    pub note: String,
+    pub failed: bool,
+}
+
+impl Row {
+    fn new(
+        kind: RowKind,
+        label: impl Into<String>,
+        value: impl Into<String>,
+        note: impl Into<String>,
+    ) -> Self {
+        Self {
+            kind,
+            label: label.into(),
+            value: value.into(),
+            note: note.into(),
+            failed: false,
+        }
+    }
+
+    /// A message shown in place of a report, such as a cancelled check.
+    pub fn status(text: impl Into<String>) -> Self {
+        Self::new(RowKind::Status, "", text, "")
+    }
+}
+
+fn rows(heading: [String; 2], entries: &[Entry], language: Language) -> Vec<Row> {
+    heading
+        .into_iter()
+        .map(Row::status)
+        .chain(entries.iter().map(|entry| entry.row_in(language)))
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -389,6 +469,17 @@ impl Report {
     }
 
     pub fn lines_in(&self, language: Language) -> Vec<String> {
+        self.heading(language)
+            .into_iter()
+            .chain(self.entries.iter().map(|entry| entry.line_in(language)))
+            .collect()
+    }
+
+    pub fn rows_in(&self, language: Language) -> Vec<Row> {
+        rows(self.heading(language), &self.entries, language)
+    }
+
+    fn heading(&self, language: Language) -> [String; 2] {
         [
             messages::network_tool_report_status(
                 language,
@@ -417,9 +508,6 @@ impl Report {
                 },
             ),
         ]
-        .into_iter()
-        .chain(self.entries.iter().map(|entry| entry.line_in(language)))
-        .collect()
     }
 
     fn finish(&mut self, start: Instant) {

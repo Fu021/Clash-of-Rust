@@ -7,7 +7,7 @@ import { GeometryTarget, UiGeometry } from "../../components/geometry.slint";
 import { IpStatusText } from "../../components/ip-status.slint";
 import { ReportColumns, ReportColumn } from "../../components/report-columns.slint";
 import { Panel } from "../../components/controls.slint";
-import { NetworkTools, NetworkToolMenu, NetworkToolHeading, NetworkToolOptions } from "../../components/network-tools.slint";
+import { NetworkTools, NetworkToolMenu, NetworkToolHeading, NetworkToolOptions, NetworkResults } from "../../components/network-tools.slint";
 import { MobileTypography } from "typography.slint";
 import { Theme } from "../../theme/palette.slint";
 import { PostalAirmail, PostalLandscape } from "../../theme/postal.slint";
@@ -1042,18 +1042,9 @@ export component MobileNetwork inherits PageSurface {
             parameters := NetworkToolOptions { tool: MobileData.network-tool; touch-input: true; enabled: !MobileData.probe-busy && !MobileView.modal && !MobileView.notice-modal; target: MobileView.test-url;
                 target-chosen(value) => { MobileView.test-url = value; }
             }
-            VerticalLayout {
-                spacing: 0px;
-                for line in MobileData.probe-results: VerticalLayout {
-                    probe-entrance := Entrance { enabled: Motion.layout-active; }
-                    opacity: probe-entrance.progress;
-                    spacing: 0px;
-                    MDivider { }
-                    Rectangle {
-                        height: max(32px, result.preferred-height + 14px);
-                        result := MParagraph { y: 7px; width: parent.width; text: line; font-size: MobileTypography.font-size(14); }
-                    }
-                }
+            NetworkResults {
+                results: MobileData.probe-results;
+                body-size: MobileTypography.font-size(16); detail-size: MobileTypography.font-size(14);
             }
             if MobileData.probe-results.length > 0: HorizontalLayout {
                 alignment: start;

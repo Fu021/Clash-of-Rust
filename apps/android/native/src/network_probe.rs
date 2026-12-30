@@ -29,6 +29,18 @@ impl NetworkProbe {
         }
     }
 
+    pub(crate) fn rows(&self, language: Language) -> Vec<network_tools::Row> {
+        match self {
+            Self::Running(progress) => progress.rows_in(language),
+            Self::Complete(report) => report.rows_in(language),
+            _ => self
+                .lines(language)
+                .into_iter()
+                .map(network_tools::Row::status)
+                .collect(),
+        }
+    }
+
     pub(crate) fn codes(&self) -> Vec<&'static str> {
         match self {
             Self::Complete(report) => report.entries.iter().map(|entry| entry.code).collect(),
