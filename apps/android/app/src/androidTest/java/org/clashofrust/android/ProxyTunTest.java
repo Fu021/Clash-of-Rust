@@ -1155,17 +1155,22 @@ public class ProxyTunTest {
         throw new IOException("VPN data path did not become ready; before="+before+"; "+networkState(),last);
     }
     private static void tunResolvesAndCarriesHttp() throws Exception {
+        reachesOrigin("android-tun.test",java.net.Proxy.NO_PROXY,"VPN hostname traffic did not become ready");
+    }
+    // The emulator resends a lost handshake only after about six seconds, which
+    // is longer than one attempt waits. A single failure therefore proves nothing.
+    private static void reachesOrigin(String host, java.net.Proxy proxy, String message) throws Exception {
         long deadline=SystemClock.elapsedRealtime()+15000;
         IOException last=null;
         do {
             try {
                 assertEquals("cor-android-network-ok",read(
-                    URI.create("http://android-tun.test:18081/probe").toURL(),java.net.Proxy.NO_PROXY,null));
+                    URI.create("http://"+host+":18081/probe").toURL(),proxy,null));
                 return;
             } catch (IOException transition) {last=transition;}
             SystemClock.sleep(100);
         } while (SystemClock.elapsedRealtime()<deadline);
-        throw new IOException("VPN hostname traffic did not become ready; "+networkState(),last);
+        throw new IOException(message+"; "+networkState(),last);
     }
     private static String interfaceCounters(ConnectivityManager manager) {
         LinkProperties properties=manager.getLinkProperties(manager.getActiveNetwork());
@@ -2355,8 +2360,7 @@ public class ProxyTunTest {
                     () -> vpnActive(connectivity) == throughVpn);
                 if (throughVpn) tunCarriesSocket(controller, secret);
                 else {
-                    assertEquals("An app outside the VPN must retain direct access", "cor-android-network-ok",
-                        read(new URL("http://10.0.2.2:18081/probe"), java.net.Proxy.NO_PROXY, null));
+                    reachesOrigin("10.0.2.2", java.net.Proxy.NO_PROXY, "An app outside the VPN must retain direct access");
                     noTunRoute();
                 }
                 ApplicationRouting cleaned = ApplicationRouting.load(context);
@@ -2494,7 +2498,7 @@ public class ProxyTunTest {
                 new JSONObject(org.clashofrust.nativecore.mobile.Mobile.applicationRoutingDiagnostics())
                     .getLong("missing_rejected"));
             CoreBridge.reload(context,applicationOutboundConfig(restrictive,self,"DIRECT",false));
-            assertEquals("cor-android-network-ok",read(new URL("http://10.0.2.2:18081/probe"),java.net.Proxy.NO_PROXY,null));
+            reachesOrigin("10.0.2.2",java.net.Proxy.NO_PROXY,"The application rule did not carry traffic");
             long missingRejectedBefore=new JSONObject(org.clashofrust.nativecore.mobile.Mobile.applicationRoutingDiagnostics())
                 .getLong("missing_rejected");
             CoreBridge.reload(context,applicationOutboundConfig(original,self,"REJECT",false));
@@ -2506,7 +2510,7 @@ public class ProxyTunTest {
                 missingRejectedBefore,new JSONObject(org.clashofrust.nativecore.mobile.Mobile.applicationRoutingDiagnostics())
                     .getLong("missing_rejected"));
             CoreBridge.reload(context,applicationOutboundConfig(original,self,"missing-node",false));
-            assertEquals("cor-android-network-ok",read(new URL("http://10.0.2.2:18081/probe"),java.net.Proxy.NO_PROXY,null));
+            reachesOrigin("10.0.2.2",java.net.Proxy.NO_PROXY,"The application rule did not carry traffic");
             CoreBridge.reload(context,applicationOutboundConfig(original,self,"missing-node",true));
             blocked=false;
             try {read(new URL("http://10.0.2.2:18081/probe"),java.net.Proxy.NO_PROXY,null);}
@@ -3935,7 +3939,7 @@ public class ProxyTunTest {
         String secret = value(raw, "secret");
         String controller = value(raw, "external-controller");
         java.net.Proxy proxy = new java.net.Proxy(java.net.Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", mixed));
-        assertEquals("cor-android-network-ok", read(URI.create("http://10.0.2.2:18081/probe").toURL(), proxy, null));
+        reachesOrigin("10.0.2.2", proxy, "The local proxy did not reach the test origin");
         noTunRoute();
         ConnectivityManager connectivity = context.getSystemService(ConnectivityManager.class);
         try {
@@ -4160,7 +4164,7 @@ public class ProxyTunTest {
         String controller = value(raw,"external-controller");
         assertTrue(controller.startsWith("127.0.0.1:"));
         java.net.Proxy proxy = new java.net.Proxy(java.net.Proxy.Type.HTTP,new InetSocketAddress("127.0.0.1",mixed));
-        assertEquals("cor-android-network-ok", read(URI.create("http://10.0.2.2:18081/probe").toURL(),proxy,null));
+        reachesOrigin("10.0.2.2", proxy, "The local proxy did not reach the test origin");
         assertNotNull(new JSONObject(read(new URL("http://"+controller+"/version"),java.net.Proxy.NO_PROXY,secret)).getString("version"));
         assertNull("The real consent dialog must grant VPN permission", VpnService.prepare(context));
         noTunRoute();
