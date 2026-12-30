@@ -565,6 +565,7 @@ fn run(app: slint::android::AndroidApp) -> Result<()> {
         if !(key.starts_with("preview-")
             || key.starts_with("application-polic")
             || key.starts_with("theme-choice:")
+            || key.starts_with("core-engine:")
             || matches!(
                 key.as_str(),
                 "nodes-view"
@@ -575,6 +576,7 @@ fn run(app: slint::android::AndroidApp) -> Result<()> {
                     | "popup:connections-sort"
                     | "option:connections-sort/1"
                     | "rule-shortcuts-open"
+                    | "core-manage"
                     | "notice-retry-core"
                     | "retry-core"
                     | "retry-protection"

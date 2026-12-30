@@ -4419,6 +4419,8 @@ public class ProxyTunTest {
 
             previewNavigate(9);
             previewSettingsTop();
+            waitForAppWindow();
+            awaitSettledTarget("core-manage");
             previewScrollableTarget("core-manage", "preview-content");
             await("The core page did not open", () -> MainActivity.diagnostics().optInt("detail") == 24);
             chooseCore("mihomo", false);
