@@ -1011,8 +1011,13 @@ public class ProxyTunTest {
             for (android.view.accessibility.AccessibilityNodeInfo button:dialogViews(root,
                 allow ? "android:id/button1" : "android:id/button2")) {
                 if (button.isEnabled()) {
-                    attempted.set(true);
-                    button.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                    boolean repeated=attempted.getAndSet(true);
+                    try {
+                        button.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                    } catch (IllegalArgumentException closed) {
+                        // Android reports a dialog that the previous click just closed.
+                        if (!repeated) throw closed;
+                    }
                 }
             }
             return false;
