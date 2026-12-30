@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     io::{BufRead, BufReader, Write},
     os::unix::{
-        fs::{MetadataExt, PermissionsExt},
+        fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
         net::{UnixListener, UnixStream},
     },
     path::{Path, PathBuf},
@@ -360,15 +360,17 @@ fn serve(socket: &Path, uid: u32, token: &str, idle_limit: Duration) -> Result<(
         .prefix("clash-core-root-")
         .tempdir()?;
     let core = frozen.path().join("mihomo");
-    std::fs::copy(&source, &core)?;
-    super::service::log_event(format_args!(
-        "TUN session: private core copied in {:.3}s",
-        started.elapsed().as_secs_f64()
-    ));
-    ensure!(
-        crate::assets::hash_file(&core)?.0 == expected,
-        "授权过程中内核文件发生变化"
-    );
+    // `fs::copy` clones on APFS, and reading the clone back from a busy disk has
+    // stalled past the session limit. Verify the bytes while writing them.
+    let copied = {
+        let mut target = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o700)
+            .open(&core)?;
+        crate::assets::hash_into(&mut std::fs::File::open(&source)?, &mut target)?.0
+    };
+    ensure!(copied == expected, "授权过程中内核文件发生变化");
     super::service::log_event(format_args!(
         "TUN session: private core ready in {:.3}s",
         started.elapsed().as_secs_f64()

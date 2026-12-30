@@ -1,5 +1,6 @@
 //! Desktop bundle discovery and core executable validation.
 use anyhow::{Context, Result, bail};
+pub use clash_client_core::file_hash::hash_into;
 pub use clash_client_core::geodata::{
     GEO_FILES, GeoFile, GeoManifest, MANIFEST, atomic_copy, begin_install, commit, hash_file,
     record_install, recover, verify_geo,

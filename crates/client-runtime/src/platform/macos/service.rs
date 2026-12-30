@@ -201,7 +201,7 @@ fn peer_uid(stream: &UnixStream) -> Result<u32> {
 }
 
 /// Copying and hashing the core normally takes under two seconds, but a busy
-/// disk has stalled it for longer than ten.
+/// disk can stall it.
 const TUN_READY_TIMEOUT: Duration = Duration::from_secs(20);
 
 fn response_timeout(request: &Request) -> Duration {

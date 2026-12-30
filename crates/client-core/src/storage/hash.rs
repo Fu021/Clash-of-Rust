@@ -1,7 +1,11 @@
 //! Streaming file checksums shared with the small privileged launchers.
 use anyhow::Result;
 use sha2::{Digest, Sha256};
-use std::{fs::File, io::Read, path::Path};
+use std::{
+    fs::File,
+    io::{Read, Write},
+    path::Path,
+};
 
 /// Lowercase hex with leading zeros, independent of the digest array's traits.
 pub fn hex(digest: impl AsRef<[u8]>) -> String {
@@ -16,16 +20,21 @@ pub fn hex(digest: impl AsRef<[u8]>) -> String {
 }
 
 pub fn hash_file(path: &Path) -> Result<(String, u64)> {
-    let mut file = File::open(path)?;
+    hash_into(&mut File::open(path)?, &mut std::io::sink())
+}
+
+/// Hashes the bytes being copied, so the copy need not be read back.
+pub fn hash_into(source: &mut impl Read, copy: &mut impl Write) -> Result<(String, u64)> {
     let mut hash = Sha256::new();
     let mut buffer = [0; 64 * 1024];
     let mut size = 0;
     loop {
-        let n = file.read(&mut buffer)?;
+        let n = source.read(&mut buffer)?;
         if n == 0 {
             break;
         }
         hash.update(&buffer[..n]);
+        copy.write_all(&buffer[..n])?;
         size += n as u64;
     }
     Ok((hex(hash.finalize()), size))
@@ -43,5 +52,11 @@ mod tests {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), b"abc").unwrap();
         assert_eq!(hash_file(file.path()).unwrap(), (expected.into(), 3));
+        let mut copy = Vec::new();
+        assert_eq!(
+            hash_into(&mut b"abc".as_slice(), &mut copy).unwrap(),
+            (expected.into(), 3)
+        );
+        assert_eq!(copy, b"abc");
     }
 }
