@@ -109,9 +109,9 @@ public final class CoreBridge {
             Mobile.setDeviceName(android.os.Build.MODEL);
         }
         String next = checkedRoutes(context, raw, ipv6, false);
-        if (started) Mobile.reload(raw);
+        if (started) applyConfig(context, raw);
         else {
-            Mobile.start(home.toString(), raw);
+            ActiveCore.start(home.toString(), raw);
             started = true;
             // Callback quotas can be exhausted. Keep the core usable and let
             // Tailscale fall back to its own periodic network check.
@@ -125,6 +125,19 @@ public final class CoreBridge {
         lastConfig = raw;
         ipv6Enabled = ipv6;
         return home.toString();
+    }
+
+    private static void applyConfig(Context context, String raw) throws Exception {
+        if (!ActiveCore.reload(raw) || !TunnelService.connected()) return;
+        // The service takes its own lock before this class.
+        Context app = context.getApplicationContext();
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try { TunnelService.start(app, true); }
+            catch (RuntimeException error) {
+                android.util.Log.e("ClashOfRust", "Rebuild the VPN for another core", error);
+                TunnelService.stop(app);
+            }
+        });
     }
 
     // Lives as long as the core, so it is never unregistered.
@@ -147,7 +160,7 @@ public final class CoreBridge {
     public static synchronized void reload(Context context, String raw, boolean ipv6, boolean allowRouteChange) throws Exception {
         if (!started) throw new IOException(AppLanguage.current(context).getString(R.string.core_not_started));
         String next = checkedRoutes(context, raw, ipv6, allowRouteChange);
-        Mobile.reload(raw); generation++; lastConfig = raw;
+        applyConfig(context, raw); generation++; lastConfig = raw;
         routePlan = next;
         ipv6Enabled = ipv6;
     }
@@ -203,6 +216,7 @@ public final class CoreBridge {
         return started && ipv6Enabled == ipv6 && lastConfig.equals(raw);
     }
     public static JSONObject state(Context context) throws Exception {
+        ActiveCore.restoreWithoutTunnel();
         JSONObject state = new JSONObject().put("running", ready());
         TunnelService.writeState(context, state);
         return state.put("protection", ProtectionRuntime.state())

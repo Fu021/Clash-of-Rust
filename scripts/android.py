@@ -1475,6 +1475,13 @@ def run_protection_death_test(apk, test_apk, report):
         write_json(status_path, status)
 
 
+def push_downloaded_core():
+    from downloaded_core import android_fixture
+    with android_fixture() as files:
+        for file in files:
+            run([ADB, 'push', file, '/data/local/tmp/downloaded-'+file.name], timeout=120)
+
+
 def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
          ime_rounds=1, applications_only=False, diagnostics_only=False, basic_only=False,
          routing_only=False, protection_death_only=False, background_rounds=1):
@@ -1542,7 +1549,7 @@ def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
     try:
         outputs=[]
         statuses=[]
-        from ci_test_policy import android_cases
+        from ci_test_policy import DOWNLOADED_CORE_CASE, android_cases
         cases=(('applicationRoutingPersistsAndKeepsOtherAppsOnline',) if routing_only else
                ('androidUiPreviewCapturesPagesAndApplications',) if applications_only else
                ('basicSystemProxyAndTun', 'measurementDiagnosticsDistinguishFailuresAndExport')
@@ -1550,6 +1557,8 @@ def test(arch, apk=None, test_apk=None, ime_only=False, ime_probe=False,
                ('subscriptionKeyboardProbeCapturesBothFields' if ime_probe
                 else 'subscriptionFieldsShowImeAcceptTextAndReopenAfterBack',)
                if ime_only else ('basicSystemProxyAndTun',) if basic_only else android_cases())
+        if DOWNLOADED_CORE_CASE in cases:
+            push_downloaded_core()
         selections = [('ProxyTunTest', case) for case in cases]
         if not any((routing_only, applications_only, diagnostics_only, ime_only, basic_only)):
             selections.append(('UpdateInstallerTest', 'updateInstallConsentRestoresOnceAndRejectsReplacedApk'))
@@ -1895,31 +1904,6 @@ def application_preview(build, api, verify_diagnostics=False, compatibility=Fals
              applications_only=True)
 
 
-def probe_core_process():
-    """Record whether Android runs a downloaded core from the app's files. Never fails the build."""
-    import tarfile
-    name = 'oxidepath-0.1.0-alpha.14-android-x86_64'
-    try:
-        work = ROOT/'target/android-core-probe'
-        archive = work/(name+'.tar.gz')
-        download('https://github.com/Fu021/Oxidepath/releases/download/v0.1.0-alpha.14/'+archive.name, archive,
-                 digest='1df0eb62e66eed47cf9ce506d7050bd917a0fb2c8eb23ba5f6b08b546bdcf7ed')
-        with tarfile.open(archive) as package, package.extractfile(name+'/oxidepath') as source, \
-                (work/'core').open('wb') as output:
-            shutil.copyfileobj(source, output)
-        run([ADB, 'push', work/'core', '/data/local/tmp/core-probe'], timeout=120)
-        run([ADB, 'shell', 'appops', 'set', 'org.clashofrust.android', 'ACTIVATE_VPN', 'allow'], timeout=15)
-        run([ADB, 'shell', 'am', 'instrument', '-w', '-e', 'class',
-             'org.clashofrust.android.CoreProcessProbe#downloadedCoreRunsFromAppFiles',
-             'org.clashofrust.android.test/androidx.test.runner.AndroidJUnitRunner'], timeout=240)
-        run([ADB, 'shell', 'cat', '/sdcard/Android/data/org.clashofrust.android/files/core-probe.txt'], timeout=15)
-        run([ADB, 'logcat', '-d', '-s', 'CoreProcessProbe', 'auditd', 'audit', 'DEBUG', 'libc'], timeout=30)
-    except Exception as error:
-        print('Core process probe stopped: '+str(error), flush=True)
-    finally:
-        subprocess.run([ADB, 'shell', 'rm', '-f', '/data/local/tmp/core-probe'], timeout=15)
-
-
 def package(arch, run_id, check_only, build=None):
     from workflow_artifacts import fetch_build
     from importlib.util import spec_from_file_location, module_from_spec
@@ -1955,7 +1939,6 @@ def package(arch, run_id, check_only, build=None):
     # Collect the normal reports before the process-death test clears app data.
     test(arch,apk,root/'tests/androidTest.apk')
     if arch == 'x64':
-        probe_core_process()
         test(arch, apk, root/'tests/androidTest.apk', protection_death_only=True)
     artifact=json.loads((root/'source-artifact.json').read_text())
     from build_inputs import package_contents

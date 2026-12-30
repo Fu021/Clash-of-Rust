@@ -69,14 +69,17 @@ final class ApplicationRouting {
         return protectedMode ? new ApplicationRouting(ALL, Collections.emptySet()) : saved;
     }
 
-    static void apply(Context context, VpnService.Builder builder, boolean protectedMode) throws Exception {
+    /** Returns whether this app itself stays outside the VPN. */
+    static boolean apply(Context context, VpnService.Builder builder, boolean protectedMode, boolean excludeApp) throws Exception {
         ApplicationRouting saved = load(context);
         ApplicationRouting routing = effective(saved, protectedMode);
-        if (ALL.equals(routing.mode)) return;
+        if (excludeApp && !ONLY.equals(routing.mode)) builder.addDisallowedApplication(context.getPackageName());
+        if (ALL.equals(routing.mode)) return excludeApp;
         Set<String> valid = new HashSet<>();
         for (String name : routing.packages) {
             try {
                 context.getPackageManager().getApplicationInfo(name, 0);
+                if (excludeApp && name.equals(context.getPackageName())) { valid.add(name); continue; }
                 if (ONLY.equals(routing.mode)) builder.addAllowedApplication(name);
                 else builder.addDisallowedApplication(name);
                 valid.add(name);
@@ -88,5 +91,9 @@ final class ApplicationRouting {
             new ApplicationRouting(saved.mode, valid).persist(context, context.getSharedPreferences("vpn", Context.MODE_PRIVATE));
         if (ONLY.equals(routing.mode) && valid.isEmpty())
             throw new IOException(AppLanguage.current(context).getString(R.string.applications_removed));
+        // Without any allowed application, Android would route all of them.
+        if (excludeApp && ONLY.equals(routing.mode) && valid.equals(Collections.singleton(context.getPackageName())))
+            throw new IOException(AppLanguage.current(context).getString(R.string.applications_select_one));
+        return excludeApp;
     }
 }

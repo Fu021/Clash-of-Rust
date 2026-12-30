@@ -2529,16 +2529,7 @@ public class ProxyTunTest {
             CoreBridge.reload(context,applicationOutboundConfig(restrictive,"com.android.shell","CI-TUN-origin",false));
             long matchesBefore=new JSONObject(org.clashofrust.nativecore.mobile.Mobile.applicationRoutingDiagnostics())
                 .getLong("matches");
-            String probeApk=InstrumentationRegistry.getInstrumentation().getContext().getApplicationInfo().sourceDir;
-            JSONObject response=new JSONObject(shell("app_process -Djava.class.path="+probeApk
-                +" /system/bin org.clashofrust.android.ApplicationUidProbe").trim());
-            assertEquals("The independent probe must run as the assigned UID",
-                context.getPackageManager().getApplicationInfo("com.android.shell",0).uid,response.getInt("uid"));
-            if (!"cor-android-network-ok".equals(response.optString("body")))
-                response.put("network_state", networkState());
-            assertEquals("A different UID did not use its assigned outbound: "+response,
-                "cor-android-network-ok",response.optString("body"));
-            assertEquals(200,response.getInt("status"));
+            shellReachesOrigin(context,"198.51.100.1");
             assertTrue("The independent UID must produce a fresh application rule match",
                 new JSONObject(org.clashofrust.nativecore.mobile.Mobile.applicationRoutingDiagnostics())
                     .getLong("matches")>matchesBefore);
@@ -2550,6 +2541,20 @@ public class ProxyTunTest {
         } finally {
             CoreBridge.reload(context,original);
         }
+    }
+
+    /** Sends a request from another app, which must pass the VPN. */
+    private static void shellReachesOrigin(Context context,String host) throws Exception {
+        String probeApk=InstrumentationRegistry.getInstrumentation().getContext().getApplicationInfo().sourceDir;
+        JSONObject response=new JSONObject(shell("app_process -Djava.class.path="+probeApk
+            +" /system/bin org.clashofrust.android.ApplicationUidProbe "+host).trim());
+        assertEquals("The independent probe must run as the assigned UID",
+            context.getPackageManager().getApplicationInfo("com.android.shell",0).uid,response.getInt("uid"));
+        if (!"cor-android-network-ok".equals(response.optString("body")))
+            response.put("network_state", networkState());
+        assertEquals("A different UID did not use its assigned outbound: "+response,
+            "cor-android-network-ok",response.optString("body"));
+        assertEquals(200,response.getInt("status"));
     }
 
     private static void verifyUidProbeRecovery() throws Exception {
@@ -4323,6 +4328,126 @@ public class ProxyTunTest {
             }
         }
     }
+    /** Lays out a version of the optional core as if the app had downloaded it. */
+    private static File installDownloadedCore(File client) throws Exception {
+        byte[] manifest = shell("cat /data/local/tmp/downloaded-manifest.json").getBytes(StandardCharsets.UTF_8);
+        String tag = new JSONObject(new String(manifest, StandardCharsets.UTF_8)).getString("tag");
+        File directory = new File(client, "cores/oxidepath/" + tag);
+        Files.createDirectories(directory.toPath());
+        File program = new File(directory, "oxidepath");
+        try (InputStream input = new ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry
+                .getInstrumentation().getUiAutomation().executeShellCommand("cat /data/local/tmp/downloaded-oxidepath"))) {
+            Files.copy(input, program.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        assertTrue(program.setExecutable(true));
+        Files.write(new File(directory, "manifest.json").toPath(), manifest);
+        return program;
+    }
+
+    /** The process running {@code program}, or 0. */
+    private static int coreProcess(File program) throws IOException {
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> processes = Files.newDirectoryStream(
+                java.nio.file.Paths.get("/proc"), "[0-9]*")) {
+            for (java.nio.file.Path process : processes) {
+                try {
+                    String command = new String(Files.readAllBytes(process.resolve("cmdline")), StandardCharsets.UTF_8);
+                    if (command.contains(program.getPath() + "\0")) return Integer.parseInt(process.getFileName().toString());
+                } catch (IOException ended) { /* Another app's process, or one that has just ended. */ }
+            }
+        }
+        return 0;
+    }
+
+    private static void chooseCore(String engine, boolean downloaded) throws Exception {
+        await("The core did not change to " + engine, () -> {
+            if (CoreBridge.config().startsWith("# cor-core: ") == downloaded) return true;
+            tryPreviewTarget("core-engine:" + engine);
+            SystemClock.sleep(500);
+            return false;
+        });
+    }
+
+    private static void killCore(File program) throws Exception {
+        int process = coreProcess(program);
+        assertTrue("The downloaded core is not running", process > 0);
+        android.system.Os.kill(process, android.system.OsConstants.SIGKILL);
+        await("The downloaded core was not restarted", () -> {
+            int restarted = coreProcess(program);
+            return restarted > 0 && restarted != process;
+        });
+    }
+
+    @Test public void downloadedCoreCarriesVpnTrafficAndSwitchesInPlace() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        ConnectivityManager connectivity = context.getSystemService(ConnectivityManager.class);
+        persistNetworkProfile(context);
+        File client = new File(context.getFilesDir(), "client");
+        File program = installDownloadedCore(client);
+        File settings = new File(client, "settings.json");
+        Files.write(settings.toPath(), ordinarySettings(settings).put("core_engine", "oxidepath")
+            .put("global_override_enabled", true).toString().getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(client, "merge.yaml").toPath(),
+            "# COR: PREVIEW oxidepath\n".getBytes(StandardCharsets.UTF_8));
+        context.startActivity(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        await("The downloaded core did not start", CoreBridge::ready);
+        waitForAppWindow();
+        String raw = CoreBridge.config();
+        assertTrue("A cold start ignored the chosen core", raw.startsWith("# cor-core: " + program.getPath() + "\n"));
+        assertTrue(coreProcess(program) > 0);
+        assertNetworkProfile(raw);
+        String controller = value(raw, "external-controller"), secret = value(raw, "secret");
+        java.net.Proxy proxy = new java.net.Proxy(java.net.Proxy.Type.HTTP,
+            new InetSocketAddress("127.0.0.1", Integer.parseInt(value(raw, "mixed-port"))));
+        reachesOrigin("10.0.2.2", proxy, "The downloaded core's proxy did not reach the test origin");
+        killCore(program);
+        reachesOrigin("10.0.2.2", proxy, "The restarted core's proxy did not reach the test origin");
+
+        if (VpnService.prepare(context) != null) grantVpnConsent(context, 107);
+        try {
+            TunnelService.start(context, false);
+            await("VPN did not connect", () -> {
+                if (!TunnelService.error().isEmpty()) throw new IOException(TunnelService.error());
+                return TunnelService.connected();
+            });
+            shellReachesOrigin(context, "198.51.100.1");
+            shellReachesOrigin(context, "android-tun.test");
+            // Its sockets cannot be exempted one by one, so the whole app stays outside.
+            noTunRoute();
+            killCore(program);
+            shellReachesOrigin(context, "198.51.100.1");
+            assertTrue("The VPN did not survive a restart of the core", TunnelService.connected());
+
+            previewNavigate(9);
+            previewSettingsTop();
+            previewScrollableTarget("core-manage", "preview-content");
+            await("The core page did not open", () -> MainActivity.diagnostics().optInt("detail") == 24);
+            chooseCore("mihomo", false);
+            assertEquals("The downloaded core kept running", 0, coreProcess(program));
+            shellReachesOrigin(context, "198.51.100.1");
+            long rebuilt = TunnelService.generation();
+            TunnelService.start(context, true);
+            await("VPN did not reconfigure", () -> TunnelService.connected() && TunnelService.generation() > rebuilt);
+            await("Android did not make VPN its active network", () -> vpnActive(connectivity));
+            tunCarriesSocket(controller, secret);
+
+            long captured = TunnelService.generation();
+            chooseCore("oxidepath", true);
+            await("Switching did not rebuild the VPN", () -> {
+                if (!TunnelService.error().isEmpty()) throw new IOException(TunnelService.error());
+                return TunnelService.connected() && TunnelService.generation() > captured;
+            });
+            shellReachesOrigin(context, "198.51.100.1");
+            noTunRoute();
+        } finally {
+            TunnelService.stop(context);
+        }
+        awaitDirectRecovery(connectivity);
+        reachesOrigin("10.0.2.2", proxy, "Disconnecting the VPN stopped the proxy");
+        chooseCore("mihomo", false);
+        assertEquals("The downloaded core kept running", 0, coreProcess(program));
+        reachesOrigin("10.0.2.2", proxy, "The bundled core did not take over the proxy");
+    }
+
     private static String vpnNotification(Context context) {
         android.app.NotificationManager manager = context.getSystemService(android.app.NotificationManager.class);
         for (android.service.notification.StatusBarNotification entry : manager.getActiveNotifications()) {

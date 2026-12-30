@@ -3,6 +3,8 @@ use crate::{
     connection_detail::{
         self, CONNECTIONS_PAGE, Detail, Selection as ConnectionSelection, Status as DetailStatus,
     },
+    core_process,
+    core_view::{CoreView, Cores},
     delay_state::{DelayRejected, DelayScope, DelayTracker},
     list_presentation::{
         self, CONNECTION_PAGE_SIZE, ConnectionPageCursor, ConnectionPager, LogMessage,
@@ -235,6 +237,73 @@ pub extern "system" fn Java_org_clashofrust_android_CoreBridge_nativeColdRuntime
         .resolve::<jni::errors::LogErrorAndDefault>()
 }
 
+/// Returns an error message, or an empty string.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_clashofrust_android_ActiveCore_nativeApply(
+    mut unowned_env: EnvUnowned<'_>,
+    _: JClass<'_>,
+    program: JString<'_>,
+    home: JString<'_>,
+    config: JString<'_>,
+    tunnel: jni::sys::jint,
+    restart: jni::sys::jboolean,
+) -> jni::sys::jstring {
+    unowned_env
+        .with_env(|env| {
+            let program = program.try_to_string(env)?;
+            let home = home.try_to_string(env)?;
+            let config = config.try_to_string(env)?;
+            let apply = if restart {
+                core_process::start
+            } else {
+                core_process::reload
+            };
+            let result = apply(
+                std::path::Path::new(&program),
+                std::path::Path::new(&home),
+                &config,
+                (tunnel >= 0).then_some(tunnel),
+            );
+            let message = result.map_or_else(|error| format!("{error:#}"), |()| String::new());
+            env.new_string(message).map(JString::into_raw)
+        })
+        .resolve::<jni::errors::LogErrorAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_clashofrust_android_ActiveCore_nativeStop(
+    _: EnvUnowned<'_>,
+    _: JClass<'_>,
+) {
+    core_process::stop();
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_clashofrust_android_ActiveCore_nativeExit(
+    mut unowned_env: EnvUnowned<'_>,
+    _: JClass<'_>,
+) -> jni::sys::jstring {
+    unowned_env
+        .with_env(|env| {
+            env.new_string(core_process::exited().unwrap_or_default())
+                .map(JString::into_raw)
+        })
+        .resolve::<jni::errors::LogErrorAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_clashofrust_android_ActiveCore_nativeStatus(
+    mut unowned_env: EnvUnowned<'_>,
+    _: JClass<'_>,
+) -> jni::sys::jstring {
+    unowned_env
+        .with_env(|env| {
+            env.new_string(core_process::status())
+                .map(JString::into_raw)
+        })
+        .resolve::<jni::errors::LogErrorAndDefault>()
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_clashofrust_android_MainActivity_nativeEvent(
     mut unowned_env: EnvUnowned<'_>,
@@ -404,6 +473,7 @@ struct State {
     network_targets: core::network_tools::Targets,
     geo: Option<String>,
     geo_updating: bool,
+    cores: Cores,
     node_pages: BTreeMap<String, usize>,
     delay_tracker: DelayTracker,
     group_expansion: BTreeMap<String, bool>,
@@ -758,6 +828,8 @@ fn run(app: slint::android::AndroidApp) -> Result<()> {
 }
 
 enum Update {
+    CoreReleases(u64, Result<Vec<core::cores::CoreRelease>>),
+    CoreDownload(u64, DiagnosticTask, Result<core::cores::StageOutcome>),
     Subscription(
         u64,
         core::subscription::schedule::PendingUpdate,
@@ -1214,6 +1286,7 @@ async fn run_loop(
         network_tool: 0,
         network_targets: Default::default(),
         geo: None,
+        cores: Cores::default(),
         geo_updating: false,
         node_pages: BTreeMap::new(),
         delay_tracker: DelayTracker::default(),
@@ -1271,6 +1344,8 @@ async fn run_loop(
     let mut log_job: Option<tokio::task::JoinHandle<()>> = None;
     let geo_gate = RequestGate::default();
     let mut geo_job: Option<tokio::task::JoinHandle<()>> = None;
+    let core_gate = RequestGate::default();
+    let mut core_job: Option<tokio::task::JoinHandle<()>> = None;
     let mut log_port = 0;
     let mut core_observed_at = state.session.running.then(core::support::timestamp);
     let mut last_delay = std::time::Instant::now();
@@ -1330,7 +1405,7 @@ async fn run_loop(
                     | MobileIntent::FakeIp | MobileIntent::FakeIpAdd | MobileIntent::FakeIpRemove
                     | MobileIntent::FakeIpRestoreDefaults | MobileIntent::Ipv6 | MobileIntent::Udp
                     | MobileIntent::LanSharing | MobileIntent::LanAuth | MobileIntent::SaveLan | MobileIntent::Tailscale
-                    | MobileIntent::RuleApply) {
+                    | MobileIntent::CoreEngine | MobileIntent::CoreSelect | MobileIntent::RuleApply) {
                     state.overview_epoch = state.overview_epoch.wrapping_add(1);
                 }
                 if matches!(intent, MobileIntent::Connect | MobileIntent::Disconnect
@@ -1344,7 +1419,8 @@ async fn run_loop(
                     | MobileIntent::ClaudeProtection | MobileIntent::DnsOverride | MobileIntent::FakeIp
                     | MobileIntent::FakeIpAdd | MobileIntent::FakeIpRemove | MobileIntent::FakeIpRestoreDefaults
                     | MobileIntent::Ipv6 | MobileIntent::Udp | MobileIntent::SavePorts | MobileIntent::RuleApply
-                    | MobileIntent::LanSharing | MobileIntent::LanAuth | MobileIntent::SaveLan | MobileIntent::Tailscale) {
+                    | MobileIntent::LanSharing | MobileIntent::LanAuth | MobileIntent::SaveLan | MobileIntent::Tailscale
+                    | MobileIntent::CoreEngine | MobileIntent::CoreSelect) {
                     network_generation = network_generation.wrapping_add(1);
                     if let Some(job) = network_job.take() { job.abort(); }
                     state.probe = Default::default();
@@ -1563,6 +1639,40 @@ async fn run_loop(
                             let _=send.send(Update::Geo(ticket, task,result)).await;
                         }));
                     }
+                } else if intent == MobileIntent::CoreRefresh || intent == MobileIntent::CoreInstall {
+                    let install = intent == MobileIntent::CoreInstall;
+                    // Choosing a version from the shown list need not wait for a newer list.
+                    if install && std::mem::take(&mut state.cores.loading) {
+                        core_gate.cancel();
+                        if let Some(job) = core_job.take() { job.abort(); }
+                    }
+                    if !(install && blocked_during_protection(&mut state))
+                        && state.session.core_preview()
+                        && let Some(ticket) = core_gate.begin()
+                    {
+                        let family = state.session.core_family();
+                        let root = state.session.store.root.clone();
+                        let routes = core::network::download_routes(
+                            state.session.running.then_some(state.session.settings.download_ports()), None);
+                        let send = updates.clone();
+                        if install {
+                            let tag = request.a;
+                            state.cores.downloading = Some(tag.clone());
+                            core_job = Some(tokio::spawn(async move {
+                                let mut task = DiagnosticTask::start("core", false);
+                                task.stage("download");
+                                let result = task.run(family.stage_version(&root, None, &routes, &tag)).await;
+                                let _ = send.send(Update::CoreDownload(ticket, task, result)).await;
+                            }));
+                        } else {
+                            state.cores.loading = true;
+                            state.cores.error.clear();
+                            core_job = Some(tokio::spawn(async move {
+                                let result = family.list_releases(&routes).await;
+                                let _ = send.send(Update::CoreReleases(ticket, result)).await;
+                            }));
+                        }
+                    }
                 } else if matches!(intent, MobileIntent::SiteStart | MobileIntent::SiteRetest | MobileIntent::SiteProbe) {
                     if let Some(job) = checks.take() { job.abort(); }
                     state.generation += 1; state.detecting = true;
@@ -1632,7 +1742,7 @@ async fn run_loop(
                         let deadline = ProtectionDeadline::after(Duration::from_secs(120));
                         state.protection_status="正在确认当前代理节点…".into();
                         let api=state.session.api.clone();let settings=state.session.settings.clone();
-                        let raw=state.session.raw();let send=updates.clone();
+                        let raw=state.session.ensure_bundled_core().and_then(|()|state.session.raw());let send=updates.clone();
                         let job = ProtectionJob::spawn(None, |ticket| async move {
                             let result=async {
                                 let raw=raw?;
@@ -1692,6 +1802,7 @@ async fn run_loop(
                                 |MobileIntent::SaveProfile|MobileIntent::DeleteProfile|MobileIntent::RestartCore|MobileIntent::Mode
                                 |MobileIntent::DnsOverride|MobileIntent::FakeIp|MobileIntent::FakeIpAdd|MobileIntent::FakeIpRemove|MobileIntent::FakeIpRestoreDefaults|MobileIntent::Ipv6|MobileIntent::Udp|MobileIntent::SavePorts
                                 |MobileIntent::LanSharing|MobileIntent::LanAuth|MobileIntent::SaveLan|MobileIntent::Tailscale
+                                |MobileIntent::CoreEngine|MobileIntent::CoreSelect
                                 |MobileIntent::RuleApply|MobileIntent::ClaudeProtection) {
                                 cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
                             }
@@ -2093,6 +2204,49 @@ async fn run_loop(
                                 set_notice(&mut state, message, false, false, false);
                             },
                             Err(error)=>{let (message,critical)=core::geodata::Restore::notice(&error);set_notice(&mut state,message,true,critical,false);},
+                        }
+                    }
+                    Some(Update::CoreReleases(ticket, result)) if core_gate.finish(ticket) => {
+                        state.cores.loading = false;
+                        core_job = None;
+                        immediate = true;
+                        match result {
+                            Ok(releases) => state.cores.releases = releases,
+                            Err(error) => state.cores.error = format!("{error:#}"),
+                        }
+                    }
+                    Some(Update::CoreDownload(ticket, mut task, result)) if core_gate.finish(ticket) => {
+                        state.cores.downloading = None;
+                        core_job = None;
+                        immediate = true;
+                        if state.protection_change.is_some() || state.saved_protection_recovery.is_active() {
+                            continue;
+                        }
+                        let running = state.session.active_engine() != config::CoreEngine::Mihomo;
+                        if running {
+                            network_generation = network_generation.wrapping_add(1);
+                            if let Some(job) = network_job.take() { job.abort(); }
+                            state.probe = Default::default();
+                            state.probe_busy = false;
+                            if let Some(job) = refresh_job.take() { job.abort(); }
+                            refresh_generation += 1;
+                            refresh_requested = true;
+                            cancel_delay(&mut state, &mut delay_jobs, &mut recovery_job);
+                        }
+                        let result = result.and_then(|outcome| {
+                            task.stage("install");
+                            match outcome {
+                                core::cores::StageOutcome::Staged(staged) => state.session.install_core(*staged),
+                                core::cores::StageOutcome::UpToDate(item) => Ok(item),
+                                core::cores::StageOutcome::BundledUpToDate { .. } => anyhow::bail!("内核版本号无效"),
+                            }
+                        });
+                        task.result(&result);
+                        let language = state.presentation_language;
+                        match result {
+                            Ok(item) => set_notice(&mut state,
+                                crate::messages::core_downloaded(language, &item.tag), false, false, false),
+                            Err(error) => set_notice(&mut state, format!("{error:#}"), true, false, false),
                         }
                     }
                     Some(Update::Subscription(generation, pending, mut task,result)) if generation == subscription_generation => {
@@ -2707,6 +2861,9 @@ async fn run_loop(
         job.abort();
     }
     if let Some(job) = geo_job {
+        job.abort();
+    }
+    if let Some(job) = core_job {
         job.abort();
     }
     if let Some(job) = checks {
@@ -3541,6 +3698,9 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                     | MobileIntent::LanAuth
                     | MobileIntent::SaveLan
                     | MobileIntent::Tailscale
+                    | MobileIntent::CoreEngine
+                    | MobileIntent::CoreSelect
+                    | MobileIntent::CoreRemove
                     | MobileIntent::ClaudeProtection
             ),
         "{}",
@@ -4197,6 +4357,16 @@ async fn handle(state: &mut State, request: Request) -> Result<()> {
                 })?;
             state.notice = crate::messages::tailscale_logged_out(language).into();
         }
+        MobileIntent::CoreEngine => {
+            let engine = config::CoreEngine::parse_name(&a).context("内核名称无效")?;
+            session.select_engine(engine)?;
+            state.notice = crate::messages::core_switched(language, engine.family().label);
+        }
+        MobileIntent::CoreSelect => session.select_core(core::cores::Selection::parse(&a)?)?,
+        MobileIntent::CoreRemove => {
+            session.remove_core(&a)?;
+            state.notice = crate::messages::core_removed(language, &a);
+        }
         MobileIntent::DnsOverride | MobileIntent::Udp => {
             let mut next = session.settings.clone();
             match intent {
@@ -4671,6 +4841,7 @@ struct Projection {
     update_preview: bool,
     update_version: String,
     update_confirm_wait: i32,
+    cores: CoreView,
     geo_updating: bool,
     delay_busy: bool,
     site_counts: Vec<(String, String)>,
@@ -5288,6 +5459,7 @@ fn project(state: &mut State, appearance: config::appearance::Appearance) -> Pro
             .update_confirmation
             .as_ref()
             .map_or(3, |consent| consent.remaining() as i32),
+        cores: state.cores.view(&state.session, language, bytes),
         geo_updating: state.geo_updating,
         delay_busy: state.delay_tracker.delay_busy(),
         site_counts: core::ip_report::Status::ALL
@@ -5824,6 +5996,51 @@ fn apply(ui: &AndroidWindow, p: Projection) {
     android.set_tailscale_name(detail("name"));
     android.set_tailscale_address(detail("address"));
     android.set_tailscale_tailnet(detail("tailnet"));
+    android.set_core_preview(p.cores.preview);
+    android.set_core_oxidepath(p.cores.downloaded_engine);
+    android.set_core_version(p.cores.version.into());
+    android.set_core_auto(p.cores.automatic);
+    android.set_core_busy(p.cores.busy);
+    android.set_core_loading(p.cores.loading);
+    android.set_core_error(p.cores.error.into());
+    let versions: Vec<_> = p
+        .cores
+        .versions
+        .into_iter()
+        .map(|item| CoreVersionItem {
+            id: item.tag.as_str().into(),
+            title: item.tag.into(),
+            detail: item.detail.into(),
+            selected: item.selected,
+            active: item.active,
+            usable: item.flag,
+        })
+        .collect();
+    if android
+        .get_core_versions()
+        .iter()
+        .ne(versions.iter().cloned())
+    {
+        android.set_core_versions(rows(versions));
+    }
+    let releases: Vec<_> = p
+        .cores
+        .releases
+        .into_iter()
+        .map(|item| CoreReleaseItem {
+            id: item.tag.as_str().into(),
+            title: item.tag.into(),
+            detail: item.detail.into(),
+            downloading: item.flag,
+        })
+        .collect();
+    if android
+        .get_core_releases()
+        .iter()
+        .ne(releases.iter().cloned())
+    {
+        android.set_core_releases(rows(releases));
+    }
     android.set_lan_sharing(p.settings.lan_sharing);
     android.set_lan_auth(p.settings.lan_password_required);
     if !android.get_lan_dirty() || p.completed == Some(MobileIntent::SaveLan) {

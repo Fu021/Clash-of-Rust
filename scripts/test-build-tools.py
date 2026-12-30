@@ -201,6 +201,28 @@ class TunDnsFixtureTests(unittest.TestCase):
             self.assertFalse(directory.parent.exists())
             self.assertEqual(list((Path(root)/'bin').iterdir()), [])
 
+    def test_android_core_fixture_carries_a_matching_manifest_and_is_removed(self):
+        import io
+        import tarfile
+        import downloaded_core
+        name = downloaded_core.ANDROID_ARCHIVE[0]
+        with tempfile.TemporaryDirectory() as root:
+            def fetch(url, destination, digest):
+                destination.parent.mkdir(parents=True)
+                with tarfile.open(destination, 'w:gz') as package:
+                    entry = tarfile.TarInfo(name.removesuffix('.tar.gz')+'/oxidepath')
+                    entry.size = 4
+                    package.addfile(entry, io.BytesIO(b'core'))
+            with patch.object(downloaded_core, 'ROOT', Path(root)), \
+                    patch.object(downloaded_core, 'download', side_effect=fetch), \
+                    downloaded_core.android_fixture() as (core, manifest):
+                self.assertEqual((core.name, core.read_bytes()), ('oxidepath', b'core'))
+                saved = json.loads(manifest.read_text())
+                self.assertEqual(saved['sha256'], hashlib.sha256(b'core').hexdigest())
+                self.assertEqual(saved['tag'], downloaded_core.ANDROID_VERSION)
+            self.assertFalse(core.parent.exists())
+            self.assertEqual(list((Path(root)/'bin').iterdir()), [])
+
     def test_downloaded_core_can_be_fetched_beforehand_for_a_container(self):
         import downloaded_core
         with tempfile.TemporaryDirectory() as root, \
@@ -2948,8 +2970,9 @@ class BuildTests(unittest.TestCase):
         diagnostic = 'measurementDiagnosticsDistinguishFailuresAndExport'
         seasonal = ('themePackageImportAndFailure', 'themePackageReopenExportAndRemove',
                     'seasonalPreviewStylesAndTabletInsets')
+        core = ci_test_policy.DOWNLOADED_CORE_CASE
         source = (build.ROOT/'apps/android/app/src/androidTest/java/org/clashofrust/android/ProxyTunTest.java').read_text()
-        for name in (basic, routing, lifecycle, tile, diagnostic, *seasonal):
+        for name in (basic, routing, lifecycle, tile, diagnostic, *seasonal, core):
             self.assertRegex(source, r'@Test\s+public\s+void\s+'+name+r'\s*\(')
         with patch.dict(os.environ, {'COR_CI_EXTENDED_TESTS': 'false',
                                      'COR_CI_ANDROID_ROUTING_TESTS': 'false',
@@ -3081,7 +3104,7 @@ class BuildTests(unittest.TestCase):
         with patch.dict(os.environ, {'COR_CI_EXTENDED_TESTS': 'false',
                                      'COR_CI_ANDROID_ROUTING_TESTS': 'true',
                                      'COR_CI_ANDROID_DIAGNOSTICS_TESTS': 'false'}):
-            self.assertEqual(ci_test_policy.android_cases(), (basic, routing))
+            self.assertEqual(ci_test_policy.android_cases(), (basic, routing, core))
         with patch.dict(os.environ, {'COR_CI_EXTENDED_TESTS': 'false',
                                      'COR_CI_ANDROID_ROUTING_TESTS': 'false',
                                      'COR_CI_ANDROID_DIAGNOSTICS_TESTS': 'false',
@@ -3097,7 +3120,7 @@ class BuildTests(unittest.TestCase):
                          'apps/android/app/src/main/java/org/clashofrust/android/IncidentNotifications.java'):
                 self.assertTrue(ci_test_policy.select([path])['android_diagnostics_tests'])
         with patch.dict(os.environ, {'COR_CI_EXTENDED_TESTS': 'true'}):
-            self.assertEqual(ci_test_policy.android_cases(), (lifecycle, routing, tile, diagnostic, *seasonal))
+            self.assertEqual(ci_test_policy.android_cases(), (lifecycle, routing, tile, diagnostic, *seasonal, core))
             self.assertTrue(ci_test_policy.linux_user_tests())
             self.assertTrue(ci_test_policy.desktop_ui_tests())
             self.assertTrue(ci_test_policy.mobile_ui_tests())
@@ -6798,6 +6821,7 @@ runpy.run_path(str(script), run_name='__main__')
                          'themePackageImportAndFailure',
                          'themePackageReopenExportAndRemove',
                          'seasonalPreviewStylesAndTabletInsets',
+                         ci_test_policy.DOWNLOADED_CORE_CASE,
                          'updateInstallConsentRestoresOnceAndRejectsReplacedApk')
         for failed_case, log_error, captured_log in (
                 (None,None,'network test complete'),
@@ -6832,6 +6856,7 @@ runpy.run_path(str(script), run_name='__main__')
                         patch('threading.Thread'), \
                         patch.object(android_build,'start_test_log'), \
                         patch.object(android_build,'finish_test_log',return_value=(captured_log,log_error)), \
+                        patch.object(android_build,'push_downloaded_core'), \
                         patch.object(android_build,'pull_device_report') as pull, \
                         patch.object(android_build,'validate_measurement_diagnostics') as validate, \
                         patch.object(android_build,'input_method_crashes') as ime_crashes:
@@ -6925,7 +6950,7 @@ runpy.run_path(str(script), run_name='__main__')
         routing = proxy + 'applicationRoutingPersistsAndKeepsOtherAppsOnline'
         source = (build.ROOT/'apps/android/app/src/androidTest/java/org/clashofrust/android/UpdateInstallerTest.java').read_text()
         self.assertRegex(source, r'@Test\s+public\s+void\s+'+update+r'\s*\(')
-        full_cases = (basic, routing, update_test)
+        full_cases = (basic, routing, proxy + ci_test_policy.DOWNLOADED_CORE_CASE, update_test)
         for basic_only, failed in ((True, None), *((False, failed) for failed in (None, *full_cases))):
             with self.subTest(basic_only=basic_only, failed=failed), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
@@ -6951,13 +6976,15 @@ runpy.run_path(str(script), run_name='__main__')
                         patch('http.server.ThreadingHTTPServer') as origin, \
                         patch('threading.Thread'), \
                         patch.object(android_build, 'start_test_log'), \
-                        patch.object(android_build, 'finish_test_log', return_value=('', None)):
+                        patch.object(android_build, 'finish_test_log', return_value=('', None)), \
+                        patch.object(android_build, 'push_downloaded_core') as push:
                     if failed:
                         with self.assertRaisesRegex(RuntimeError, 'Android integration test failed'):
                             android_build.test('x64', root/'app.apk', root/'test.apk')
                     else:
                         android_build.test('x64', root/'app.apk', root/'test.apk', basic_only=basic_only)
                     self.assertEqual(observed, [basic] if basic_only else list(full_cases))
+                    self.assertEqual(push.call_count, 0 if basic_only else 1)
                     origin.return_value.shutdown.assert_called_once()
                 report = root/'target/android-report/x64'
                 self.assertTrue((report/'instrumentation.txt').is_file())

@@ -72,6 +72,7 @@ public final class TunnelService extends VpnService {
     private ParcelFileDescriptor descriptor;
     private String interfaceName;
     private boolean interfaceIpv6;
+    private boolean interfaceExcludesApp;
     private volatile boolean forwardingHeld;
     private volatile boolean stopping;
     private boolean idleStopQueued;
@@ -188,7 +189,7 @@ public final class TunnelService extends VpnService {
                 throw new IOException(AppLanguage.current(context).getString(R.string.protection_unconfirmed));
             }
             if (active != null && active.descriptor != null && !active.forwardingHeld) {
-                Mobile.stopTun();
+                ActiveCore.stopTun();
                 active.forwardingHeld = true;
             }
         }
@@ -429,7 +430,7 @@ public final class TunnelService extends VpnService {
                 } catch (IOException error) {
                     if (live) {
                         active.forwardingHeld = false;
-                        try { Mobile.stopTun(); active.forwardingHeld = true; }
+                        try { ActiveCore.stopTun(); active.forwardingHeld = true; }
                         catch (Exception stop) { error.addSuppressed(stop); }
                     }
                     throw new IOException(AppLanguage.current(context).getString(
@@ -616,7 +617,7 @@ public final class TunnelService extends VpnService {
                 .addAddress("198.18.0.1", 30).addDnsServer("198.18.0.2");
             if (ipv6) builder.addAddress("fdfe:dcba:9876::1", 126).addDnsServer("fdfe:dcba:9876::2");
             // Do not allow IPv6 to escape the VPN when disabled: omitting its family blocks it.
-            ApplicationRouting.apply(this, builder, protectedVpn);
+            boolean excludesApp = ApplicationRouting.apply(this, builder, protectedVpn, ActiveCore.downloaded());
             if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false);
             Intent open = new Intent(this, MainActivity.class);
             builder.setConfigureIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
@@ -639,7 +640,7 @@ public final class TunnelService extends VpnService {
                     if (stopping || !current(this, request)) return;
                     if (previous == null) Mobile.setProtector(fd -> protect(fd));
                     if (previous != null && !forwardingHeld) {
-                        Mobile.stopTun();
+                        ActiveCore.stopTun();
                         previousReaderStopped = true;
                     }
                     ProtectionRuntime.pause(this);
@@ -653,6 +654,7 @@ public final class TunnelService extends VpnService {
                 replacement = null;
                 interfaceName = null;
                 interfaceIpv6 = ipv6;
+                interfaceExcludesApp = excludesApp;
                 closeDescriptor(previous);
                 previous = null;
                 if (timedRecovery) ProtectionRuntime.pause(this);
@@ -674,10 +676,10 @@ public final class TunnelService extends VpnService {
                     if (VpnService.prepare(this) != null) {
                         throw new IOException(AppLanguage.current(this).getString(R.string.vpn_permission_expired));
                     }
-                    Mobile.startTun(descriptor.getFd(), ipv6);
+                    startReader(descriptor, ipv6);
                     forwardingHeld = false;
                     if (!savePlan(this, true)) {
-                        Mobile.stopTun();
+                        ActiveCore.stopTun();
                         forwardingHeld = true;
                         throw new IOException(AppLanguage.current(this).getString(R.string.vpn_plan_save_failed));
                     }
@@ -732,7 +734,7 @@ public final class TunnelService extends VpnService {
                     ProtectionRuntime.sync(this);
                     if (previousReaderStopped && !forwardingHeld) {
                         if (protectedVpn) awaitGuard(request);
-                        Mobile.startTun(previous.getFd(), interfaceIpv6);
+                        startReader(previous, interfaceIpv6);
                     }
                 }
                 catch (Exception guard) {
@@ -765,6 +767,12 @@ public final class TunnelService extends VpnService {
             }
         }
     }
+    private void startReader(ParcelFileDescriptor value, boolean ipv6) throws Exception {
+        // Its own connections would return to the VPN in a loop.
+        if (ActiveCore.downloaded() && !interfaceExcludesApp)
+            throw new IOException(AppLanguage.current(this).getString(R.string.vpn_reconnect_required));
+        ActiveCore.startTun(value.getFd(), ipv6);
+    }
     private void awaitGuard(String request) throws Exception {
         long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
         while (!stopping && current(this, request)) {
@@ -790,7 +798,7 @@ public final class TunnelService extends VpnService {
     }
     private boolean cleanup(boolean recovering) {
         boolean cleaned = true;
-        try { Mobile.stopTun(); } catch (Exception error) {
+        try { ActiveCore.stopTun(); } catch (Exception error) {
             cleaned = false;
             recordFailure("stop_tun", error);
             cleanupFailed(R.string.vpn_stop_failed);
@@ -913,7 +921,7 @@ public final class TunnelService extends VpnService {
     // it again on the same descriptor; a reader that keeps ending must not
     // leave a VPN that is reported as connected.
     private void restoreReader() {
-        String exit = Mobile.tunReaderExit();
+        String exit = ActiveCore.tunReaderExit();
         if (exit.isEmpty()) return;
         String request;
         synchronized (requests) {
@@ -926,9 +934,9 @@ public final class TunnelService extends VpnService {
                 + (retry ? "restarting it" : "giving up"));
             forwardingHeld = true;
             try {
-                Mobile.stopTun();
+                ActiveCore.stopTun();
                 if (retry) {
-                    Mobile.startTun(descriptor.getFd(), interfaceIpv6);
+                    startReader(descriptor, interfaceIpv6);
                     forwardingHeld = false;
                     readerRestarts.addLast(now);
                     return;
@@ -967,7 +975,7 @@ public final class TunnelService extends VpnService {
         }
         if (!connected) return;
         try {
-            String raw = Mobile.notificationStatus();
+            String raw = ActiveCore.notificationStatus();
             if (!raw.isEmpty()) networkStatus = new JSONObject(raw);
             long rejected = networkStatus.optLong("application_missing_rejected");
             if (rejected > lastApplicationMissingRejected) {

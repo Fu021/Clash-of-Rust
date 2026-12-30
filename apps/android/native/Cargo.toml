@@ -25,6 +25,9 @@ required-features = ["mobile-ui-tests"]
 name = "claude_report_blocks"
 required-features = ["mobile-ui-tests"]
 
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "android")'.dependencies]
 base64.workspace = true
 clash-client-core = { path = "../../../crates/client-core", features = ["theme-packs"] }

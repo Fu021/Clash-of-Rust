@@ -13,8 +13,8 @@ import org.json.JSONObject;
 
 public final class ApplicationUidProbe {
     public static void main(String[] arguments) throws Exception {
-        if (arguments.length != 0) throw new IllegalArgumentException("No arguments expected");
-        System.out.println(request(new URL("http://198.51.100.1:18081/probe"), 15000));
+        if (arguments.length != 1) throw new IllegalArgumentException("Expected the host of the test origin");
+        System.out.println(request(new URL("http://" + arguments[0] + ":18081/probe"), 15000));
     }
 
     static JSONObject request(URL target, long timeout) throws Exception {

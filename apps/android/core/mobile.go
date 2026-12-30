@@ -16,6 +16,7 @@ import (
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/listener/sing_tun"
 	"github.com/metacubex/mihomo/tunnel"
+	"github.com/metacubex/mihomo/tunnel/statistic"
 	"golang.org/x/sys/unix"
 )
 
@@ -144,6 +145,32 @@ func Reload(raw string) error {
 	}
 	routes.proxies = tunnel.Proxies()
 	applicationRoutes.Store(routes)
+	return nil
+}
+
+// Stop releases the ports, connections and Tailscale so that another core can
+// take over. The module has no shutdown of its own; Start works again later.
+func Stop() error {
+	lifecycle.Lock()
+	defer lifecycle.Unlock()
+	if !started {
+		return nil
+	}
+	if tun != nil {
+		_ = tun.Close()
+		tun, watch = nil, nil
+	}
+	routes := &resolvedApplicationRules{owners: make(map[uint32]applicationRule)}
+	// Start must work again even if this fails.
+	started = false
+	if err := applyConfig("mode: direct\nlog-level: silent\nipv6: false\ndns: {enable: false}\n", routes); err != nil {
+		return err
+	}
+	applicationRoutes.Store(routes)
+	statistic.DefaultManager.Range(func(connection statistic.Tracker) bool {
+		_ = connection.Close()
+		return true
+	})
 	return nil
 }
 

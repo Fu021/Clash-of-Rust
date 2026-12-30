@@ -215,6 +215,10 @@ fn legacy_message(message: &str, language: Language) -> Option<&'static str> {
         "内核程序无法运行或版本不符" => {
             "The core program could not run or reports another version"
         }
+        "尚未下载 Mihomo 内核" => "The Mihomo core is not downloaded yet",
+        "无法启动内核" => "Could not start the core",
+        "控制端口已被占用" => "The control port is already in use",
+        "内核没有响应" => "The core did not respond",
         "内核版本号无效" => "Invalid core version",
         "暂未找到适用于当前平台的 Mihomo 版本" => {
             "No Mihomo version is available for this platform"
@@ -801,7 +805,20 @@ fn localize_core_version_error(message: &str, language: Language) -> Option<Stri
         Some((summary, cause)) => (summary, Some(cause)),
         None => (message, None),
     };
-    let translated = if let Some(rest) = summary.strip_prefix("已下载 Mihomo ") {
+    let translated = if let Some(rest) = message.strip_prefix("内核已停止（") {
+        let (status, output) = rest.split_once('）')?;
+        let status = if status == "等待内核启动超时" {
+            "it did not start in time"
+        } else {
+            status
+        };
+        return Some(format!("The core stopped ({status}){output}"));
+    } else if let Some(rest) = message.strip_prefix("内核拒绝了新配置（") {
+        let (status, detail) = rest.split_once("）：")?;
+        return Some(format!(
+            "The core rejected the new configuration ({status}): {detail}"
+        ));
+    } else if let Some(rest) = summary.strip_prefix("已下载 Mihomo ") {
         let (tag, current) = rest.split_once("，但未切换；当前固定使用 ")?;
         format!("Downloaded Mihomo {tag} but did not switch; staying on {current}")
     } else if let Some(tag) = summary.strip_prefix("未下载 Mihomo ") {
@@ -1234,6 +1251,22 @@ mod tests {
             localize("provider: 规则内容不能为空；東京", Language::English),
             "provider: 规则内容不能为空；東京"
         );
+        for (message, expected) in [
+            (
+                "尚未下载 Oxidepath 内核",
+                "The Oxidepath core is not downloaded yet",
+            ),
+            (
+                "内核已停止（exit status: 3）\nFATAL 配置: port",
+                "The core stopped (exit status: 3)\nFATAL 配置: port",
+            ),
+            (
+                "内核拒绝了新配置（400 Bad Request）：{\"message\":\"proxy: x\"}",
+                "The core rejected the new configuration (400 Bad Request): {\"message\":\"proxy: x\"}",
+            ),
+        ] {
+            assert_eq!(localize(message, Language::English), expected);
+        }
         assert_eq!(
             localize("位置应为 1–12", Language::English),
             "Position must be between 1 and 12"

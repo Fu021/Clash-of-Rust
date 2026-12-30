@@ -188,6 +188,26 @@ component AndroidNetwork inherits VerticalLayout {
         }
     }
 }
+component AndroidCoreSettings inherits VerticalLayout {
+    alignment: start; spacing: 10px;
+    MSmall { text: @tr("内核"); font-weight: 600; }
+    MCard {
+        HorizontalLayout { spacing: MobileTypography.gap; cross-axis-alignment: center;
+            VerticalLayout { spacing: 4px; min-width: 0px; horizontal-stretch: 1;
+                MText { text: AndroidData.core-oxidepath ? "Oxidepath" : "Mihomo"; }
+                MSmall { text: AndroidData.core-oxidepath ? AndroidData.core-version : @tr("内置，随软件更新"); wrap: word-wrap; }
+            }
+            MButton { geometry-key: "core-manage";
+                text: @tr("管理"); compact: true;
+                width: max(72px, self.natural-width + 16px); horizontal-stretch: 0;
+                clicked => {
+                    MobileView.detail = 24;
+                    MobileActions.request(MobileIntent.core-refresh, "", "");
+                }
+            }
+        }
+    }
+}
 component AndroidConnection inherits VerticalLayout {
     alignment: start; spacing: 10px;
     MSmall { text: @tr("VPN 与系统"); font-weight: 600; }
@@ -301,6 +321,7 @@ export component AndroidSettings inherits PageSurface {
                         AndroidGeneral { }
                         vpn := AndroidConnection { }
                         network := AndroidNetwork { }
+                        if AndroidData.core-preview: AndroidCoreSettings { }
                     }
                     right-col := VerticalLayout { col: root.columns ? 1 : 0; row: root.columns ? 0 : 1;
                         width: root.columns ? (root.width - 20px) / 2 : root.width; alignment: start; spacing: 20px;

@@ -58,6 +58,12 @@ export component AndroidPreview inherits Window {
     in-out property <int> preview-applications-mode <=> AndroidData.applications-mode;
     in-out property <int> preview-applications-filter <=> AndroidData.applications-filter;
     in-out property <string> preview-tailscale-state <=> AndroidData.tailscale-state;
+    in-out property <bool> preview-core <=> AndroidData.core-preview;
+    in-out property <bool> preview-core-oxidepath <=> AndroidData.core-oxidepath;
+    in-out property <bool> preview-core-loading <=> AndroidData.core-loading;
+    in-out property <string> preview-core-error <=> AndroidData.core-error;
+    in-out property <bool> preview-core-empty;
+    changed preview-core-empty => { if root.preview-core-empty { AndroidData.core-versions = []; } }
     in-out property <bool> preview-policies-editing <=> AndroidData.policies-editing;
     in-out property <bool> preview-policies-choosing <=> AndroidData.policies-choosing;
     in-out property <bool> preview-applications-limited <=> AndroidData.applications-visibility-limited;
@@ -82,6 +88,14 @@ export component AndroidPreview inherits Window {
         AndroidData.tailscale-address = "100.101.102.103";
         AndroidData.tailscale-tailnet = "example.org";
         MobileData.protection-supported = true;
+        AndroidData.core-version = "v0.1.0-alpha.15";
+        AndroidData.core-versions = [
+            {id: "v0.1.0-alpha.15", title: "v0.1.0-alpha.15", detail: "51.9 MB · 2026-12-30 发布", active: true, usable: true},
+            {id: "v0.1.0-alpha.14", title: "v0.1.0-alpha.14", detail: "51.8 MB · 2026-12-28 发布", usable: true}
+        ];
+        AndroidData.core-releases = [
+            {id: "v0.1.0-alpha.16", title: "v0.1.0-alpha.16", detail: "2026-12-31 发布 · 下载 21.2 MB"}
+        ];
         AndroidData.applications-loaded = true;
         AndroidData.policies-supported = true;
         AndroidData.policies-profile = "示例订阅";

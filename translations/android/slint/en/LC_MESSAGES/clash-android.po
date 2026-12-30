@@ -1787,3 +1787,39 @@ msgstr "Update"
 
 msgid "本机追踪去程，回程参考公共探针，优先选择与出口同一网络的探针"
 msgstr "This device traces the outbound path. Return traces prefer public probes on the exit network."
+
+msgid "内置，随软件更新"
+msgstr "Built in, updated with the app"
+
+msgid "请先从下方下载一个版本"
+msgstr "Download a version below first"
+
+msgid "切换时会短暂断开连接"
+msgstr "Switching briefly interrupts connections"
+
+msgid "使用 Oxidepath 时，应用规则和 Tailscale 不生效，也不能开启 Claude 保护。"
+msgstr "With Oxidepath, app rules and Tailscale have no effect and Claude protection is unavailable."
+
+msgid "Oxidepath 版本"
+msgstr "Oxidepath versions"
+
+msgid "自动使用最新"
+msgstr "Use the newest automatically"
+
+msgid "使用已下载的最新版本"
+msgstr "Use the newest downloaded version"
+
+msgid "可下载版本"
+msgstr "Available to download"
+
+msgid "下载"
+msgstr "Download"
+
+msgid "正在获取版本列表…"
+msgstr "Loading versions…"
+
+msgid "可用版本都已下载"
+msgstr "All available versions are downloaded"
+
+msgid "内核"
+msgstr "Core"

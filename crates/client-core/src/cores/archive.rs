@@ -41,17 +41,18 @@ pub fn validate_binary_header(path: &Path, os: &str, arch: &str) -> Result<()> {
     file.read_exact(&mut header)
         .context("无法读取 内核文件头")?;
     match os {
-        "linux" => {
-            ensure!(
-                &header[0..4] == b"\x7fELF" && header[4] == 2 && header[5] == 1,
-                "内核不是 64 位 ELF 可执行文件"
-            );
+        "linux" | "android" => {
             let machine = u16::from_le_bytes([header[18], header[19]]);
-            let expected = match arch {
-                "amd64" => 0x003Eu16,
-                "arm64" => 0x00B7u16,
+            let (class, expected) = match arch {
+                "amd64" => (2, 0x003Eu16),
+                "arm64" => (2, 0x00B7u16),
+                "armv7" => (1, 0x0028u16),
                 other => bail!("不支持的 Linux 架构：{other}"),
             };
+            ensure!(
+                &header[0..4] == b"\x7fELF" && header[4] == class && header[5] == 1,
+                "内核不是适用于当前系统的 ELF 可执行文件"
+            );
             ensure!(
                 machine == expected,
                 "内核架构与当前系统不匹配（ELF machine=0x{machine:04x}）"

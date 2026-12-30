@@ -65,5 +65,11 @@
   "tailscale_logged_out": "已退出 Tailscale",
   "update_download_failed": "更新失败：{detail}",
   "vpn_disconnect_unconfirmed": "无法确认 VPN 已断开",
-  "wait_for_file_selection": "请等待文件选择完成"
+  "wait_for_file_selection": "请等待文件选择完成",
+  "core_downloaded": "已下载 {version}",
+  "core_switched": "已切换至 {name} 内核",
+  "core_removed": "已删除 {version}",
+  "core_published": "{date} 发布",
+  "core_download_size": "下载 {size}",
+  "core_incompatible": "与当前软件不兼容"
 }

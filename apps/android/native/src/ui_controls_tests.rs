@@ -1,6 +1,6 @@
 use crate::test_ui::{
-    AndroidData, AndroidWindow, MobileActions, MobileData, MobileIntent, MobileView, SelectOption,
-    Theme, UiGeometry, YamlDocument,
+    AndroidData, AndroidWindow, CoreReleaseItem, CoreVersionItem, MobileActions, MobileData,
+    MobileIntent, MobileView, SelectOption, Theme, UiGeometry, YamlDocument,
 };
 use slint::{
     ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel,
@@ -425,4 +425,75 @@ fn android_ipv6_toggle_emits_no_request_while_platform_locks_it() {
         controls.requests.borrow().as_slice(),
         &[(MobileIntent::Ipv6, "false".into(), "".into())]
     );
+}
+
+#[test]
+fn android_core_page_belongs_to_the_preview_and_guards_its_actions() {
+    let controls = AndroidControls::new(9);
+    let android = controls.window.global::<AndroidData>();
+    let view = controls.window.global::<MobileView>();
+    controls.render();
+    assert!(!controls.targets.borrow().contains_key("core-manage"));
+    android.set_core_preview(true);
+    controls.render();
+    let bounds = controls.targets.borrow()["core-manage"].clone();
+    view.set_settings_scroll_y(HEIGHT as f32 / 2. - bounds[1]);
+    controls.render();
+    controls.requests.borrow_mut().clear();
+    controls.click("core-manage", None);
+    assert_eq!(
+        controls.requests.borrow_mut().drain(..).collect::<Vec<_>>(),
+        [(MobileIntent::CoreRefresh, "".into(), "".into())]
+    );
+
+    // Nothing is downloaded yet, so the core cannot be chosen.
+    android.set_core_releases(
+        [CoreReleaseItem {
+            id: "v2".into(),
+            title: "v2".into(),
+            ..Default::default()
+        }]
+        .into(),
+    );
+    controls.render();
+    controls.click("core-engine:oxidepath", None);
+    assert!(controls.requests.borrow().is_empty());
+    assert!(!controls.targets.borrow().contains_key("core:auto"));
+    controls.click("core-install:v2", None);
+
+    let version = |id: &str, active| CoreVersionItem {
+        id: id.into(),
+        title: id.into(),
+        active,
+        usable: true,
+        ..Default::default()
+    };
+    android.set_core_versions([version("v1", true), version("v0", false)].into());
+    controls.render();
+    for key in ["core-engine:oxidepath", "core:v0", "core-remove:v0"] {
+        controls.click(key, None);
+    }
+    assert!(!controls.targets.borrow().contains_key("core-remove:v1"));
+    assert_eq!(
+        controls.requests.borrow_mut().drain(..).collect::<Vec<_>>(),
+        [
+            (MobileIntent::CoreInstall, "v2".into(), "".into()),
+            (MobileIntent::CoreEngine, "oxidepath".into(), "".into()),
+            (MobileIntent::CoreSelect, "v0".into(), "".into()),
+            (MobileIntent::CoreRemove, "v0".into(), "".into()),
+        ]
+    );
+
+    controls.window.global::<MobileData>().set_protected(true);
+    controls.render();
+    controls.click("core-engine:oxidepath", None);
+    controls.click("core-remove:v0", None);
+    assert!(controls.requests.borrow().is_empty());
+
+    // The page closes together with the preview.
+    android.set_core_preview(false);
+    controls.render();
+    assert_eq!(view.get_detail(), 0);
+    controls.render();
+    assert!(!controls.targets.borrow().contains_key("core:auto"));
 }

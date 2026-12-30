@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
 pub mod application_rules;
+pub mod cores;
 pub mod documents;
 pub mod overview;
 
@@ -300,7 +301,12 @@ impl Session {
         let id = settings.active_profile.as_deref().context("尚未选择订阅")?;
         let raw = core::config::read_profile(&self.store.profile_path(id)?)?;
         let runtime = mobile_runtime(&self.store, &raw, settings, id, self.profile_builtin(id))?;
-        self.application_runtime(&raw, &runtime, settings, id)
+        let runtime = self.application_runtime(&raw, &runtime, settings, id)?;
+        Ok(with_core(self.downloaded_core(settings), runtime))
+    }
+    fn downloaded_core(&self, settings: &Settings) -> Option<std::path::PathBuf> {
+        let preview = core::config::oxidepath_preview_enabled(settings, Some(&self.store.root));
+        downloaded_core(&self.store, settings, preview)
     }
 
     pub fn cold_android_runtime(
@@ -328,8 +334,15 @@ impl Session {
             profile,
             application_rules_supported,
         )?;
+        let preview = core::config::oxidepath_preview_enabled(&settings, Some(root));
+        let expected = with_core(downloaded_core(&store, &settings, preview), expected);
         let path = store.runtime().join("config.yaml");
         let saved = read_saved_configuration(&path, 20 * 1024 * 1024)?;
+        // Another core may be chosen by now, for example after files were removed.
+        let same = |saved: &[u8], expected: &str| {
+            std::str::from_utf8(saved)
+                .is_ok_and(|saved| without_core(saved) == without_core(expected))
+        };
         if saved != expected.as_bytes() {
             let legacy = if builtin {
                 let runtime =
@@ -345,9 +358,8 @@ impl Session {
                 None
             };
             ensure!(
-                legacy
-                    .as_deref()
-                    .is_some_and(|legacy| saved == legacy.as_bytes()),
+                same(&saved, &expected)
+                    || legacy.as_deref().is_some_and(|legacy| same(&saved, legacy)),
                 "The saved runtime configuration does not match the active profile and settings"
             );
             atomic_write(&path, expected.as_bytes())?;
@@ -681,7 +693,15 @@ impl Session {
             } else if !builtin && self.settings.global_override_enabled {
                 self.check_vpn_routes(&[], true)?;
             }
-            if builtin || (!change.enabled && !self.settings.global_override_enabled) {
+            let preview = change.enabled
+                && core::config::preview::declared(
+                    &change.text,
+                    core::config::OXIDEPATH_PREVIEW_FEATURE,
+                );
+            let core = downloaded_core(&self.store, &settings, preview);
+            if (builtin || (!change.enabled && !self.settings.global_override_enabled))
+                && core == self.downloaded_core(&self.settings)
+            {
                 tx.stage(
                     &self.store.root.join("settings.json"),
                     &serde_json::to_vec_pretty(&settings)?,
@@ -700,9 +720,10 @@ impl Session {
                 &settings,
                 id,
                 builtin,
-                change.enabled.then_some(&config),
+                (change.enabled && !builtin).then_some(&config),
             )?;
-            self.application_runtime(&source, &candidate, &settings, id)?
+            let candidate = self.application_runtime(&source, &candidate, &settings, id)?;
+            with_core(core, candidate)
         } else {
             self.runtime(&settings)?
         };
@@ -1052,7 +1073,8 @@ impl Session {
         let runtime = mobile_runtime(&self.store, &raw, &self.settings, &id, false)?;
         let new_runtime = active
             .then(|| self.application_runtime(&raw, &runtime, &self.settings, &id))
-            .transpose()?;
+            .transpose()?
+            .map(|runtime| with_core(self.downloaded_core(&self.settings), runtime));
         let new_route = new_runtime
             .as_deref()
             .map(core::active_route::root)
@@ -1660,6 +1682,75 @@ pub async fn prepare_protection(
     protection.locked_groups.extend(route_groups);
     protection.validate()?;
     Ok(protection)
+}
+
+/// Names the downloaded core on the first line of a configuration. Without it
+/// the configuration is for the core inside the app.
+pub const DOWNLOADED_CORE: &str = "# cor-core: ";
+
+/// The downloaded core to run, or `None` for the bundled one. Claude protection
+/// relies on hooks in the bundled core.
+fn downloaded_core(
+    store: &Store,
+    settings: &Settings,
+    preview: bool,
+) -> Option<std::path::PathBuf> {
+    use core::config::CoreEngine;
+    if !preview
+        || settings.claude_protection.is_some()
+        || settings.core_engine == CoreEngine::Mihomo
+    {
+        return None;
+    }
+    let family = settings.core_engine.family();
+    let core = family.resolve_selection(&store.root, &family.selection(&store.root), None)?;
+    Some(family.binary_path(&store.root, &core.tag))
+}
+
+fn with_core(core: Option<std::path::PathBuf>, runtime: String) -> String {
+    match core {
+        Some(core) => format!("{DOWNLOADED_CORE}{}\n{runtime}", core.display()),
+        None => runtime,
+    }
+}
+
+fn without_core(runtime: &str) -> &str {
+    match runtime.strip_prefix(DOWNLOADED_CORE) {
+        Some(rest) => rest.split_once('\n').map_or("", |(_, runtime)| runtime),
+        None => runtime,
+    }
+}
+
+/// The configuration a downloaded core receives. `tunnel` is the descriptor of
+/// the VPN interface it inherits.
+pub fn downloaded_core_config(raw: &str, tunnel: Option<i32>) -> Result<String> {
+    let mut value: yaml_serde::Value = yaml_serde::from_str(raw)?;
+    let map = value.as_mapping_mut().context("配置无效")?;
+    // Only the bundled core understands these.
+    for name in ["cor-application-rules", "cor-tailscale"] {
+        map.remove(yaml_serde::Value::from(name));
+    }
+    let tun = match tunnel {
+        // Android routes traffic into the interface and keeps this app out of it.
+        Some(descriptor) => json!({
+            "enable": true, "file-descriptor": descriptor, "stack": "gvisor", "mtu": 1500,
+            "auto-route": false, "auto-detect-interface": false,
+            "dns-hijack": ["any:53", "tcp://any:53"],
+        }),
+        None => json!({"enable": false}),
+    };
+    map.insert("tun".into(), yaml_serde::to_value(tun)?);
+    Ok(yaml_serde::to_string(&value)?)
+}
+
+/// The local control address and secret of a generated configuration.
+pub fn runtime_controller(raw: &str) -> Result<(String, String)> {
+    let value: yaml_serde::Value = yaml_serde::from_str(raw)?;
+    let text = |name: &str| value[name].as_str().map(str::to_owned);
+    Ok((
+        text("external-controller").context("控制地址无效")?,
+        text("secret").unwrap_or_default(),
+    ))
 }
 
 /// OS routing belongs to VpnService, never to subscription YAML or Linux ioctls.

@@ -7,6 +7,11 @@ mod application_routing_mode;
 mod claude_results;
 #[cfg(any(target_os = "android", test))]
 mod connection_detail;
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+mod core_process;
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod core_view;
 #[cfg(any(target_os = "android", test))]
 mod delay_state;
 #[cfg(any(target_os = "android", test))]

@@ -48,6 +48,15 @@ pub fn enabled(settings: &Settings, root: Option<&Path>, feature: &str) -> bool 
     flags(settings, root).has(feature)
 }
 
+/// Whether an unsaved global override would turn on `feature`.
+pub fn declared(text: &str, feature: &str) -> bool {
+    text.lines()
+        .next()
+        .filter(|line| line.len() <= MAX_LINE_BYTES)
+        .and_then(parse_directive_line)
+        .is_some_and(|flags| flags.has(feature))
+}
+
 fn read_override_flags(root: &Path) -> Option<PreviewFlags> {
     let path = root.join("merge.yaml");
     if !symlink_metadata(&path).is_ok_and(|info| info.is_file()) {
@@ -142,6 +151,8 @@ mod tests {
         let mut settings = Settings::default();
 
         let text = "# COR: PREVIEW christmas, custom_exp\r\n";
+        assert!(declared(text, "custom_exp") && !declared(text, "oxidepath"));
+        assert!(!declared("\n# COR: PREVIEW christmas", "christmas"));
         assert!(GlobalOverride::parse(text).is_ok());
         std::fs::write(&path, text).unwrap();
 

@@ -65,5 +65,11 @@
   "tailscale_logged_out": "Signed out of Tailscale",
   "update_download_failed": "Update failed: {detail}",
   "vpn_disconnect_unconfirmed": "Could not confirm the VPN is disconnected",
-  "wait_for_file_selection": "Wait for file selection to finish"
+  "wait_for_file_selection": "Wait for file selection to finish",
+  "core_downloaded": "Downloaded {version}",
+  "core_switched": "Switched to the {name} core",
+  "core_removed": "Removed {version}",
+  "core_published": "Released {date}",
+  "core_download_size": "{size} download",
+  "core_incompatible": "Not compatible with this app"
 }

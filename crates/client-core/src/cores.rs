@@ -227,7 +227,9 @@ struct GithubAsset {
 }
 
 pub fn platform_target() -> Option<(&'static str, &'static str)> {
-    let os = if cfg!(target_os = "linux") {
+    let os = if cfg!(target_os = "android") {
+        "android"
+    } else if cfg!(target_os = "linux") {
         "linux"
     } else if cfg!(target_os = "macos") {
         "darwin"
@@ -240,6 +242,8 @@ pub fn platform_target() -> Option<(&'static str, &'static str)> {
         "amd64"
     } else if cfg!(target_arch = "aarch64") {
         "arm64"
+    } else if cfg!(all(target_os = "android", target_arch = "arm")) {
+        "armv7"
     } else {
         return None;
     };
@@ -267,6 +271,7 @@ fn oxidepath_asset(version: &Version, os: &str, arch: &str) -> Result<String> {
     let arch = match arch {
         "amd64" => "x86_64",
         "arm64" => "aarch64",
+        "armv7" => "armv7",
         other => anyhow::bail!("不支持的 Oxidepath 架构：{other}"),
     };
     let (os, suffix) = match os {
@@ -1342,6 +1347,9 @@ mod tests {
             ("darwin", "amd64", "macos-x86_64.tar.gz"),
             ("windows", "amd64", "windows-x86_64.zip"),
             ("windows", "arm64", "windows-aarch64.zip"),
+            ("android", "arm64", "android-aarch64.tar.gz"),
+            ("android", "armv7", "android-armv7.tar.gz"),
+            ("android", "amd64", "android-x86_64.tar.gz"),
         ] {
             assert_eq!(
                 oxidepath_asset(&version, os, arch).unwrap(),

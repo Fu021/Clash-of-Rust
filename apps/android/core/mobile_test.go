@@ -171,3 +171,48 @@ func TestLateRepliesOfAClosedTunnelReachNoOtherSocket(t *testing.T) {
 		t.Fatalf("an unrelated socket received %d bytes: % x", n, buffer[:n])
 	}
 }
+
+// Another core takes over the same ports, and the bundled one may come back.
+func TestStopReleasesThePortsAndStartWorksAgain(t *testing.T) {
+	free := func() string {
+		listener, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer listener.Close()
+		return listener.Addr().String()
+	}
+	mixed, controller := free(), free()
+	raw := "mixed-port: " + mixed[len("127.0.0.1:"):] + "\nexternal-controller: " + controller +
+		"\nsecret: test\nmode: direct\nipv6: false\nprofile: {store-selected: false}\ndns: {enable: false}\n"
+	await := func(address string, open bool) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			conn, err := net.Dial("tcp4", address)
+			if err == nil {
+				conn.Close()
+			}
+			if (err == nil) == open {
+				return
+			}
+		}
+		t.Fatalf("%s: expected open=%t", address, open)
+	}
+	home := t.TempDir()
+	t.Cleanup(func() { _ = Stop() })
+	for range 2 {
+		if err := Start(home, raw); err != nil {
+			t.Fatal(err)
+		}
+		await(mixed, true)
+		await(controller, true)
+		if err := Stop(); err != nil {
+			t.Fatal(err)
+		}
+		await(mixed, false)
+		await(controller, false)
+		if err := Reload(raw); err == nil {
+			t.Fatal("a stopped core accepted a configuration")
+		}
+	}
+}

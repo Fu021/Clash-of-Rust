@@ -676,6 +676,7 @@ dependencies = [
  "futures-util",
  "i-slint-core",
  "jni 0.22.5",
+ "libc",
  "log",
  "rustix 1.1.6",
  "serde",

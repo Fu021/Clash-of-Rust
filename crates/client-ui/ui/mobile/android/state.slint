@@ -4,6 +4,8 @@ export global AndroidActions { callback request(AndroidIntent, string); }
 export struct ApplicationItem { name: string, package: string, selected: bool, icon: image, has-icon: bool }
 export struct ApplicationPolicyItem { id: string, name: string, target: string, status: string, count: int, applications: string }
 export struct ApplicationPolicyApp { name: string, package: string, selected: bool, icon: image, has-icon: bool, available: bool, assignment: string }
+export struct CoreVersionItem { id: string, title: string, detail: string, selected: bool, active: bool, usable: bool }
+export struct CoreReleaseItem { id: string, title: string, detail: string, downloading: bool }
 export global AndroidData {
     in-out property <bool> policies-supported;
     in-out property <string> policies-profile;
@@ -54,6 +56,16 @@ export global AndroidData {
     in-out property <string> tailscale-name;
     in-out property <string> tailscale-address;
     in-out property <string> tailscale-tailnet;
+    // Offered only by the preview instruction in the global override.
+    in-out property <bool> core-preview;
+    in-out property <bool> core-oxidepath;
+    in-out property <string> core-version;
+    in-out property <bool> core-auto: true;
+    in-out property <[CoreVersionItem]> core-versions;
+    in-out property <[CoreReleaseItem]> core-releases;
+    in-out property <bool> core-loading;
+    in-out property <bool> core-busy;
+    in-out property <string> core-error;
     in-out property <bool> ipv6-locked: true;
     in-out property <string> authorization-status: @tr("查看授权");
     in-out property <bool> protection-retry;

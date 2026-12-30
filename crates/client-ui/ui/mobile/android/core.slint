@@ -1,0 +1,133 @@
+import { Motion, BusySpinner } from "../../components/motion.slint";
+import { GeometryTarget } from "../../components/geometry.slint";
+import { RadioMark } from "../../components/radio-mark.slint";
+import { Theme } from "../../theme/palette.slint";
+import { MobileTypography } from "../shared/typography.slint";
+import { MobileData, MobileView, MobileActions, MobileIntent } from "../shared/state.slint";
+import { AndroidData } from "state.slint";
+import { MText, MSmall, MCard, MButton, MDivider, MTag } from "../shared/controls.slint";
+
+component CoreChoice inherits Rectangle {
+    in property <string> geometry-key;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> checked;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback chosen();
+    property <bool> keyboard-focus;
+    property <bool> can-activate: root.enabled && !root.checked && !MobileView.modal && !MobileView.notice-modal;
+    GeometryTarget { key: root.geometry-key; bounds: [root.absolute-position.x, root.absolute-position.y, root.width, root.height]; }
+    accessible-role: radio-button;
+    accessible-label: root.title;
+    accessible-description: root.subtitle;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.can-activate { root.chosen(); } }
+    vertical-stretch: 0; min-width: 0px; height: max(48px, 52px * MobileTypography.density, content.preferred-height + MobileTypography.gap);
+    border-radius: 8px;
+    background: root.can-activate && area.pressed ? Theme.accent-wash : root.can-activate && area.has-hover ? Theme.inset : transparent;
+    border-width: root.keyboard-focus && keys.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    opacity: root.enabled || root.checked ? 1 : 0.5;
+    animate background, border-color, opacity { duration: Motion.fast; enabled: Motion.active; }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-gained(reason) => { root.keyboard-focus = reason == FocusReason.tab-navigation; }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " { if root.can-activate { root.chosen(); } return accept; }
+            return reject;
+        }
+    }
+    area := TouchArea { enabled: root.can-activate; mouse-cursor: root.can-activate ? pointer : default;
+        clicked => { root.keyboard-focus = false; root.chosen(); }
+    }
+    content := HorizontalLayout { cross-axis-alignment: center; spacing: 12px;
+        RadioMark { checked: root.checked; }
+        VerticalLayout { spacing: 4px; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+            MText { text: root.title; }
+            if root.subtitle != "": MSmall { text: root.subtitle; wrap: word-wrap; }
+        }
+        if root.active: MTag { text: @tr("使用中"); tone: 1; }
+        @children
+    }
+}
+
+export component AndroidCore inherits VerticalLayout {
+    property <bool> idle: !MobileData.working && !AndroidData.core-busy;
+    property <bool> editable: root.idle && !MobileData.protected && !MobileData.protection-pending;
+    alignment: start; spacing: 20px;
+    MCard { vertical-padding: 6px; gap: 4px;
+        CoreChoice {
+            geometry-key: "core-engine:mihomo"; title: "Mihomo"; subtitle: @tr("内置，随软件更新");
+            checked: !AndroidData.core-oxidepath; active: self.checked; enabled: root.editable;
+            chosen => { MobileActions.request(MobileIntent.core-engine, "mihomo", ""); }
+        }
+        MDivider { }
+        CoreChoice {
+            geometry-key: "core-engine:oxidepath"; title: "Oxidepath";
+            subtitle: AndroidData.core-versions.length == 0 ? @tr("请先从下方下载一个版本")
+                : AndroidData.core-oxidepath ? AndroidData.core-version : @tr("切换时会短暂断开连接");
+            checked: AndroidData.core-oxidepath; active: self.checked;
+            enabled: root.editable && AndroidData.core-versions.length > 0;
+            chosen => { MobileActions.request(MobileIntent.core-engine, "oxidepath", ""); }
+        }
+    }
+    MSmall { text: @tr("使用 Oxidepath 时，应用规则和 Tailscale 不生效，也不能开启 Claude 保护。"); wrap: word-wrap; }
+    if AndroidData.core-versions.length > 0: VerticalLayout { spacing: 10px;
+        MSmall { text: @tr("Oxidepath 版本"); font-weight: 600; }
+        MCard { vertical-padding: 6px; gap: 4px;
+            CoreChoice {
+                geometry-key: "core:auto"; title: @tr("自动使用最新"); subtitle: @tr("使用已下载的最新版本");
+                checked: AndroidData.core-auto; enabled: root.editable;
+                chosen => { MobileActions.request(MobileIntent.core-select, "auto", ""); }
+            }
+            for item in AndroidData.core-versions: VerticalLayout { spacing: 4px;
+                MDivider { }
+                CoreChoice {
+                    geometry-key: "core:" + item.id; title: item.title; subtitle: item.detail;
+                    checked: item.selected; active: item.active; enabled: root.editable && item.usable;
+                    chosen => { MobileActions.request(MobileIntent.core-select, item.id, ""); }
+                    if !item.active: MButton {
+                        geometry-key: "core-remove:" + item.id; text: @tr("删除");
+                        compact: true; quiet: true; danger: true; enabled: root.editable;
+                        width: max(56px, self.natural-width + 16px); horizontal-stretch: 0;
+                        clicked => { MobileActions.request(MobileIntent.core-remove, item.id, ""); }
+                    }
+                }
+            }
+        }
+    }
+    VerticalLayout { spacing: 10px;
+        HorizontalLayout { alignment: start; spacing: 8px; cross-axis-alignment: center;
+            MSmall { text: @tr("可下载版本"); font-weight: 600; }
+            if AndroidData.core-loading: BusySpinner { size: 14px; fill: Theme.accent; }
+        }
+        if AndroidData.core-releases.length > 0: MCard { vertical-padding: 10px;
+            for item[index] in AndroidData.core-releases: VerticalLayout { spacing: MobileTypography.gap;
+                if index > 0: MDivider { }
+                HorizontalLayout { spacing: MobileTypography.gap; cross-axis-alignment: center;
+                    VerticalLayout { spacing: 4px; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                        MText { text: item.title; }
+                        MSmall { text: item.detail; wrap: word-wrap; }
+                    }
+                    MButton {
+                        geometry-key: "core-install:" + item.id; text: @tr("下载"); compact: true;
+                        busy: item.downloading; spinner: item.downloading; enabled: root.editable;
+                        width: max(72px, self.natural-width + 16px); horizontal-stretch: 0;
+                        clicked => { MobileActions.request(MobileIntent.core-install, item.id, ""); }
+                    }
+                }
+            }
+        }
+        if AndroidData.core-error != "": VerticalLayout { spacing: MobileTypography.small-gap;
+            MSmall { text: AndroidData.core-error; color: Theme.danger; wrap: word-wrap; }
+            MButton { geometry-key: "core-refresh"; text: @tr("重试"); enabled: root.idle && !AndroidData.core-loading;
+                clicked => { MobileActions.request(MobileIntent.core-refresh, "", ""); }
+            }
+        }
+        if AndroidData.core-releases.length == 0 && AndroidData.core-error == "": MSmall {
+            text: AndroidData.core-loading ? @tr("正在获取版本列表…") : @tr("可用版本都已下载");
+        }
+    }
+}

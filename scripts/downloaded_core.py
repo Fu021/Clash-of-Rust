@@ -70,3 +70,34 @@ def identity(directory):
     manifest = json.loads((directory/'manifest.json').read_text())
     core = next(path for path in directory.iterdir() if path.name in ('mihomo', 'mihomo.exe'))
     return core, manifest['sha256'], manifest['tag']
+
+
+# Android has no official mihomo program that could replace the embedded library.
+ANDROID_VERSION = 'v0.1.0-alpha.14'
+ANDROID_ARCHIVE = ('oxidepath-0.1.0-alpha.14-android-x86_64.tar.gz',
+    '1df0eb62e66eed47cf9ce506d7050bd917a0fb2c8eb23ba5f6b08b546bdcf7ed')
+
+
+@contextlib.contextmanager
+def android_fixture():
+    """Yield the executable and manifest of the optional core for the x64 emulator."""
+    import tarfile
+    name, digest = ANDROID_ARCHIVE
+    archive = ROOT/'bin'/name
+    download(f'https://github.com/Fu021/Oxidepath/releases/download/{ANDROID_VERSION}/{name}',
+             archive, digest=digest)
+    temporary = Path(tempfile.mkdtemp(prefix='clash-downloaded-core-')).resolve()
+    try:
+        core = temporary/'oxidepath'
+        with tarfile.open(archive) as package, \
+                package.extractfile(name.removesuffix('.tar.gz')+'/oxidepath') as source, \
+                core.open('wb') as output:
+            shutil.copyfileobj(source, output)
+        manifest = temporary/'manifest.json'
+        manifest.write_text(json.dumps({
+            'tag': ANDROID_VERSION, 'version': ANDROID_VERSION.removeprefix('v'), 'asset': name,
+            'sha256': sha256(core), 'installed_at': 0}))
+        yield core, manifest
+    finally:
+        shutil.rmtree(temporary, ignore_errors=True)
+        archive.unlink(missing_ok=True)

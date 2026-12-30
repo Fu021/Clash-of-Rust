@@ -7,6 +7,9 @@ import subprocess
 from build_support import ROOT
 
 
+DOWNLOADED_CORE_CASE = 'downloadedCoreCarriesVpnTrafficAndSwitchesInPlace'
+
+
 def enabled(name):
     value = os.environ.get(name, 'false').lower()
     if value not in ('true', 'false', '1', '0'):
@@ -25,13 +28,17 @@ def android_cases():
         return ('localProxyAndRealTunCarryTrafficAndDisconnectCleanly',
                 'applicationRoutingPersistsAndKeepsOtherAppsOnline',
                 'quickTileRestoresColdCoreWithoutOpeningTheActivity',
-                'measurementDiagnosticsDistinguishFailuresAndExport') + seasonal
+                'measurementDiagnosticsDistinguishFailuresAndExport') + seasonal + (DOWNLOADED_CORE_CASE,)
     cases = ('basicSystemProxyAndTun',)
     if enabled('COR_CI_ANDROID_ROUTING_TESTS'):
         cases += ('applicationRoutingPersistsAndKeepsOtherAppsOnline',)
     if enabled('COR_CI_ANDROID_DIAGNOSTICS_TESTS'):
         cases += ('measurementDiagnosticsDistinguishFailuresAndExport',)
-    return cases + seasonal
+    cases += seasonal
+    # Last, because it leaves the preview instruction behind.
+    if enabled('COR_CI_ANDROID_ROUTING_TESTS'):
+        cases += (DOWNLOADED_CORE_CASE,)
+    return cases
 
 
 def linux_user_tests():
@@ -64,6 +71,11 @@ def select(paths, extended=False):
                          'apps/android/native/src/application_routing',
                          'crates/client-ui/ui/mobile/android/applications.slint',
                          'apps/android/app/src/main/java/org/clashofrust/android/TunnelService.java',
+                         'apps/android/app/src/main/java/org/clashofrust/android/ActiveCore.java',
+                         'apps/android/app/src/main/java/org/clashofrust/android/CoreBridge.java',
+                         'apps/android/native/src/core_',
+                         'crates/client-ui/ui/mobile/android/core.slint',
+                         'crates/client-core/src/cores',
                          'apps/android/app/src/main/java/org/clashofrust/android/IncidentNotifications.java',
                          'apps/android/app/src/androidTest/java/org/clashofrust/android/ProxyTunTest.java'))
         or path.startswith(('crates/client-core/src/config/',
@@ -72,7 +84,7 @@ def select(paths, extended=False):
                              'crates/client-core/src/application_rules.rs',
                              'crates/client-core/src/application_rules/',
                              'crates/client-ui/ui/mobile/android/application-policies.slint'))
-        or path in ('scripts/android.py', 'scripts/ci_test_policy.py')
+        or path in ('scripts/android.py', 'scripts/ci_test_policy.py', 'scripts/downloaded_core.py')
         for path in paths
     )
     linux = any(
