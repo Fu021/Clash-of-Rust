@@ -68,12 +68,14 @@ component CoreRow inherits Rectangle {
 
 component InstalledCores inherits VerticalLayout {
     in property <bool> editable;
+    // Mihomo always has its bundled version to fall back on.
+    property <bool> nothing-downloaded: UiData.core-oxidepath && UiData.core-versions.length == 0;
     alignment: start; spacing: Theme.page-gap;
     if UiData.core-note != "": InlineWarning { text: UiData.core-note; }
-    if UiData.core-versions.length == 0: Paragraph {
+    if root.nothing-downloaded: Paragraph {
         text: @tr("还没有下载任何版本。先从下方下载一个，再选择使用 Oxidepath。"); color: Theme.secondary;
     }
-    if UiData.core-versions.length > 0: ListPanel {
+    if !root.nothing-downloaded: ListPanel {
         CoreRow {
             id: "auto"; title: @tr("自动使用最新"); checked: UiData.core-auto; enabled: root.editable;
             hint: UiData.core-oxidepath ? @tr("使用已下载的最新版本") : @tr("在内置和已下载的版本中使用最新的一个");
@@ -92,7 +94,7 @@ component InstalledCores inherits VerticalLayout {
             }
         }
     }
-    if UiData.core-versions.length > 0: Caption {
+    if !root.nothing-downloaded: Caption {
         text: UiData.core-oxidepath ? @tr("正在使用的版本需先切换再删除。") : @tr("内置版本随软件更新，不能删除。正在使用的版本需先切换再删除。");
         color: Theme.secondary; wrap: word-wrap;
     }

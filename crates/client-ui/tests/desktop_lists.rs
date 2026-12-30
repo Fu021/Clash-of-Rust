@@ -1912,6 +1912,26 @@ fn subpages_share_header_back_button_and_escape_return() {
         ),
         "clicking core-back must leave the core manager"
     );
+
+    // The optional core has no bundled version to list until one is downloaded.
+    data.set_core_oxidepath(true);
+    targets.borrow_mut().clear();
+    render();
+    assert!(!targets.borrow().contains_key("core:auto"));
+    assert!(targets.borrow().contains_key("core-install:v1.19.34"));
+    data.set_core_versions(slint::ModelRc::new(slint::VecModel::from(vec![
+        desktop::CoreItem {
+            id: "v0.1.0-alpha.14".into(),
+            title: "v0.1.0-alpha.14".into(),
+            usable: true,
+            removable: true,
+            ..Default::default()
+        },
+    ])));
+    render();
+    assert!(targets.borrow().contains_key("core:auto"));
+    assert!(targets.borrow().contains_key("core-remove:v0.1.0-alpha.14"));
+    data.set_core_oxidepath(false);
     data.set_core_manager(false);
 
     // IP check detail subpage shares the same header back button.
