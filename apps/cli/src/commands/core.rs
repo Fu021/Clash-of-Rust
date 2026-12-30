@@ -1,13 +1,12 @@
 //! List, add, choose and remove mihomo versions.
 use super::*;
-use clash_client_core::mihomo_core::{
-    self, MihomoRelease, MihomoStatus, Selection, UpdateOutcome, canonical_tag,
-};
+use clash_client_core::config::CoreEngine;
+use clash_client_core::cores::{self, CoreRelease, CoreStatus, MIHOMO, Selection, UpdateOutcome};
 use std::io::IsTerminal;
 
 #[derive(serde::Deserialize)]
 struct Status {
-    status: MihomoStatus,
+    status: CoreStatus,
     running: Option<String>,
 }
 
@@ -18,10 +17,13 @@ pub(super) async fn execute(args: &Args) -> Result<()> {
             output::emit(args, value)
         }
         "core available" => {
-            let releases: Vec<MihomoRelease> =
+            let releases: Vec<CoreRelease> =
                 backend::request(args, Command::MihomoReleases).await?;
             let Status { status, .. } = backend::request(args, Command::MihomoStatus).await?;
-            let bundled = status.bundled_version.as_deref().and_then(canonical_tag);
+            let bundled = status
+                .bundled_version
+                .as_deref()
+                .and_then(|version| MIHOMO.canonical_tag(version));
             let rows: Vec<_> = releases
                 .iter()
                 .map(|release| {
@@ -72,13 +74,17 @@ pub(super) async fn execute(args: &Args) -> Result<()> {
 }
 
 fn version(args: &Args) -> Result<String> {
-    canonical_tag(&args.positional[0]).context("内核版本号无效")
+    MIHOMO
+        .canonical_tag(&args.positional[0])
+        .context("内核版本号无效")
 }
 
 fn list(Status { status, running }: &Status) -> Value {
     let selected = status.current_version();
     // TUN can still run the previously authorized version.
-    let running_tag = running.as_deref().and_then(canonical_tag);
+    let running_tag = running
+        .as_deref()
+        .and_then(|version| MIHOMO.canonical_tag(version));
     let active = running_tag.as_deref().or(selected);
     let mut versions: Vec<_> = status
         .versions
@@ -97,9 +103,7 @@ fn list(Status { status, running }: &Status) -> Value {
         let index = status
             .versions
             .iter()
-            .position(|item| {
-                mihomo_core::parse_version(&item.tag) <= mihomo_core::parse_version(bundled)
-            })
+            .position(|item| cores::parse_version(&item.tag) <= cores::parse_version(bundled))
             .unwrap_or(versions.len());
         versions.insert(
             index,
@@ -158,8 +162,13 @@ async fn authorize(args: &Args, selection: Selection) -> Result<()> {
     let root = backend::data_root(args)?;
     let resources = backend::resources(args)?;
     tokio::task::spawn_blocking(move || {
-        clash_client_runtime::engine::cores::CoreChoice::resolve(&root, &resources, &selection)
-            .authorize(true)
+        clash_client_runtime::engine::cores::CoreChoice::resolve(
+            CoreEngine::Mihomo,
+            &root,
+            &resources,
+            &selection,
+        )
+        .authorize(true)
     })
     .await?
 }

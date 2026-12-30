@@ -1,8 +1,6 @@
-//! Check, download, choose and remove mihomo versions.
+//! Check, download, choose and remove core versions.
 use super::*;
-use clash_client_core::mihomo_core::{
-    CheckOutcome, MihomoRelease, MihomoStatus, Selection, UpdateOutcome, canonical_tag, supported,
-};
+use clash_client_core::cores::{CheckOutcome, CoreRelease, CoreStatus, Selection, UpdateOutcome};
 use clash_desktop_protocol::{CoreItem, CoreReleaseItem};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,19 +11,101 @@ pub(super) enum Operation {
     Remove(String),
 }
 
-#[derive(Default)]
+/// What is on disk for each core.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Statuses {
+    pub(super) mihomo: CoreStatus,
+    pub(super) oxidepath: CoreStatus,
+}
+
+impl Statuses {
+    pub(super) fn read(engine: &Engine) -> Self {
+        Self {
+            mihomo: engine.core_status(CoreEngine::Mihomo),
+            oxidepath: engine.core_status(CoreEngine::Oxidepath),
+        }
+    }
+}
+
+pub(super) struct Cores {
+    /// The core whose manager page is open.
+    pub(super) open: Option<CoreEngine>,
+    pub(super) mihomo: State,
+    pub(super) oxidepath: State,
+}
+
+impl Cores {
+    pub(super) fn new(statuses: Statuses) -> Self {
+        Self {
+            open: None,
+            mihomo: State::new(CoreEngine::Mihomo, statuses.mihomo),
+            oxidepath: State::new(CoreEngine::Oxidepath, statuses.oxidepath),
+        }
+    }
+
+    pub(super) fn get(&self, kind: CoreEngine) -> &State {
+        match kind {
+            CoreEngine::Mihomo => &self.mihomo,
+            CoreEngine::Oxidepath => &self.oxidepath,
+        }
+    }
+
+    pub(super) fn get_mut(&mut self, kind: CoreEngine) -> &mut State {
+        match kind {
+            CoreEngine::Mihomo => &mut self.mihomo,
+            CoreEngine::Oxidepath => &mut self.oxidepath,
+        }
+    }
+
+    pub(super) fn set_statuses(&mut self, statuses: Statuses) {
+        self.mihomo.status = statuses.mihomo;
+        self.oxidepath.status = statuses.oxidepath;
+    }
+
+    fn busy(&self) -> bool {
+        self.mihomo.busy() || self.oxidepath.busy()
+    }
+}
+
 pub(super) struct State {
-    pub(super) open: bool,
-    pub(super) status: MihomoStatus,
+    kind: CoreEngine,
+    schedule: update::schedule::Schedule,
+    pub(super) status: CoreStatus,
     pub(super) checking: bool,
     pub(super) operation: Option<Operation>,
-    pub(super) available: Option<(String, MihomoRelease)>,
-    pub(super) releases: Vec<MihomoRelease>,
+    pub(super) available: Option<(String, CoreRelease)>,
+    pub(super) releases: Vec<CoreRelease>,
     pub(super) loading: bool,
     pub(super) error: String,
 }
 
 impl State {
+    fn new(kind: CoreEngine, status: CoreStatus) -> Self {
+        Self {
+            kind,
+            schedule: Default::default(),
+            status,
+            checking: false,
+            operation: None,
+            available: None,
+            releases: Vec::new(),
+            loading: false,
+            error: String::new(),
+        }
+    }
+
+    fn label(&self) -> &'static str {
+        self.kind.family().label
+    }
+
+    fn supported(&self, tag: &str) -> bool {
+        self.kind.family().supported(tag)
+    }
+
+    fn canonical_tag(&self, version: &str) -> Option<String> {
+        self.kind.family().canonical_tag(version)
+    }
+
     fn busy(&self) -> bool {
         self.checking || self.operation.is_some()
     }
@@ -42,7 +122,7 @@ impl State {
                     .versions
                     .iter()
                     .map(|item| item.tag.as_str())
-                    .find(|tag| supported(tag));
+                    .find(|tag| self.supported(tag));
                 match (newest, bundled) {
                     (Some(newest), Some(bundled)) if !newer(newest, bundled) => Some(bundled),
                     (Some(newest), _) => Some(newest),
@@ -55,12 +135,12 @@ impl State {
 
     pub(super) fn status_text(&self, language: Language) -> String {
         if self.checking {
-            return messages::mihomo_checking(language).into();
+            return messages::core_checking(language, self.label());
         }
         match &self.operation {
             None => self.status.display_status(language),
-            Some(Operation::Select(_)) => messages::mihomo_switching(language).into(),
-            Some(Operation::Remove(tag)) => messages::mihomo_removing(language, tag),
+            Some(Operation::Select(_)) => messages::core_switching(language, self.label()),
+            Some(Operation::Remove(tag)) => messages::core_removing(language, self.label(), tag),
             Some(Operation::Update | Operation::Install(_)) => self.banner(language),
         }
     }
@@ -69,40 +149,48 @@ impl State {
     /// updates use the strip below the title.
     pub(super) fn banner(&self, language: Language) -> String {
         match (&self.operation, &self.available) {
-            (Some(Operation::Install(tag)), _) => messages::mihomo_downloading(language, tag),
-            (Some(Operation::Update), Some((_, latest))) => {
-                messages::mihomo_updating_version(language, &latest.tag)
+            (Some(Operation::Install(tag)), _) => {
+                messages::core_downloading(language, self.label(), tag)
             }
-            (Some(Operation::Update), None) => messages::mihomo_updating(language).into(),
+            (Some(Operation::Update), Some((_, latest))) => {
+                messages::core_updating_version(language, self.label(), &latest.tag)
+            }
+            (Some(Operation::Update), None) => messages::core_updating(language, self.label()),
             (Some(_), _) | (None, None) => String::new(),
             // The check compares with the newest local version; a pinned one may
             // be older, and the strip names the version in use.
-            (None, Some((current, latest))) => messages::mihomo_update_available(
-                language,
-                self.status.current_version().unwrap_or(current),
-                &latest.tag,
-            ),
+            (None, Some((_, latest))) => match self.status.current_version() {
+                Some(current) => {
+                    messages::core_update_available(language, current, &latest.tag, self.label())
+                }
+                None => messages::core_download_available(language, self.label(), &latest.tag),
+            },
         }
     }
 
     /// `lagging` is the version TUN still runs while the selected one waits for
-    /// authorization.
-    pub(super) fn version_items(&self, lagging: Option<&str>, language: Language) -> Vec<CoreItem> {
+    /// authorization. Nothing is in use while the other core runs the proxy.
+    pub(super) fn version_items(
+        &self,
+        in_use: bool,
+        lagging: Option<&str>,
+        language: Language,
+    ) -> Vec<CoreItem> {
         let current = self.status.current_version();
         let switching = self.switching_to();
         let item = |tag: &str, detail: String, selected, removable| CoreItem {
             id: if removable { tag } else { "bundled" }.into(),
             title: tag.into(),
             detail: if switching == Some(tag) {
-                messages::mihomo_switching(language).into()
+                messages::core_switching(language, self.label()).into()
             } else {
                 detail.into()
             },
             selected,
-            active: lagging.or(current) == Some(tag),
-            locked: current == Some(tag),
+            active: in_use && lagging.or(current) == Some(tag),
+            locked: in_use && current == Some(tag),
             removable,
-            usable: !removable || supported(tag),
+            usable: !removable || self.supported(tag),
         };
         let mut items = Vec::with_capacity(self.status.versions.len() + 1);
         let bundled = self.status.bundled_version.as_deref();
@@ -123,7 +211,7 @@ impl State {
                 bytes(version.size),
             ];
             detail.extend(published(version.published_at.as_deref(), language));
-            if !supported(&version.tag) {
+            if !self.supported(&version.tag) {
                 detail.push(messages::core_incompatible(language).into());
             }
             items.push(item(
@@ -143,7 +231,7 @@ impl State {
             .status
             .bundled_version
             .as_deref()
-            .and_then(canonical_tag);
+            .and_then(|version| self.canonical_tag(version));
         self.releases
             .iter()
             .filter(|release| {
@@ -177,14 +265,14 @@ impl State {
     pub(super) fn lagging(&self, snapshot: &Snapshot, tun: bool) -> Option<String> {
         let selected = self.status.current_version()?;
         (tun && !self.busy() && snapshot.running)
-            .then(|| canonical_tag(&snapshot.version))?
+            .then(|| self.canonical_tag(&snapshot.version))?
             .filter(|running| running != selected)
     }
 
     pub(super) fn note(&self, lagging: Option<&str>, language: Language) -> String {
         match (lagging, self.status.current_version()) {
             (Some(running), Some(selected)) => {
-                messages::mihomo_tun_pending(language, running, selected)
+                messages::core_tun_pending(language, running, selected)
             }
             _ => String::new(),
         }
@@ -192,8 +280,7 @@ impl State {
 }
 
 fn newer(tag: &str, other: &str) -> bool {
-    clash_client_core::mihomo_core::parse_version(tag)
-        > clash_client_core::mihomo_core::parse_version(other)
+    clash_client_core::cores::parse_version(tag) > clash_client_core::cores::parse_version(other)
 }
 
 fn published(value: Option<&str>, language: Language) -> Option<String> {
@@ -203,16 +290,43 @@ fn published(value: Option<&str>, language: Language) -> Option<String> {
 }
 
 impl App {
-    pub(super) fn auto_check_mihomo(&mut self, now: std::time::Instant) -> Task<Message> {
-        if !self
-            .mihomo_schedule
-            .due(self.settings.mihomo_update_interval_minutes, now)
+    pub(super) fn core_in_use(&self) -> CoreEngine {
+        clash_client_core::config::effective_core_engine(
+            &self.settings,
+            self.installation_root.as_deref(),
+        )
+    }
+
+    pub(super) fn oxidepath_preview(&self) -> bool {
+        clash_client_core::config::oxidepath_preview_enabled(
+            &self.settings,
+            self.installation_root.as_deref(),
+        )
+    }
+
+    pub(super) fn core_reminder_minutes(&self, kind: CoreEngine) -> u32 {
+        match kind {
+            CoreEngine::Mihomo => self.settings.mihomo_update_interval_minutes,
+            CoreEngine::Oxidepath => self.settings.oxidepath_update_interval_minutes,
+        }
+    }
+
+    pub(super) fn auto_check_core(
+        &mut self,
+        kind: CoreEngine,
+        now: std::time::Instant,
+    ) -> Task<Message> {
+        let minutes = self.core_reminder_minutes(kind);
+        if kind == CoreEngine::Oxidepath
+            && (self.cores.oxidepath.status.current_version().is_none()
+                || !self.oxidepath_preview())
+            || !self.cores.get_mut(kind).schedule.due(minutes, now)
             || self.working
             || !self.queued_actions.is_empty()
         {
             return Task::none();
         }
-        self.start_mihomo_check(true)
+        self.start_core_check(kind, true)
     }
 
     /// The engine when a core operation may start now.
@@ -230,166 +344,193 @@ impl App {
         self.engine.clone()
     }
 
-    pub(super) fn start_mihomo_check(&mut self, scheduled: bool) -> Task<Message> {
+    pub(super) fn start_core_check(&mut self, kind: CoreEngine, scheduled: bool) -> Task<Message> {
         let Some(engine) = self.core_engine_handle() else {
             return Task::none();
         };
-        self.mihomo_schedule.checked(std::time::Instant::now());
-        self.cores.checking = true;
+        let core = self.cores.get_mut(kind);
+        core.schedule.checked(std::time::Instant::now());
+        core.checking = true;
         Task::perform(
             async move {
-                let result = Engine::check_mihomo_update_shared(&engine).await;
+                let result = Engine::check_core_update_shared(&engine, kind).await;
                 recorded(&engine, result).await
             },
-            move |result| Message::MihomoCheckFinished(scheduled, result),
+            move |result| Message::CoreCheckFinished(kind, scheduled, result),
         )
     }
 
-    pub(super) fn finish_mihomo_check(
+    pub(super) fn finish_core_check(
         &mut self,
+        kind: CoreEngine,
         scheduled: bool,
         result: Result<CheckOutcome, String>,
     ) {
-        self.cores.checking = false;
+        let language = self.presentation_language;
+        let core = self.cores.get_mut(kind);
+        core.checking = false;
         if self.exiting {
             return;
         }
-        let language = self.presentation_language;
         match result {
             Ok(CheckOutcome::UpToDate { current }) => {
-                self.cores.available = None;
+                core.available = None;
                 if !scheduled {
-                    let text = match self.cores.status.current_version() {
+                    let text = match core.status.current_version() {
                         Some(active) if active != current => {
-                            messages::mihomo_newest_available(language, &current, active)
+                            messages::core_newest_available(language, active, &current)
                         }
-                        _ => messages::mihomo_up_to_date(language, &current),
+                        _ => messages::core_up_to_date(language, core.label(), &current),
                     };
                     self.show_notice(text, false);
                 }
             }
             Ok(CheckOutcome::Available { current, latest }) => {
-                self.cores.available = Some((current, latest));
+                core.available = Some((current, latest));
             }
             Err(error) if !scheduled => self.show_notice(error, true),
             Err(_) => {}
         }
     }
 
-    pub(super) fn open_cores(&mut self, open: bool) -> Task<Message> {
-        self.cores.open = open;
-        if open {
-            self.refresh_core_releases()
-        } else {
-            Task::none()
-        }
+    pub(super) fn open_cores(&mut self, open: Option<CoreEngine>) -> Task<Message> {
+        self.cores.open =
+            open.filter(|kind| *kind == CoreEngine::Mihomo || self.oxidepath_preview());
+        self.refresh_core_releases()
     }
 
     /// The previous list stays visible until the new one arrives.
     pub(super) fn refresh_core_releases(&mut self) -> Task<Message> {
-        if self.cores.loading {
+        let Some(kind) = self.cores.open else {
             return Task::none();
-        }
+        };
         let Some(engine) = self.engine.clone() else {
             return Task::none();
         };
-        self.cores.loading = true;
-        self.cores.error.clear();
+        let core = self.cores.get_mut(kind);
+        if core.loading {
+            return Task::none();
+        }
+        core.loading = true;
+        core.error.clear();
         Task::perform(
             async move {
-                let result = Engine::mihomo_releases_shared(&engine).await;
+                let result = Engine::core_releases_shared(&engine, kind).await;
                 recorded(&engine, result).await
             },
-            Message::MihomoReleases,
+            move |result| Message::CoreReleases(kind, result),
         )
     }
 
-    pub(super) fn finish_core_releases(&mut self, result: Result<Vec<MihomoRelease>, String>) {
-        self.cores.loading = false;
+    pub(super) fn finish_core_releases(
+        &mut self,
+        kind: CoreEngine,
+        result: Result<Vec<CoreRelease>, String>,
+    ) {
+        let core = self.cores.get_mut(kind);
+        core.loading = false;
         match result {
-            Ok(releases) => self.cores.releases = releases,
-            Err(error) => self.cores.error = error,
+            Ok(releases) => core.releases = releases,
+            Err(error) => core.error = error,
         }
     }
 
-    pub(super) fn start_core_operation(&mut self, operation: Operation) -> Task<Message> {
-        if matches!(&operation, Operation::Select(selection) if *selection == self.cores.status.selection)
+    pub(super) fn start_core_operation(
+        &mut self,
+        kind: CoreEngine,
+        operation: Operation,
+    ) -> Task<Message> {
+        if matches!(&operation, Operation::Select(selection) if *selection == self.cores.get(kind).status.selection)
         {
             return Task::none();
         }
         let Some(engine) = self.core_engine_handle() else {
             return Task::none();
         };
+        let core = self.cores.get_mut(kind);
         if operation == Operation::Update {
-            self.mihomo_schedule.checked(std::time::Instant::now());
+            core.schedule.checked(std::time::Instant::now());
         }
-        self.cores.operation = Some(operation.clone());
+        core.operation = Some(operation.clone());
         Task::perform(
             async move {
                 let result = match operation {
-                    Operation::Update => Engine::update_mihomo_shared(&engine).await.map(Some),
-                    Operation::Install(version) => Engine::install_mihomo_shared(&engine, version)
-                        .await
-                        .map(Some),
+                    Operation::Update => Engine::update_core_shared(&engine, kind).await.map(Some),
+                    Operation::Install(version) => {
+                        Engine::install_core_shared(&engine, kind, version)
+                            .await
+                            .map(Some)
+                    }
                     Operation::Select(selection) => {
-                        Engine::select_mihomo_shared(&engine, selection)
+                        Engine::select_core_shared(&engine, kind, selection)
                             .await
                             .map(|()| None)
                     }
-                    Operation::Remove(version) => Engine::remove_mihomo_shared(&engine, version)
-                        .await
-                        .map(|()| None),
+                    Operation::Remove(version) => {
+                        Engine::remove_core_shared(&engine, kind, version)
+                            .await
+                            .map(|()| None)
+                    }
                 };
                 let result = recorded(&engine, result).await;
-                let status = engine.lock().await.mihomo_status();
+                let status = engine.lock().await.core_status(kind);
                 result.map(|outcome| (outcome, status))
             },
-            Message::MihomoFinished,
+            move |result| Message::CoreFinished(kind, result),
         )
     }
 
     pub(super) fn finish_core_operation(
         &mut self,
-        result: Result<(Option<UpdateOutcome>, MihomoStatus), String>,
+        kind: CoreEngine,
+        result: Result<(Option<UpdateOutcome>, CoreStatus), String>,
     ) -> Task<Message> {
-        let operation = self.cores.operation.take();
+        let in_use = self.core_in_use() == kind;
+        let language = self.presentation_language;
+        let core = self.cores.get_mut(kind);
+        let operation = core.operation.take();
         if self.exiting {
             return Task::none();
         }
-        let language = self.presentation_language;
         match (operation, result) {
             (_, Err(error)) => self.show_notice(error, true),
             (Some(operation), Ok((outcome, status))) => {
+                let name = core.label();
+                let first = core.status.current_version().is_none();
                 let active = status.current_version().unwrap_or("-");
                 let text = match (operation, outcome) {
                     (_, Some(UpdateOutcome::UpToDate { version })) if version != active => {
-                        messages::mihomo_newest_available(language, &version, active)
+                        messages::core_newest_available(language, active, &version)
                     }
                     (_, Some(UpdateOutcome::UpToDate { version })) => {
-                        messages::mihomo_up_to_date(language, &version)
+                        messages::core_up_to_date(language, name, &version)
+                    }
+                    (_, Some(UpdateOutcome::Installed { installed, .. })) if first => {
+                        messages::core_first_download(language, name, &installed.tag)
                     }
                     (_, Some(UpdateOutcome::Installed { installed, .. }))
                         if installed.tag == active =>
                     {
-                        messages::mihomo_updated(language, active)
+                        messages::core_updated(language, name, active)
                     }
                     (_, Some(UpdateOutcome::Installed { installed, .. })) => {
-                        messages::mihomo_downloaded(language, &installed.tag)
+                        messages::core_added(language, name, &installed.tag)
                     }
                     (Operation::Select(Selection::Auto), None) => {
-                        messages::mihomo_automatic(language, active)
+                        messages::core_automatic(language, active)
                     }
                     (Operation::Remove(version), None) => {
-                        messages::mihomo_removed(language, &version)
+                        messages::core_removed(language, name, &version)
                     }
-                    (_, None) => messages::mihomo_selected(language, active),
+                    (_, None) if in_use => messages::core_selected(language, name, active),
+                    (_, None) => messages::core_chosen(language, name, active),
                 };
-                if self.cores.available.as_ref().is_some_and(|(_, latest)| {
+                if core.available.as_ref().is_some_and(|(_, latest)| {
                     status.versions.iter().any(|item| item.tag == latest.tag)
                 }) {
-                    self.cores.available = None;
+                    core.available = None;
                 }
-                self.cores.status = status;
+                core.status = status;
                 self.show_notice(text, false);
             }
             (None, Ok(_)) => {}
@@ -414,10 +555,10 @@ async fn recorded<T>(
 mod tests {
     use super::*;
     use crate::application::ui_tests::fixture;
-    use clash_client_core::mihomo_core::InstalledMihomo;
+    use clash_client_core::cores::InstalledCore;
 
-    fn installed(tag: &str) -> InstalledMihomo {
-        InstalledMihomo {
+    fn installed(tag: &str) -> InstalledCore {
+        InstalledCore {
             tag: tag.into(),
             version: tag.trim_start_matches('v').into(),
             asset: String::new(),
@@ -428,8 +569,8 @@ mod tests {
         }
     }
 
-    fn release(tag: &str) -> MihomoRelease {
-        MihomoRelease {
+    fn release(tag: &str) -> CoreRelease {
+        CoreRelease {
             tag: tag.into(),
             version: tag.trim_start_matches('v').into(),
             published_at: None,
@@ -442,21 +583,21 @@ mod tests {
     }
 
     fn state() -> State {
-        State {
-            status: MihomoStatus {
+        State::new(
+            CoreEngine::Mihomo,
+            CoreStatus {
                 bundled_version: Some("v1.19.35".into()),
                 selection: Selection::Auto,
                 active_download: Some("v1.19.36".into()),
                 versions: ["v1.19.36", "v1.19.33", "v1.19.20"].map(installed).into(),
             },
-            ..Default::default()
-        }
+        )
     }
 
     #[test]
     fn versions_are_ordered_with_the_bundled_one_and_mark_what_is_usable() {
         let mut state = state();
-        let items = state.version_items(None, Language::SimplifiedChinese);
+        let items = state.version_items(true, None, Language::SimplifiedChinese);
         let row = |item: &CoreItem| {
             (
                 item.id.to_string(),
@@ -486,7 +627,7 @@ mod tests {
             (Selection::Auto, 0),
         ] {
             state.operation = Some(Operation::Select(selection));
-            let items = state.version_items(None, Language::SimplifiedChinese);
+            let items = state.version_items(true, None, Language::SimplifiedChinese);
             for (index, item) in items.iter().enumerate() {
                 assert_eq!(item.detail.contains("正在切换"), index == expected);
             }
@@ -532,6 +673,7 @@ mod tests {
         assert!(note(&state, &snapshot, false).is_empty());
         // The badge follows what runs; the selected version stays locked.
         let items = state.version_items(
+            true,
             state.lagging(&snapshot, true).as_deref(),
             Language::SimplifiedChinese,
         );
@@ -551,23 +693,23 @@ mod tests {
         let mut app = fixture(Page::Settings);
         app.engine = Some(crate::application::ui_tests::idle_engine(directory.path()));
         let _ = app.ui_intent(clash_client_ui::Intent::CoreManager, "true", "");
-        assert!(app.cores.loading);
-        app.finish_core_releases(Ok(vec![release("v1.19.34")]));
+        assert!(app.cores.mihomo.loading);
+        app.finish_core_releases(CoreEngine::Mihomo, Ok(vec![release("v1.19.34")]));
         let _ = app.ui_intent(clash_client_ui::Intent::CoreManager, "false", "");
-        assert!(!app.cores.loading);
+        assert!(!app.cores.mihomo.loading);
         let _ = app.ui_intent(clash_client_ui::Intent::CoreManager, "true", "");
-        assert!(app.cores.loading && app.cores.releases.len() == 1);
+        assert!(app.cores.mihomo.loading && app.cores.mihomo.releases.len() == 1);
 
-        app.finish_core_releases(Err("连接超时".into()));
-        assert_eq!(app.cores.error, "连接超时");
-        assert_eq!(app.cores.releases.len(), 1);
+        app.finish_core_releases(CoreEngine::Mihomo, Err("连接超时".into()));
+        assert_eq!(app.cores.mihomo.error, "连接超时");
+        assert_eq!(app.cores.mihomo.releases.len(), 1);
         let _ = app.ui_intent(clash_client_ui::Intent::RefreshCores, "", "");
-        assert!(app.cores.loading && app.cores.error.is_empty());
+        assert!(app.cores.mihomo.loading && app.cores.mihomo.error.is_empty());
 
         // A manual update check refreshes the visible list as well.
-        app.finish_core_releases(Ok(Vec::new()));
-        let _ = app.update(Message::CheckMihomoUpdate);
-        assert!(app.cores.loading && app.cores.checking);
+        app.finish_core_releases(CoreEngine::Mihomo, Ok(Vec::new()));
+        let _ = app.update(Message::CheckCoreUpdate(CoreEngine::Mihomo));
+        assert!(app.cores.mihomo.loading && app.cores.mihomo.checking);
     }
 
     #[cfg(target_os = "linux")]
@@ -576,23 +718,23 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let mut app = fixture(Page::Settings);
         app.engine = Some(crate::application::ui_tests::idle_engine(directory.path()));
-        app.cores.status = state().status;
+        app.cores.mihomo.status = state().status;
         for selection in [
             Selection::Auto,
             Selection::Bundled,
             Selection::Version("v1.19.33".into()),
         ] {
-            app.cores.status.selection = selection;
-            app.cores.checking = false;
-            app.mihomo_schedule = Default::default();
-            let _ = app.auto_check_mihomo(std::time::Instant::now());
-            assert!(app.cores.checking);
+            app.cores.mihomo.status.selection = selection;
+            app.cores.mihomo.checking = false;
+            app.cores.mihomo.schedule = Default::default();
+            let _ = app.auto_check_core(CoreEngine::Mihomo, std::time::Instant::now());
+            assert!(app.cores.mihomo.checking);
         }
-        app.cores.checking = false;
-        app.mihomo_schedule = Default::default();
+        app.cores.mihomo.checking = false;
+        app.cores.mihomo.schedule = Default::default();
         app.settings.mihomo_update_interval_minutes = 0;
-        let _ = app.auto_check_mihomo(std::time::Instant::now());
-        assert!(!app.cores.checking);
+        let _ = app.auto_check_core(CoreEngine::Mihomo, std::time::Instant::now());
+        assert!(!app.cores.mihomo.checking);
     }
 
     #[test]
@@ -612,37 +754,114 @@ mod tests {
     fn the_manager_closes_in_one_step_and_reports_results() {
         let mut app = fixture(Page::Settings);
         let _ = app.ui_intent(clash_client_ui::Intent::CoreManager, "true", "");
-        assert!(app.cores.open);
+        assert!(app.cores.open.is_some());
         let _ = app.update(Message::Key(runtime::keyboard::Event::KeyPressed {
             key: runtime::keyboard::Key::Named(runtime::keyboard::key::Named::Escape),
             modifiers: runtime::keyboard::Modifiers { command: false },
         }));
-        assert!(!app.cores.open);
+        assert!(app.cores.open.is_none());
         let _ = app.ui_intent(clash_client_ui::Intent::CoreManager, "true", "");
         let _ = app.ui_intent(clash_client_ui::Intent::Navigate, "0", "");
-        assert!(!app.cores.open);
+        assert!(app.cores.open.is_none());
 
-        app.cores.available = Some(("v1.19.35".into(), release("v1.19.36")));
-        app.cores.operation = Some(Operation::Install("v1.19.36".into()));
+        app.cores.mihomo.available = Some(("v1.19.35".into(), release("v1.19.36")));
+        app.cores.mihomo.operation = Some(Operation::Install("v1.19.36".into()));
         let status = state().status;
-        let _ = app.update(Message::MihomoFinished(Ok((
-            Some(UpdateOutcome::Installed {
-                installed: installed("v1.19.36"),
-                previous_version: None,
-            }),
-            status,
-        ))));
-        assert!(app.cores.operation.is_none() && app.cores.available.is_none());
-        assert_eq!(app.cores.status.current_version(), Some("v1.19.36"));
+        let _ = app.update(Message::CoreFinished(
+            CoreEngine::Mihomo,
+            Ok((
+                Some(UpdateOutcome::Installed {
+                    installed: installed("v1.19.36"),
+                    previous_version: None,
+                }),
+                status,
+            )),
+        ));
+        assert!(app.cores.mihomo.operation.is_none() && app.cores.mihomo.available.is_none());
+        assert_eq!(app.cores.mihomo.status.current_version(), Some("v1.19.36"));
         assert!(app.notice.contains("v1.19.36"), "{}", app.notice);
 
-        app.cores.operation = Some(Operation::Select(Selection::Bundled));
-        let _ = app.update(Message::MihomoFinished(Err("启动失败".into())));
-        assert!(app.cores.operation.is_none() && app.error);
-        assert_eq!(app.cores.status.current_version(), Some("v1.19.36"));
+        app.cores.mihomo.operation = Some(Operation::Select(Selection::Bundled));
+        let _ = app.update(Message::CoreFinished(
+            CoreEngine::Mihomo,
+            Err("启动失败".into()),
+        ));
+        assert!(app.cores.mihomo.operation.is_none() && app.error);
+        assert_eq!(app.cores.mihomo.status.current_version(), Some("v1.19.36"));
 
         // Asking for the version already chosen must not restart anything.
         let _ = app.ui_intent(clash_client_ui::Intent::SelectCore, "auto", "");
-        assert!(app.cores.operation.is_none());
+        assert!(app.cores.mihomo.operation.is_none());
+    }
+
+    #[test]
+    fn a_core_that_is_not_running_has_no_version_in_use() {
+        let mut core = State::new(
+            CoreEngine::Oxidepath,
+            CoreStatus {
+                active_download: Some("v0.1.0-alpha.15".into()),
+                versions: ["v0.1.0-alpha.15", "v0.1.0-alpha.13"].map(installed).into(),
+                ..Default::default()
+            },
+        );
+        let items = core.version_items(false, None, Language::SimplifiedChinese);
+        assert!(items.iter().all(|item| !item.active && !item.locked));
+        assert!(items[0].usable && !items[1].usable && items.iter().all(|item| item.removable));
+        let items = core.version_items(true, None, Language::SimplifiedChinese);
+        assert!(items[0].active && items[0].locked && !items[1].locked);
+
+        core.available = Some(("-".into(), release("v0.1.0-alpha.16")));
+        let banner = core.banner(Language::English);
+        assert!(
+            banner.contains("Oxidepath") && banner.contains("v0.1.0-alpha.15"),
+            "{banner}"
+        );
+        core.status = CoreStatus::default();
+        assert_eq!(
+            core.banner(Language::SimplifiedChinese),
+            "可下载 Oxidepath 内核 v0.1.0-alpha.16"
+        );
+        assert_eq!(core.status_text(Language::SimplifiedChinese), "未下载");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_oxidepath_manager_follows_the_preview_instruction() {
+        use clash_client_ui::Intent;
+        let directory = tempfile::tempdir().unwrap();
+        let mut app = fixture(Page::Settings);
+        app.engine = Some(crate::application::ui_tests::idle_engine(directory.path()));
+        app.installation_root = Some(directory.path().to_owned());
+        app.cores.oxidepath.status.active_download = Some("v0.1.0-alpha.15".into());
+        let _ = app.ui_intent(Intent::CoreManager, "true", "oxidepath");
+        assert!(app.cores.open.is_none());
+        let _ = app.auto_check_core(CoreEngine::Oxidepath, std::time::Instant::now());
+        assert!(!app.cores.oxidepath.checking);
+
+        std::fs::write(
+            directory.path().join("merge.yaml"),
+            "# COR: PREVIEW oxidepath\n",
+        )
+        .unwrap();
+        app.settings.global_override_enabled = true;
+        let _ = app.ui_intent(Intent::CoreManager, "true", "oxidepath");
+        assert_eq!(app.cores.open, Some(CoreEngine::Oxidepath));
+        assert!(app.cores.oxidepath.loading && !app.cores.mihomo.loading);
+
+        let _ = app.auto_check_core(CoreEngine::Oxidepath, std::time::Instant::now());
+        assert!(std::mem::take(&mut app.cores.oxidepath.checking));
+
+        // Page actions reach the open core, one change at a time across both.
+        let _ = app.ui_intent(Intent::InstallCore, "v0.1.0-alpha.16", "");
+        assert!(app.cores.oxidepath.operation.is_some());
+        let _ = app.ui_intent(Intent::UpdateMihomo, "", "");
+        assert!(app.cores.mihomo.operation.is_none());
+        let _ = app.finish_core_operation(CoreEngine::Oxidepath, Err("下载失败".into()));
+        assert!(app.cores.oxidepath.operation.is_none() && app.error);
+
+        std::fs::write(directory.path().join("merge.yaml"), "").unwrap();
+        let reply = crate::application::ui_tests::synchronized_reply(&app);
+        let _ = app.update(Message::Finished(Box::new(reply)));
+        assert!(app.cores.open.is_none());
     }
 }

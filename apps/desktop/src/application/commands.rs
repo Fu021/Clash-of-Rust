@@ -14,7 +14,7 @@ pub(super) enum Action {
     TextScale(u16),
     HardwareAcceleration(bool),
     DisableHardwareAccelerationFallback,
-    CoreEngine(clash_client_core::config::CoreEngine),
+    CoreEngine(CoreEngine),
     TraySpeed(bool),
     SetLanguage(LanguagePreference),
     UpdatePrereleases(bool),
@@ -110,7 +110,7 @@ pub(super) struct Reply {
     pub(super) notice: Result<String, String>,
     pub(super) running: bool,
     pub(super) geo_status: String,
-    pub(super) mihomo_status: clash_client_core::mihomo_core::MihomoStatus,
+    pub(super) core_statuses: cores::Statuses,
     pub(super) autostart: bool,
     pub(super) protection_changed: bool,
     pub(super) tray_nodes: Option<Option<clash_of_rust::tray_model::Nodes>>,
@@ -318,12 +318,8 @@ pub(super) async fn execute(
                 };
                 engine.save_settings(settings).await?;
                 Ok(match core_engine {
-                    clash_client_core::config::CoreEngine::Mihomo => {
-                        messages::action_core_engine_mihomo(language)
-                    }
-                    clash_client_core::config::CoreEngine::Oxidepath => {
-                        messages::action_core_engine_oxidepath(language)
-                    }
+                    CoreEngine::Mihomo => messages::action_core_engine_mihomo(language),
+                    CoreEngine::Oxidepath => messages::action_core_engine_oxidepath(language),
                 }
                 .into())
             }
@@ -655,7 +651,7 @@ pub(super) async fn execute(
         notice,
         running: engine.running(),
         geo_status: engine.geo_manifest.display_status(),
-        mihomo_status: engine.mihomo_status(),
+        core_statuses: cores::Statuses::read(&engine),
         autostart: platform::autostart_enabled().unwrap_or(false),
         protection_changed,
     }

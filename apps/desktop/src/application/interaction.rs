@@ -567,8 +567,8 @@ impl App {
                         } else if self.lan.editor {
                             self.lan.editor = false;
                             none()
-                        } else if self.cores.open {
-                            self.cores.open = false;
+                        } else if self.cores.open.is_some() {
+                            self.cores.open = None;
                             none()
                         } else if self.fake_ip_editor {
                             self.fake_ip_editor = false;

@@ -8,6 +8,7 @@ pub mod application_rules;
 pub mod claude_check;
 pub mod config;
 pub mod connection;
+pub mod cores;
 #[path = "model/countries.rs"]
 pub mod countries;
 mod dns;
@@ -24,7 +25,6 @@ pub mod messages {
     use crate::config::Language;
     include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 }
-pub mod mihomo_core;
 pub mod model;
 #[path = "subscription/routes.rs"]
 pub mod network;
@@ -32,7 +32,6 @@ pub mod network;
 pub mod network_tools;
 #[path = "detection/overview.rs"]
 pub mod overview;
-pub mod oxidepath;
 #[path = "detection/probe.rs"]
 pub mod probe;
 #[path = "storage/transaction.rs"]

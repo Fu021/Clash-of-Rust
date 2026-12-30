@@ -261,14 +261,14 @@ pub fn tun_service_installed() -> bool {
     directory.join("resources/mihomo").is_file()
 }
 
-pub fn privileged_mihomo_info() -> Option<clash_client_core::mihomo_core::BundledMihomo> {
+pub fn privileged_mihomo_info() -> Option<clash_client_core::cores::BundledCore> {
     let (_, directory, _) = paths(unsafe { libc::getuid() });
     let core = directory.join("resources/mihomo");
     let info = fs::symlink_metadata(&core).ok()?;
     if !info.is_file() || info.uid() != 0 || info.mode() & 0o022 != 0 {
         return None;
     }
-    clash_client_core::mihomo_core::read_bundled_info(&directory.join("resources"))
+    clash_client_core::cores::read_bundled_info(&directory.join("resources"))
 }
 
 pub fn sync_core(uid: u32, source: &Path, expected_sha256: &str, version: &str) -> Result<()> {
@@ -277,7 +277,7 @@ pub fn sync_core(uid: u32, source: &Path, expected_sha256: &str, version: &str) 
         "同步 TUN 内核需要管理员授权"
     );
     ensure!(
-        clash_client_core::mihomo_core::valid_sha256_hex(expected_sha256),
+        clash_client_core::cores::valid_sha256_hex(expected_sha256),
         "待同步内核的 SHA256 格式无效"
     );
     ensure!(
@@ -299,9 +299,9 @@ pub fn sync_core(uid: u32, source: &Path, expected_sha256: &str, version: &str) 
     root_owned(&resources, true)?;
     let meta = fs::symlink_metadata(source).context("找不到待同步的 Mihomo 内核")?;
     ensure!(meta.is_file(), "待同步的 Mihomo 内核不是普通文件");
-    let (os, arch) = clash_client_core::mihomo_core::platform_target()
-        .context("当前平台不支持同步 Mihomo 内核")?;
-    clash_client_core::mihomo_core::validate_binary_header(source, os, arch)?;
+    let (os, arch) =
+        clash_client_core::cores::platform_target().context("当前平台不支持同步 Mihomo 内核")?;
+    clash_client_core::cores::validate_binary_header(source, os, arch)?;
     let (actual_sha256, _) = crate::assets::hash_file(source)?;
     ensure!(
         actual_sha256.eq_ignore_ascii_case(expected_sha256),
@@ -341,7 +341,7 @@ fn replace_installed_core(
     let mut file = fs::File::create_new(&manifest)?;
     file.write_all(&serde_json::to_vec_pretty(&serde_json::json!({
         "system": "macos",
-        "arch": clash_client_core::mihomo_core::arch_label(arch),
+        "arch": clash_client_core::cores::arch_label(arch),
         "version": version,
         "exe_sha256": copied_sha256,
     }))?)?;
@@ -1295,7 +1295,7 @@ mod tests {
         assert_eq!(fs::read(resources.join("mihomo")).unwrap(), b"old");
         replace_installed_core(&source, &resources, &sha256, "v2", "arm64").unwrap();
         assert_eq!(fs::read(resources.join("mihomo")).unwrap(), b"new core");
-        let info = clash_client_core::mihomo_core::read_bundled_info(&resources).unwrap();
+        let info = clash_client_core::cores::read_bundled_info(&resources).unwrap();
         assert_eq!((info.version.as_str(), info.exe_sha256), ("v2", sha256));
         let mode = |name| fs::metadata(resources.join(name)).unwrap().mode() & 0o777;
         assert_eq!((mode("mihomo"), mode("core.json")), (0o755, 0o644));

@@ -1,5 +1,8 @@
 use super::*;
-use crate::{config::read_profile, engine::Engine};
+use crate::{
+    config::read_profile,
+    engine::{Engine, cores::CoreOperation},
+};
 use anyhow::Result;
 use serde_json::json;
 use std::sync::Arc;
@@ -145,61 +148,29 @@ pub(super) async fn execute(
         Engine::update_geo_cancellable(shared, disconnected).await?;
         return Ok(Value::Null.into());
     }
-    match &operation {
-        Command::MihomoCheck => {
-            return json_payload(
-                Engine::check_mihomo_update_cancellable(shared, disconnected).await?,
-            );
-        }
-        Command::MihomoReleases => {
-            return json_payload(Engine::mihomo_releases_cancellable(shared, disconnected).await?);
-        }
-        Command::MihomoUpdate => {
-            return json_payload(Engine::download_mihomo(shared, None, disconnected).await?);
-        }
-        Command::MihomoInstall { version } => {
-            return json_payload(
-                Engine::download_mihomo(shared, Some(version.clone()), disconnected).await?,
-            );
-        }
-        Command::MihomoReset => {
-            Engine::select_mihomo_shared(
-                shared,
-                clash_client_core::mihomo_core::Selection::Bundled,
-            )
-            .await?;
-            return Ok(Value::Null.into());
-        }
-        Command::MihomoSelect { version } => {
-            Engine::select_mihomo_shared(shared, version.clone()).await?;
-            return Ok(Value::Null.into());
-        }
-        Command::MihomoRemove { version } => {
-            Engine::remove_mihomo_shared(shared, version.clone()).await?;
-            return Ok(Value::Null.into());
-        }
-        _ => {}
-    }
-    if matches!(&operation, Command::OxidepathCheck) {
-        let outcome = Engine::check_oxidepath_update_cancellable(shared, disconnected).await?;
-        return json_payload(outcome);
-    }
-    if matches!(&operation, Command::OxidepathUpdate) {
-        let outcome = Engine::update_oxidepath_cancellable(shared, disconnected).await?;
-        return json_payload(match outcome {
-            clash_client_core::oxidepath::UpdateOutcome::UpToDate(installed) => json!({
-                "status": "up-to-date",
-                "installed": installed,
-            }),
-            clash_client_core::oxidepath::UpdateOutcome::Installed {
-                installed,
-                previous_tag,
-            } => json!({
-                "status": "installed",
-                "installed": installed,
-                "previous_tag": previous_tag,
-            }),
-        });
+    if let Some((kind, operation)) = CoreOperation::from_command(&operation) {
+        return match operation {
+            CoreOperation::Check => json_payload(
+                Engine::check_core_update_cancellable(shared, kind, disconnected).await?,
+            ),
+            CoreOperation::Releases => {
+                json_payload(Engine::core_releases_cancellable(shared, kind, disconnected).await?)
+            }
+            CoreOperation::Update => {
+                json_payload(Engine::download_core(shared, kind, None, disconnected).await?)
+            }
+            CoreOperation::Install(version) => json_payload(
+                Engine::download_core(shared, kind, Some(version), disconnected).await?,
+            ),
+            CoreOperation::Select(version) => {
+                Engine::select_core_shared(shared, kind, version).await?;
+                Ok(Value::Null.into())
+            }
+            CoreOperation::Remove(version) => {
+                Engine::remove_core_shared(shared, kind, version).await?;
+                Ok(Value::Null.into())
+            }
+        };
     }
     if matches!(&operation, Command::UpdateInstall) {
         return install_update(shared, disconnected, false, false, None)
@@ -281,7 +252,7 @@ pub(super) async fn execute(
         Command::Meta => return json_payload(meta(&engine, owner)?),
         Command::MihomoStatus => {
             return json_payload(json!({
-                "status": engine.mihomo_status(),
+                "status": engine.core_status(crate::config::CoreEngine::Mihomo),
                 "running": engine.running_version(),
             }));
         }
@@ -459,7 +430,11 @@ pub(super) async fn execute(
         | Command::MihomoSelect { .. }
         | Command::MihomoRemove { .. }
         | Command::OxidepathCheck
-        | Command::OxidepathUpdate => {
+        | Command::OxidepathUpdate
+        | Command::OxidepathReleases
+        | Command::OxidepathInstall { .. }
+        | Command::OxidepathSelect { .. }
+        | Command::OxidepathRemove { .. } => {
             unreachable!("handled before locking the owner")
         }
         Command::GeoInstall { path } => engine.install_geo(&path).await?,

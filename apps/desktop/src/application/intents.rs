@@ -372,32 +372,55 @@ impl App {
             Intent::SaveOxidepathUpdateInterval => Message::SaveOxidepathUpdateInterval,
             Intent::UpdateGeo => Message::UpdateGeo,
             Intent::CoreEngine => {
-                let Some(engine) = clash_client_core::config::CoreEngine::parse_name(a) else {
+                let Some(engine) = CoreEngine::parse_name(a) else {
                     return Task::none();
                 };
                 Message::Action(Action::CoreEngine(engine))
             }
-            Intent::CheckMihomoUpdate => Message::CheckMihomoUpdate,
-            Intent::UpdateMihomo => Message::MihomoOperation(cores::Operation::Update),
-            Intent::CoreManager => Message::CoreManager(boolean(a)),
-            Intent::RefreshCores => Message::RefreshCores,
-            Intent::CoreReminder => Message::Action(Action::MihomoUpdateInterval(if boolean(a) {
-                Settings::default().mihomo_update_interval_minutes
-            } else {
-                0
-            })),
-            Intent::InstallCore => {
-                Message::MihomoOperation(cores::Operation::Install(a.to_owned()))
+            Intent::CheckMihomoUpdate => Message::CheckCoreUpdate(CoreEngine::Mihomo),
+            Intent::CheckOxidepathUpdate => Message::CheckCoreUpdate(CoreEngine::Oxidepath),
+            Intent::UpdateMihomo => {
+                Message::CoreOperation(CoreEngine::Mihomo, cores::Operation::Update)
             }
+            Intent::UpdateOxidepath => {
+                Message::CoreOperation(CoreEngine::Oxidepath, cores::Operation::Update)
+            }
+            Intent::CoreManager => Message::CoreManager(
+                boolean(a).then(|| CoreEngine::parse_name(b).unwrap_or_default()),
+            ),
+            Intent::RefreshCores => Message::RefreshCores,
+            Intent::CoreReminder => {
+                let defaults = Settings::default();
+                Message::Action(match self.cores.open.unwrap_or_default() {
+                    CoreEngine::Mihomo => Action::MihomoUpdateInterval(if boolean(a) {
+                        defaults.mihomo_update_interval_minutes
+                    } else {
+                        0
+                    }),
+                    CoreEngine::Oxidepath => Action::OxidepathUpdateInterval(if boolean(a) {
+                        defaults.oxidepath_update_interval_minutes
+                    } else {
+                        0
+                    }),
+                })
+            }
+            Intent::InstallCore => Message::CoreOperation(
+                self.cores.open.unwrap_or_default(),
+                cores::Operation::Install(a.to_owned()),
+            ),
             Intent::SelectCore => {
-                let Ok(selection) = clash_client_core::mihomo_core::Selection::parse(a) else {
+                let Ok(selection) = clash_client_core::cores::Selection::parse(a) else {
                     return Task::none();
                 };
-                Message::MihomoOperation(cores::Operation::Select(selection))
+                Message::CoreOperation(
+                    self.cores.open.unwrap_or_default(),
+                    cores::Operation::Select(selection),
+                )
             }
-            Intent::RemoveCore => Message::MihomoOperation(cores::Operation::Remove(a.to_owned())),
-            Intent::CheckOxidepathUpdate => Message::CheckOxidepathUpdate,
-            Intent::UpdateOxidepath => Message::UpdateOxidepath,
+            Intent::RemoveCore => Message::CoreOperation(
+                self.cores.open.unwrap_or_default(),
+                cores::Operation::Remove(a.to_owned()),
+            ),
             Intent::CheckUpdate => Message::CheckUpdate,
             Intent::UpdatePrereleases => Message::Action(Action::UpdatePrereleases(boolean(a))),
             Intent::InstallUpdate => Message::InstallUpdate,

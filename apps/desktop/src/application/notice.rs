@@ -427,7 +427,7 @@ mod tests {
             notice: Ok(String::new()),
             running: false,
             geo_status: String::new(),
-            mihomo_status: Default::default(),
+            core_statuses: Default::default(),
             autostart: false,
             protection_changed: false,
             tray_nodes: None,

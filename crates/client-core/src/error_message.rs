@@ -222,6 +222,15 @@ fn legacy_message(message: &str, language: Language) -> Option<&'static str> {
         "无法创建 Mihomo 内核目录" => "Could not create the Mihomo core folder",
         "无法安装新版 Mihomo 内核" => "Could not install the new Mihomo core",
         "无法保存 Mihomo 版本记录" => "Could not save the Mihomo version record",
+        "Claude 保护需要 Mihomo 内核，请先停用 Oxidepath" => {
+            "Claude protection needs the Mihomo core. Switch from Oxidepath first"
+        }
+        "请先在全局覆写首行添加 # COR: PREVIEW oxidepath 并启用全局覆写" => {
+            "Put # COR: PREVIEW oxidepath on the first line of the global override and enable it first"
+        }
+        "全局覆写已保存，但内核未能切换" => {
+            "The global override was saved, but the core could not be switched"
+        }
         "无法保存内核版本选择" => "Could not save the core version choice",
         "全局覆写 YAML 格式错误" => "Invalid global override YAML",
         "覆写草稿不是普通文件" => "The override draft is not a regular file",
@@ -837,6 +846,15 @@ fn localize_core_version_error(message: &str, language: Language) -> Option<Stri
 pub fn localize(message: &str, language: Language) -> Cow<'_, str> {
     if language == Language::SimplifiedChinese {
         return Cow::Borrowed(message);
+    }
+    // Messages about either core differ only in the project's name.
+    if message.contains("Oxidepath") {
+        if let Some(translated) = legacy_message(message, language) {
+            return Cow::Borrowed(translated);
+        }
+        let translated = localize(&message.replace("Oxidepath", "Mihomo"), language)
+            .replace("Mihomo", "Oxidepath");
+        return translated.into();
     }
     if let Some((stage, recovery)) = message.split_once(" · ")
         && let (Some(stage), Some(recovery)) = (

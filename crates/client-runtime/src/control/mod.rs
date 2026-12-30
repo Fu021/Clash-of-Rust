@@ -176,13 +176,23 @@ pub enum Command {
         version: String,
     },
     MihomoSelect {
-        version: clash_client_core::mihomo_core::Selection,
+        version: clash_client_core::cores::Selection,
     },
     MihomoRemove {
         version: String,
     },
     OxidepathCheck,
     OxidepathUpdate,
+    OxidepathReleases,
+    OxidepathInstall {
+        version: String,
+    },
+    OxidepathSelect {
+        version: clash_client_core::cores::Selection,
+    },
+    OxidepathRemove {
+        version: String,
+    },
     GeoInstall {
         path: PathBuf,
     },
@@ -267,6 +277,10 @@ impl Command {
             | Self::MihomoRemove { .. }
             | Self::OxidepathCheck
             | Self::OxidepathUpdate
+            | Self::OxidepathReleases
+            | Self::OxidepathInstall { .. }
+            | Self::OxidepathSelect { .. }
+            | Self::OxidepathRemove { .. }
             | Self::GeoInstall { .. }
             | Self::Autostart { enabled: Some(_) }
             | Self::UpdateInstall
@@ -510,13 +524,23 @@ mod tests {
                 version: "v1.19.36".into(),
             },
             Command::MihomoSelect {
-                version: clash_client_core::mihomo_core::Selection::Auto,
+                version: clash_client_core::cores::Selection::Auto,
             },
             Command::MihomoRemove {
                 version: "v1.19.36".into(),
             },
             Command::OxidepathCheck,
             Command::OxidepathUpdate,
+            Command::OxidepathReleases,
+            Command::OxidepathInstall {
+                version: "v0.1.0-alpha.14".into(),
+            },
+            Command::OxidepathSelect {
+                version: clash_client_core::cores::Selection::Auto,
+            },
+            Command::OxidepathRemove {
+                version: "v0.1.0-alpha.14".into(),
+            },
             Command::GeoInstall {
                 path: "/tmp/geo".into(),
             },

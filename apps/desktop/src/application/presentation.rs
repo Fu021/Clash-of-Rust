@@ -473,134 +473,106 @@ impl App {
             set_hardware_acceleration,
             self.settings.hardware_acceleration
         );
-        let cores = &self.cores;
-        set!(get_mihomo_checking, set_mihomo_checking, cores.checking);
+        let engine = self.core_in_use();
+        let (mihomo, oxidepath) = (&self.cores.mihomo, &self.cores.oxidepath);
+        text!(get_core_engine, set_core_engine, engine.as_str());
+        set!(
+            get_oxidepath_preview,
+            set_oxidepath_preview,
+            self.oxidepath_preview()
+        );
+        set!(
+            get_oxidepath_installed,
+            set_oxidepath_installed,
+            oxidepath.status.current_version().is_some()
+        );
+        set!(get_mihomo_checking, set_mihomo_checking, mihomo.checking);
         set!(
             get_mihomo_updating,
             set_mihomo_updating,
-            cores.operation.is_some()
+            mihomo.operation.is_some()
         );
-        text!(get_mihomo_banner, set_mihomo_banner, cores.banner(language));
+        text!(
+            get_mihomo_banner,
+            set_mihomo_banner,
+            mihomo.banner(language)
+        );
         text!(
             get_mihomo_status,
             set_mihomo_status,
-            cores.status_text(language)
+            mihomo.status_text(language)
         );
-        set!(get_core_manager, set_core_manager, cores.open);
         set!(
-            get_core_auto,
-            set_core_auto,
-            cores.status.selection == clash_client_core::mihomo_core::Selection::Auto
+            get_oxidepath_checking,
+            set_oxidepath_checking,
+            oxidepath.checking
         );
-        if cores.open {
+        set!(
+            get_oxidepath_updating,
+            set_oxidepath_updating,
+            oxidepath.operation.is_some()
+        );
+        text!(
+            get_oxidepath_banner,
+            set_oxidepath_banner,
+            oxidepath.banner(language)
+        );
+        text!(
+            get_oxidepath_status,
+            set_oxidepath_status,
+            oxidepath.status_text(language)
+        );
+        set!(
+            get_core_manager,
+            set_core_manager,
+            self.cores.open.is_some()
+        );
+        if let Some(kind) = self.cores.open {
+            let core = self.cores.get(kind);
+            let in_use = engine == kind;
+            set!(
+                get_core_oxidepath,
+                set_core_oxidepath,
+                kind == CoreEngine::Oxidepath
+            );
+            set!(
+                get_core_auto,
+                set_core_auto,
+                core.status.selection == clash_client_core::cores::Selection::Auto
+            );
             set!(
                 get_core_reminder,
                 set_core_reminder,
-                self.settings.mihomo_update_interval_minutes > 0
+                self.core_reminder_minutes(kind) > 0
             );
-            let lagging = cores.lagging(&self.snapshot, self.settings.proxy_mode == ProxyMode::Tun);
+            let tun = in_use && self.settings.proxy_mode == ProxyMode::Tun;
+            let lagging = core.lagging(&self.snapshot, tun);
             let lagging = lagging.as_deref();
-            text!(get_core_note, set_core_note, cores.note(lagging, language));
+            text!(get_core_note, set_core_note, core.note(lagging, language));
             set!(
                 get_core_versions,
                 set_core_versions,
                 model(
                     data.get_core_versions(),
-                    cores.version_items(lagging, language)
+                    core.version_items(in_use, lagging, language)
                 )
             );
             set!(
                 get_core_releases,
                 set_core_releases,
-                model(data.get_core_releases(), cores.release_items(language))
+                model(data.get_core_releases(), core.release_items(language))
             );
             set!(
                 get_core_releases_loading,
                 set_core_releases_loading,
-                cores.loading
+                core.loading
             );
             text!(
                 get_core_releases_error,
                 set_core_releases_error,
-                clash_client_core::error_message::localize(&cores.error, language)
+                clash_client_core::error_message::localize(&core.error, language)
             );
         }
-        let oxidepath_preview = clash_client_core::config::oxidepath_preview_enabled(
-            &self.settings,
-            self.installation_root.as_deref(),
-        );
-        let effective_engine = clash_client_core::config::effective_core_engine(
-            &self.settings,
-            self.installation_root.as_deref(),
-        );
-        let oxidepath_installed = self
-            .installation_root
-            .as_deref()
-            .and_then(clash_client_core::oxidepath::installed);
-        set!(
-            get_oxidepath_preview,
-            set_oxidepath_preview,
-            oxidepath_preview
-        );
-        text!(get_core_engine, set_core_engine, effective_engine.as_str());
-        text!(
-            get_core_engine_hint,
-            set_core_engine_hint,
-            match effective_engine {
-                clash_client_core::config::CoreEngine::Mihomo => {
-                    messages::core_engine_hint_mihomo(language)
-                }
-                clash_client_core::config::CoreEngine::Oxidepath => {
-                    messages::core_engine_hint_oxidepath(language)
-                }
-            }
-        );
-        set!(
-            get_oxidepath_installed,
-            set_oxidepath_installed,
-            oxidepath_installed.is_some()
-        );
-        set!(
-            get_oxidepath_checking,
-            set_oxidepath_checking,
-            self.oxidepath_checking
-        );
-        set!(
-            get_oxidepath_updating,
-            set_oxidepath_updating,
-            self.oxidepath_updating
-        );
-        set!(
-            get_oxidepath_update_available,
-            set_oxidepath_update_available,
-            self.oxidepath_available.is_some()
-        );
-        let oxidepath_banner = if self.oxidepath_updating {
-            match self.oxidepath_available.as_ref() {
-                Some((_, latest)) => messages::oxidepath_updating_version(language, &latest.tag),
-                None => messages::oxidepath_updating(language).to_owned(),
-            }
-        } else if let Some((current, latest)) = self.oxidepath_available.as_ref() {
-            match current {
-                Some(current) => {
-                    messages::oxidepath_update_available(language, current, &latest.tag)
-                }
-                None => messages::oxidepath_download_available(language, &latest.tag),
-            }
-        } else {
-            String::new()
-        };
-        text!(get_oxidepath_banner, set_oxidepath_banner, oxidepath_banner);
-        let oxidepath_status = if self.oxidepath_checking {
-            messages::oxidepath_checking(language).to_owned()
-        } else if self.oxidepath_updating {
-            messages::oxidepath_updating(language).to_owned()
-        } else if let Some(root) = self.installation_root.as_deref() {
-            clash_client_core::oxidepath::status_text(root, language)
-        } else {
-            String::new()
-        };
-        text!(get_oxidepath_status, set_oxidepath_status, oxidepath_status);
         set!(get_autostart, set_autostart, self.autostart);
         set!(get_tray_speed, set_tray_speed, self.settings.tray_speed);
         text!(get_language, set_language, self.settings.language.tag());

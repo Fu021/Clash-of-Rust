@@ -1617,7 +1617,7 @@ fn connection_sort_clicks_redraw_the_header_immediately_and_third_click_restores
                 notice: Ok(String::new()),
                 running: true,
                 geo_status: String::new(),
-                mihomo_status: Default::default(),
+                core_statuses: Default::default(),
                 autostart: false,
                 protection_changed: false,
                 tray_nodes: None,
@@ -1695,7 +1695,7 @@ fn connection_detail_exposes_all_fields_and_copies_the_same_values() {
         notice: Ok(String::new()),
         running: true,
         geo_status: String::new(),
-        mihomo_status: Default::default(),
+        core_statuses: Default::default(),
         autostart: false,
         protection_changed: false,
         tray_nodes: None,
@@ -2987,7 +2987,7 @@ fn appearance_remains_interactive_while_geo_owns_the_engine_and_late_reply_canno
         notice: Ok("Geo 数据已更新".into()),
         running: true,
         geo_status: "更新完成".into(),
-        mihomo_status: Default::default(),
+        core_statuses: Default::default(),
         autostart: false,
         protection_changed: false,
         tray_nodes: None,
@@ -5543,7 +5543,7 @@ fn log_export_intent_excludes_parallel_pickers_and_cancel_allows_retry() {
     assert_eq!(app.raw_notice(), "preserve this incident");
 }
 
-fn synchronized_reply(app: &App) -> Reply {
+pub(super) fn synchronized_reply(app: &App) -> Reply {
     Reply {
         view_revision: app.view_revision.wrapping_add(1),
         remote: true,
@@ -5562,7 +5562,10 @@ fn synchronized_reply(app: &App) -> Reply {
         notice: Ok(String::new()),
         running: app.snapshot.running,
         geo_status: app.geo_status.clone(),
-        mihomo_status: app.cores.status.clone(),
+        core_statuses: cores::Statuses {
+            mihomo: app.cores.mihomo.status.clone(),
+            oxidepath: app.cores.oxidepath.status.clone(),
+        },
         autostart: false,
         protection_changed: false,
         tray_nodes: None,

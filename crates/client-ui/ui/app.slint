@@ -254,7 +254,7 @@ export component AppWindow inherits Window {
                         text: root.theme-manager-open ? @tr("外观主题")
                             : UiData.page == 9 && UiData.fake-ip-editor ? @tr("Fake-IP 排除项")
                             : UiData.page == 9 && UiData.lan-editor ? @tr("局域网共享")
-                            : UiData.page == 9 && UiData.core-manager ? @tr("Mihomo 内核")
+                            : UiData.page == 9 && UiData.core-manager ? (UiData.core-oxidepath ? @tr("Oxidepath 内核") : @tr("Mihomo 内核"))
                             : YamlDocument.mode == 1 ? @tr("全局覆写")
                             : YamlDocument.mode >= 2 ? @tr("订阅源码")
                             : UiData.page == 7 && !UiData.sites-report ? (UiData.site-category == "" || UiData.site-category == "全部分类" ? @tr("全部检测结果") : IpStatusText.label(UiData.site-category))
@@ -272,10 +272,10 @@ export component AppWindow inherits Window {
                     if UiData.page == 5: ActionButton { text: @tr("导出"); quiet: true; compact: true; enabled: UiData.ready && !UiData.working; clicked => { UiActions.dispatch(Intent.export-logs, "", ""); } }
                     if UiData.page == 5: ActionButton { text: @tr("清空"); quiet: true; compact: true; enabled: UiData.ready && !UiData.working; clicked => { UiActions.dispatch(Intent.clear-logs, "", ""); } }
                     if UiData.page == 9 && UiData.core-manager && !root.theme-manager-open: ActionButton {
-                        geometry-key: "check-mihomo-update";
-                        text: @tr("检查更新"); quiet: true; compact: true; busy: UiData.mihomo-checking;
-                        enabled: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.mihomo-updating && !UiData.protected && !UiData.protection-pending;
-                        clicked => { UiActions.dispatch(Intent.check-mihomo-update, "", ""); }
+                        geometry-key: "check-core-update";
+                        text: @tr("检查更新"); quiet: true; compact: true; busy: UiData.core-oxidepath ? UiData.oxidepath-checking : UiData.mihomo-checking;
+                        enabled: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.mihomo-updating && !UiData.oxidepath-checking && !UiData.oxidepath-updating && !UiData.protected && !UiData.protection-pending;
+                        clicked => { UiActions.dispatch(UiData.core-oxidepath ? Intent.check-oxidepath-update : Intent.check-mihomo-update, "", ""); }
                     }
                     if UiData.page == 7: ActionButton { text: UiData.sites-busy ? @tr("取消") : UiData.sites-started ? @tr("重测") : @tr("一键检测"); compact: true; enabled: UiData.running && !UiData.working; clicked => { UiActions.dispatch(UiData.sites-busy ? Intent.site-cancel : Intent.site-all, "", ""); } }
                     if UiData.page == 8: ActionButton { text: @tr("补充采样"); quiet: true; compact: true; clicked => { UiActions.dispatch(Intent.claude-guide, "supplement", ""); } }
@@ -352,7 +352,7 @@ export component AppWindow inherits Window {
                 }
                 if UiData.mihomo-updating: ProgressTrack { indeterminate: true; track: Theme.subtle-line; fill: Theme.accent; }
             }
-            if UiData.oxidepath-preview && (UiData.oxidepath-updating || (UiData.oxidepath-update-available && !UiData.protected && !UiData.protection-pending)): ContentPanel {
+            if UiData.oxidepath-preview && UiData.oxidepath-banner != "" && (UiData.oxidepath-updating || (!UiData.protected && !UiData.protection-pending)): ContentPanel {
                 oxidepath-banner-entrance := Entrance { enabled: Motion.layout-active; }
                 opacity: oxidepath-banner-entrance.progress;
                 HorizontalLayout { cross-axis-alignment: center; spacing: Theme.content-gap;

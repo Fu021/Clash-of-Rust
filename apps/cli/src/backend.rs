@@ -259,7 +259,14 @@ pub async fn authorize_tun(args: &Args) -> Result<()> {
             && std::io::stdin().is_terminal())
         .then(|| data_root(args))
         .transpose()?
-        .map(|root| clash_client_runtime::engine::cores::CoreChoice::read(&root, &resources));
+        .map(|root| -> Result<_> {
+            let settings = Store::at(root.clone())?.read_settings().unwrap_or_default();
+            let engine = clash_client_core::config::effective_core_engine(&settings, Some(&root));
+            Ok(clash_client_runtime::engine::cores::CoreChoice::read(
+                engine, &root, &resources,
+            ))
+        })
+        .transpose()?;
         tokio::task::spawn_blocking(move || {
             if let Some(choice) = choice.filter(|choice| choice.needs_authorization()) {
                 choice.authorize(true)?;

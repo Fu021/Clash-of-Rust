@@ -232,6 +232,9 @@ msgstr "Waiting to check"
 msgid "按检测结果筛选"
 msgstr "Filter by result"
 
+msgid "全部检测结果"
+msgstr "All results"
+
 msgid "IP 信息与全部检测结果 →"
 msgstr "IP information and all results →"
 
@@ -1310,14 +1313,38 @@ msgstr "Hardware acceleration"
 msgid "使用 GPU 渲染，高刷屏滚动更流畅；打开窗口时会额外占用内存和显存"
 msgstr "Use GPU rendering for smoother high-refresh scrolling. Uses extra memory and video memory while the window is open"
 
-msgid "代理内核（预览）"
-msgstr "Proxy core (preview)"
-
 msgid "Oxidepath 内核"
 msgstr "Oxidepath core"
 
-msgid "下载 Oxidepath"
-msgstr "Download Oxidepath"
+msgid "使用 Mihomo 内核"
+msgstr "Use the Mihomo core"
+
+msgid "使用 Oxidepath 内核"
+msgstr "Use the Oxidepath core"
+
+msgid "代理和 TUN 由此内核运行"
+msgstr "Runs the proxy and TUN"
+
+msgid "当前使用 Mihomo，切换时会短暂断开连接"
+msgstr "Mihomo is in use. Switching briefly interrupts connections"
+
+msgid "当前使用 Oxidepath，切换时会短暂断开连接"
+msgstr "Oxidepath is in use. Switching briefly interrupts connections"
+
+msgid "切换"
+msgstr "Switch"
+
+msgid "使用已下载的最新版本"
+msgstr "Use the newest downloaded version"
+
+msgid "正在使用的版本需先切换再删除。"
+msgstr "Switch away from the version in use before deleting it."
+
+msgid "还没有下载任何版本。先从下方下载一个，再选择使用 Oxidepath。"
+msgstr "No versions downloaded yet. Download one below, then switch to Oxidepath."
+
+msgid "从 Oxidepath 官方发布下载并校验，每个版本约占 50–70 MB。更早的版本与当前软件不兼容，不列出。"
+msgstr "Versions are downloaded from the official Oxidepath releases and verified. Each takes about 50–70 MB. Older versions are incompatible with this app and are not listed."
 
 msgid "Oxidepath 自动检查更新"
 msgstr "Auto-check Oxidepath updates"

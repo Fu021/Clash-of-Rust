@@ -70,10 +70,13 @@ component InstalledCores inherits VerticalLayout {
     in property <bool> editable;
     alignment: start; spacing: Theme.page-gap;
     if UiData.core-note != "": InlineWarning { text: UiData.core-note; }
-    ListPanel {
+    if UiData.core-versions.length == 0: Paragraph {
+        text: @tr("还没有下载任何版本。先从下方下载一个，再选择使用 Oxidepath。"); color: Theme.secondary;
+    }
+    if UiData.core-versions.length > 0: ListPanel {
         CoreRow {
             id: "auto"; title: @tr("自动使用最新"); checked: UiData.core-auto; enabled: root.editable;
-            hint: @tr("在内置和已下载的版本中使用最新的一个");
+            hint: UiData.core-oxidepath ? @tr("使用已下载的最新版本") : @tr("在内置和已下载的版本中使用最新的一个");
         }
         for item in UiData.core-versions: VerticalLayout {
             Divider { }
@@ -89,8 +92,8 @@ component InstalledCores inherits VerticalLayout {
             }
         }
     }
-    Caption {
-        text: @tr("内置版本随软件更新，不能删除。正在使用的版本需先切换再删除。");
+    if UiData.core-versions.length > 0: Caption {
+        text: UiData.core-oxidepath ? @tr("正在使用的版本需先切换再删除。") : @tr("内置版本随软件更新，不能删除。正在使用的版本需先切换再删除。");
         color: Theme.secondary; wrap: word-wrap;
     }
 }
@@ -131,19 +134,33 @@ component AvailableCores inherits VerticalLayout {
         text: @tr("可用版本都已下载"); color: Theme.secondary;
     }
     if UiData.core-releases.length > 0: Caption {
-        text: @tr("从 Mihomo 官方发布下载并校验，每个版本约占 60 MB。更早的版本与当前软件不兼容，不列出。");
+        text: UiData.core-oxidepath ? @tr("从 Oxidepath 官方发布下载并校验，每个版本约占 50–70 MB。更早的版本与当前软件不兼容，不列出。")
+            : @tr("从 Mihomo 官方发布下载并校验，每个版本约占 60 MB。更早的版本与当前软件不兼容，不列出。");
         color: Theme.secondary; wrap: word-wrap;
     }
 }
 
 export component CoreManagerPage inherits PageSurface {
+    property <string> engine: UiData.core-oxidepath ? "oxidepath" : "mihomo";
     motion-enabled: Motion.layout-active;
-    property <bool> editable: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.mihomo-updating && !UiData.update-busy && !UiData.protected && !UiData.protection-pending;
+    property <bool> editable: UiData.ready && !UiData.working && !UiData.mihomo-checking && !UiData.mihomo-updating && !UiData.oxidepath-checking && !UiData.oxidepath-updating && !UiData.update-busy && !UiData.protected && !UiData.protection-pending;
     PageScroll {
         VerticalLayout {
             alignment: start; spacing: Theme.page-gap;
             padding-right: Theme.content-gap; padding-bottom: Theme.card-padding;
             ListPanel {
+                if UiData.oxidepath-preview: FormRow {
+                    title: UiData.core-oxidepath ? @tr("使用 Oxidepath 内核") : @tr("使用 Mihomo 内核");
+                    hint: UiData.core-engine == root.engine ? @tr("代理和 TUN 由此内核运行")
+                        : UiData.core-oxidepath ? @tr("当前使用 Mihomo，切换时会短暂断开连接") : @tr("当前使用 Oxidepath，切换时会短暂断开连接");
+                    if UiData.core-engine == root.engine: Badge { text: @tr("使用中"); tone: 1; }
+                    if UiData.core-engine != root.engine: ActionButton {
+                        text: @tr("切换"); compact: true; geometry-key: "core-engine-switch";
+                        enabled: root.editable && UiData.core-versions.length > 0;
+                        clicked => { UiActions.dispatch(Intent.core-engine, root.engine, ""); }
+                    }
+                }
+                if UiData.oxidepath-preview: Divider { }
                 FormRow {
                     title: @tr("新版本提醒");
                     hint: @tr("有新版本时在窗口顶部提示，固定使用某个版本时也会检查。间隔可在计划任务中修改");

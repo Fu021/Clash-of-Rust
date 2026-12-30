@@ -181,13 +181,13 @@ pub fn tun_service_installed() -> bool {
     installed_authorized().unwrap_or(false)
 }
 
-pub fn privileged_mihomo_info() -> Option<clash_client_core::mihomo_core::BundledMihomo> {
+pub fn privileged_mihomo_info() -> Option<clash_client_core::cores::BundledCore> {
     let core = Path::new(trusted::UPDATED_CORE);
     let info = std::fs::symlink_metadata(core).ok()?;
     if !info.is_file() || info.uid() != 0 || info.mode() & 0o022 != 0 {
         return None;
     }
-    clash_client_core::mihomo_core::read_bundled_info(Path::new(trusted::VAR_CORE_DIR))
+    clash_client_core::cores::read_bundled_info(Path::new(trusted::VAR_CORE_DIR))
 }
 
 fn ensure_root_dir(path: &Path) -> Result<()> {
@@ -220,7 +220,7 @@ fn install_synced_core(source: &Path, expected_sha256: &str, version: &str) -> R
     // One prompt covers both the launcher's permissions and the core it runs.
     grant_installed_core()?;
     ensure!(
-        clash_client_core::mihomo_core::valid_sha256_hex(expected_sha256),
+        clash_client_core::cores::valid_sha256_hex(expected_sha256),
         "待同步内核的 SHA256 格式无效"
     );
     ensure!(
@@ -230,9 +230,9 @@ fn install_synced_core(source: &Path, expected_sha256: &str, version: &str) -> R
     let _resources = installed_resources()?;
     let meta = std::fs::symlink_metadata(source).context("找不到待同步的 Mihomo 内核")?;
     ensure!(meta.is_file(), "待同步的 Mihomo 内核不是普通文件");
-    let (os, arch) = clash_client_core::mihomo_core::platform_target()
-        .context("当前平台不支持同步 Mihomo 内核")?;
-    clash_client_core::mihomo_core::validate_binary_header(source, os, arch)?;
+    let (os, arch) =
+        clash_client_core::cores::platform_target().context("当前平台不支持同步 Mihomo 内核")?;
+    clash_client_core::cores::validate_binary_header(source, os, arch)?;
     let (actual_sha256, _) = clash_client_core::file_hash::hash_file(source)?;
     ensure!(
         actual_sha256.eq_ignore_ascii_case(expected_sha256),
@@ -262,7 +262,7 @@ fn install_synced_core(source: &Path, expected_sha256: &str, version: &str) -> R
 
     let manifest_bytes = serde_json::to_vec_pretty(&serde_json::json!({
         "system": "linux",
-        "arch": clash_client_core::mihomo_core::arch_label(arch),
+        "arch": clash_client_core::cores::arch_label(arch),
         "version": version,
         "exe_sha256": copied_sha256,
     }))?;

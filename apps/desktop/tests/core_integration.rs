@@ -18,16 +18,18 @@ mod proxy_benchmark;
 /// Give the test's own data directory a core that is not the bundled one, as
 /// if the application had downloaded and selected it.
 fn select_downloaded_core(store: &Store) -> Option<String> {
-    use clash_client_core::mihomo_core::{Selection, core_dir, save_selection};
+    use clash_client_core::cores::{MIHOMO, Selection};
     let source = std::path::PathBuf::from(std::env::var_os("MIHOMO_TEST_DOWNLOADED_CORE")?);
     let tag = source.file_name().unwrap().to_str().unwrap().to_owned();
-    let destination = core_dir(&store.root).join(&tag);
+    let destination = MIHOMO.dir(&store.root).join(&tag);
     std::fs::create_dir_all(&destination).unwrap();
     for entry in std::fs::read_dir(source).unwrap() {
         let entry = entry.unwrap();
         std::fs::copy(entry.path(), destination.join(entry.file_name())).unwrap();
     }
-    save_selection(&store.root, &Selection::Version(tag.clone())).unwrap();
+    MIHOMO
+        .save_selection(&store.root, &Selection::Version(tag.clone()))
+        .unwrap();
     Some(tag)
 }
 
@@ -404,7 +406,7 @@ async fn check_macos_proxy_bypass_edits(engine: &mut Engine, store: &Store) {
 /// has to end the live session before launchd accepts its replacement.
 #[cfg(target_os = "macos")]
 async fn check_macos_helper_replacement(engine: &mut Engine, store: &Store) {
-    use clash_client_core::mihomo_core;
+    use clash_client_core::cores::{self, MIHOMO};
     use std::time::Duration;
     let launcher = std::env::current_exe()
         .unwrap()
@@ -412,10 +414,10 @@ async fn check_macos_helper_replacement(engine: &mut Engine, store: &Store) {
         .unwrap()
         .with_file_name("clash-tun-launcher");
     let version = engine.running_version().map(str::to_owned);
-    let selected = mihomo_core::resolve_selection(
+    let selected = MIHOMO.resolve_selection(
         &store.root,
-        &mihomo_core::selection(&store.root),
-        mihomo_core::read_bundled_info(&test_resources()).as_ref(),
+        &MIHOMO.selection(&store.root),
+        cores::read_bundled_info(&test_resources()).as_ref(),
     );
     let mut command = tokio::process::Command::new("/usr/bin/sudo");
     command.arg("-n").arg(launcher);
@@ -423,7 +425,7 @@ async fn check_macos_helper_replacement(engine: &mut Engine, store: &Store) {
     match &selected {
         Some(item) => command
             .args(["--macos-sync-core", &uid])
-            .arg(mihomo_core::binary_path(&store.root, &item.tag))
+            .arg(MIHOMO.binary_path(&store.root, &item.tag))
             .args([&item.sha256, &item.tag]),
         None => command.args(["--macos-install-service", &uid]),
     };
@@ -643,8 +645,8 @@ async fn basic_system_proxy_and_tun() {
         })
         .unwrap();
     let downloaded = select_downloaded_core(&store);
-    let bundled = clash_client_core::mihomo_core::read_bundled_info(&test_resources())
-        .map(|core| core.version);
+    let bundled =
+        clash_client_core::cores::read_bundled_info(&test_resources()).map(|core| core.version);
     let mut engine = Engine::with_resources(store.clone(), test_resources()).unwrap();
     let profile = temporary.path().join("smoke.yaml");
     let device = if cfg!(target_os = "macos") {

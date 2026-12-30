@@ -75,9 +75,23 @@ export component Preview inherits AppWindow {
     in-out property <string> preview-core-releases-error <=> UiData.core-releases-error;
     in-out property <bool> preview-core-releases-ready: true;
     changed preview-core-releases-ready => { root.refresh-cores(); }
+    in-out property <bool> preview-core-oxidepath <=> UiData.core-oxidepath;
+    changed preview-core-oxidepath => { root.refresh-cores(); }
+    changed preview-oxidepath-installed => { root.refresh-cores(); }
+    changed preview-core-engine => { root.refresh-cores(); }
     function refresh-cores() {
+        if UiData.core-oxidepath {
+            UiData.core-versions = UiData.oxidepath-installed ? [
+                { id: "v0.1.0-alpha.15", title: "v0.1.0-alpha.15", detail: "已下载 · 45.6 MB · 2027-01-08 发布", active: UiData.core-engine == "oxidepath", locked: true, removable: true, usable: true },
+                { id: "v0.1.0-alpha.14", title: "v0.1.0-alpha.14", detail: "已下载 · 45.6 MB · 2026-12-30 发布", removable: true, usable: true },
+            ] : [];
+            UiData.core-releases = [
+                { id: "v0.1.0-alpha.16", title: "v0.1.0-alpha.16", detail: "2027-01-12 发布 · 下载 20.4 MB" },
+            ];
+            return;
+        }
         UiData.core-versions = [
-            { id: "v1.19.36", title: "v1.19.36", detail: "已下载 · 58.4 MB · 2026-12-24 发布", active: UiData.core-note == "", locked: true, removable: true, usable: true },
+            { id: "v1.19.36", title: "v1.19.36", detail: "已下载 · 58.4 MB · 2026-12-24 发布", active: UiData.core-note == "" && UiData.core-engine == "mihomo", locked: true, removable: true, usable: true },
             { id: "bundled", title: "v1.19.35", detail: "内置", active: UiData.core-note != "", usable: true },
             { id: "v1.19.33", title: "v1.19.33", detail: "已下载 · 57.9 MB · 2026-11-20 发布", removable: true, usable: true },
         ];
@@ -94,11 +108,9 @@ export component Preview inherits AppWindow {
     in-out property <string> preview-mihomo-update-interval <=> UiData.mihomo-update-interval;
     in-out property <bool> preview-oxidepath-preview <=> UiData.oxidepath-preview;
     in-out property <string> preview-core-engine <=> UiData.core-engine;
-    in-out property <string> preview-core-engine-hint <=> UiData.core-engine-hint;
     in-out property <bool> preview-oxidepath-installed <=> UiData.oxidepath-installed;
     in-out property <bool> preview-oxidepath-checking <=> UiData.oxidepath-checking;
     in-out property <bool> preview-oxidepath-updating <=> UiData.oxidepath-updating;
-    in-out property <bool> preview-oxidepath-update-available <=> UiData.oxidepath-update-available;
     in-out property <string> preview-oxidepath-banner <=> UiData.oxidepath-banner;
     in-out property <string> preview-oxidepath-status <=> UiData.oxidepath-status;
     in-out property <string> preview-oxidepath-update-interval <=> UiData.oxidepath-update-interval;

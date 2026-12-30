@@ -976,7 +976,9 @@ fn validate(args: &Args) -> Result<()> {
         "core add" | "core use" | "core remove" => {
             let version = &args.positional[0];
             ensure!(
-                clash_client_core::mihomo_core::canonical_tag(version).is_some()
+                clash_client_core::cores::MIHOMO
+                    .canonical_tag(version)
+                    .is_some()
                     || args.path == "core use" && matches!(version.as_str(), "auto" | "bundled"),
                 messages::command_core_version(language)
             );

@@ -122,7 +122,7 @@ pub fn tun_service_installed() -> bool {
     }
 }
 
-pub fn privileged_mihomo_info() -> Option<clash_client_core::mihomo_core::BundledMihomo> {
+pub fn privileged_mihomo_info() -> Option<clash_client_core::cores::BundledCore> {
     #[cfg(target_os = "linux")]
     {
         linux_tun::privileged_mihomo_info()

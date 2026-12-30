@@ -84,6 +84,7 @@ def select(paths, extended=False):
                          'crates/client-core/src/controller/',
                          'crates/client-core/src/dns.rs',
                          'crates/client-core/src/rules/',
+                         'crates/client-core/src/cores',
                          'crates/client-runtime/src/platform/linux/tun/',
                          'crates/client-runtime/src/platform/linux/cli_service.rs',
                          'crates/client-runtime/src/platform/linux/startup.rs',
@@ -96,7 +97,7 @@ def select(paths, extended=False):
                     'apps/desktop/tests/support/protected_dns.rs',
                     'apps/desktop/tests/support/proxy_benchmark.rs',
                     'scripts/proxy_benchmark.py', 'crates/client-runtime/src/engine/mod.rs',
-                    'crates/client-runtime/src/engine/cores.rs', 'crates/client-core/src/mihomo_core.rs',
+                    'crates/client-runtime/src/engine/cores.rs',
                     'scripts/downloaded_core.py',
                     'crates/client-core/src/runtime/logging.rs')
         or path.startswith('crates/client-runtime/src/platform/network/')

@@ -47,7 +47,7 @@ pub fn tun_service_installed() -> bool {
     scm::exists()
 }
 
-pub fn privileged_mihomo_info() -> Option<clash_client_core::mihomo_core::BundledMihomo> {
+pub fn privileged_mihomo_info() -> Option<clash_client_core::cores::BundledCore> {
     if !scm::exists() {
         return None;
     }
@@ -55,7 +55,7 @@ pub fn privileged_mihomo_info() -> Option<clash_client_core::mihomo_core::Bundle
     if !root.join("mihomo.exe").is_file() {
         return None;
     }
-    clash_client_core::mihomo_core::read_bundled_info(&root)
+    clash_client_core::cores::read_bundled_info(&root)
 }
 
 fn quote_windows_arg(value: &str) -> String {
