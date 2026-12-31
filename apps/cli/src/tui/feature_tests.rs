@@ -251,6 +251,10 @@ fn settings_and_operations_follow_the_shared_command_catalogue() {
             continue;
         }
         let mut form = state.form.take().unwrap();
+        if crate::tui::settings::action(key).is_some() {
+            assert!(form.page_action.is_some());
+            continue;
+        }
         assert_eq!(form.setting.as_deref(), Some(*key));
         if *key == "lan_password" {
             // Generated when sharing is first turned on, so there is nothing to
@@ -1292,7 +1296,8 @@ fn subscription_toolbar_works_when_empty_and_locks_the_filtered_target() {
 fn autostart_form_offers_exactly_the_modes_that_the_command_accepts() {
     let mut state = State::new(true);
     state.page = Page::Settings;
-    state.key(Key::Char('a'));
+    state.query = "autostart".into();
+    state.key(Key::Enter);
     let mut form = state.form.take().unwrap();
     let offered: Vec<_> = form.fields[0]
         .choices
@@ -1305,7 +1310,11 @@ fn autostart_form_offers_exactly_the_modes_that_the_command_accepts() {
         .filter(|line| !line.starts_with('-'))
         .collect();
     accepted.sort_unstable();
-    let mut listed: Vec<_> = offered.iter().skip(1).map(String::as_str).collect();
+    assert_eq!(
+        form.fields[0].value, "off",
+        "the form starts at the current mode"
+    );
+    let mut listed: Vec<_> = offered.iter().map(String::as_str).collect();
     listed.sort_unstable();
     assert_eq!(listed, accepted);
     assert_eq!(listed.contains(&"boot"), cfg!(target_os = "linux"));
@@ -1331,8 +1340,6 @@ fn page_shortcuts_prefill_scope_without_editable_target_fields() {
             Some(("all", "true")),
         ),
         (Page::Network, 'l', "logs", None),
-        (Page::Settings, 'i', "geo status", None),
-        (Page::Settings, 'm', "core list", None),
     ] {
         state.page = page;
         state.key(Key::Char(key));
@@ -1403,8 +1410,8 @@ fn protected_tui_hides_locked_page_actions_and_arranges_active_proxy_groups() {
     poll.meta.settings.tui_node_sort = NodeSort::LatencyAscending;
     state.accept(Some(poll));
 
-    // Locked write actions stay hidden on Profiles, Connections and Settings,
-    // while read-only inspection actions remain reachable.
+    // Locked write actions stay hidden on Profiles and Connections and are
+    // refused in Settings, while read-only inspection actions remain reachable.
     state.page = Page::Profiles;
     for key in ['a', 'e', 'u', 'x', 'U', 'o'] {
         assert!(matches!(state.key(Key::Char(key)), Action::None));
@@ -1426,15 +1433,13 @@ fn protected_tui_hides_locked_page_actions_and_arranges_active_proxy_groups() {
     }
 
     state.page = Page::Settings;
-    for key in ['u', 'a', 'v', 'U'] {
-        assert!(matches!(state.key(Key::Char(key)), Action::None));
-        assert!(
-            state.form.is_none(),
-            "locked setting key {key:?} opened a form"
-        );
+    for key in ["autostart", "core_version", "core_update", "geo_data"] {
+        state.selected = state.items().iter().position(|item| *item == key).unwrap();
+        assert!(matches!(state.key(Key::Enter), Action::None));
+        assert!(state.form.is_none(), "locked setting {key} opened a form");
+        assert!(state.message.take().is_some(), "{key}");
     }
-    state.key(Key::Char('i'));
-    assert_eq!(state.form.take().unwrap().spec.path, "geo status");
+    state.selected = 0;
 
     // Stopped core hides delay testing actions on Nodes.
     state.page = Page::Nodes;

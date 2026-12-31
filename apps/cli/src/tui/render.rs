@@ -503,7 +503,7 @@ fn notice(state: &State) -> (String, Tone) {
                 .unwrap_or(0);
             let title = super::settings::title(key, state.language);
             let value = form.visible_value(field);
-            let authorization = if super::settings::inline(operation) {
+            let authorization = if super::settings::inline(operation, state.poll.as_ref()) {
                 ""
             } else {
                 state

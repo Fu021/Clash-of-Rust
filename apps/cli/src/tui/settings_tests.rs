@@ -407,7 +407,7 @@ fn mode_profile_and_protection_use_dedicated_commands_without_generic_setting_by
                 clash_client_runtime::control::Command::Mode { .. }
             ));
         } else {
-            assert!(!settings::inline(&operation));
+            assert!(!settings::inline(&operation, None));
             assert!(settings::command(&operation).is_err());
         }
     }
@@ -723,13 +723,119 @@ fn settings_show_effective_fake_ip_and_empty_list_counts_instead_of_blank_values
         "false"
     );
     assert!(settings::open(&poll, "fake_ip_exclusions", SimplifiedChinese).is_err());
+    let mut state = State::new(true);
+    state.accept(Some(poll));
     for key in settings::KEYS {
-        assert!(
-            !settings::display(&poll, key, SimplifiedChinese)
-                .trim()
-                .is_empty(),
-            "{key}"
-        );
+        let shown = settings::current(&state, key);
+        assert!(!shown.trim().is_empty() && shown != "null", "{key}");
+    }
+}
+
+#[test]
+fn startup_core_and_geo_show_their_state_and_open_from_the_list() {
+    use clash_client_core::cores::{CoreStatus, InstalledCore, Selection};
+    use clash_client_runtime::{control::Command, engine::ProxyMode, platform::Autostart};
+
+    let mut state = State::new(false);
+    state.page = Page::Settings;
+    let mut poll = demo_poll();
+    poll.meta.settings.proxy_mode = ProxyMode::System;
+    state.accept(Some(poll));
+    let open = |state: &mut State, key: &str| {
+        state.selected = state.items().iter().position(|item| *item == key).unwrap();
+        state.key(Key::Enter)
+    };
+    assert_eq!(settings::current(&state, "autostart"), "读取中…");
+    open(&mut state, "autostart");
+    assert!(
+        state.form.is_none(),
+        "nothing to preselect before the first read"
+    );
+    state.system = Some(settings::System::new(None, None));
+    assert_eq!(settings::current(&state, "core_version"), "读取失败");
+    open(&mut state, "core_version");
+    assert!(state.form.is_none());
+
+    let downloaded = InstalledCore {
+        tag: "v1.19.40".into(),
+        version: "1.19.40".into(),
+        asset: String::new(),
+        sha256: String::new(),
+        published_at: None,
+        installed_at: 0,
+        size: 0,
+    };
+    state.system = Some(settings::System::new(
+        Some(Autostart::Login),
+        Some(CoreStatus {
+            bundled_version: Some("v1.19.36".into()),
+            selection: Selection::Version("v1.19.40".into()),
+            active_download: Some("v1.19.40".into()),
+            versions: vec![downloaded],
+        }),
+    ));
+    let text = render::frame(&state, 100, 60)
+        .iter()
+        .map(|line| line.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let login = if Autostart::BOOT_SUPPORTED {
+        "登录后启动"
+    } else {
+        "开启"
+    };
+    assert!(text.contains(&format!("自启动 {login}")), "{text}");
+    assert!(text.contains("Mihomo 内核 v1.19.40 · 指定版本"), "{text}");
+    assert!(text.contains("Geo 数据 数据版本：demo"), "{text}");
+
+    // The form starts at the present value and saves without leaving the page.
+    open(&mut state, "autostart");
+    assert_eq!(state.form.as_ref().unwrap().visible_value(0), login);
+    state.form.as_mut().unwrap().fields[0].value = "off".into();
+    assert!(matches!(state.key(Key::Enter), Action::ReviewForm));
+    state.execution = Some(state.form.as_ref().unwrap().args(&args()).unwrap());
+    let Action::ApplySetting(operation) = state.key(Key::Enter) else {
+        panic!("autostart must be saved inside the interface");
+    };
+    assert!(matches!(
+        settings::command(&operation).unwrap(),
+        Command::Autostart {
+            enabled: Some(false),
+            boot: false
+        }
+    ));
+    state.form = None;
+    open(&mut state, "core_version");
+    let form = state.form.take().unwrap();
+    assert_eq!(form.fields[0].value, "v1.19.40");
+    let offered: Vec<_> = form.fields[0]
+        .choices
+        .iter()
+        .map(|(value, _)| value.as_str())
+        .collect();
+    assert_eq!(offered, ["auto", "v1.19.40", "bundled"]);
+    let core = form.args(&args()).unwrap();
+    assert!(matches!(
+        settings::command(&core).unwrap(),
+        Command::MihomoSelect { version: Selection::Version(tag) } if tag == "v1.19.40"
+    ));
+
+    // TUN needs an administrator, who can only answer in the terminal.
+    let boot = crate::args::parse(["autostart".into(), "on".into()]).unwrap();
+    assert!(settings::inline(&boot, state.poll.as_ref()));
+    assert!(settings::inline(&core, state.poll.as_ref()));
+    state.poll.as_mut().unwrap().meta.settings.proxy_mode = ProxyMode::Tun;
+    assert!(settings::inline(&boot, state.poll.as_ref()));
+    assert!(!settings::inline(&core, state.poll.as_ref()));
+    if Autostart::BOOT_SUPPORTED {
+        let boot = crate::args::parse(["autostart".into(), "boot".into()]).unwrap();
+        assert!(!settings::inline(&boot, state.poll.as_ref()));
+    }
+
+    for (key, path) in [("core_update", "core update"), ("geo_data", "geo update")] {
+        assert!(matches!(open(&mut state, key), Action::ReviewForm));
+        let form = state.form.take().unwrap();
+        assert_eq!(form.args(&args()).unwrap().path, path);
     }
 }
 

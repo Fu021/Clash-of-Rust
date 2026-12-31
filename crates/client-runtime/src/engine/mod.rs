@@ -285,6 +285,7 @@ impl Engine {
         assets::core_path(&self.resources)
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn resource_directory(&self) -> &std::path::Path {
         &self.resources
     }

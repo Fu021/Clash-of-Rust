@@ -48,14 +48,16 @@ pub fn show_requested() -> bool {
 }
 pub fn set_autostart(enabled: bool) -> Result<()> {
     let path = startup_path()?;
+    let failed = "无法修改登录启动项";
     if enabled {
-        std::fs::create_dir_all(path.parent().context("自启路径无效")?)?;
+        std::fs::create_dir_all(path.parent().context("自启路径无效")?).context(failed)?;
         atomic_write(
             &path,
             super::linux_startup::entry(&crate::platform::autostart_executable()?).as_bytes(),
-        )?;
+        )
+        .context(failed)?;
     } else if path.exists() {
-        std::fs::remove_file(path)?;
+        std::fs::remove_file(&path).context(failed)?;
     }
     Ok(())
 }

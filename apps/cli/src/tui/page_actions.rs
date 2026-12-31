@@ -22,12 +22,8 @@ pub(super) enum PageAction {
     CloseAll,
     Diagnose,
     Logs,
-    GeoStatus,
     GeoUpdate,
-    CoreList,
-    CoreUse,
     CoreUpdate,
-    Autostart,
 }
 
 impl PageAction {
@@ -46,12 +42,7 @@ impl PageAction {
             Self::CloseAll => 'X',
             Self::Diagnose => 'd',
             Self::Logs => 'l',
-            Self::GeoStatus => 'i',
-            Self::GeoUpdate => 'u',
-            Self::CoreList => 'm',
-            Self::CoreUse => 'v',
-            Self::CoreUpdate => 'U',
-            Self::Autostart => 'a',
+            Self::GeoUpdate | Self::CoreUpdate => unreachable!("opened from the settings list"),
         }
     }
 
@@ -72,12 +63,8 @@ impl PageAction {
             Self::CloseAll => ("关闭全部连接", "Close all connections"),
             Self::Diagnose => ("诊断", "Diagnostics"),
             Self::Logs => ("日志", "Logs"),
-            Self::GeoStatus => ("Geo 状态", "Geo status"),
             Self::GeoUpdate => ("更新 Geo", "Update Geo"),
-            Self::CoreList => ("内核版本", "Core versions"),
-            Self::CoreUse => ("切换内核", "Switch core"),
             Self::CoreUpdate => ("更新内核", "Update core"),
-            Self::Autostart => ("自启动", "Autostart"),
         };
         language.text(zh, en)
     }
@@ -94,12 +81,8 @@ impl PageAction {
             Self::CloseConnection | Self::CloseAll => "connection close",
             Self::Diagnose => "diagnose",
             Self::Logs => "logs",
-            Self::GeoStatus => "geo status",
             Self::GeoUpdate => "geo update",
-            Self::CoreList => "core list",
-            Self::CoreUse => "core use",
             Self::CoreUpdate => "core update",
-            Self::Autostart => "autostart",
         }
     }
 
@@ -208,29 +191,6 @@ impl PageAction {
                     .into();
             }
             Self::ProfileSource => form.fields[1].value = "original".into(),
-            Self::CoreUse => {
-                form.fields[0].label = language
-                    .text(
-                        "版本号，或 auto（最新）、bundled（内置）",
-                        "Version, or auto (newest) or bundled",
-                    )
-                    .into();
-            }
-            Self::Autostart => {
-                form.fields[0].label = language.text("自启动", "Autostart").into();
-                form.fields[0].choices = [
-                    ("", language.text("查看状态", "Show status")),
-                    ("off", language.text("关闭", "Off")),
-                    ("login", language.text("登录后启动", "At login")),
-                    ("boot", language.text("开机即启动", "At boot")),
-                ]
-                .into_iter()
-                .filter(|(value, _)| {
-                    *value != "boot" || clash_client_runtime::platform::Autostart::BOOT_SUPPORTED
-                })
-                .map(|(value, label)| (value.into(), label.into()))
-                .collect();
-            }
             _ => {}
         }
         form.selected = form
@@ -314,16 +274,6 @@ fn actions(state: &State) -> Vec<PageAction> {
             }
         }
         Page::Network => actions.extend([Diagnose, Logs]),
-        Page::Settings => {
-            actions.push(GeoStatus);
-            if !protected {
-                actions.push(GeoUpdate);
-            }
-            actions.push(CoreList);
-            if !protected {
-                actions.extend([CoreUse, CoreUpdate, Autostart]);
-            }
-        }
         _ => {}
     }
     actions

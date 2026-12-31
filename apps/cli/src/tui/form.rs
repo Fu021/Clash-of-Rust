@@ -49,6 +49,13 @@ pub(super) fn setting_title(key: &str, language: Language) -> &str {
         "tray_speed" => messages::tui_setting_title_tray_speed(language),
         "update_prereleases" => messages::tui_setting_title_update_prereleases(language),
         "update_check_interval_minutes" => messages::tui_setting_title_update_interval(language),
+        "mihomo_update_interval_minutes" => {
+            messages::tui_setting_title_mihomo_update_interval(language)
+        }
+        "autostart" => messages::tui_setting_title_autostart(language),
+        "core_version" => messages::tui_setting_title_core_version(language),
+        "core_update" => messages::tui_setting_title_core_update(language),
+        "geo_data" => messages::tui_setting_title_geo_data(language),
         "dns_override" => messages::tui_setting_title_dns_override(language),
         "fake_ip" => "Fake-IP",
         "fake_ip_exclusions" => messages::tui_setting_title_fake_ip_exclusions(language),

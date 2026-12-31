@@ -76,7 +76,7 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 | `update download -o FILE` | 下载并校验当前平台安装包，不安装 |
 | `update install --yes` | 下载并校验后安装；Linux 无窗口时在当前终端授权、等待结果并恢复原后台与内核运行状态。有窗口及其他桌面平台沿用系统安装助手 |
 | `update status` | 不启动后台，读取本账户和数据目录中的最近安装结果；区分准备、安装中、成功与失败 |
-| `autostart [off\|login\|boot]` | 查看或设置[自启动](#自启动)；`boot` 仅 Linux，旧参数 `on` 等同 `login` |
+| `autostart` | 查看或设置[自启动](#自启动)。Linux 为 `off`、`login`、`boot`，旧参数 `on` 等同 `login`；Windows 和 macOS 为 `on`、`off` |
 | `service install --yes` | 只配置 CLI 后台的登录自启，不涉及桌面程序 |
 | `service remove --yes` / `service status` | 删除或查询 CLI 后台登录自启 |
 | `notify [MESSAGE]` | 与 Claude 拦截共用系统通知接口，默认“喵!” |
@@ -92,13 +92,13 @@ Geo 更新后后台因备份缺失无法启动时，启动恢复仅保留通过�
 
 ### 自启动
 
-桌面设置、终端界面和 `cor autostart` 是同一个选项：
+桌面设置、终端界面和 `cor autostart` 是同一个选项。Windows 和 macOS 只有“后台自启动”开关，开启即登录后启动。Linux 有三项：
 
 | 选项 | 登录桌面前 | 登录桌面后 |
 | --- | --- | --- |
 | 关闭（`off`） | 不启动 | 不启动 |
 | 登录后启动（`login`） | 不启动 | 桌面程序在后台启动，恢复已保存的网络模式并显示托盘 |
-| 开机即启动（`boot`，仅 Linux） | CLI 后台启动，恢复已保存的网络模式 | 桌面程序在后台启动，接上已运行的后台并显示托盘，不重启内核 |
+| 开机即启动（`boot`） | CLI 后台启动，恢复已保存的网络模式 | 桌面程序在后台启动，接上已运行的后台并显示托盘，不重启内核 |
 
 两种启动都不主动打开窗口，点击托盘或手动打开程序才显示。托盘在登录阶段最多等待 120 秒，最终失败才打开窗口提示。登录启动项都带 `--background`：Linux 使用用户 `.desktop`，Windows 使用当前用户登录任务，macOS 使用 LaunchAgent。
 

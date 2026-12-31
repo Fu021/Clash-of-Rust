@@ -470,6 +470,9 @@ pub(super) async fn execute(
                 .await??;
                 Ok(match mode {
                     platform::Autostart::Off => messages::action_autostart_disabled(language),
+                    platform::Autostart::Login if platform::Autostart::BOOT_SUPPORTED => {
+                        messages::action_autostart_login(language)
+                    }
                     platform::Autostart::Login => messages::action_autostart_enabled(language),
                     platform::Autostart::Boot => messages::action_autostart_boot(language),
                 }

@@ -2,18 +2,21 @@ use super::form::{self, Form};
 use super::model::Page;
 use crate::messages;
 use anyhow::{Context, Result, ensure};
+use clash_client_core::cores::{CoreStatus, Selection};
 use clash_client_core::{
     config::{Language, LanguagePreference},
     proxy_order::NodeSort,
 };
-use clash_client_runtime::control::{Command, Poll};
+use clash_client_runtime::control::{Command, Poll, Remote};
 use clash_client_runtime::engine::ProxyMode;
+use clash_client_runtime::platform::Autostart;
 use serde_json::{Value, json};
 
 pub(super) const KEYS: &[&str] = &[
     "run_mode",
     "proxy_mode",
     "claude_protection",
+    "autostart",
     "tui_node_sort",
     "language",
     "hardware_acceleration",
@@ -28,8 +31,12 @@ pub(super) const KEYS: &[&str] = &[
     "fake_ip_exclusions",
     "ipv6",
     "udp",
+    "core_version",
+    "core_update",
     "update_prereleases",
+    "geo_data",
     "update_check_interval_minutes",
+    "mihomo_update_interval_minutes",
     "delay_interval_minutes",
     "subscription_update_interval_minutes",
 ];
@@ -62,11 +69,13 @@ pub(super) fn category(key: &str, language: Language) -> &'static str {
         "run_mode"
         | "proxy_mode"
         | "claude_protection"
+        | "autostart"
         | "tui_node_sort"
         | "language"
         | "hardware_acceleration" => messages::tui_settings_category_general(language),
         key if NETWORK_KEYS.contains(&key) => messages::tui_settings_category_network(language),
-        "update_prereleases" => messages::tui_settings_category_updates(language),
+        "core_version" | "core_update" => messages::tui_settings_category_core(language),
+        "update_prereleases" | "geo_data" => messages::tui_settings_category_updates(language),
         "active_profile" => messages::tui_settings_category_subscriptions(language),
         key if key.starts_with("shortcut_") => {
             messages::tui_settings_category_rule_shortcuts(language)
@@ -89,6 +98,191 @@ pub(super) fn matches_query(key: &str, query: &str, language: Language) -> bool 
     ]
     .iter()
     .any(|value| value.to_lowercase().contains(query))
+}
+
+/// Settings that live outside the saved configuration, read while the settings
+/// page is open.
+#[derive(Clone)]
+pub(super) struct System {
+    /// Absent when reading failed.
+    pub autostart: Option<Autostart>,
+    pub core: Option<CoreStatus>,
+    sampled: std::time::Instant,
+}
+
+impl System {
+    pub fn new(autostart: Option<Autostart>, core: Option<CoreStatus>) -> Self {
+        Self {
+            autostart,
+            core,
+            sampled: std::time::Instant::now(),
+        }
+    }
+
+    pub fn demo() -> Self {
+        Self::new(
+            Some(Autostart::Off),
+            Some(CoreStatus {
+                bundled_version: Some("v1.19.36".into()),
+                selection: Selection::Auto,
+                active_download: None,
+                versions: Vec::new(),
+            }),
+        )
+    }
+}
+
+pub(super) async fn read_system(remote: &Remote, cached: Option<System>) -> System {
+    #[derive(serde::Deserialize)]
+    struct Startup {
+        mode: Autostart,
+    }
+    #[derive(serde::Deserialize)]
+    struct Core {
+        status: CoreStatus,
+    }
+    if let Some(cached) =
+        cached.filter(|cached| cached.sampled.elapsed() < std::time::Duration::from_secs(5))
+    {
+        return cached;
+    }
+    let startup = remote.request::<Startup>(Command::Autostart {
+        enabled: None,
+        boot: false,
+    });
+    let core = remote.request::<Core>(Command::MihomoStatus);
+    let (startup, core) = tokio::join!(startup, core);
+    System::new(
+        startup.ok().map(|startup| startup.mode),
+        core.ok().map(|core| core.status),
+    )
+}
+
+fn autostart_label(mode: Autostart, language: Language) -> &'static str {
+    match mode {
+        Autostart::Login if Autostart::BOOT_SUPPORTED => {
+            messages::tui_settings_autostart_login(language)
+        }
+        Autostart::Boot => messages::tui_settings_autostart_boot(language),
+        mode => enabled_label(mode != Autostart::Off, language),
+    }
+}
+
+/// The value shown in the list, wherever it is kept.
+pub(super) fn current(state: &super::model::State, key: &str) -> String {
+    let language = state.language;
+    let Some(poll) = &state.poll else {
+        return messages::tui_settings_disconnected(language).into();
+    };
+    let system = state.system.as_ref();
+    let unread = || match system {
+        Some(_) => messages::tui_settings_unavailable(language).into(),
+        None => messages::tui_settings_reading(language).into(),
+    };
+    match key {
+        "autostart" => system
+            .and_then(|system| system.autostart)
+            .map_or_else(unread, |mode| autostart_label(mode, language).into()),
+        "core_version" => system
+            .and_then(|system| system.core.as_ref())
+            .map_or_else(unread, |core| core.display_status(language)),
+        _ => display(poll, key, language),
+    }
+}
+
+/// Entries that run a command instead of holding a value.
+pub(super) fn action(key: &str) -> Option<super::page_actions::PageAction> {
+    match key {
+        "core_update" => Some(super::page_actions::PageAction::CoreUpdate),
+        "geo_data" => Some(super::page_actions::PageAction::GeoUpdate),
+        _ => None,
+    }
+}
+
+/// Everything here is refused during protection; say so before opening a form.
+pub(super) fn locked(poll: &Poll, key: &str) -> Result<()> {
+    if matches!(key, "autostart" | "core_version") || action(key).is_some() {
+        poll.meta.settings.require_mutable()?;
+    }
+    Ok(())
+}
+
+fn system_form(state: &super::model::State, key: &str) -> Result<Form> {
+    let language = state.language;
+    let system = state
+        .system
+        .as_ref()
+        .context(messages::tui_settings_reading(language))?;
+    let (path, value, choices) = if key == "autostart" {
+        let mode = system
+            .autostart
+            .context(messages::tui_settings_unavailable(language))?;
+        let modes = [Autostart::Off, Autostart::Login, Autostart::Boot];
+        let choices = modes
+            .into_iter()
+            .filter(|mode| *mode != Autostart::Boot || Autostart::BOOT_SUPPORTED)
+            .map(|mode| {
+                (
+                    startup_value(mode).into(),
+                    autostart_label(mode, language).into(),
+                )
+            })
+            .collect();
+        ("autostart", startup_value(mode).to_owned(), choices)
+    } else {
+        let core = system
+            .core
+            .as_ref()
+            .context(messages::tui_settings_unavailable(language))?;
+        let mut choices = vec![(
+            Selection::Auto.as_str().to_owned(),
+            messages::tui_settings_core_auto(language).to_owned(),
+        )];
+        choices.extend(
+            core.versions
+                .iter()
+                .map(|version| (version.tag.clone(), version.tag.clone())),
+        );
+        if let Some(version) = &core.bundled_version {
+            choices.push((
+                Selection::Bundled.as_str().to_owned(),
+                messages::tui_settings_core_bundled(language, version),
+            ));
+        }
+        ("core use", core.selection.as_str().to_owned(), choices)
+    };
+    let mut form = Form::new_in(
+        form::commands().find(|spec| spec.path == path).unwrap(),
+        language,
+    );
+    form.fields.truncate(1);
+    form.fields[0].label = messages::tui_settings_value(language).into();
+    form.fields[0].value = value;
+    form.fields[0].choices = choices;
+    form.setting = Some(key.into());
+    Ok(form)
+}
+
+/// The word that the `autostart` command documents on this platform.
+fn startup_value(mode: Autostart) -> &'static str {
+    match mode {
+        Autostart::Login if !Autostart::BOOT_SUPPORTED => "on",
+        mode => mode.name(),
+    }
+}
+
+pub(super) fn open_in(state: &super::model::State, key: &str) -> Result<Form> {
+    if matches!(key, "autostart" | "core_version") {
+        return system_form(state, key);
+    }
+    open(
+        state
+            .poll
+            .as_ref()
+            .context(messages::tui_settings_disconnected(state.language))?,
+        key,
+        state.language,
+    )
 }
 
 struct Shortcut {
@@ -221,6 +415,11 @@ pub(super) fn display(poll: &Poll, key: &str, language: Language) -> String {
     }
     let value = value(poll, key, language);
     match key {
+        "core_update" => messages::tui_settings_core_update(language).into(),
+        "geo_data" => {
+            clash_client_core::geodata::localize_status(&poll.meta.geo.display_status(), language)
+                .replace('\n', " · ")
+        }
         "active_profile" => poll
             .meta
             .profiles
@@ -280,6 +479,10 @@ fn node_sort_label(sort: NodeSort, language: Language) -> &'static str {
 pub(super) fn hint(key: &str, language: Language) -> &'static str {
     match key {
         "proxy_mode" | "claude_protection" => messages::tui_settings_hint_authorize(language),
+        "autostart" if !Autostart::BOOT_SUPPORTED => messages::tui_settings_hint_edit(language),
+        "autostart" => messages::tui_settings_hint_autostart(language),
+        "core_version" => messages::tui_settings_hint_core(language),
+        "mihomo_update_interval_minutes" => messages::tui_settings_hint_core_interval(language),
         "active_profile" => messages::tui_settings_hint_profile(language),
         "fake_ip_exclusions" => messages::tui_settings_hint_exclusions(language),
         "fake_ip" => messages::tui_settings_hint_fake_ip(language),
@@ -487,11 +690,16 @@ pub(super) fn open(poll: &Poll, key: &str, language: Language) -> Result<Form> {
     Ok(form)
 }
 
-pub(super) fn inline(args: &crate::args::Args) -> bool {
-    matches!(
-        args.path.as_str(),
-        "config set" | "mode" | "profile use" | "rule shortcut"
-    )
+/// Whether the change can be made without leaving for the terminal, which is
+/// where an administrator approves TUN.
+pub(super) fn inline(args: &crate::args::Args, poll: Option<&Poll>) -> bool {
+    let tun = poll.is_some_and(|poll| poll.meta.settings.proxy_mode == ProxyMode::Tun);
+    match args.path.as_str() {
+        "config set" | "mode" | "profile use" | "rule shortcut" => true,
+        "autostart" => !tun || args.positional.first().is_none_or(|mode| mode != "boot"),
+        "core use" => !tun,
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -525,6 +733,17 @@ pub(super) fn command_in(args: &crate::args::Args, language: Language) -> Result
             mode: first.clone(),
         },
         "profile use" => Command::Activate { id: first.clone() },
+        "autostart" => {
+            let mode =
+                Autostart::parse(first).context(messages::tui_settings_missing_value(language))?;
+            Command::Autostart {
+                enabled: Some(mode != Autostart::Off),
+                boot: mode == Autostart::Boot,
+            }
+        }
+        "core use" => Command::MihomoSelect {
+            version: Selection::parse(first)?,
+        },
         "rule shortcut" => Command::ActiveShortcut {
             id: args
                 .get("profile")

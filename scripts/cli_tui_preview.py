@@ -411,6 +411,14 @@ def verify_desktop(console, command, report):
                 terminal.send(ESCAPE+DOWN)
                 settle(terminal)
                 continue
+            action = next((action for name, action in (('更新 Mihomo 内核', '更新内核'), ('Geo 数据', '更新 Geo'))
+                           if name in row), None)
+            if action:
+                terminal.wait(action+'?')
+                gallery.capture(terminal, '设置', action+' · 确认与取消')
+                terminal.send(ESCAPE+DOWN)
+                settle(terminal)
+                continue
             terminal.wait('草稿不会自动保存')
             title = next(line.strip() for line in terminal.text().splitlines()
                          if line.strip().startswith('设置 · '))

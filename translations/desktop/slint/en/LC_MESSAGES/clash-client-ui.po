@@ -516,8 +516,8 @@ msgstr "System"
 msgid "自启动"
 msgstr "Autostart"
 
-msgid "登录前先连接，登录后显示托盘"
-msgstr "Connects before login; the tray appears after"
+msgid "后台自启动"
+msgstr "Start in background at login"
 
 msgid "登录后启动"
 msgstr "At login"

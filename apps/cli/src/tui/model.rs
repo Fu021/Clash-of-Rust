@@ -171,6 +171,7 @@ pub(super) struct State {
     pub connection: Option<String>,
     pub detail_offset: usize,
     pub shortcuts: Option<super::catalog::Shortcuts>,
+    pub system: Option<super::settings::System>,
     pub rules: Option<super::rules::Browser>,
     pub shortcuts_open: bool,
     pub updates: super::home::Updates,
@@ -204,6 +205,7 @@ impl State {
             connection: None,
             detail_offset: 0,
             shortcuts: None,
+            system: demo.then(super::settings::System::demo),
             rules: None,
             shortcuts_open: false,
             updates: Default::default(),
@@ -362,6 +364,7 @@ impl State {
         self.connection = None;
         self.detail_offset = 0;
         self.shortcuts = None;
+        self.system = self.demo.then(super::settings::System::demo);
         self.rules = None;
         self.shortcuts_open = false;
         super::rules::sync(self);
@@ -569,7 +572,9 @@ impl State {
                             && action.saves_profile()
                         {
                             Action::SaveProfile(args, *action)
-                        } else if form.setting.is_some() && super::settings::inline(&args) {
+                        } else if form.setting.is_some()
+                            && super::settings::inline(&args, self.poll.as_ref())
+                        {
                             Action::ApplySetting(args)
                         } else {
                             Action::Execute(args)
@@ -903,7 +908,7 @@ impl State {
                 super::rules::open(self);
             }
             Key::Enter if matches!(self.page, Page::Settings | Page::Rules | Page::Profiles) => {
-                self.edit_setting()
+                return self.edit_setting();
             }
             Key::Enter if self.page == Page::Network => {
                 if clash_client_core::network_tools::Tool::ALL[self.network_tool].needs_target()
@@ -1027,13 +1032,13 @@ impl State {
         }
     }
 
-    fn edit_setting(&mut self) {
+    fn edit_setting(&mut self) -> Action {
         let Some(item) = self
             .items()
             .get(self.selected)
             .map(|item| (*item).to_owned())
         else {
-            return;
+            return Action::None;
         };
         let Some(poll) = &self.poll else {
             self.message = Some(
@@ -1044,7 +1049,7 @@ impl State {
                     )
                     .into(),
             );
-            return;
+            return Action::None;
         };
         if self.error.is_some() {
             self.message = Some(
@@ -1055,7 +1060,7 @@ impl State {
                     )
                     .into(),
             );
-            return;
+            return Action::None;
         }
         let key = if self.page == Page::Profiles {
             "active_profile"
@@ -1065,12 +1070,21 @@ impl State {
         if key == "fake_ip_exclusions" {
             self.fake_ip = Some(super::fake_ip::Editor::new(&poll.meta.settings));
             self.message = None;
-            return;
+            return Action::None;
+        }
+        if let Err(error) = super::settings::locked(poll, key) {
+            self.message = Some(crate::output::localized_error(&error, self.language));
+            return Action::None;
+        }
+        if let Some(action) = super::settings::action(key) {
+            self.form = Some(action.open(self));
+            self.message = None;
+            return Action::ReviewForm;
         }
         let form = if self.page == Page::Rules {
             super::catalog::open_shortcut(self, key)
         } else {
-            super::settings::open(poll, key, self.language)
+            super::settings::open_in(self, key)
         };
         match form {
             Ok(mut form) => {
@@ -1082,6 +1096,7 @@ impl State {
             }
             Err(error) => self.message = Some(format!("{error:#}")),
         }
+        Action::None
     }
 }
 

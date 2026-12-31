@@ -423,6 +423,10 @@ def startup_files(user):
 def enable_boot(user):
     data = default_data()
     data.mkdir(parents=True, mode=0o700, exist_ok=True)
+    # systemd passes /etc/environment on, where GitHub's image sets the runner's own directory.
+    override = Path.home()/'.config/environment.d/zz-home.conf'
+    override.parent.mkdir(parents=True, exist_ok=True)
+    override.write_text(f'XDG_CONFIG_HOME={Path.home()}/.config\n')
     require(not any(path.exists() for path in startup_files(user).values()),
             'The disposable account already starts something')
     cli(data, 'proxy', 'off')

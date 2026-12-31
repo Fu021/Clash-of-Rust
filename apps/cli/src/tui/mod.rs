@@ -32,7 +32,12 @@ use tokio::{sync::mpsc::UnboundedReceiver, task::JoinHandle};
 
 enum Reply {
     Snapshot(Option<Box<Poll>>, Option<catalog::Shortcuts>),
-    Saved(Box<Poll>, Option<catalog::Shortcuts>),
+    Settings(Box<Poll>, Box<settings::System>),
+    Saved(
+        Box<Poll>,
+        Option<catalog::Shortcuts>,
+        Option<Box<settings::System>>,
+    ),
     LanguageSaved(LanguagePreference),
     ProfileSaved(page_actions::PageAction, Option<Box<Poll>>),
     Network(Box<Result<clash_client_core::network_tools::Report>>),
@@ -63,6 +68,7 @@ async fn read(
     args: &Args,
     page: Page,
     cached: Option<catalog::Shortcuts>,
+    system: Option<settings::System>,
     include_rules: bool,
     language: Language,
 ) -> Result<Reply> {
@@ -70,6 +76,10 @@ async fn read(
         let Some((remote, poll)) = backend::observed_snapshot(args, page.scope()).await? else {
             return Ok(Reply::Snapshot(None, None));
         };
+        if page == Page::Settings {
+            let system = settings::read_system(&remote, system).await;
+            return Ok(Reply::Settings(Box::new(poll), Box::new(system)));
+        }
         let shortcuts = if page == Page::Rules {
             catalog::read_shortcuts(&remote, &poll, cached, include_rules).await
         } else {
@@ -205,7 +215,13 @@ async fn save_command(
     include_rules: bool,
     language: Language,
 ) -> Result<Reply> {
-    tokio::time::timeout(Duration::from_secs(20), async {
+    let system = matches!(
+        command,
+        Command::Autostart { .. } | Command::MihomoSelect { .. }
+    );
+    // Changing the core restarts it, and Windows may ask about an old startup task.
+    let limit = Duration::from_secs(if system { 60 } else { 20 });
+    tokio::time::timeout(limit, async {
         let remote = backend::connect(context, false)
             .await?
             .context(language.text(
@@ -237,7 +253,12 @@ async fn save_command(
         } else {
             None
         };
-        Ok(Reply::Saved(Box::new(poll), shortcuts))
+        let system = if system {
+            Some(Box::new(settings::read_system(&remote, None).await))
+        } else {
+            None
+        };
+        Ok(Reply::Saved(Box::new(poll), shortcuts, system))
     })
     .await
     .context(language.text(
@@ -564,6 +585,7 @@ pub async fn run(args: &Args) -> Result<()> {
                     input = input::Decoder::default();
                     state.form = None;
                     state.execution = None;
+                    state.system = None;
                     if !page_action {
                         state.release_page();
                     }
@@ -731,7 +753,11 @@ pub async fn run(args: &Args) -> Result<()> {
                     state.shortcuts = shortcuts;
                     rules::sync(&mut state);
                 }
-                Ok(Ok(Reply::Saved(poll, shortcuts))) => {
+                Ok(Ok(Reply::Settings(poll, system))) => {
+                    state.accept(Some(*poll));
+                    state.system = Some(*system);
+                }
+                Ok(Ok(Reply::Saved(poll, shortcuts, system))) => {
                     let fake_ip = state.fake_ip.is_some();
                     let rule_selection = state
                         .rules
@@ -753,16 +779,19 @@ pub async fn run(args: &Args) -> Result<()> {
                     if key.as_deref() == Some("language") {
                         follow_preference = true;
                     }
+                    state.accept(Some(*poll));
+                    if let Some(system) = system {
+                        state.system = Some(*system);
+                    }
                     let message = key.map(|key| {
                         format!(
                             "{} · {}{}{}",
                             state.language.text("已保存", "Saved"),
                             settings::title(&key, state.language),
                             state.language.text("：", ": "),
-                            settings::display(&poll, &key, state.language)
+                            settings::current(&state, &key)
                         )
                     });
-                    state.accept(Some(*poll));
                     state.shortcuts = shortcuts;
                     let saved_rules = state.rules.as_ref().is_some_and(rules::Browser::busy)
                         && !state.shortcuts_open;
@@ -949,10 +978,11 @@ pub async fn run(args: &Args) -> Result<()> {
             let args = current_args.clone();
             let page = state.page;
             let cached = state.shortcuts.clone();
+            let system = state.system.clone();
             let include_rules = !state.shortcuts_open;
             let language = state.language;
             request = Some(Request(tokio::spawn(async move {
-                read(&args, page, cached, include_rules, language).await
+                read(&args, page, cached, system, include_rules, language).await
             })));
             last_refresh = tokio::time::Instant::now();
         }

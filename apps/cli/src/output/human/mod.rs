@@ -12,6 +12,7 @@ use clash_client_core::claude_check::{
 };
 use clash_client_core::config::Language;
 use clash_client_core::error_message::localize_diagnostic;
+use clash_client_runtime::platform::Autostart;
 use fields::{clean, label_in, scalar_in, text_in};
 use serde::Deserialize;
 use serde_json::Value;
@@ -375,10 +376,15 @@ pub(super) fn write(out: &mut dyn Write, args: &Args, value: &Value) -> Result<(
         }
         "autostart" => field_in(
             out,
-            language.text("自启动", "Autostart"),
+            if Autostart::BOOT_SUPPORTED {
+                language.text("自启动", "Autostart")
+            } else {
+                language.text("后台自启动", "Background autostart")
+            },
             match value["mode"].as_str() {
-                Some("off") => language.text("关闭", "Off"),
-                Some("login") => language.text("登录后启动", "At login"),
+                Some("login") if Autostart::BOOT_SUPPORTED => {
+                    language.text("登录后启动", "At login")
+                }
                 Some("boot") => language.text("开机即启动", "At boot"),
                 _ if value["enabled"] == true => language.text("已开启", "On"),
                 _ => language.text("已关闭", "Off"),

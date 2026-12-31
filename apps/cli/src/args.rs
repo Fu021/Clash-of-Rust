@@ -39,7 +39,7 @@ impl Spec {
     }
 }
 macro_rules! command {
-    ($path:literal, $description:ident, $usage:literal, $min:literal, $max:literal, $options:literal) => {
+    ($path:literal, $description:ident, $usage:expr, $min:literal, $max:literal, $options:literal) => {
         Spec {
             path: $path,
             description: messages::$description,
@@ -700,7 +700,11 @@ pub static COMMANDS: &[Spec] = &[
     command!(
         "autostart",
         help_describe_autostart,
-        "autostart [off|login|boot]",
+        if cfg!(target_os = "linux") {
+            "autostart [off|login|boot]"
+        } else {
+            "autostart [on|off]"
+        },
         0,
         1,
         ""
@@ -1459,7 +1463,7 @@ fn next_commands(path: &str) -> BTreeSet<String> {
 const AUTOSTART: &[&str] = if clash_client_runtime::platform::Autostart::BOOT_SUPPORTED {
     &["off", "login", "boot"]
 } else {
-    &["off", "login"]
+    &["on", "off"]
 };
 
 fn position_candidates(path: &str, positional: &[String]) -> Vec<String> {

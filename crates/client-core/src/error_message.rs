@@ -562,6 +562,7 @@ fn legacy_message(message: &str, language: Language) -> Option<&'static str> {
         "无法读取 CLI 登录自启配置" => {
             "Could not read the CLI login service configuration"
         }
+        "无法修改登录启动项" => "Could not change the login startup entry",
         "无法读取设置文件" => "Could not read the settings file",
         "设置文件格式错误" => "Invalid settings file",
         "日志缓冲区不可用" => "Log buffer unavailable",

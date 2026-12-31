@@ -8,8 +8,7 @@ use super::{
 
 pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<BodyLine> {
     let language = state.language;
-    let mut lines = super::page_actions::toolbar(state, width);
-    lines.extend([
+    let mut lines = vec![
         BodyLine::from((
             language
                 .text(
@@ -24,7 +23,7 @@ pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<BodyLi
             Tone::Muted,
         ))
         .clickable(Click::Key(Key::Char('/'))),
-    ]);
+    ];
     let items = state.items();
     lines = lines
         .into_iter()
@@ -43,10 +42,7 @@ pub(super) fn settings(state: &State, width: usize, height: usize) -> Vec<BodyLi
         }
         let selected = index == state.selected;
         let start = rows.len();
-        let value = state.poll.as_ref().map_or_else(
-            || language.text("后台未连接", "Backend disconnected").into(),
-            |poll| super::settings::display(poll, key, language),
-        );
+        let value = super::settings::current(state, key);
         let text = format!(
             "{} {} {value}",
             if selected { "›" } else { " " },
