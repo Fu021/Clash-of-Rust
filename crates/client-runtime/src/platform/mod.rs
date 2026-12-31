@@ -205,6 +205,15 @@ pub unsafe fn initialize_desktop() {
     unsafe { desktop::initialize() }
 }
 
+/// Fall back to X11 when the configured Wayland compositor is not running.
+///
+/// # Safety
+/// As for [`initialize_desktop`].
+#[cfg(target_os = "linux")]
+pub unsafe fn skip_unreachable_wayland() {
+    unsafe { desktop::skip_unreachable_wayland() }
+}
+
 #[cfg(target_os = "linux")]
 pub fn ensure_tray_available() -> Result<()> {
     gio::ensure_tray_available()

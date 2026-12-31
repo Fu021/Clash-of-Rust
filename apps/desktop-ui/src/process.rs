@@ -365,6 +365,11 @@ pub fn run() -> anyhow::Result<()> {
         std::env::args_os().any(|a| a == "--desktop-renderer"),
         "请通过 Clash of Rust 主程序启动界面"
     );
+    #[cfg(target_os = "linux")]
+    // SAFETY: no GUI library or thread has started.
+    unsafe {
+        clash_desktop_shell::platform::skip_unreachable_wayland();
+    }
     let first = wire::read_frame(&mut io::stdin())?
         .ok_or_else(|| anyhow::anyhow!("桌面宿主未发送初始化数据"))?;
     let HostPacket::Open {

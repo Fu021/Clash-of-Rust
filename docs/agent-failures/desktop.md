@@ -31,7 +31,7 @@ Linux 的应用内自启动入口带 `--background`，普通应用菜单入口�
 
 **跨用户 TUN 与 CLI 反馈：** 当前用户的代理开关不能代表整个网络命名空间的路由；无示例 IPv6 路由也不能写成网络不可用。`cor status` / `proxy` 的 Linux 默认采样只核对当前有效用户，通过同一命名空间内的 TUN 描述符核对 PID/UID，进程标识同时核对启动时间，权限或预算不足只报告部分结果。Linux root 显式使用 `--all-users` 才跨用户扫描；该标志只扩大只读观察，不控制其他用户 TUN。它证明当前可读取的持有方，不证明最初开启者，不会替其他用户关闭 TUN。后台失联仍保留路由输出并返回错误；故障统一提示[导出诊断报告](../cli/runtime.md#故障反馈与诊断报告)，离线采集不走数据初始化或 Geo 恢复入口。回归应覆盖其他用户持有、不同命名空间、奇异进程名、扫描上限、凭据记录损坏、日志链接、缺失目录及导出后现场不变；本次验证见最近复盘。
 
-**用户目录与无显示环境：** `sudo cor` 应在解析用户配置前降权并复用原用户后台；直接 root 保留独立目录。跨用户总览只读索引，不启动后台。polkit 的 SSH/非活动会话仍需 `auth_admin`，只授权固定安装助手；不能让用户 YAML 在 root 后台运行。回归需覆盖两用户同名订阅、环境白名单与管理员凭据隔离、sudo/指定用户操作、stdin/原样参数、文件 UID、后台复用、前台信号及退出恢复，见[用户与授权](../cli/linux-users.md)。Wayland compositor 错误来自桌面入口，服务器使用 `cor`，不通过为 root 配置显示服务器规避。
+**用户目录与无显示环境：** `sudo cor` 应在解析用户配置前降权并复用原用户后台；直接 root 保留独立目录。跨用户总览只读索引，不启动后台。polkit 的 SSH/非活动会话仍需 `auth_admin`，只授权固定安装助手；不能让用户 YAML 在 root 后台运行。回归需覆盖两用户同名订阅、环境白名单与管理员凭据隔离、sudo/指定用户操作、stdin/原样参数、文件 UID、后台复用、前台信号及退出恢复，见[用户与授权](../cli/linux-users.md)。Wayland compositor 错误来自桌面入口，服务器使用 `cor`，不通过为 root 配置显示服务器规避。有 X11 可用时，失效的 `WAYLAND_DISPLAY` 由界面进程在启动前移除。
 
 **终端认证 cookie：** polkit 服务 active 和密码正确不代表 `pkexec` 内置代理可用。Ubuntu polkit 124 上以 `pkexec true` 复现 `No session for cookie`，普通用户 `pkcheck` 认证成功；同一终端独立注册 `pkttyagent` 后，`pkexec --disable-internal-agent true` 认证成功。与上游[代理 UID 修复](https://github.com/polkit-org/polkit/pull/423)一致，不能改成免密策略或把应用后台整体提权。交互 CLI 在原用户身份为当前 PID/启动时间注册短生命周期代理，通过 notify-fd 等待就绪，失败时不执行助手，退出时清理；授权后复核实际权限。启动和重启都在停止现有 TUN 前准备授权，避免升级覆盖助手后先停掉可用网络才发现认证失败。
 

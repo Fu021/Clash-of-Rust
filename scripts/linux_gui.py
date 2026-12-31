@@ -492,7 +492,8 @@ def gui(backend, report, evaluate_window=evaluate, *, force_wayland=False, verif
     data.mkdir()
     env = dict(os.environ, CLASH_OF_RUST_DATA_DIR=str(data), SLINT_BACKEND='winit-software')
     if backend == 'x11':
-        env.pop('WAYLAND_DISPLAY', None)
+        # A remote desktop can leave the name of a compositor that is not running.
+        env['WAYLAND_DISPLAY'] = 'clash-of-rust-missing'
         env.pop('WAYLAND_SOCKET', None)
     elif force_wayland:
         env.pop('DISPLAY', None)

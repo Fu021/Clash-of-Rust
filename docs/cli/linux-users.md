@@ -34,6 +34,16 @@ sudo cor profile list --all-users --filter alice --json
 
 `cor` 不需要 Wayland、X11、桌面窗口或托盘。SSH 中运行 `cor start` / `cor run`；`clash-of-rust` 是桌面入口，无法连接图形服务时会提示改用 `cor`。
 
+桌面“后台自启动”和 `cor service install` 都在用户登录后才启动。无人登录桌面的机器要开机即连接，再允许该用户的服务在登录前运行：
+
+```sh
+cor service install --yes
+sudo loginctl enable-linger "$USER"
+cor start
+```
+
+最后一条只为当前会话立即启动，重启后由服务接手。之后登录桌面打开窗口会接上同一个后台。使用 TUN 的先完成一次授权，登录前无法弹出认证。撤销用 `cor service remove --yes` 和 `sudo loginctl disable-linger "$USER"`。
+
 普通用户首次执行 `cor proxy tun` 或开启 Claude 保护，由 `pkexec` 请求管理员认证；SSH、非活动会话同样需要管理员认证，不自动免密授权。交互终端由原用户启动独立 `pkttyagent`，按当前进程及启动时间注册，确认就绪后再请求固定助手；退出、拒绝或取消后回收该代理。这样保留 polkit 的密码认证，并避免部分旧版本 `pkexec` 内置代理的 `No session for cookie` 问题。系统需安装并运行 polkit，终端需可交互认证；无终端时不启动内置密码提示，桌面仍使用已有图形认证代理。
 
 授权完成后重新核对已安装助手的实际权限。`cor restart` 恢复 TUN 时先完成授权，再停止已有内核；授权失败不应停止仍可用的内核。管理员也可只授权固定助手，再回到普通用户命令：
