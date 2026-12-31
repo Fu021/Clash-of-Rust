@@ -15,6 +15,161 @@ pub(super) fn entry(executable: &Path) -> String {
     )
 }
 
+/// What this program changed for [`Autostart::Boot`], and what the background
+/// cannot learn before a desktop exists.
+#[derive(Default, PartialEq, Serialize, Deserialize)]
+struct Boot {
+    /// Lingering was off before and may be turned off again.
+    #[serde(default)]
+    lingering: bool,
+    #[serde(default)]
+    desktop: Option<String>,
+}
+
+impl Boot {
+    fn path(data: &Path) -> std::path::PathBuf {
+        data.join("autostart.json")
+    }
+    fn read(data: &Path) -> Self {
+        std::fs::read(Self::path(data))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+    fn save(&self, data: &Path) -> Result<()> {
+        if *self != Self::read(data) {
+            atomic_write(&Self::path(data), &serde_json::to_vec(self)?)?;
+        }
+        Ok(())
+    }
+}
+
+fn desktop_name() -> Option<String> {
+    std::env::var("XDG_CURRENT_DESKTOP")
+        .ok()
+        .filter(|name| !name.is_empty())
+}
+
+pub(super) unsafe fn restore_desktop_name(data: &Path) {
+    if desktop_name().is_none()
+        && let Some(name) = Boot::read(data).desktop
+        && !name.contains('\0')
+    {
+        unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", name) };
+    }
+}
+
+fn command_line_program() -> Result<std::path::PathBuf> {
+    Ok(autostart_executable()?.with_file_name("cor"))
+}
+
+/// systemd keeps one file per user that may run services without a login.
+fn lingering() -> Result<bool> {
+    let mut entry = unsafe { std::mem::zeroed::<libc::passwd>() };
+    let mut buffer = vec![0 as libc::c_char; 16 * 1024];
+    let mut found = std::ptr::null_mut();
+    // SAFETY: every pointer refers to live storage of the stated size.
+    let status = unsafe {
+        libc::getpwuid_r(
+            libc::geteuid(),
+            &mut entry,
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        )
+    };
+    anyhow::ensure!(status == 0 && !found.is_null(), "无法确定当前用户名");
+    // SAFETY: a successful lookup points into `buffer`.
+    let name = unsafe { std::ffi::CStr::from_ptr(entry.pw_name) };
+    Ok(Path::new("/var/lib/systemd/linger")
+        .join(name.to_str().context("用户名必须是 UTF-8")?)
+        .try_exists()?)
+}
+
+fn set_lingering(enabled: bool) -> Result<()> {
+    cli_service::run(
+        std::process::Command::new("loginctl")
+            .arg(if enabled {
+                "enable-linger"
+            } else {
+                "disable-linger"
+            })
+            .arg(unsafe { libc::geteuid() }.to_string()),
+        "无法调用 loginctl，当前系统不支持开机即启动",
+    )
+}
+
+pub(super) fn mode(data: &Path) -> Result<Autostart> {
+    let service = cli_service::active(&command_line_program()?, data)?;
+    Ok(if service && lingering()? {
+        Autostart::Boot
+    } else if service || linux::autostart_enabled()? {
+        Autostart::Login
+    } else {
+        Autostart::Off
+    })
+}
+
+pub(super) fn set_mode(data: &Path, mode: Autostart) -> Result<()> {
+    let program = command_line_program()?;
+    if mode == Autostart::Boot {
+        return enable_boot(data, &program);
+    }
+    linux::set_autostart(mode == Autostart::Login)?;
+    cli_service::remove(&program, data)?;
+    if Boot::read(data).lingering && lingering()? {
+        set_lingering(false)?;
+    }
+    match std::fs::remove_file(Boot::path(data)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
+    }
+}
+
+/// Undoes its own steps when a later one fails.
+fn enable_boot(data: &Path, program: &Path) -> Result<()> {
+    let previous = Boot::read(data);
+    let allowed = lingering()?;
+    let service = cli_service::active(program, data)?;
+    Boot {
+        lingering: previous.lingering || !allowed,
+        desktop: desktop_name().or_else(|| previous.desktop.clone()),
+    }
+    .save(data)?;
+    let result = (|| {
+        if !allowed {
+            set_lingering(true)?;
+        }
+        cli_service::install(program, data)?;
+        linux::set_autostart(true)
+    })();
+    if result.is_err() {
+        if !service {
+            let _ = cli_service::remove(program, data);
+        }
+        if !allowed && lingering().unwrap_or(false) {
+            let _ = set_lingering(false);
+        }
+        let _ = previous.save(data);
+    }
+    result
+}
+
+/// The setting may have been made over SSH, or the user changed desktops.
+fn refresh_desktop_name() -> Result<()> {
+    let data = crate::config::Store::default_root()?;
+    if let Some(name) = desktop_name()
+        && mode(&data)? == Autostart::Boot
+    {
+        Boot {
+            desktop: Some(name),
+            ..Boot::read(&data)
+        }
+        .save(&data)?;
+    }
+    Ok(())
+}
+
 fn launcher(executable: &Path) -> String {
     let executable = executable
         .to_string_lossy()
@@ -154,6 +309,7 @@ pub(super) fn diagnostics() -> Value {
 }
 
 pub(super) fn migrate() -> Result<()> {
+    let _ = refresh_desktop_name();
     let path = linux::startup_path()?;
     if !path.try_exists()? {
         return Ok(());
@@ -377,5 +533,24 @@ mod tests {
         ] {
             assert!(!matches_executable(command, executable), "{command}");
         }
+    }
+
+    #[test]
+    fn boot_record_is_written_only_for_a_change_and_survives_damage() {
+        let data = tempfile::tempdir().unwrap();
+        Boot::default().save(data.path()).unwrap();
+        assert!(!Boot::path(data.path()).exists());
+        Boot {
+            lingering: true,
+            desktop: Some("KDE".into()),
+        }
+        .save(data.path())
+        .unwrap();
+        let saved = Boot::read(data.path());
+        assert!(saved.lingering);
+        assert_eq!(saved.desktop.as_deref(), Some("KDE"));
+        // Without a readable record lingering is not ours to turn off.
+        std::fs::write(Boot::path(data.path()), "{").unwrap();
+        assert!(!Boot::read(data.path()).lingering);
     }
 }

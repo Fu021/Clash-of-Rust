@@ -428,7 +428,7 @@ mod tests {
             running: false,
             geo_status: String::new(),
             core_statuses: Default::default(),
-            autostart: false,
+            autostart: Default::default(),
             protection_changed: false,
             tray_nodes: None,
         })));

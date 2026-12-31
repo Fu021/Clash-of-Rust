@@ -408,11 +408,152 @@ def exercise_arch(package, version, report):
                         shutil.rmtree(directory)
 
 
+def default_data():
+    return Path.home()/'.local/share/clashofrust'
+
+
+def startup_files(user):
+    config = Path.home()/'.config'
+    return {'linger': Path('/var/lib/systemd/linger')/user,
+            'service': config/'systemd/user/clash-of-rust-cli.service',
+            'desktop': config/'autostart/clash-of-rust.desktop',
+            'record': default_data()/'autostart.json'}
+
+
+def enable_boot(user):
+    data = default_data()
+    data.mkdir(parents=True, mode=0o700, exist_ok=True)
+    require(not any(path.exists() for path in startup_files(user).values()),
+            'The disposable account already starts something')
+    cli(data, 'proxy', 'off')
+    require(cli(data, 'autostart')['mode'] == 'off', 'Autostart was not off initially')
+    require(cli(data, 'autostart', 'boot')['mode'] == 'boot', 'Autostart did not switch to boot')
+    require(all(path.exists() for path in startup_files(user).values()),
+            'Boot startup did not install every part')
+
+
+def direct_request(port):
+    """Fetch a local page through the proxy without leaving this machine."""
+    import http.server
+    import threading
+    import urllib.request
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    with http.server.HTTPServer(('127.0.0.1', 0), Page) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler(
+                {'http': f'http://127.0.0.1:{port}'}))
+            with opener.open(f'http://127.0.0.1:{server.server_port}/', timeout=15) as reply:
+                return reply.status
+        finally:
+            server.shutdown()
+
+
+@contextlib.contextmanager
+def late_display(log):
+    """A remote desktop: an X server appears, with the name of a missing Wayland compositor."""
+    read_fd, write_fd = os.pipe()
+    try:
+        display = subprocess.Popen(
+            ['Xvfb', '-displayfd', str(write_fd), '-screen', '0', '1280x900x24', '-nolisten', 'tcp', '-ac'],
+            pass_fds=(write_fd,), stdout=log, stderr=subprocess.STDOUT)
+    finally:
+        os.close(write_fd)
+    try:
+        with os.fdopen(read_fd) as output:
+            number = output.readline().strip()
+        require(number.isdecimal(), 'Xvfb did not start')
+        yield dict(os.environ, DISPLAY=':'+number, WAYLAND_DISPLAY='remote-desktop-missing',
+                   XDG_CURRENT_DESKTOP='XFCE', SLINT_BACKEND='winit-software')
+    finally:
+        display.terminate()
+        display.wait(timeout=10)
+
+
+def exercise_boot(user, report):
+    """The background already runs without a login; a display arrives later."""
+    data = default_data()
+    checks = {}
+
+    def core():
+        return invoke(['ps', '-o', 'pid=', '--ppid', endpoint(data)['pid']]).stdout.split()
+
+    def running():
+        state = cli(data, 'service', 'status')
+        return state if state['ownership'] == 'service' and cli(data, 'status')['running'] else None
+
+    owner = wait_for(running, 'The service did not start the proxy before a login')['owner_pid']
+    environment = Path(f'/proc/{owner}/environ').read_bytes()
+    require(b'DISPLAY=' not in environment, 'The background already had a display')
+    port = json.loads((data/'settings.json').read_text())['mixed_port']
+    require(direct_request(port) == 204, 'The proxy did not carry traffic before a login')
+    checks['proxy_works_before_any_login'] = True
+    before = core()
+    require(len(before) == 1, f'Expected one core, found {before}')
+
+    with (report/'boot-daemon.log').open('w') as log, late_display(log) as env:
+        # The same command that the desktop entry runs, then a click on the icon.
+        with subprocess.Popen([APP/'clash-of-rust', '--background'], env=env, stdin=subprocess.DEVNULL,
+                              stdout=log, stderr=subprocess.STDOUT) as desktop:
+            try:
+                wait_for(lambda: (data/'desktop-startup.json').exists(), 'The desktop program did not start')
+                time.sleep(3)
+                require(desktop.poll() is None, 'The desktop program exited on the remote display')
+
+                def window():
+                    return '"Clash of Rust' in invoke(['xwininfo', '-root', '-tree'], env=env).stdout
+
+                require(not window(), 'Background startup opened the window')
+                invoke([APP/'clash-of-rust'], env=env)
+                wait_for(window, 'The window did not open on the remote display')
+                checks['window_opens_on_a_late_x11_display'] = True
+                require(endpoint(data)['pid'] == owner and core() == before,
+                        'The desktop program replaced the running background')
+                checks['desktop_attaches_to_the_boot_background'] = True
+            finally:
+                desktop.kill()
+    require(cli(data, 'status')['running'] and endpoint(data)['pid'] == owner,
+            'Losing the remote desktop stopped the proxy')
+    checks['proxy_survives_the_remote_desktop'] = True
+
+    files = startup_files(user)
+    require(json.loads(files['record'].read_text())['lingering'], 'Lingering was not recorded as ours')
+    require(cli(data, 'autostart', 'login')['mode'] == 'login', 'Autostart did not switch to login')
+    require([name for name, path in files.items() if path.exists()] == ['desktop'],
+            'Login startup left boot parts behind')
+    require(cli(data, 'autostart', 'off')['mode'] == 'off' and not files['desktop'].exists(),
+            'Autostart did not switch off')
+    checks['switching_back_removes_only_our_changes'] = True
+    write_json(report/'boot-result.json', {'status': 'passed', 'checks': checks})
+
+
+def restart_without_login(user, uid):
+    """What a reboot does for this account: everything ends, then logind starts lingering users."""
+    unit = f'user@{uid}.service'
+    invoke(['sudo', '-n', 'systemctl', 'stop', unit])
+    subprocess.run(['sudo', '-n', 'pkill', '-TERM', '-u', user], check=False, timeout=10)
+    wait_for(lambda: subprocess.run(['pgrep', '-u', user], stdout=subprocess.DEVNULL,
+                                    timeout=10).returncode == 1,
+             'Processes of the disposable account survived')
+    invoke(['sudo', '-n', 'systemctl', 'restart', 'systemd-logind.service'])
+    wait_for(lambda: subprocess.run(['systemctl', 'is-active', '--quiet', unit],
+                                    timeout=10).returncode == 0,
+             'logind did not start the user without a login')
+
+
 def main():
     from linux_guest_environment import is_disposable_test_environment
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--package', required=True, type=Path)
-    parser.add_argument('--phase', choices=('denied', 'allowed', 'service'))
+    parser.add_argument('--phase', choices=('denied', 'allowed', 'service', 'boot-enable', 'boot'))
     parser.add_argument('--arch-version')
     parser.add_argument('--report', type=Path, default=REPORT/'terminal-update')
     args = parser.parse_args()
@@ -426,9 +567,17 @@ def main():
         require(os.geteuid() != 0, 'Terminal update must be tested as an ordinary user')
         if args.phase == 'service':
             exercise_service(package, args.report.resolve())
+        elif args.phase == 'boot-enable':
+            enable_boot(os.environ['USER'])
+        elif args.phase == 'boot':
+            exercise_boot(os.environ['USER'], args.report.resolve())
         else:
             exercise(package, args.report.resolve(), args.phase)
         return
+    if missing := [package for program, package in (('Xvfb', 'xvfb'), ('xwininfo', 'x11-utils'))
+                   if not shutil.which(program)]:
+        from linux_apt import install
+        install(missing, timeout=300, no_recommends=True)
     user = 'corupdate'+uuid.uuid4().hex[:8]
     uid = None
     sudoers = Path('/etc/sudoers.d')/user
@@ -445,7 +594,7 @@ def main():
             uid = invoke(['id', '-u', user]).stdout.strip()
             home = Path(invoke(['getent', 'passwd', user]).stdout.strip().split(':')[5])
             environment = phase_environment(user, uid, home)
-            for phase in ('denied', 'allowed', 'service'):
+            for phase in ('denied', 'allowed', 'service', 'boot-enable', 'boot'):
                 output = staging/phase
                 invoke(['sudo', '-n', 'install', '-d', '-m', '0700', '-o', user, '-g', user, output])
                 if phase in ('denied', 'allowed'):
@@ -456,6 +605,8 @@ def main():
                     invoke(['sudo', '-n', 'visudo', '-cf', sudoers])
                 if phase == 'service':
                     invoke(['sudo', '-n', 'systemctl', 'start', f'user@{uid}.service'])
+                if phase == 'boot':
+                    restart_without_login(user, uid)
                 command = [
                     'sudo', '-n', '-u', user, '-H', 'env', '-i',
                     *(f'{key}={value}' for key, value in environment.items()),
@@ -474,10 +625,11 @@ def main():
                 if result.returncode:
                     print((result.stdout+result.stderr)[-8000:], file=sys.stderr, flush=True)
                 result.check_returncode()
-            print('Installed terminal update: sudo denial, real dpkg failures, recovery and reinstall passed',
+            print('Installed terminal update: sudo denial, real dpkg failures, recovery, reinstall '
+                  'and startup at boot passed',
                   flush=True)
         finally:
-            invoke(['sudo', '-n', 'rm', '-f', sudoers])
+            invoke(['sudo', '-n', 'rm', '-f', sudoers, Path('/var/lib/systemd/linger')/user])
             if uid is not None:
                 subprocess.run(['sudo', '-n', 'systemctl', 'stop', f'user@{uid}.service'],
                                check=False, timeout=60)

@@ -60,15 +60,36 @@ pub(super) async fn execute(args: &Args) -> Result<()> {
             output::emit(args, serde_json::to_value(backend::meta(args).await?.geo)?)
         }
         "autostart" => {
-            let enabled = args
+            use clash_client_runtime::platform::Autostart;
+            let mode = args
                 .positional
                 .first()
-                .map(|value| output::on_off(value, args.language()))
-                .transpose()?;
-            output::emit(
+                .and_then(|value| Autostart::parse(value));
+            if mode == Some(Autostart::Boot) {
+                // Nobody can answer the prompt before a login.
+                let settings = backend::meta(args).await?.settings;
+                settings.require_mutable()?;
+                if settings.proxy_mode == clash_client_runtime::engine::ProxyMode::Tun {
+                    authorize_tun(args).await?;
+                }
+            }
+            let value: Value = backend::request(
                 args,
-                backend::request(args, Command::Autostart { enabled }).await?,
+                Command::Autostart {
+                    enabled: mode.map(|mode| mode != Autostart::Off),
+                    boot: mode == Some(Autostart::Boot),
+                },
             )
+            .await?;
+            anyhow::ensure!(
+                mode != Some(Autostart::Boot) || value["mode"] == "boot",
+                "{}",
+                args.language().text(
+                    "正在运行的后台版本较旧，请重启客户端后再设置开机即启动",
+                    "The running backend is older; restart the client, then set startup at boot",
+                )
+            );
+            output::emit(args, value)
         }
         "notify" => {
             let _: Value = backend::request(

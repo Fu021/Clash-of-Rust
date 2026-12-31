@@ -204,6 +204,9 @@ pub enum Command {
     },
     Autostart {
         enabled: Option<bool>,
+        /// Together with `enabled`; an older owner ignores it.
+        #[serde(default)]
+        boot: bool,
     },
     UpdateInstall,
     UpdatePrepareTerminal,
@@ -244,7 +247,7 @@ impl Command {
             | Self::CheckConfig
             | Self::EffectiveConfig
             | Self::Notify { .. }
-            | Self::Autostart { enabled: None }
+            | Self::Autostart { enabled: None, .. }
             | Self::Protect { enabled: false } => Ok(()),
             Self::Stop
             | Self::Restart
@@ -282,7 +285,9 @@ impl Command {
             | Self::OxidepathSelect { .. }
             | Self::OxidepathRemove { .. }
             | Self::GeoInstall { .. }
-            | Self::Autostart { enabled: Some(_) }
+            | Self::Autostart {
+                enabled: Some(_), ..
+            }
             | Self::UpdateInstall
             | Self::UpdatePrepareTerminal
             | Self::UpdateSelected { .. }
@@ -500,7 +505,10 @@ mod tests {
                 title: "fixture".into(),
                 message: "fixture".into(),
             },
-            Command::Autostart { enabled: None },
+            Command::Autostart {
+                enabled: None,
+                boot: false,
+            },
             Command::Protect { enabled: false },
             Command::ConfigSet {
                 key: "ipv6".into(),
@@ -625,6 +633,7 @@ mod tests {
             Command::Close { id: None },
             Command::Autostart {
                 enabled: Some(false),
+                boot: false,
             },
         ] {
             assert!(

@@ -513,8 +513,17 @@ msgstr "Language/语言"
 msgid "跟随系统"
 msgstr "System"
 
-msgid "后台自启动"
-msgstr "Start in background at login"
+msgid "自启动"
+msgstr "Autostart"
+
+msgid "登录前先连接，登录后显示托盘"
+msgstr "Connects before login; the tray appears after"
+
+msgid "登录后启动"
+msgstr "At login"
+
+msgid "开机即启动"
+msgstr "At boot"
 
 msgid "托盘显示上传与下载速度"
 msgstr "Show transfer rates in tray"

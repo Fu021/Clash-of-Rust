@@ -347,7 +347,10 @@ impl App {
             Intent::FakeIpRestoreDefaults => Message::FakeIpRestoreDefaults,
             Intent::Ipv6 => Message::Action(Action::Ipv6(boolean(a))),
             Intent::Udp => Message::Action(Action::Udp(boolean(a))),
-            Intent::Autostart => Message::Action(Action::Autostart(boolean(a))),
+            Intent::Autostart => match platform::Autostart::parse(a) {
+                Some(mode) => Message::Action(Action::Autostart(mode)),
+                None => Message::Noop,
+            },
             Intent::MixedPort => Message::MixedPort(a.into()),
             Intent::SavePorts => Message::SavePorts,
             Intent::LanEditor => Message::LanEditor(boolean(a)),

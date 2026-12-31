@@ -280,6 +280,11 @@ struct RestartState {
 
 impl Engine {
     #[cfg(target_os = "linux")]
+    /// The packaged core that the TUN authorization covers.
+    pub fn bundled_core(&self) -> Result<PathBuf> {
+        assets::core_path(&self.resources)
+    }
+
     pub(crate) fn resource_directory(&self) -> &std::path::Path {
         &self.resources
     }

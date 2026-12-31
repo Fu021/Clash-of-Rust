@@ -29,7 +29,7 @@ pub(super) enum Action {
     LanAuth(bool),
     SaveLan(String, String, String),
     ClaudeProtection(bool),
-    Autostart(bool),
+    Autostart(platform::Autostart),
     DelayInterval(u32),
     SubscriptionInterval(u32),
     UpdateInterval(u32),
@@ -111,7 +111,7 @@ pub(super) struct Reply {
     pub(super) running: bool,
     pub(super) geo_status: String,
     pub(super) core_statuses: cores::Statuses,
-    pub(super) autostart: bool,
+    pub(super) autostart: platform::Autostart,
     pub(super) protection_changed: bool,
     pub(super) tray_nodes: Option<Option<clash_of_rust::tray_model::Nodes>>,
 }
@@ -452,12 +452,26 @@ pub(super) async fn execute(
                 }
                 .into())
             }
-            Action::Autostart(enabled) => {
-                tokio::task::spawn_blocking(move || platform::set_autostart(enabled)).await??;
-                Ok(if enabled {
-                    messages::action_autostart_enabled(language)
-                } else {
-                    messages::action_autostart_disabled(language)
+            Action::Autostart(mode) => {
+                let data = engine.store.root.clone();
+                #[cfg(target_os = "linux")]
+                let core = (mode == platform::Autostart::Boot
+                    && engine.settings.proxy_mode == ProxyMode::Tun)
+                    .then(|| engine.bundled_core())
+                    .transpose()?;
+                tokio::task::spawn_blocking(move || {
+                    // Nobody can answer the prompt before a login.
+                    #[cfg(target_os = "linux")]
+                    if let Some(core) = core {
+                        platform::authorize_tun(&core)?;
+                    }
+                    platform::set_autostart(&data, mode)
+                })
+                .await??;
+                Ok(match mode {
+                    platform::Autostart::Off => messages::action_autostart_disabled(language),
+                    platform::Autostart::Login => messages::action_autostart_enabled(language),
+                    platform::Autostart::Boot => messages::action_autostart_boot(language),
                 }
                 .into())
             }
@@ -652,7 +666,7 @@ pub(super) async fn execute(
         running: engine.running(),
         geo_status: engine.geo_manifest.display_status(),
         core_statuses: cores::Statuses::read(&engine),
-        autostart: platform::autostart_enabled().unwrap_or(false),
+        autostart: platform::autostart(&engine.store.root).unwrap_or_default(),
         protection_changed,
     }
 }
@@ -701,7 +715,7 @@ mod synchronization_tests {
                 "https://example.test".into(),
             ),
             Action::UpdateProfile("fixture".into()),
-            Action::Autostart(true),
+            Action::Autostart(platform::Autostart::Login),
             Action::DelayInterval(30),
             Action::SubscriptionInterval(360),
             Action::UpdateInterval(360),

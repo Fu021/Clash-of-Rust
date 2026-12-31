@@ -700,7 +700,7 @@ pub static COMMANDS: &[Spec] = &[
     command!(
         "autostart",
         help_describe_autostart,
-        "autostart [on|off]",
+        "autostart [off|login|boot]",
         0,
         1,
         ""
@@ -925,9 +925,17 @@ fn validate(args: &Args) -> Result<()> {
                 messages::option_all_users_proxy_is_read_only(language)
             );
         }
-        "claude protect" | "autostart" => {
+        "claude protect" => {
             if let Some(value) = args.positional.first() {
                 enum_value(value, &["on", "off"])?;
+            }
+        }
+        // `on` predates the choice of when to start and still means `login`.
+        "autostart" => {
+            if let Some(value) = args.positional.first()
+                && value != "on"
+            {
+                enum_value(value, AUTOSTART)?;
             }
         }
         "rule enable" => enum_value(&args.positional[1], &["on", "off"])?,
@@ -1448,12 +1456,19 @@ fn next_commands(path: &str) -> BTreeSet<String> {
     candidates
 }
 
+const AUTOSTART: &[&str] = if clash_client_runtime::platform::Autostart::BOOT_SUPPORTED {
+    &["off", "login", "boot"]
+} else {
+    &["off", "login"]
+};
+
 fn position_candidates(path: &str, positional: &[String]) -> Vec<String> {
     let index = positional.len();
     let values: &[&str] = match (path, index) {
         ("mode", 0) => &["rule", "global", "direct"],
         ("proxy", 0) => &["system", "tun", "off"],
-        ("claude protect" | "autostart", 0) => &["on", "off"],
+        ("claude protect", 0) => &["on", "off"],
+        ("autostart", 0) => AUTOSTART,
         ("rule enable", 1) => &["on", "off"],
         ("rule shortcut", 0) => &["ads", "private-domain", "private-ip", "cn-domain", "cn-ip"],
         ("rule shortcut", 1) => &["on", "off"],

@@ -1289,6 +1289,37 @@ fn subscription_toolbar_works_when_empty_and_locks_the_filtered_target() {
 }
 
 #[test]
+fn autostart_form_offers_exactly_the_modes_that_the_command_accepts() {
+    let mut state = State::new(true);
+    state.page = Page::Settings;
+    state.key(Key::Char('a'));
+    let mut form = state.form.take().unwrap();
+    let offered: Vec<_> = form.fields[0]
+        .choices
+        .iter()
+        .map(|(value, _)| value.clone())
+        .collect();
+    let modes = crate::args::complete(&["autostart".into(), "".into()]);
+    let mut accepted: Vec<_> = modes
+        .lines()
+        .filter(|line| !line.starts_with('-'))
+        .collect();
+    accepted.sort_unstable();
+    let mut listed: Vec<_> = offered.iter().skip(1).map(String::as_str).collect();
+    listed.sort_unstable();
+    assert_eq!(listed, accepted);
+    assert_eq!(listed.contains(&"boot"), cfg!(target_os = "linux"));
+    for mode in offered {
+        form.fields[0].value = mode;
+        assert!(form.args(&context()).is_ok());
+    }
+    form.fields[0].value = "on".into();
+    assert!(form.args(&context()).is_ok(), "scripts still pass `on`");
+    form.fields[0].value = "later".into();
+    assert!(form.args(&context()).is_err());
+}
+
+#[test]
 fn page_shortcuts_prefill_scope_without_editable_target_fields() {
     let mut state = State::new(true);
     for (page, key, expected, option) in [

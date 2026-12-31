@@ -3,6 +3,8 @@ use crate::{args::Args, backend, output};
 use anyhow::Result;
 #[cfg(unix)]
 use anyhow::{Context, ensure};
+#[cfg(target_os = "linux")]
+use clash_client_runtime::platform::cli_service;
 use serde_json::json;
 #[cfg(unix)]
 use std::path::PathBuf;
@@ -71,34 +73,25 @@ pub async fn execute(args: &Args) -> Result<()> {
             clash_client_core::config::atomic_write(&path, text.as_bytes())?;
             #[cfg(target_os = "linux")]
             {
-                system(&["--user", "daemon-reload"])?;
-                system(&["--user", "enable", "clash-of-rust-cli.service"])?;
+                cli_service::systemctl(&["daemon-reload"])?;
+                cli_service::systemctl(&["enable", cli_service::NAME])?;
             }
         } else {
             #[cfg(target_os = "linux")]
             if existing.is_some() {
-                system(&["--user", "disable", "clash-of-rust-cli.service"])?;
+                cli_service::systemctl(&["disable", cli_service::NAME])?;
             }
             if path.exists() {
                 std::fs::remove_file(&path)?;
             }
             #[cfg(target_os = "linux")]
-            system(&["--user", "daemon-reload"])?;
+            cli_service::systemctl(&["daemon-reload"])?;
         }
         output::emit(
             args,
             json!({"installed":args.path=="service install","path":path,"effective":"next-login","scope":"current-user-logon"}),
         )
     }
-}
-#[cfg(target_os = "linux")]
-fn system(args: &[&str]) -> Result<()> {
-    let status = std::process::Command::new("systemctl")
-        .args(args)
-        .status()
-        .context("无法调用 systemctl --user；请在有用户会话的终端配置后台自启")?;
-    ensure!(status.success(), "systemctl {} ({status})", args.join(" "));
-    Ok(())
 }
 #[cfg(unix)]
 fn definition(args: &Args) -> Result<(PathBuf, String)> {
@@ -107,15 +100,8 @@ fn definition(args: &Args) -> Result<(PathBuf, String)> {
     #[cfg(target_os = "linux")]
     {
         let resources = args.get("resources").map(backend::absolute).transpose()?;
-        let service = clash_client_runtime::platform::cli_service::definition(
-            &exe,
-            &data,
-            resources.as_deref(),
-        )?;
-        Ok((
-            clash_client_runtime::platform::cli_service::path()?,
-            service,
-        ))
+        let service = cli_service::definition(&exe, &data, resources.as_deref())?;
+        Ok((cli_service::path()?, service))
     }
     #[cfg(target_os = "macos")]
     {

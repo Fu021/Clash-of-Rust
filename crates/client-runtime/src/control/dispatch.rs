@@ -452,11 +452,21 @@ pub(super) async fn execute(
         Command::Notify { title, message } => {
             crate::platform::notification::show(&title, &message).await?
         }
-        Command::Autostart { enabled } => {
+        Command::Autostart { enabled, boot } => {
+            use crate::platform::{Autostart, autostart, set_autostart};
+            let data = &engine.store.root;
             if let Some(enabled) = enabled {
-                crate::platform::set_autostart(enabled)?;
+                set_autostart(
+                    data,
+                    match (enabled, boot) {
+                        (true, true) => Autostart::Boot,
+                        (true, false) => Autostart::Login,
+                        (false, _) => Autostart::Off,
+                    },
+                )?;
             }
-            return Ok(json!({"enabled":crate::platform::autostart_enabled()?}).into());
+            let mode = autostart(data)?;
+            return Ok(json!({"enabled":mode!=Autostart::Off,"mode":mode}).into());
         }
         Command::UpdateInstall => unreachable!("handled before locking the owner"),
         Command::UpdatePrepareTerminal => unreachable!("handled before locking the owner"),

@@ -199,7 +199,9 @@ export global UiData {
     in-out property <int> text-scale: 100;
     in-out property <bool> hardware-acceleration;
     in-out property <bool> dark;
-    in-out property <bool> autostart;
+    // "off", "login" or "boot".
+    in-out property <string> autostart: "off";
+    in-out property <bool> boot-startup;
     in-out property <bool> tray-speed;
     in-out property <bool> update-prereleases;
     in-out property <bool> dns-override;

@@ -1618,7 +1618,7 @@ fn connection_sort_clicks_redraw_the_header_immediately_and_third_click_restores
                 running: true,
                 geo_status: String::new(),
                 core_statuses: Default::default(),
-                autostart: false,
+                autostart: Default::default(),
                 protection_changed: false,
                 tray_nodes: None,
             })));
@@ -1696,7 +1696,7 @@ fn connection_detail_exposes_all_fields_and_copies_the_same_values() {
         running: true,
         geo_status: String::new(),
         core_statuses: Default::default(),
-        autostart: false,
+        autostart: Default::default(),
         protection_changed: false,
         tray_nodes: None,
     })));
@@ -2988,7 +2988,7 @@ fn appearance_remains_interactive_while_geo_owns_the_engine_and_late_reply_canno
         running: true,
         geo_status: "更新完成".into(),
         core_statuses: Default::default(),
-        autostart: false,
+        autostart: Default::default(),
         protection_changed: false,
         tray_nodes: None,
     })));
@@ -3252,7 +3252,12 @@ fn setting_and_toolbar_intents_preserve_their_values_in_the_command_queue() {
         (Intent::FakeIp, "false", "", Action::FakeIp(false)),
         (Intent::Ipv6, "true", "", Action::Ipv6(true)),
         (Intent::Udp, "false", "", Action::Udp(false)),
-        (Intent::Autostart, "true", "", Action::Autostart(true)),
+        (
+            Intent::Autostart,
+            "boot",
+            "",
+            Action::Autostart(platform::Autostart::Boot),
+        ),
         (
             Intent::ProxyMode,
             "1",
@@ -5566,7 +5571,7 @@ pub(super) fn synchronized_reply(app: &App) -> Reply {
             mihomo: app.cores.mihomo.status.clone(),
             oxidepath: app.cores.oxidepath.status.clone(),
         },
-        autostart: false,
+        autostart: Default::default(),
         protection_changed: false,
         tray_nodes: None,
     }

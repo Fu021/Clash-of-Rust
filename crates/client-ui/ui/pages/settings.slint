@@ -124,8 +124,18 @@ export component SettingsPage inherits PageSurface {
                             }
                         }
                         Divider { }
-                        FormRow { title: @tr("后台自启动");
-                            Toggle { checked: UiData.autostart; enabled: !UiData.working && !UiData.protected && !UiData.protection-pending; toggled(value) => { UiActions.dispatch(Intent.autostart, value ? "true" : "false", ""); } }
+                        FormRow { title: @tr("自启动");
+                            hint: UiData.autostart == "boot" ? @tr("登录前先连接，登录后显示托盘") : "";
+                            if UiData.boot-startup: Select {
+                                geometry-key: "autostart";
+                                width: 162px * Theme.text-scale; horizontal-stretch: 0;
+                                options: ["off", "login", "boot"];
+                                value: UiData.autostart;
+                                display-value(mode) => { mode == "boot" ? @tr("开机即启动") : mode == "login" ? @tr("登录后启动") : @tr("mode" => "关闭") }
+                                enabled: !UiData.working && !UiData.protected && !UiData.protection-pending;
+                                selected(index, value) => { UiActions.dispatch(Intent.autostart, value, ""); }
+                            }
+                            if !UiData.boot-startup: Toggle { checked: UiData.autostart != "off"; enabled: !UiData.working && !UiData.protected && !UiData.protection-pending; toggled(value) => { UiActions.dispatch(Intent.autostart, value ? "login" : "off", ""); } }
                         }
                         Divider { }
                         FormRow { title: @tr("托盘显示上传与下载速度");

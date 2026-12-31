@@ -76,8 +76,8 @@ GUI、CLI 与 TUI 的网络工具、参数、平台限制和错误结果见[网�
 | `update download -o FILE` | 下载并校验当前平台安装包，不安装 |
 | `update install --yes` | 下载并校验后安装；Linux 无窗口时在当前终端授权、等待结果并恢复原后台与内核运行状态。有窗口及其他桌面平台沿用系统安装助手 |
 | `update status` | 不启动后台，读取本账户和数据目录中的最近安装结果；区分准备、安装中、成功与失败 |
-| `autostart [on\|off]` | 桌面程序登录后在后台启动，不主动打开窗口 |
-| `service install --yes` | 为当前用户配置 CLI 后台登录自启 |
+| `autostart [off\|login\|boot]` | 查看或设置[自启动](#自启动)；`boot` 仅 Linux，旧参数 `on` 等同 `login` |
+| `service install --yes` | 只配置 CLI 后台的登录自启，不涉及桌面程序 |
 | `service remove --yes` / `service status` | 删除或查询 CLI 后台登录自启 |
 | `notify [MESSAGE]` | 与 Claude 拦截共用系统通知接口，默认“喵!” |
 | `completion bash\|zsh\|fish\|powershell` | 输出上下文补全脚本；命令、选项、`config get/set` 键和常见枚举值由本地同步补全，不启动后台 |
@@ -90,9 +90,21 @@ Geo 更新后后台因备份缺失无法启动时，启动恢复仅保留通过�
 
 后台请求超时或中断会取消尚未提交的订阅、Geo 和客户端更新下载；安装交接一旦开始，系统安装程序可能已经启动。慢网可用 `--timeout N` 延长请求等待，详见[下载任务](../agent-failures/downloads.md)。
 
-设置中的“后台自启动”在桌面三平台均带 `--background`：Linux 使用用户 `.desktop`，Windows 使用当前用户登录任务，macOS 使用 LaunchAgent。登录后恢复后台和已保存的网络模式，点击托盘或手动打开程序才显示窗口；托盘在登录阶段最多等待 120 秒，只有最终失败才打开窗口提示，避免后台无法操作。不在等待期间提前弹窗，也不重复弹出管理员授权。该设置是登录自启，不是登录前的系统服务。
+### 自启动
 
-CLI 后台使用 Linux systemd user unit、macOS LaunchAgent、Windows 当前用户登录任务（无窗口入口启动 `cor`，系统受限时沿用原有注册表回退）。`service install` 配置下次登录启动，当前会话用 `cor start`；`service remove` 只取消自启，停止当前后台用 `cor stop`。不是 Linux 系统级 root 服务，也不自动启用 linger。配置时记录可执行文件和数据目录，移动程序后应重新安装服务。建议桌面自启与 CLI 自启选择一种。卸载或更换安装目录前，对自定义 `--data-dir` 先执行 `cor stop` 和 `cor service remove --yes`；Windows 安装包也会清理默认目录的后台与当前安装的 CLI 自启项。
+桌面设置、终端界面和 `cor autostart` 是同一个选项：
+
+| 选项 | 登录桌面前 | 登录桌面后 |
+| --- | --- | --- |
+| 关闭（`off`） | 不启动 | 不启动 |
+| 登录后启动（`login`） | 不启动 | 桌面程序在后台启动，恢复已保存的网络模式并显示托盘 |
+| 开机即启动（`boot`，仅 Linux） | CLI 后台启动，恢复已保存的网络模式 | 桌面程序在后台启动，接上已运行的后台并显示托盘，不重启内核 |
+
+两种启动都不主动打开窗口，点击托盘或手动打开程序才显示。托盘在登录阶段最多等待 120 秒，最终失败才打开窗口提示。登录启动项都带 `--background`：Linux 使用用户 `.desktop`，Windows 使用当前用户登录任务，macOS 使用 LaunchAgent。
+
+“开机即启动”同时写入登录启动项和 systemd 用户服务 `clash-of-rust-cli.service`，并为当前用户启用 linger，让服务在登录前运行。systemd 默认允许用户为自己启用，不需要管理员；已保存 TUN 模式但尚未授权时会先请求授权，因为登录前无法弹出认证。任一步失败都恢复原设置。改回其他选项时移除服务，只撤销由本程序启用的 linger；正在运行的后台保持到退出登录。从托盘退出会停止后台和代理，下次开机仍按设置启动；远程桌面断开不影响后台。在桌面中更新应用后由桌面程序接管代理，下次开机恢复由后台运行。登录前没有桌面环境信息，系统代理按设置时或最近一次打开桌面程序时的桌面写入；没有桌面的机器使用 TUN。
+
+`service install` 只配置 CLI 后台的登录自启：Linux 使用同一个 systemd 用户服务但不启用 linger，macOS 使用 LaunchAgent，Windows 使用当前用户登录任务（无窗口入口启动 `cor`，系统受限时沿用原有注册表回退）。当前会话用 `cor start`；`service remove` 只取消自启，停止当前后台用 `cor stop`。已有这项服务的 Linux 用户在「自启动」中看到“登录后启动”，已自行启用 linger 的看到“开机即启动”。配置时记录可执行文件和数据目录，移动程序后应重新设置。卸载或更换安装目录前先执行 `cor autostart off`，对自定义 `--data-dir` 先执行 `cor stop` 和 `cor service remove --yes`；Windows 安装包也会清理默认目录的后台与当前安装的 CLI 自启项。
 
 `cor update install` 支持 Windows 安装程序、macOS `.app`、Linux DEB 和官方 Arch x86_64 发布包。便携目录可下载后手动安装。更新前退出其他长时间运行的 CLI 查询进程，避免 Windows 可执行文件被占用。Windows/macOS 的系统授权可能需要图形会话；无人值守环境可使用 `update download`。
 

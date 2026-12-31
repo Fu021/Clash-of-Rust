@@ -665,7 +665,7 @@ struct App {
     window_state_revision: u64,
     window_state_debounce: Option<desktop_runtime::task::Handle>,
     dark: bool,
-    autostart: bool,
+    autostart: platform::Autostart,
     network_targets: network_tools::Targets,
     test_results: Vec<String>,
     network_result: Option<NetworkResult>,
@@ -843,7 +843,9 @@ impl App {
             window_state_revision: 0,
             window_state_debounce: None,
             dark: settings.dark,
-            autostart: platform::autostart_enabled().unwrap_or(false),
+            autostart: clash_of_rust::config::Store::default_root()
+                .and_then(|data| platform::autostart(&data))
+                .unwrap_or_default(),
             view_revision: 0,
             backend_remote: false,
             engine,
@@ -4363,7 +4365,7 @@ mod async_state_tests {
             running: true,
             geo_status: String::new(),
             core_statuses: Default::default(),
-            autostart: false,
+            autostart: Default::default(),
             protection_changed: false,
             tray_nodes: None,
         })));
@@ -4395,7 +4397,7 @@ mod async_state_tests {
             running: false,
             geo_status: String::new(),
             core_statuses: Default::default(),
-            autostart: false,
+            autostart: Default::default(),
             protection_changed: false,
             tray_nodes: None,
         })));
@@ -4422,7 +4424,7 @@ mod async_state_tests {
             running: false,
             geo_status: String::new(),
             core_statuses: Default::default(),
-            autostart: false,
+            autostart: Default::default(),
             protection_changed: false,
             tray_nodes: None,
         })));

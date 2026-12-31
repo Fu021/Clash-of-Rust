@@ -375,8 +375,14 @@ pub(super) fn write(out: &mut dyn Write, args: &Args, value: &Value) -> Result<(
         }
         "autostart" => field_in(
             out,
-            language.text("后台自启动", "Background autostart"),
-            &text_in(value, "enabled", language),
+            language.text("自启动", "Autostart"),
+            match value["mode"].as_str() {
+                Some("off") => language.text("关闭", "Off"),
+                Some("login") => language.text("登录后启动", "At login"),
+                Some("boot") => language.text("开机即启动", "At boot"),
+                _ if value["enabled"] == true => language.text("已开启", "On"),
+                _ => language.text("已关闭", "Off"),
+            },
             language,
         ),
         "service install" | "service remove" | "service status" => {

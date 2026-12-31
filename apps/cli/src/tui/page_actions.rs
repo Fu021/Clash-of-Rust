@@ -77,7 +77,7 @@ impl PageAction {
             Self::CoreList => ("内核版本", "Core versions"),
             Self::CoreUse => ("切换内核", "Switch core"),
             Self::CoreUpdate => ("更新内核", "Update core"),
-            Self::Autostart => ("开机自启", "Autostart"),
+            Self::Autostart => ("自启动", "Autostart"),
         };
         language.text(zh, en)
     }
@@ -217,14 +217,19 @@ impl PageAction {
                     .into();
             }
             Self::Autostart => {
-                form.fields[0].label = language.text("开机自启", "Autostart").into();
+                form.fields[0].label = language.text("自启动", "Autostart").into();
                 form.fields[0].choices = [
                     ("", language.text("查看状态", "Show status")),
-                    ("on", language.text("开启", "Enable")),
-                    ("off", language.text("关闭", "Disable")),
+                    ("off", language.text("关闭", "Off")),
+                    ("login", language.text("登录后启动", "At login")),
+                    ("boot", language.text("开机即启动", "At boot")),
                 ]
+                .into_iter()
+                .filter(|(value, _)| {
+                    *value != "boot" || clash_client_runtime::platform::Autostart::BOOT_SUPPORTED
+                })
                 .map(|(value, label)| (value.into(), label.into()))
-                .into();
+                .collect();
             }
             _ => {}
         }

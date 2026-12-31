@@ -304,8 +304,68 @@ mod application_guard_tests {
     }
 }
 
-pub fn autostart_enabled() -> Result<bool> {
-    native::autostart_enabled()
+/// When the program starts on its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Autostart {
+    #[default]
+    Off,
+    /// The desktop program, hidden, once the user logs in.
+    Login,
+    /// Also the command-line background before anyone logs in. Linux only.
+    Boot,
+}
+impl Autostart {
+    pub const BOOT_SUPPORTED: bool = cfg!(target_os = "linux");
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Login => "login",
+            Self::Boot => "boot",
+        }
+    }
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" => Some(Self::Off),
+            "login" | "on" => Some(Self::Login),
+            "boot" => Some(Self::Boot),
+            _ => None,
+        }
+    }
+}
+
+pub fn autostart(data: &Path) -> Result<Autostart> {
+    #[cfg(target_os = "linux")]
+    return linux_startup::mode(data);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = data;
+        Ok(if native::autostart_enabled()? {
+            Autostart::Login
+        } else {
+            Autostart::Off
+        })
+    }
+}
+pub fn set_autostart(data: &Path, mode: Autostart) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    return linux_startup::set_mode(data, mode);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = data;
+        anyhow::ensure!(mode != Autostart::Boot, "开机即启动仅支持 Linux");
+        native::set_autostart(mode == Autostart::Login)
+    }
+}
+/// Give a background started without a desktop the name of the usual one, so
+/// the system proxy goes to the settings that desktop reads.
+///
+/// # Safety
+/// As for [`initialize_desktop`].
+#[cfg(target_os = "linux")]
+pub unsafe fn restore_desktop_name(data: &Path) {
+    unsafe { linux_startup::restore_desktop_name(data) }
 }
 #[cfg(windows)]
 pub fn headless_startup(
@@ -334,9 +394,6 @@ pub fn autostart_executable() -> Result<std::path::PathBuf> {
         }
     }
     Ok(executable)
-}
-pub fn set_autostart(enabled: bool) -> Result<()> {
-    native::set_autostart(enabled)
 }
 pub fn open_directory(path: &Path) -> Result<()> {
     native::open_directory(path)

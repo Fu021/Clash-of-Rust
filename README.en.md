@@ -83,7 +83,7 @@ Upgrades preserve subscriptions and settings. The Windows uninstaller keeps data
 
 **Everyday use**
 
-- Switch nodes and proxy modes in the tray and see node delays and speeds. Includes autostart, a single instance, and window position recall.
+- Switch nodes and proxy modes in the tray and see node delays and speeds. Includes autostart (from boot on Linux), a single instance, and window position recall.
 - English and Simplified Chinese, light, dark, and custom themes, accent colors, grid and list views, and layouts for phones and tablets. Hardware acceleration is optional on desktop.
 - mihomo and Geo data are included. Updates show progress, can be canceled, and are checked against SHA256 before installation. Only stable releases are checked by default.
 - Mihomo core management on desktop: add, switch, and remove official stable cores. If a new core fails to start, the previous one is restored.

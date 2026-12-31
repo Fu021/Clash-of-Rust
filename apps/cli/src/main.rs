@@ -80,6 +80,13 @@ fn main() {
             unsafe { clash_client_runtime::platform::memory::initialize_owner_allocator() };
         }
         users::prepare(&args)?;
+        #[cfg(target_os = "linux")]
+        if args.path == "run" {
+            // SAFETY: threads still start below.
+            unsafe {
+                clash_client_runtime::platform::restore_desktop_name(&backend::data_root(&args)?);
+            }
+        }
         #[cfg(windows)]
         if let Err(error) = clash_client_runtime::platform::notification::prepare_process() {
             eprintln!(

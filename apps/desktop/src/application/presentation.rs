@@ -573,7 +573,12 @@ impl App {
                 clash_client_core::error_message::localize(&core.error, language)
             );
         }
-        set!(get_autostart, set_autostart, self.autostart);
+        text!(get_autostart, set_autostart, self.autostart.name());
+        set!(
+            get_boot_startup,
+            set_boot_startup,
+            platform::Autostart::BOOT_SUPPORTED
+        );
         set!(get_tray_speed, set_tray_speed, self.settings.tray_speed);
         text!(get_language, set_language, self.settings.language.tag());
         set!(

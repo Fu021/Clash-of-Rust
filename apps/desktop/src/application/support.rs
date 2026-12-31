@@ -443,10 +443,16 @@ impl App {
                     tokio::join!(clash_client_core::api::connection_paths(api.as_ref()), read);
                 tokio::task::spawn_blocking(move || -> anyhow::Result<(Vec<u8>, Option<String>)> {
                     let mut context = context;
-                    context["desktop_startup"]["autostart"] = match platform::autostart_enabled() {
-                        Ok(enabled) => json!({"state":"collected","enabled":enabled}),
-                        Err(error) => json!({"state":"unavailable","error":format!("{error:#}")}),
-                    };
+                    context["desktop_startup"]["autostart"] =
+                        match clash_of_rust::config::Store::default_root()
+                            .and_then(|data| platform::autostart(&data))
+                        {
+                            Ok(mode) => json!({"state":"collected",
+                            "enabled":mode != platform::Autostart::Off,"mode":mode}),
+                            Err(error) => {
+                                json!({"state":"unavailable","error":format!("{error:#}")})
+                            }
+                        };
                     #[cfg(target_os = "linux")]
                     {
                         context["desktop_startup"]["linux"] =
