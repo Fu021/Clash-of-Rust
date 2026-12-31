@@ -28,6 +28,8 @@ fn command(tool: Tool, address: IpAddr, options: &Options, probes: Probes) -> Co
         } else {
             "tracert.exe"
         });
+        // `tracert` always asks each hop three times with ICMP.
+        let _ = probes;
         command.creation_flags(0x08000000);
         command.arg(if ipv6 { "-6" } else { "-4" });
         if tool == Tool::Ping {
