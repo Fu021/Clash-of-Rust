@@ -412,6 +412,10 @@ def default_data():
     return Path.home()/'.local/share/clashofrust'
 
 
+ACCOUNT_DIRECTORIES = ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME',
+                       'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS')
+
+
 def startup_files(user):
     config = Path.home()/'.config'
     return {'linger': Path('/var/lib/systemd/linger')/user,
@@ -423,10 +427,10 @@ def startup_files(user):
 def enable_boot(user):
     data = default_data()
     data.mkdir(parents=True, mode=0o700, exist_ok=True)
-    # systemd passes /etc/environment on, where GitHub's image sets the runner's own directory.
-    override = Path.home()/'.config/environment.d/zz-home.conf'
+    # systemd passes /etc/environment on, where GitHub's image sets the runner's own directories.
+    override = Path.home()/'.config/environment.d/zz-account.conf'
     override.parent.mkdir(parents=True, exist_ok=True)
-    override.write_text(f'XDG_CONFIG_HOME={Path.home()}/.config\n')
+    override.write_text(''.join(f'{key}={os.environ[key]}\n' for key in ACCOUNT_DIRECTORIES))
     require(not any(path.exists() for path in startup_files(user).values()),
             'The disposable account already starts something')
     cli(data, 'proxy', 'off')
@@ -495,8 +499,13 @@ def exercise_boot(user, report):
         return state if state['ownership'] == 'service' and cli(data, 'status')['running'] else None
 
     owner = wait_for(running, 'The service did not start the proxy before a login')['owner_pid']
-    environment = Path(f'/proc/{owner}/environ').read_bytes()
-    require(b'DISPLAY=' not in environment, 'The background already had a display')
+    environment = dict(entry.split('=', 1) for entry in
+                       Path(f'/proc/{owner}/environ').read_text().split('\0') if '=' in entry)
+    require('DISPLAY' not in environment and 'WAYLAND_DISPLAY' not in environment,
+            'The background already had a display')
+    foreign = {key: environment.get(key) for key in ACCOUNT_DIRECTORIES
+               if environment.get(key) not in (None, os.environ[key])}
+    require(not foreign, f'The service runs with directories of another account: {foreign}')
     port = json.loads((data/'settings.json').read_text())['mixed_port']
     require(direct_request(port) == 204, 'The proxy did not carry traffic before a login')
     checks['proxy_works_before_any_login'] = True
@@ -530,7 +539,16 @@ def exercise_boot(user, report):
 
     files = startup_files(user)
     require(json.loads(files['record'].read_text())['lingering'], 'Lingering was not recorded as ours')
-    require(cli(data, 'autostart', 'login')['mode'] == 'login', 'Autostart did not switch to login')
+    try:
+        mode = cli(data, 'autostart', 'login')['mode']
+    except subprocess.CalledProcessError:
+        # What the service itself sees when it asks systemd.
+        subprocess.run(['systemctl', '--user', 'is-enabled', files['service'].name], check=False, timeout=30,
+                       env=dict(environment, SYSTEMD_LOG_LEVEL='debug'), stdout=sys.stderr)
+        subprocess.run(['ls', '-ldn', '/run/user', *Path('/run/user').iterdir()], check=False, timeout=10,
+                       stdout=sys.stderr)
+        raise
+    require(mode == 'login', 'Autostart did not switch to login')
     require([name for name, path in files.items() if path.exists()] == ['desktop'],
             'Login startup left boot parts behind')
     require(cli(data, 'autostart', 'off')['mode'] == 'off' and not files['desktop'].exists(),
