@@ -159,6 +159,8 @@ Linux 的桌面导出及 `cor diagnose`／`--offline` 另保存：
 
 平台快照中的 `vpn.failures` 保留最近 12 条建立连接、停止转发、关闭接口或同步保护失败的时间、阶段和异常类型。`tun_reader` 表示内核停止读取 VPN 数据并已尝试恢复，附 `detail`：`poll` 为接口状态，`read` 为随后一次读取的结果，`last` 为最后一次读取的字节数，`stop` 为停止信号计数（0 为因读取错误退出，1 为收到停止信号，`closed`/`replaced` 为信号描述符被关闭或挪用）；不含地址。`incident_notifications` 提供通知投递结果、拒绝和限频计数。
 
+平台摘要的 `display` 记录屏幕当前刷新率 `refresh_rate`、当前分辨率支持的最高刷新率 `highest_refresh_rate`，以及应用是否已申请后者（`requested`）。已申请而当前值仍较低，说明系统、省电模式或厂商名单限制了刷新率。
+
 平台摘要另外记录活动网络是否为 VPN、是否通过系统验证、最多八个底层网络的类型、DNS 地址族数量、Android 10 起的 MTU 和 Android 9 起的私人 DNS 状态；系统不支持的字段不会出现。不记录 DNS 地址、Wi-Fi 名称、网络标识或私人 DNS 主机名；系统验证失败和私人 DNS 开启都只是观察结果，不能单独作为断网原因。
 
 `socket_protection.required` 表示当前是否已安装保护器并要求新 socket 绕过 VPN，另有本进程累计调用/失败计数；计数来自实际 `protect(fd)` 回调和底层 socket 控制错误，不包含 FD、节点或目标地址。失败数为 0 不证明历史所有流量正常；未启用 VPN 时保护器未安装是正常状态。VPN 连接、待授权/启动、代次和最近错误分别记录，避免把内核运行当成系统 VPN 已连接。

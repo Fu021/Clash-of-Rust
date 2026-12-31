@@ -148,6 +148,39 @@ public final class MainActivity extends NativeActivity {
     }
     @Override protected void onResume() {
         super.onResume(); emit("visible", true);
+        preferHighestRefreshRate();
+    }
+    // Many systems keep an app that states no preference at 60 Hz. The system's
+    // own limit and battery saver still win.
+    private void preferHighestRefreshRate() {
+        android.view.Display.Mode best = highestRefreshRate(display());
+        android.view.WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        if (best == null || attributes.preferredDisplayModeId == best.getModeId()) return;
+        attributes.preferredDisplayModeId = best.getModeId();
+        getWindow().setAttributes(attributes);
+    }
+    static android.view.Display.Mode highestRefreshRate(android.view.Display display) {
+        if (display == null) return null;
+        android.view.Display.Mode best = display.getMode();
+        for (android.view.Display.Mode mode : display.getSupportedModes()) {
+            // Another size would change the resolution the user chose.
+            if (mode.getPhysicalWidth() == best.getPhysicalWidth()
+                && mode.getPhysicalHeight() == best.getPhysicalHeight()
+                && mode.getRefreshRate() > best.getRefreshRate()) best = mode;
+        }
+        return best;
+    }
+    @SuppressWarnings("deprecation")
+    private android.view.Display display() {
+        return Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+    }
+    private JSONObject displayDiagnostics() throws Exception {
+        android.view.Display display = display();
+        android.view.Display.Mode best = highestRefreshRate(display);
+        if (best == null) return new JSONObject().put("state", "unavailable");
+        return new JSONObject().put("refresh_rate", display.getRefreshRate())
+            .put("highest_refresh_rate", best.getRefreshRate())
+            .put("requested", getWindow().getAttributes().preferredDisplayModeId == best.getModeId());
     }
     @Override protected void onPostResume() {
         super.onPostResume();
@@ -354,6 +387,7 @@ public final class MainActivity extends NativeActivity {
                     .put("release", android.os.Build.VERSION.RELEASE)
                     .put("manufacturer", android.os.Build.MANUFACTURER)
                     .put("model", android.os.Build.MODEL)
+                    .put("display", displayDiagnostics())
                     .put("network", networkOverview == null
                         ? new JSONObject().put("state", "not_initialized")
                         : networkOverview.diagnostics())

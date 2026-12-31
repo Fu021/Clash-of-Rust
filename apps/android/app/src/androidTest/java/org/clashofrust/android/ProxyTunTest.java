@@ -2740,6 +2740,7 @@ public class ProxyTunTest {
         JSONObject context = report.getJSONObject("data").getJSONObject("context");
         JSONObject platform = context.getJSONObject("platform").getJSONObject("Ok");
         assertEquals(Build.VERSION.SDK_INT, platform.getInt("sdk"));
+        assertTrue(platform.getJSONObject("display").getBoolean("requested"));
         assertEquals(vpn, platform.getJSONObject("vpn").getBoolean("connected"));
         JSONObject protection = platform.getJSONObject("socket_protection");
         assertEquals(vpn, protection.getBoolean("required"));
