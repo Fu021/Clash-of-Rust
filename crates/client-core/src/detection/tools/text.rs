@@ -113,8 +113,8 @@ pub(super) fn label(value: &str, language: Language) -> String {
         "当前节点" => "Current node",
         "节点出口" => "Node exit",
         "去程：本机到节点入口" => "Outgoing: this device to the node entry",
-        "回程参考：公共探针到国内三网" => {
-            "Return estimate: public probes to three Chinese networks"
+        "回程参考：公共探针到国内三网和教育网" => {
+            "Return estimate: public probes to the three Chinese carriers and CERNET"
         }
         "去程逐跳：没有列出的跳未回应探针，属于常见情况" => {
             "Outgoing hops: hops that are not listed did not answer, which is common"
@@ -123,6 +123,7 @@ pub(super) fn label(value: &str, language: Language) -> String {
         "回程 · 电信" => "Return · Telecom",
         "回程 · 联通" => "Return · Unicom",
         "回程 · 移动" => "Return · Mobile",
+        "回程 · 教育网" => "Return · CERNET",
         "入口与出口" => "Entry and exit",
         "检查失败" => "Check failed",
         "检查停止" => "Check stopped",

@@ -12,6 +12,41 @@ pub(super) struct Networks {
     ipv6: bool,
 }
 
+/// Who runs a network. Provinces and cities have their own network numbers, so
+/// the owner's name is what they share.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Operator {
+    Telecom,
+    Unicom,
+    Mobile,
+}
+
+impl Operator {
+    fn named(owner: &[u8]) -> Option<Self> {
+        let owner: String = owner
+            .iter()
+            .filter(|byte| byte.is_ascii_alphanumeric())
+            .map(|byte| byte.to_ascii_lowercase() as char)
+            .collect();
+        let starts = |names: &[&str]| names.iter().any(|name| owner.starts_with(name));
+        if starts(&["chinatelecom"]) || starts(&["chinanet"]) && !starts(&["chinanetwork"]) {
+            Some(Self::Telecom)
+        } else if starts(&["chinaunicom", "cncgroup"]) {
+            Some(Self::Unicom)
+        } else if starts(&["chinamobile", "chinatietong"]) {
+            Some(Self::Mobile)
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Network {
+    pub number: u64,
+    pub operator: Option<Operator>,
+}
+
 enum Value<'a> {
     Number(u64),
     Text(&'a [u8]),
@@ -43,7 +78,7 @@ impl Networks {
         })
     }
 
-    pub fn find(&self, address: IpAddr) -> Option<u64> {
+    pub fn find(&self, address: IpAddr) -> Option<Network> {
         let (bits, count) = match address {
             IpAddr::V4(address) if self.ipv6 => (u128::from(u32::from(address)), 128),
             IpAddr::V4(address) => (u128::from(u32::from(address)), 32),
@@ -59,10 +94,22 @@ impl Networks {
         }
         let data = self.bytes.get(self.nodes * self.record / 4 + 16..)?;
         let offset = node.checked_sub(self.nodes)?.checked_sub(16)?;
-        match find(data, offset, "autonomous_system_number")? {
-            Value::Number(network) => Some(network),
+        let Value::Number(number) = find(data, offset, "autonomous_system_number")? else {
+            return None;
+        };
+        let operator = match find(data, offset, "autonomous_system_organization") {
+            Some(Value::Text(owner)) => Operator::named(owner),
             _ => None,
-        }
+        };
+        // These provincial networks are not registered under the group's name.
+        let operator = operator.or(match number {
+            4847 => Some(Operator::Telecom),
+            24400 | 24444 | 24445 | 24547 | 38019 | 132510 | 132525 | 140105 => {
+                Some(Operator::Mobile)
+            }
+            _ => None,
+        });
+        Some(Network { number, operator })
     }
 
     fn child(&self, node: usize, right: bool) -> Option<usize> {
@@ -163,7 +210,12 @@ mod tests {
     use super::*;
 
     fn text(value: &str) -> Vec<u8> {
-        let mut bytes = vec![2 << 5 | value.len() as u8];
+        let length = value.len() as u8;
+        let mut bytes = if length < 29 {
+            vec![2 << 5 | length]
+        } else {
+            vec![2 << 5 | 29, length - 29]
+        };
         bytes.extend(value.as_bytes());
         bytes
     }
@@ -177,9 +229,11 @@ mod tests {
             _ => vec![0, 0, 0, left, 0, 0, 0, right],
         };
         bytes.extend([0; 16]);
-        bytes.push(7 << 5 | 1);
+        bytes.push(7 << 5 | 2);
         bytes.extend(text("autonomous_system_number"));
         bytes.extend([6 << 5 | 2, 0x10, 0x26]);
+        bytes.extend(text("autonomous_system_organization"));
+        bytes.extend(text("Chinanet"));
         bytes.extend(METADATA);
         bytes.push(7 << 5 | 3);
         for (name, value) in [
@@ -197,9 +251,41 @@ mod tests {
     fn every_record_size_names_the_network() {
         for record in [24, 28, 32] {
             let networks = Networks::parse(database(record)).unwrap();
-            assert_eq!(networks.find("61.137.3.137".parse().unwrap()), Some(4134));
+            assert_eq!(
+                networks.find("61.137.3.137".parse().unwrap()),
+                Some(Network {
+                    number: 4134,
+                    operator: Some(Operator::Telecom)
+                })
+            );
             assert_eq!(networks.find("203.0.113.1".parse().unwrap()), None);
             assert_eq!(networks.find("2001:db8::1".parse().unwrap()), None);
+        }
+    }
+
+    #[test]
+    fn provincial_networks_belong_to_their_operator() {
+        for (owner, operator) in [
+            ("Chinanet", Some(Operator::Telecom)),
+            (
+                "CHINATELECOM Hubei province Wuhan 5G network",
+                Some(Operator::Telecom),
+            ),
+            ("China Telecom(Group)", Some(Operator::Telecom)),
+            ("China Unicom Shanghai network", Some(Operator::Unicom)),
+            (
+                "CNCGROUP IP network of ShangHai IDC",
+                Some(Operator::Unicom),
+            ),
+            (
+                "China Mobile Communicaitons Corporation",
+                Some(Operator::Mobile),
+            ),
+            ("China Networks Inter-Exchange", None),
+            ("UNICOM Systems Inc.", None),
+            ("Laos Mobile Communications Sole Co., Ltd", None),
+        ] {
+            assert_eq!(Operator::named(owner.as_bytes()), operator, "{owner}");
         }
     }
 

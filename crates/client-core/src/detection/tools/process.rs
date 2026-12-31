@@ -6,7 +6,20 @@ use std::{
 };
 use tokio::{io::AsyncReadExt, process::Command};
 
-fn command(tool: Tool, address: IpAddr, options: &Options) -> Command {
+/// How often a trace asks each hop. Routers limit their replies, so a single
+/// question misses many of them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Probes {
+    Single,
+    /// Only Linux sends them at the same time; elsewhere repeats take too long.
+    Repeated,
+    /// ICMP reaches routers that ignore UDP. Windows always uses it.
+    Echo,
+    /// `mtr` asks every hop with ICMP five times in about ten seconds.
+    Cycles,
+}
+
+fn command(tool: Tool, address: IpAddr, options: &Options, probes: Probes) -> Command {
     let ipv6 = address.is_ipv6();
     #[cfg(windows)]
     let mut command = {
@@ -62,11 +75,30 @@ fn command(tool: Tool, address: IpAddr, options: &Options) -> Command {
                 ]);
             }
         } else {
-            command.args(["-m", &options.max_hops.to_string(), "-q", "1", "-w", "1"]);
+            let count = match probes {
+                Probes::Echo => "3",
+                Probes::Repeated if cfg!(target_os = "linux") => "3",
+                _ => "1",
+            };
+            command.args(["-m", &options.max_hops.to_string(), "-q", count, "-w", "1"]);
+            if probes == Probes::Echo {
+                command.arg("-I");
+            }
         }
         command
     };
     command.arg(address.to_string());
+    command
+}
+
+fn mtr(address: IpAddr, options: &Options) -> Command {
+    let hops = options.max_hops.to_string();
+    let mut command = Command::new("mtr");
+    command
+        .arg(if address.is_ipv6() { "-6" } else { "-4" })
+        // It otherwise gives up after five silent hops in a row.
+        .args(["-n", "-r", "-c", "5", "-m", &hops, "-U", &hops])
+        .arg(address.to_string());
     command
 }
 
@@ -272,6 +304,34 @@ pub(super) fn hops(output: &str, max_hops: u8) -> Vec<Hop> {
     hops
 }
 
+/// Reads the report of `mtr`, which lists further routers of a hop below it.
+pub(super) fn cycles(output: &str, max_hops: u8) -> Vec<Hop> {
+    let mut hops: Vec<Hop> = Vec::new();
+    for line in output.lines() {
+        let Some((number, rest)) = line.split_once("|--") else {
+            continue;
+        };
+        let fields: Vec<_> = rest.split_whitespace().collect();
+        let found = fields.first().and_then(|field| address(field));
+        let number = number.trim().trim_end_matches('.').parse::<u8>().ok();
+        match (number, hops.last_mut()) {
+            (Some(number), _) if (1..=max_hops).contains(&number) => hops.push(Hop {
+                number,
+                addresses: found.into_iter().collect(),
+                detail: match (found, fields.get(4)) {
+                    (Some(address), Some(average)) => {
+                        bounded(&format!("{address} {average} ms"), 256)
+                    }
+                    _ => "*".into(),
+                },
+            }),
+            (None, Some(hop)) => hop.addresses.extend(found),
+            _ => {}
+        }
+    }
+    hops
+}
+
 /// Shows each hop once, as soon as its first line is printed.
 pub(super) fn announcer(
     max_hops: u8,
@@ -361,12 +421,16 @@ pub(super) fn missing(error: &anyhow::Error) -> bool {
 pub(super) async fn trace(
     address: IpAddr,
     options: &Options,
+    probes: Probes,
     budget: Duration,
     report: &mut Report,
     on_line: OnLine<'_>,
 ) -> Result<Output> {
+    if probes == Probes::Cycles {
+        return execute(mtr(address, options), budget, report, None).await;
+    }
     let output = execute(
-        command(Tool::Trace, address, options),
+        command(Tool::Trace, address, options, probes),
         budget,
         report,
         Some(on_line),
@@ -374,7 +438,7 @@ pub(super) async fn trace(
     .await;
     #[cfg(any(target_os = "linux", target_os = "android"))]
     let output = match output {
-        Err(error) if missing(&error) => {
+        Err(error) if missing(&error) && probes != Probes::Echo => {
             execute(tracepath(address, options), budget, report, Some(on_line)).await
         }
         output => output,
@@ -419,9 +483,15 @@ pub(super) async fn run(
         })
     });
     let output = if tool == Tool::Trace {
-        trace(address, options, budget, report, &announce).await
+        trace(address, options, Probes::Single, budget, report, &announce).await
     } else {
-        execute(command(tool, address, options), budget, report, None).await
+        execute(
+            command(tool, address, options, Probes::Single),
+            budget,
+            report,
+            None,
+        )
+        .await
     };
     match output {
         Ok(output) if tool == Tool::Ping => {
@@ -644,6 +714,27 @@ mod tests {
             super::super::entry_label_in("第 4～6 跳", crate::config::Language::English),
             "Hops 4–6"
         );
+    }
+
+    #[test]
+    fn mtr_reports_are_read_hop_by_hop() {
+        let hops = cycles(
+            "Start: 2026-12-31T12:06:28+0000\nHOST: example           Loss%   Snt   Last   Avg  Best  Wrst StDev\n  1.|-- 192.0.2.1        66.7%     5  107.2 107.3 107.2 107.2   0.0\n        |  `|-- 192.0.2.2\n  2.|-- ???             100.0     5    0.0   0.0   0.0   0.0   0.0\n 10.|-- 2001:db8::1       0.0%     5    9.1   9.2   9.0   9.9   0.1\n",
+            20,
+        );
+        let shown: Vec<_> = hops
+            .iter()
+            .map(|hop| (hop.number, hop.addresses.len(), hop.detail.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (1, 2, "192.0.2.1 107.3 ms"),
+                (2, 0, "*"),
+                (10, 1, "2001:db8::1 9.2 ms")
+            ]
+        );
+        assert!(cycles("mtr: unable to get raw sockets.\n", 20).is_empty());
     }
 
     #[test]

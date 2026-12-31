@@ -224,7 +224,9 @@ impl Options {
             Tool::Family | Tool::Download => self.seconds * 2 + 10,
             Tool::Trace => u64::from(self.max_hops) * 3 + 16,
             Tool::Ping => u64::from(self.count) * 2 + 10,
-            Tool::Route => (u64::from(self.max_hops) * 3 + 10).max(60) + 40,
+            Tool::Route => {
+                ((u64::from(self.max_hops) * 3 + 10) * route::PROBES.len() as u64).max(60) + 40
+            }
             Tool::Website => 40 + self.seconds * 4,
             Tool::Dns => 40,
             _ => self.seconds + 10,
