@@ -21,6 +21,11 @@ component LanSharing inherits VerticalLayout {
         CopyButton { value: address; compact: true; horizontal-stretch: 0; }
     }
     Divider { }
+    FormRow { title: @tr("关闭本机代理时保持共享");
+        hint: @tr("关闭本机系统代理或 TUN 时，共享端口与本地代理端口仍按当前模式走节点");
+        Toggle { checked: UiData.lan-proxy-when-off; enabled: root.editable; toggled(value) => { UiActions.dispatch(Intent.lan-proxy-when-off, value ? "true" : "false", ""); } }
+    }
+    Divider { }
     FormRow { title: @tr("共享端口");
         Field { text <=> UiData.lan-port; width: 96px; horizontal-stretch: 0; enabled: root.editable; edited(value) => { UiActions.dispatch(Intent.lan-port, value, ""); } }
     }

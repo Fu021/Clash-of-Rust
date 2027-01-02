@@ -139,7 +139,7 @@ pub async fn execute(args: &Args) -> Result<()> {
                     args,
                     Command::Proxy {
                         mode,
-                        direct: false,
+                        direct: mode == ProxyMode::Off && !args.flag("keep-ports"),
                     },
                 )
                 .await?;
@@ -149,12 +149,28 @@ pub async fn execute(args: &Args) -> Result<()> {
                 .as_ref()
                 .filter(|poll| poll.snapshot.running)
                 .map_or(ProxyMode::Off, |poll| poll.snapshot.proxy_mode());
+            let port_direct = poll
+                .as_ref()
+                .is_some_and(|poll| poll.snapshot.running && poll.meta.settings.routes_direct());
+            let lan_proxy_active = poll.as_ref().is_some_and(|poll| {
+                poll.snapshot.running
+                    && proxy == ProxyMode::Off
+                    && poll.meta.settings.lan_keeps_proxy()
+            });
             let routes = crate::host_network::with_settings_context(
                 crate::host_network::observe(args).await,
                 Some(proxy),
                 poll.as_ref().map(|poll| &poll.meta.settings),
             );
-            output::emit(args, json!({"proxy":proxy,"host_routes":routes}))
+            output::emit(
+                args,
+                json!({
+                    "proxy": proxy,
+                    "port_direct": port_direct,
+                    "lan_proxy_active": lan_proxy_active,
+                    "host_routes": routes
+                }),
+            )
         }
         path if path.starts_with("profile ") => profiles::execute(args).await,
         path if path.starts_with("rule ") => rules::execute(args).await,
@@ -217,7 +233,9 @@ async fn status(args: &Args) -> Result<()> {
             let value = json!({"running":poll.snapshot.running,"owner":poll.meta.owner,"version":poll.meta.version,
                 "profile":profile.map(|p|&p.name),"node":poll.snapshot.active_node,
                 "route":poll.snapshot.active_route,"mode":poll.snapshot.mode,
-                "proxy":poll.snapshot.proxy_mode(),"port_direct":poll.meta.settings.routes_direct(),"protected":poll.meta.settings.claude_protection.is_some(),
+                "proxy":poll.snapshot.proxy_mode(),"port_direct":poll.meta.settings.routes_direct(),
+                "lan_proxy_active":poll.snapshot.proxy_mode() == ProxyMode::Off && poll.meta.settings.lan_keeps_proxy(),
+                "protected":poll.meta.settings.claude_protection.is_some(),
                 "connections":poll.snapshot.connection_count,"upload_rate":poll.snapshot.upload_rate,
                 "download_rate":poll.snapshot.download_rate});
             network_settings = Some(poll.meta.settings);

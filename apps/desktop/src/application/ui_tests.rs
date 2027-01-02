@@ -6158,6 +6158,7 @@ fn protection_locks_rule_controls_and_proxy_mode_without_a_warning_or_draft_chan
         Intent::MixedPort,
         Intent::SavePorts,
         Intent::LanSharing,
+        Intent::LanProxyWhenOff,
         Intent::LanAuth,
         Intent::LanPassword,
         Intent::SaveLan,
@@ -6996,4 +6997,42 @@ fn fake_ip_remove_and_restore_use_stable_domains_and_keep_dns_override_required(
         assert!(app.fake_ip_error.contains("请先开启"));
         assert!(app.queued_actions.is_empty());
     }
+}
+
+#[test]
+fn lan_proxy_when_off_dispatches_action_and_updates_port_proxy_status() {
+    let mut app = fixture(Page::Home);
+    app.busy = true;
+    let _ = app.ui_intent(Intent::LanProxyWhenOff, "true", "");
+    assert!(matches!(
+        app.queued_actions.pop_back(),
+        Some(Action::LanProxyWhenOff(true))
+    ));
+
+    let view = clash_desktop_protocol::UiData::default();
+    let mut models = clash_desktop_protocol::models::ViewModels::default();
+    models.attach(&view);
+    app.snapshot.running = true;
+    app.snapshot.system_proxy = false;
+    app.snapshot.tun = false;
+    app.settings.proxy_mode = ProxyMode::Off;
+    app.settings.proxy_off_direct = true;
+    app.settings.set_lan_sharing(true);
+    app.settings.lan_proxy_when_off = false;
+    app.present(&view, &mut models);
+    assert!(!view.get_port_proxy_active());
+    assert!(!view.get_lan_proxy_when_off());
+
+    app.settings.lan_proxy_when_off = true;
+    app.present(&view, &mut models);
+    assert!(view.get_port_proxy_active());
+    assert!(view.get_lan_proxy_when_off());
+
+    app.settings.set_lan_sharing(false);
+    app.present(&view, &mut models);
+    assert!(!view.get_port_proxy_active());
+
+    app.settings.proxy_off_direct = false;
+    app.present(&view, &mut models);
+    assert!(view.get_port_proxy_active());
 }

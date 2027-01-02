@@ -25,7 +25,7 @@ export enum Intent {
     claude-import, claude-export,
     appearance, theme-choice, text-scale, hardware-acceleration, accent-picker, accent-color, tray-speed, language, dns-override, fake-ip,
     fake-ip-editor, fake-ip-input, fake-ip-add, fake-ip-remove, fake-ip-restore-defaults, ipv6, udp,
-    autostart, mixed-port, save-ports, lan-editor, lan-sharing, lan-auth, lan-port, lan-username, lan-password, save-lan, window-width, window-height,
+    autostart, mixed-port, save-ports, lan-editor, lan-sharing, lan-proxy-when-off, lan-auth, lan-port, lan-username, lan-password, save-lan, window-width, window-height,
     reset-window, interval-input, save-interval, subscription-interval-input, save-subscription-interval, update-geo,
     core-engine, check-mihomo-update, update-mihomo, core-manager, refresh-cores, core-reminder, install-core, select-core, remove-core, check-oxidepath-update, update-oxidepath,
     update-interval-input, save-update-interval,
@@ -113,6 +113,7 @@ export global UiData {
     in-out property <int> page-offset;
     in-out property <int> mode;
     in-out property <int> proxy-mode;
+    in-out property <bool> port-proxy-active;
     in-out property <string> download-rate: "0 B/s";
     in-out property <string> upload-rate: "0 B/s";
     in-out property <string> connection-count: "0";
@@ -216,6 +217,7 @@ export global UiData {
     in-out property <string> mixed-port;
     in-out property <bool> lan-editor;
     in-out property <bool> lan-sharing;
+    in-out property <bool> lan-proxy-when-off;
     in-out property <bool> lan-auth: true;
     in-out property <bool> lan-dirty;
     in-out property <string> lan-port;

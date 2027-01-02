@@ -203,10 +203,10 @@ pub static COMMANDS: &[Spec] = &[
     command!(
         "proxy",
         help_describe_proxy,
-        "proxy [system|tun|off] [--all-users]",
+        "proxy [system|tun|off] [--keep-ports] [--all-users]",
         0,
         1,
-        "all-users"
+        "keep-ports all-users"
     ),
     command!(
         "env",
@@ -925,6 +925,11 @@ fn validate(args: &Args) -> Result<()> {
                 enum_value(value, &["system", "tun", "off"])?;
             }
             ensure!(
+                !args.flag("keep-ports")
+                    || args.positional.first().map(String::as_str) == Some("off"),
+                messages::option_keep_ports_requires_proxy_off(language)
+            );
+            ensure!(
                 !args.flag("all-users") || args.positional.is_empty(),
                 messages::option_all_users_proxy_is_read_only(language)
             );
@@ -1279,6 +1284,7 @@ fn option_help(key: &str, language: Language) -> String {
         "resources" => messages::help_option_resources(language),
         "user" => messages::help_option_user(language),
         "all-users" => messages::help_option_all_users(language),
+        "keep-ports" => messages::help_option_keep_ports(language),
         "yes" => messages::help_option_yes(language),
         "show-secrets" => messages::help_option_show_secrets(language),
         "quiet" => messages::help_option_quiet(language),
@@ -1512,6 +1518,7 @@ fn setting_values(key: &str) -> &'static [&'static str] {
         | "ipv6"
         | "udp"
         | "lan_sharing"
+        | "lan_proxy_when_off"
         | "lan_password_required"
         | "proxy_groups_paginated"
         | "profiles_paginated" => &["false", "true"],
@@ -1734,6 +1741,10 @@ mod tests {
         assert!(args(&["status", "--watch", "--all-users"]).is_ok());
         assert!(args(&["proxy", "--all-users"]).is_ok());
         assert!(args(&["proxy", "off", "--all-users"]).is_err());
+        assert!(args(&["proxy", "off", "--keep-ports"]).is_ok());
+        assert!(args(&["proxy", "--keep-ports"]).is_err());
+        assert!(args(&["proxy", "system", "--keep-ports"]).is_err());
+        assert!(args(&["proxy", "tun", "--keep-ports"]).is_err());
         assert!(args(&["node", "list", "--all-users"]).is_err());
         assert!(args(&["status", "--all-users", "--user", "alice"]).is_err());
     }

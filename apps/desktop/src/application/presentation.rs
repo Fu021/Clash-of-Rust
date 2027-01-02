@@ -633,6 +633,11 @@ impl App {
         set!(get_lan_editor, set_lan_editor, self.lan.editor);
         set!(get_lan_sharing, set_lan_sharing, self.settings.lan_sharing);
         set!(
+            get_lan_proxy_when_off,
+            set_lan_proxy_when_off,
+            self.settings.lan_proxy_when_off
+        );
+        set!(
             get_lan_auth,
             set_lan_auth,
             self.settings.lan_password_required
@@ -715,6 +720,14 @@ impl App {
                 ProxyMode::Tun => 1,
                 ProxyMode::Off => 2,
             }
+        );
+        set!(
+            get_port_proxy_active,
+            set_port_proxy_active,
+            self.snapshot.running
+                && self.snapshot.proxy_mode() == ProxyMode::Off
+                && self.settings.proxy_mode == ProxyMode::Off
+                && !self.settings.routes_direct()
         );
         text!(
             get_download_rate,

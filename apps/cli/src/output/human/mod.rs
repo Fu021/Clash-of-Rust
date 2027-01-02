@@ -174,12 +174,14 @@ pub(super) fn write(out: &mut dyn Write, args: &Args, value: &Value) -> Result<(
             Ok(())
         }
         "proxy" => {
-            field_in(
-                out,
-                language.text("代理", "Proxy"),
-                &text_in(value, "proxy", language),
-                language,
-            )?;
+            let proxy = if value["port_direct"] == true {
+                messages::output_status_port_direct(language).into()
+            } else if value["proxy"] == "off" && value["lan_proxy_active"] == true {
+                messages::output_value_proxy_lan_only(language).into()
+            } else {
+                text_in(value, "proxy", language)
+            };
+            field_in(out, language.text("代理", "Proxy"), &proxy, language)?;
             network_notice(out, &value["host_routes"], language)
         }
         "profile list" => lists::profiles(out, value, language),
@@ -752,6 +754,12 @@ fn status(out: &mut dyn Write, value: &Value, language: Language) -> Result<()> 
     let mode = text_in(value, "mode", language);
     let proxy_status = if value["port_direct"] == true {
         messages::output_status_port_direct(language).into()
+    } else if value["proxy"] == "off" && value["lan_proxy_active"] == true {
+        messages::output_status_proxy_mode(
+            language,
+            mode,
+            messages::output_value_proxy_lan_only(language),
+        )
     } else {
         messages::output_status_proxy_mode(language, mode, proxy)
     };

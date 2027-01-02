@@ -34,6 +34,7 @@ pub(super) fn setting_title(key: &str, language: Language) -> &str {
     match key {
         "mixed_port" => messages::tui_setting_title_mixed_port(language),
         "lan_sharing" => messages::tui_setting_title_lan_sharing(language),
+        "lan_proxy_when_off" => messages::tui_setting_title_lan_proxy_when_off(language),
         "lan_port" => messages::tui_setting_title_lan_port(language),
         "lan_password_required" => messages::tui_setting_title_lan_password_required(language),
         "lan_username" => messages::tui_setting_title_lan_username(language),
@@ -350,6 +351,7 @@ pub(super) fn setting_value(
     match key {
         "mixed_port" => json!(settings.mixed_port),
         "lan_sharing" => json!(settings.lan_sharing),
+        "lan_proxy_when_off" => json!(settings.lan_proxy_when_off),
         "lan_port" => json!(settings.lan_port),
         "lan_password_required" => json!(settings.lan_password_required),
         "lan_username" => json!(settings.lan_username),

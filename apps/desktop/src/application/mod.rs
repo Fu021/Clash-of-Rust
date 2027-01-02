@@ -375,6 +375,7 @@ enum Message {
     SavePorts,
     LanEditor(bool),
     LanSharing(bool),
+    LanProxyWhenOff(bool),
     LanAuth(bool),
     LanPort(String),
     LanUsername(String),
@@ -1116,6 +1117,7 @@ impl App {
                 | Action::Ipv6(_)
                 | Action::Udp(_)
                 | Action::LanSharing(_)
+                | Action::LanProxyWhenOff(_)
                 | Action::LanAuth(_)
                 | Action::SaveLan(..)
                 | Action::ClaudeProtection(_)
@@ -1836,6 +1838,9 @@ impl App {
                     self.lan.discard(&self.settings);
                 }
                 return self.dispatch(Action::LanSharing(enabled));
+            }
+            Message::LanProxyWhenOff(enabled) => {
+                return self.dispatch(Action::LanProxyWhenOff(enabled));
             }
             Message::LanAuth(required) => return self.set_lan_auth(required),
             Message::LanPort(value) => self.lan.port = value,

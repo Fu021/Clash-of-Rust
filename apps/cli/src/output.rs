@@ -962,18 +962,41 @@ mod tests {
 
     #[test]
     fn status_tells_a_direct_local_port_from_a_routed_one() {
-        let status = |direct: bool| {
+        let status = |direct: bool, lan_proxy_active: bool| {
             render(
                 &["status"],
                 json!({"running":true,"owner":"gui","proxy":"off","mode":"rule",
-                    "port_direct":direct,"protected":false,"host_routes":{"warnings":[]}}),
+                    "port_direct":direct,"lan_proxy_active":lan_proxy_active,
+                    "protected":false,"host_routes":{"warnings":[]}}),
             )
         };
-        assert!(status(true).contains("本地端口直连"), "{}", status(true));
         assert!(
-            status(false).contains("仅本地代理端口"),
+            status(true, false).contains("本地端口直连"),
             "{}",
-            status(false)
+            status(true, false)
+        );
+        assert!(
+            status(false, false).contains("仅本地代理端口"),
+            "{}",
+            status(false, false)
+        );
+        assert!(
+            status(false, true).contains("仅端口代理（局域网共享）"),
+            "{}",
+            status(false, true)
+        );
+        let proxy_direct = render(
+            &["proxy"],
+            json!({"proxy":"off","port_direct":true,"lan_proxy_active":false,"host_routes":{"warnings":[]}}),
+        );
+        assert!(proxy_direct.contains("本地端口直连"), "{proxy_direct}");
+        let proxy_lan = render(
+            &["proxy"],
+            json!({"proxy":"off","port_direct":false,"lan_proxy_active":true,"host_routes":{"warnings":[]}}),
+        );
+        assert!(
+            proxy_lan.contains("仅端口代理（局域网共享）"),
+            "{proxy_lan}"
         );
     }
 

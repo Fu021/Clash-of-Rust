@@ -355,6 +355,7 @@ impl App {
             Intent::SavePorts => Message::SavePorts,
             Intent::LanEditor => Message::LanEditor(boolean(a)),
             Intent::LanSharing => Message::LanSharing(boolean(a)),
+            Intent::LanProxyWhenOff => Message::LanProxyWhenOff(boolean(a)),
             Intent::LanAuth => Message::LanAuth(boolean(a)),
             Intent::LanPort => Message::LanPort(a.into()),
             Intent::LanUsername => Message::LanUsername(a.into()),

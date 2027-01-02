@@ -170,7 +170,10 @@ export component AppWindow inherits Window {
                 }
             }
             if !root.compact-sidebar: Label {
-                text: !UiData.running ? @tr("内核未启动") : UiData.proxy-mode == 2 ? @tr("代理已关闭") : @tr("已连接");
+                text: !UiData.running ? @tr("内核未启动")
+                    : UiData.proxy-mode != 2 ? @tr("已连接")
+                    : UiData.port-proxy-active ? ((UiData.lan-sharing && UiData.lan-proxy-when-off && !UiData.protected) ? @tr("局域网共享中") : @tr("仅端口代理"))
+                    : @tr("代理已关闭");
                 font-weight: 500; color: Theme.chrome-ink;
             }
         }

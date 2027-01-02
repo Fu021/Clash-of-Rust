@@ -568,6 +568,41 @@ async fn check_proxy_off_connects_directly(engine: &mut Engine, target: tokio::n
     engine.select_mode("rule").await.unwrap();
 
     engine.disconnect_proxy().await.unwrap();
+    assert_eq!(core_mode(engine).await, "direct");
+    assert!(reaches(engine, &url).await);
+
+    let mut lan_routed = engine.settings.clone();
+    lan_routed.set_lan_sharing(true);
+    lan_routed.lan_proxy_when_off = true;
+    engine.save_settings(lan_routed).await.unwrap();
+    assert_eq!(core_mode(engine).await, "rule");
+    assert!(
+        !reaches(engine, &url).await,
+        "keeping LAN sharing active must restore proxy routing while host proxy is off"
+    );
+
+    let mut lan_direct = engine.settings.clone();
+    lan_direct.lan_proxy_when_off = false;
+    engine.save_settings(lan_direct).await.unwrap();
+    assert_eq!(core_mode(engine).await, "direct");
+    assert!(
+        reaches(engine, &url).await,
+        "turning off lan_proxy_when_off must return the closed proxy to direct routing"
+    );
+
+    let mut lan_routed_again = engine.settings.clone();
+    lan_routed_again.lan_proxy_when_off = true;
+    engine.save_settings(lan_routed_again).await.unwrap();
+    assert_eq!(core_mode(engine).await, "rule");
+    let mut lan_off = engine.settings.clone();
+    lan_off.set_lan_sharing(false);
+    engine.save_settings(lan_off).await.unwrap();
+    assert_eq!(core_mode(engine).await, "direct");
+    assert!(
+        reaches(engine, &url).await,
+        "turning off LAN sharing must also return the closed proxy to direct routing"
+    );
+
     engine.select_proxy_mode(ProxyMode::System).await.unwrap();
     assert_eq!(core_mode(engine).await, "rule");
     assert!(

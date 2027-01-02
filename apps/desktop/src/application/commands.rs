@@ -26,6 +26,7 @@ pub(super) enum Action {
     Ipv6(bool),
     Udp(bool),
     LanSharing(bool),
+    LanProxyWhenOff(bool),
     LanAuth(bool),
     SaveLan(String, String, String),
     ClaudeProtection(bool),
@@ -220,6 +221,7 @@ pub(super) async fn execute(
             | Action::Ipv6(_)
             | Action::Udp(_)
             | Action::LanSharing(_)
+            | Action::LanProxyWhenOff(_)
             | Action::LanAuth(_)
             | Action::SaveLan(..)
             | Action::ClaudeProtection(_)
@@ -427,6 +429,14 @@ pub(super) async fn execute(
                     messages::action_lan_sharing_disabled(language)
                 }
                 .into())
+            }
+            Action::LanProxyWhenOff(lan_proxy_when_off) => {
+                let settings = Settings {
+                    lan_proxy_when_off,
+                    ..engine.settings.clone()
+                };
+                engine.save_settings(settings).await?;
+                Ok(messages::action_lan_sharing_saved(language).into())
             }
             Action::LanAuth(lan_password_required) => {
                 let settings = Settings {
@@ -709,6 +719,7 @@ mod synchronization_tests {
             Action::Ipv6(true),
             Action::Udp(true),
             Action::LanSharing(true),
+            Action::LanProxyWhenOff(true),
             Action::LanAuth(false),
             Action::SaveLan("7898".into(), "cor".into(), "fixture".into()),
             Action::Import("fixture".into(), "https://example.test".into()),

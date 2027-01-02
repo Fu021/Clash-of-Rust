@@ -710,6 +710,35 @@ fn settings_show_effective_fake_ip_and_empty_list_counts_instead_of_blank_values
         settings::display(&poll, "lan_password", SimplifiedChinese),
         poll.meta.settings.lan_password
     );
+    poll.snapshot.system_proxy = false;
+    poll.snapshot.tun = false;
+    poll.meta.settings.proxy_mode = clash_client_runtime::engine::ProxyMode::Off;
+    poll.meta.settings.proxy_off_direct = true;
+    poll.meta.settings.lan_proxy_when_off = false;
+    assert_eq!(
+        settings::display(&poll, "proxy_mode", SimplifiedChinese),
+        "关闭"
+    );
+    poll.meta.settings.lan_proxy_when_off = true;
+    assert_eq!(
+        settings::display(&poll, "proxy_mode", SimplifiedChinese),
+        "关闭（局域网共享中）"
+    );
+    poll.meta.settings.set_lan_sharing(false);
+    assert_eq!(
+        settings::display(&poll, "lan_proxy_when_off", SimplifiedChinese),
+        "开启（局域网共享未开启）"
+    );
+    assert_eq!(
+        settings::display(&poll, "proxy_mode", SimplifiedChinese),
+        "关闭"
+    );
+    poll.meta.settings.proxy_off_direct = false;
+    assert_eq!(
+        settings::display(&poll, "proxy_mode", SimplifiedChinese),
+        "仅本地代理端口"
+    );
+    poll.meta.settings.lan_proxy_when_off = false;
     poll.meta.settings.dns_override = false;
     assert_eq!(
         settings::display(&poll, "fake_ip", SimplifiedChinese),

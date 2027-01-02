@@ -45,6 +45,7 @@ pub const SUBSCRIPTION_RULES: [&str; 5] = [
 pub const READABLE_SETTINGS: &[&str] = &[
     "mixed_port",
     "lan_sharing",
+    "lan_proxy_when_off",
     "lan_port",
     "lan_password_required",
     "lan_username",
@@ -94,6 +95,7 @@ pub const READABLE_SETTINGS: &[&str] = &[
 pub const MUTABLE_SETTINGS: &[&str] = &[
     "mixed_port",
     "lan_sharing",
+    "lan_proxy_when_off",
     "lan_port",
     "lan_password_required",
     "lan_username",
@@ -283,6 +285,11 @@ pub struct Settings {
     pub controller_port: u16,
     pub mixed_port: u16,
     pub lan_sharing: bool,
+    /// Keep proxy ports routed while host takeover is off when LAN sharing is
+    /// enabled. Core routing mode and DNS are global, so the local port stays
+    /// routed as well.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lan_proxy_when_off: bool,
     pub lan_port: u16,
     pub lan_password_required: bool,
     pub lan_username: String,
@@ -366,6 +373,7 @@ impl Default for Settings {
             controller_port: defaults.controller_port,
             mixed_port: defaults.mixed_port,
             lan_sharing: false,
+            lan_proxy_when_off: false,
             lan_port: lan::DEFAULT_PORT,
             lan_password_required: true,
             lan_username: lan::DEFAULT_USERNAME.into(),
@@ -446,11 +454,19 @@ impl Settings {
         Ok(())
     }
 
+    /// Whether LAN sharing keeps proxy ports routed while host takeover is off.
+    /// Because core routing mode and DNS are global, the local mixed port stays
+    /// routed as well.
+    pub fn lan_keeps_proxy(&self) -> bool {
+        self.lan_sharing && self.lan_proxy_when_off && self.claude_protection.is_none()
+    }
+
     /// Whether everything entering the running core bypasses the proxy nodes.
     pub fn routes_direct(&self) -> bool {
         self.proxy_off_direct
             && self.proxy_mode == crate::model::ProxyMode::Off
             && self.claude_protection.is_none()
+            && !self.lan_keeps_proxy()
     }
 
     /// Protection pins every connection to its own node, so Tailscale pauses.
@@ -602,6 +618,9 @@ impl Settings {
             .or_insert(serde_json::Value::from(
                 self.oxidepath_update_interval_minutes,
             ));
+        object
+            .entry("lan_proxy_when_off")
+            .or_insert(serde_json::Value::Bool(self.lan_proxy_when_off));
         object
             .entry("proxy_off_direct")
             .or_insert(serde_json::Value::Bool(self.proxy_off_direct));
@@ -1403,6 +1422,7 @@ mod tests {
     #[test]
     fn completion_and_mutation_keys_cover_the_settings_schema() {
         let populated = Settings {
+            lan_proxy_when_off: true,
             appearance_style: appearance::Style::Original,
             theme_pack_disabled: true,
             hardware_acceleration: true,
@@ -1441,6 +1461,7 @@ mod tests {
                 .copied()
                 .collect::<std::collections::BTreeSet<_>>()
         );
+        assert_eq!(default_readable["lan_proxy_when_off"], false);
         assert_eq!(default_readable["hardware_acceleration"], false);
         assert_eq!(default_readable["core_engine"], "mihomo");
         assert_eq!(default_readable["mihomo_update_interval_minutes"], 60);
@@ -2520,6 +2541,42 @@ dns:
                 assert_eq!(config["mode"].as_str(), Some(expected));
             }
         }
+    }
+
+    #[test]
+    fn lan_proxy_when_off_keeps_ports_routed_only_while_lan_sharing_is_active() {
+        use crate::model::ProxyMode;
+        let mut settings = Settings {
+            run_mode: "rule".into(),
+            proxy_mode: ProxyMode::Off,
+            proxy_off_direct: true,
+            ..Settings::default()
+        };
+        assert!(settings.routes_direct());
+        assert!(!settings.lan_keeps_proxy());
+
+        settings.lan_proxy_when_off = true;
+        assert!(
+            settings.routes_direct(),
+            "keeping LAN proxy has no effect while LAN sharing itself is off"
+        );
+        assert!(!settings.lan_keeps_proxy());
+
+        settings.set_lan_sharing(true);
+        assert!(settings.lan_keeps_proxy());
+        assert!(!settings.routes_direct());
+        assert_eq!(settings.core_mode(), "rule");
+        let routed: Value = yaml_serde::from_str(
+            &runtime_config("proxies: []\nhosts: {a.test: 192.0.2.1}\n", &settings).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(routed["mode"].as_str(), Some("rule"));
+        assert_eq!(routed["hosts"]["a.test"], "192.0.2.1");
+
+        settings.set_lan_sharing(false);
+        assert!(!settings.lan_keeps_proxy());
+        assert!(settings.routes_direct());
+        assert_eq!(settings.core_mode(), "direct");
     }
 
     #[test]

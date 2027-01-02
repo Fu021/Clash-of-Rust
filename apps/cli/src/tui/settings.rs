@@ -22,6 +22,7 @@ pub(super) const KEYS: &[&str] = &[
     "hardware_acceleration",
     "mixed_port",
     "lan_sharing",
+    "lan_proxy_when_off",
     "lan_port",
     "lan_password_required",
     "lan_username",
@@ -52,6 +53,7 @@ pub(super) const RULE_KEYS: &[&str] = &[
 const NETWORK_KEYS: &[&str] = &[
     "mixed_port",
     "lan_sharing",
+    "lan_proxy_when_off",
     "lan_port",
     "lan_password_required",
     "lan_username",
@@ -447,12 +449,29 @@ pub(super) fn display(poll: &Poll, key: &str, language: Language) -> String {
         "lan_password" if poll.meta.settings.lan_password.is_empty() => {
             messages::tui_settings_lan_password_unset(language).into()
         }
+        "lan_proxy_when_off"
+            if poll.meta.settings.lan_proxy_when_off && !poll.meta.settings.lan_sharing =>
+        {
+            messages::tui_settings_lan_proxy_when_off_inactive(language).into()
+        }
         "run_mode" => routing_mode_label(value.as_str().unwrap_or(""), language).into(),
         "proxy_mode" => {
             let actual = poll.snapshot.proxy_mode();
             let label = |mode| proxy_mode_label(mode, language);
             if actual == poll.meta.settings.proxy_mode {
-                label(actual).into()
+                match actual {
+                    ProxyMode::Off if poll.meta.settings.routes_direct() => {
+                        enabled_label(false, language)
+                    }
+                    ProxyMode::Off if poll.meta.settings.lan_keeps_proxy() => {
+                        messages::tui_settings_proxy_lan_only(language)
+                    }
+                    ProxyMode::Off if poll.snapshot.running => {
+                        messages::output_value_proxy_off(language)
+                    }
+                    mode => label(mode),
+                }
+                .into()
             } else {
                 let current = label(actual);
                 let preferred = label(poll.meta.settings.proxy_mode);
@@ -486,6 +505,7 @@ pub(super) fn hint(key: &str, language: Language) -> &'static str {
         "active_profile" => messages::tui_settings_hint_profile(language),
         "fake_ip_exclusions" => messages::tui_settings_hint_exclusions(language),
         "fake_ip" => messages::tui_settings_hint_fake_ip(language),
+        "lan_proxy_when_off" => messages::tui_settings_hint_lan_proxy_when_off(language),
         "tui_node_sort" => messages::tui_settings_hint_node_sort(language),
         "language" => "",
         key if key.starts_with("shortcut_") => messages::tui_settings_hint_shortcut(language),

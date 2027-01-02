@@ -14,12 +14,12 @@
 | `status [--watch --interval 1]` | 当前版本、订阅、参考线路、模式、连接数及总速率 |
 | `version` | CLI 版本、操作系统和 CPU 架构 |
 | `mode [rule\|global\|direct]` | 查询或切换内核运行模式；切换后断开已有连接 |
-| `proxy [system\|tun\|off]` | 查询或切换代理方式 |
+| `proxy [system\|tun\|off] [--keep-ports]` | 查询或切换代理方式；`off --keep-ports` 仅停止接管系统，保留本地端口选路 |
 | `env [--shell bash\|zsh\|fish\|powershell\|cmd] [--unset]` | 输出代理环境变量语句，不修改父终端 |
 
 `proxy` 与 `status` 的代理方式来自后台实时快照，与桌面窗口一致；保存的启动偏好不代表当前系统代理/TUN 已经生效。默认状态合并内核、控制方、版本和代理/运行模式，以一行显示双向速率与连接数。单纯查询不启动后台或改写代理偏好；后台状态读取最多等待 5 秒，失败时明确显示状态读取失败。
 
-桌面首页、通知或托盘的「关闭代理」与 `cor proxy off` 含义不同。前者让本地端口和[局域网共享](../network-paths.md#局域网共享)一并改为直连，并断开已有的节点连接，域名[按系统设置解析](../network-paths.md#关闭代理后的本地端口)；重新开启系统代理或 TUN 后恢复原来的运行模式。后者只停止接管系统，本地端口仍按运行模式选路，可配合 `cor env` 使用。`cor start` 沿用上次的选择：`status` 显示“本地端口直连”时，运行 `cor proxy off` 可恢复端口分流。
+桌面首页、通知、托盘、终端界面与 `cor proxy off` 行为一致：默认让本地端口和[局域网共享](../network-paths.md#局域网共享)一并改为直连，并断开已有的节点连接，域名[按系统设置解析](../network-paths.md#关闭代理后的本地端口)；重新开启系统代理或 TUN 后恢复原来的运行模式。若同时开启了 `lan_sharing` 与 `lan_proxy_when_off`（关闭本机代理时保持共享），或显式运行 `cor proxy off --keep-ports`，则只停止接管系统，本地端口和局域网共享仍按当前运行模式选路（可配合 `cor env` 使用）。`cor start` 沿用上次的选择，`cor status` 与 `cor proxy` 会区分“本地端口直连”、“仅端口代理（局域网共享）”与“仅本地代理端口”。
 
 换节点后，经过该策略组、仍走旧节点的连接会断开并从新节点重连，其他连接不受影响。桌面、托盘、终端和 Android 相同。
 

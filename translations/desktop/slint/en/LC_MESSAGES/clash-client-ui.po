@@ -1390,3 +1390,30 @@ msgstr "Retry"
 
 msgid "本机追踪去程，回程参考公共探针，优先选择与出口同一网络的探针"
 msgstr "This device traces the outbound path. Return traces prefer public probes on the exit network."
+
+msgid "关闭本机代理时保持共享"
+msgstr "Keep sharing when host proxy is off"
+
+msgid "关闭本机系统代理或 TUN 时，共享端口与本地代理端口仍按当前模式走节点"
+msgstr "When system proxy and TUN are off, LAN sharing and local ports keep following your routing mode"
+
+msgid "已开启 · 代理已关闭（直连）"
+msgstr "On · Proxy off (direct)"
+
+msgid "局域网共享中"
+msgstr "LAN sharing"
+
+msgid "仅端口代理"
+msgstr "Ports only"
+
+msgid "本机已关闭 · 局域网共享中"
+msgstr "Host off · LAN sharing"
+
+msgid "本机已关闭 · 仅端口代理"
+msgstr "Host off · Ports only"
+
+msgid "仅局域网共享与本地端口"
+msgstr "LAN sharing & local ports"
+
+msgid "仅本地端口"
+msgstr "Local ports only"

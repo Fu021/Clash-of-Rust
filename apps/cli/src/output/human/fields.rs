@@ -58,6 +58,7 @@ pub(super) fn scalar_in(key: &str, value: &Value, language: Language) -> String 
                 | "protected"
                 | "dns_override"
                 | "lan_sharing"
+                | "lan_proxy_when_off"
                 | "lan_password_required"
                 | "tailscale"
                 | "ipv6"
@@ -71,6 +72,7 @@ pub(super) fn scalar_in(key: &str, value: &Value, language: Language) -> String 
                 | "protected"
                 | "dns_override"
                 | "lan_sharing"
+                | "lan_proxy_when_off"
                 | "lan_password_required"
                 | "tailscale"
                 | "ipv6"
@@ -263,6 +265,7 @@ pub(super) fn label_in(key: &str, language: Language) -> &str {
         "controller_port" => messages::output_label_controller_port(language),
         "mixed_port" => messages::output_label_mixed_port(language),
         "lan_sharing" => messages::tui_setting_title_lan_sharing(language),
+        "lan_proxy_when_off" => messages::tui_setting_title_lan_proxy_when_off(language),
         "lan_port" => messages::tui_setting_title_lan_port(language),
         "lan_password_required" => messages::tui_setting_title_lan_password_required(language),
         "lan_username" => messages::tui_setting_title_lan_username(language),

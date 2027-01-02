@@ -45,7 +45,14 @@ export component HomePage inherits PageSurface {
                         padding: 24px; spacing: 24px; cross-axis-alignment: center;
                         VerticalLayout { spacing: 10px; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
                             HorizontalLayout { spacing: 8px; cross-axis-alignment: center;
-                                Caption { text: "● " + (!UiData.running ? @tr("内核未启动") : UiData.proxy-mode == 2 ? @tr("代理已关闭") : @tr("已连接")); color: UiData.running && UiData.proxy-mode != 2 ? Theme.success : Theme.secondary; horizontal-stretch: 0; }
+                                Caption {
+                                    text: "● " + (!UiData.running ? @tr("内核未启动")
+                                        : UiData.proxy-mode != 2 ? @tr("已连接")
+                                        : UiData.port-proxy-active ? ((UiData.lan-sharing && UiData.lan-proxy-when-off && !UiData.protected) ? @tr("本机已关闭 · 局域网共享中") : @tr("本机已关闭 · 仅端口代理"))
+                                        : @tr("代理已关闭"));
+                                    color: UiData.running && (UiData.proxy-mode != 2 || UiData.port-proxy-active) ? Theme.success : Theme.secondary;
+                                    horizontal-stretch: 0;
+                                }
                                 Caption { text: "·  " + UiData.profile; preferred-width: 0px; }
                             }
                             Rectangle {
@@ -53,7 +60,12 @@ export component HomePage inherits PageSurface {
                                 node := Label { width: parent.width; height: parent.height; text: UiData.node == "" ? @tr("选择一个节点") : UiData.node; font-size: 30px * Theme.text-scale; font-weight: 600; }
                                 TouchArea { mouse-cursor: pointer; clicked => { UiActions.dispatch(Intent.navigate, "1", ""); } }
                             }
-                            Caption { text: !UiData.running ? @tr("启动内核以恢复连接") : UiData.proxy-mode != 2 ? (UiData.proxy-mode == 1 ? @tr("TUN 已接管") : @tr("系统代理")) + "  ·  " + (UiData.mode == 1 ? @tr("全局模式") : UiData.mode == 2 ? @tr("直连模式") : @tr("规则模式")) : @tr("系统网络"); }
+                            Caption {
+                                text: !UiData.running ? @tr("启动内核以恢复连接")
+                                    : UiData.proxy-mode != 2 ? (UiData.proxy-mode == 1 ? @tr("TUN 已接管") : @tr("系统代理")) + "  ·  " + (UiData.mode == 1 ? @tr("全局模式") : UiData.mode == 2 ? @tr("直连模式") : @tr("规则模式"))
+                                    : UiData.port-proxy-active ? ((UiData.lan-sharing && UiData.lan-proxy-when-off && !UiData.protected) ? @tr("仅局域网共享与本地端口") : @tr("仅本地端口")) + "  ·  " + (UiData.mode == 1 ? @tr("全局模式") : UiData.mode == 2 ? @tr("直连模式") : @tr("规则模式"))
+                                    : @tr("系统网络");
+                            }
                         }
                         ConnectionPower {
                             connected: UiData.running && UiData.proxy-mode != 2;

@@ -178,6 +178,7 @@ export component SettingsPage inherits PageSurface {
                         FormRow { title: @tr("局域网共享");
                             hint: !UiData.lan-sharing ? @tr("未开启")
                                 : UiData.protected ? @tr("Claude 保护期间暂停共享")
+                                : UiData.proxy-mode == 2 && !UiData.port-proxy-active ? @tr("已开启 · 代理已关闭（直连）")
                                 : UiData.lan-addresses.length > 0 ? @tr("已开启 · {}", UiData.lan-addresses[0]) : @tr("已开启");
                             ActionButton { text: @tr("管理"); compact: true; enabled: root.dns-locked; clicked => { UiActions.dispatch(Intent.lan-editor, "true", ""); } }
                         }
