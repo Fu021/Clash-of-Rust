@@ -1508,7 +1508,12 @@ impl Engine {
                 || settings.lan_password_required != self.settings.lan_password_required
                 || settings.lan_username != self.settings.lan_username
                 || settings.lan_password != self.settings.lan_password;
-            if routing_changed && let Some(id) = settings.active_profile.as_deref() {
+            // A stopped core picks the routing up at its next start. Turning the
+            // proxy off must still work when the profile itself is broken.
+            if routing_changed
+                && self.running()
+                && let Some(id) = settings.active_profile.as_deref()
+            {
                 let raw = read_profile(&self.store.profile_path(id)?)?;
                 let payload = self.profile_payload(&raw, &settings, id)?;
                 drop(raw);
@@ -1518,56 +1523,51 @@ impl Engine {
                     self.settings.global_override_enabled,
                 )
                 .await?;
-                if self.running() {
-                    let current: ConfigStatus = self.api.get("configs").await?;
-                    let previous = read_runtime_config(&self.store.runtime().join("config.yaml"))?;
-                    let mut transaction = self.stage_mode_settings(&settings, Some(&payload))?;
-                    let result = async {
-                        if settings.routes_direct() {
-                            self.mode(settings.core_mode()).await?;
-                            if reload_listeners {
-                                self.api.reload(&payload).await?;
-                            } else {
-                                self.api.reload_in_place(&payload).await?;
-                            }
+                let current: ConfigStatus = self.api.get("configs").await?;
+                let previous = read_runtime_config(&self.store.runtime().join("config.yaml"))?;
+                let mut transaction = self.stage_mode_settings(&settings, Some(&payload))?;
+                let result = async {
+                    if settings.routes_direct() {
+                        self.mode(settings.core_mode()).await?;
+                        if reload_listeners {
+                            self.api.reload(&payload).await?;
                         } else {
-                            if reload_listeners {
-                                self.api.reload(&payload).await?;
-                            } else {
-                                self.api.reload_in_place(&payload).await?;
-                            }
-                            self.mode(settings.core_mode()).await?;
+                            self.api.reload_in_place(&payload).await?;
                         }
-                        self.healthy().await?;
-                        transaction.commit()?;
-                        Ok::<_, anyhow::Error>(())
+                    } else {
+                        if reload_listeners {
+                            self.api.reload(&payload).await?;
+                        } else {
+                            self.api.reload_in_place(&payload).await?;
+                        }
+                        self.mode(settings.core_mode()).await?;
+                    }
+                    self.healthy().await?;
+                    transaction.commit()?;
+                    Ok::<_, anyhow::Error>(())
+                }
+                .await;
+                if let Err(error) = result {
+                    let runtime = async {
+                        if reload_listeners {
+                            self.api.reload(&previous).await?;
+                        } else {
+                            self.api.reload_in_place(&previous).await?;
+                        }
+                        self.mode(&current.mode).await?;
+                        self.healthy().await
                     }
                     .await;
-                    if let Err(error) = result {
-                        let runtime = async {
-                            if reload_listeners {
-                                self.api.reload(&previous).await?;
-                            } else {
-                                self.api.reload_in_place(&previous).await?;
-                            }
-                            self.mode(&current.mode).await?;
-                            self.healthy().await
-                        }
-                        .await;
-                        let disk = transaction.rollback();
-                        return Err(error.context(format!(
-                            "设置保存失败；运行状态恢复：{}；文件恢复：{}",
-                            runtime.err().map_or("成功".into(), |e| e.to_string()),
-                            disk.err().map_or("成功".into(), |e| e.to_string())
-                        )));
-                    }
-                    self.node_root.lock().expect("header route lock").take();
-                } else {
-                    self.store.save_settings(&settings)?;
+                    let disk = transaction.rollback();
+                    return Err(error.context(format!(
+                        "设置保存失败；运行状态恢复：{}；文件恢复：{}",
+                        runtime.err().map_or("成功".into(), |e| e.to_string()),
+                        disk.err().map_or("成功".into(), |e| e.to_string())
+                    )));
                 }
+                self.node_root.lock().expect("header route lock").take();
                 self.settings = settings;
-                if self.running()
-                    && self.settings.routes_direct()
+                if self.settings.routes_direct()
                     && let Err(error) = self.api.close_proxied_connections().await
                 {
                     append(
@@ -3834,6 +3834,31 @@ mod startup_tests {
 #[cfg(test)]
 mod memory_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_stopped_core_saves_proxy_off_even_when_the_profile_is_broken() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store {
+            root: temp.path().into(),
+        };
+        let mut engine = test_support::fixture(store.clone());
+        let id = uuid::Uuid::new_v4().to_string();
+        let path = store.profile_path(&id).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "proxies: [").unwrap();
+        engine.settings.active_profile = Some(id);
+        engine.settings.proxy_mode = ProxyMode::Tun;
+        let settings = Settings {
+            proxy_mode: ProxyMode::Off,
+            proxy_off_direct: true,
+            ..engine.settings.clone()
+        };
+        assert!(settings.routes_direct() && !engine.settings.routes_direct());
+
+        engine.save_settings(settings).await.unwrap();
+        assert!(engine.settings.routes_direct());
+        assert!(store.load_settings().unwrap().routes_direct());
+    }
 
     #[tokio::test]
     async fn changing_the_mode_closes_connections_that_kept_the_old_route() {
