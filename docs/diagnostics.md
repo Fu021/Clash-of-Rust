@@ -116,6 +116,17 @@ Linux 的桌面导出及 `cor diagnose`／`--offline` 另保存：
 
 普通覆盖检查优先当前 UID 的有效 TCP 样本，不借用 root 或未知样本；`auto-redirect` 的转发标记例外、旧报告兼容及查询边界见[跨用户路由检查](network-paths.md#跨用户路由检查)。`tun_configuration.auto_redirect` 保留生成配置开关。只有对照用户和策略表查询限于诊断导出；`policy_unavailable`、`policy_query_timeout`、`invalid_policy_response`、`policy_response_too_large`、`tcp_route_unavailable` 是取证标记，不直接弹窗。
 
+## 代理关闭与局域网共享配置
+
+桌面导出、Android 导出与 `cor diagnose --output`（含 `--offline`）共用 `data.proxy_configuration`，用于排查「关闭代理后仍未直连」或「局域网共享走直连/不可用」等问题；桌面报告另在 `data.context.proxy_settings`、在线 `cor diagnose` 另在 `data.proxy_state` 保存当前进程/后台的内存摘要，便于对照磁盘设置与实时状态。
+
+| 字段组 | 内容与排查用法 |
+| --- | --- |
+| `proxy_configuration.settings` | 来自 `settings.json` 的非敏感路由偏好：`run_mode`、`proxy_mode`、`proxy_off_direct`、`mixed_port`、`lan_sharing`、`lan_proxy_when_off`、`lan_port`、`lan_password_required`、`claude_protection`、`dns_override`、`fake_ip`，以及推导出的 `effective_routes_direct`、`effective_lan_keeps_proxy`、`effective_core_mode`。不含控制密钥、局域网用户名或密码。 |
+| `proxy_configuration.runtime_config` | 来自生成 `runtime/config.yaml` 的实际落盘快照（受 4 MiB 上限和普通文件校验保护）：`mode`、`mixed_port`、`allow_lan`、`bind_address`、`lan_listener_present`、`lan_listener_port`、`lan_listener_auth_configured`、`direct_download_listener_present`、`dns_use_system_hosts`、`dns_direct_nameserver_is_system_only`、`dns_direct_nameserver_follow_policy`。不输出自定义 DNS 服务器地址、订阅节点或任何凭据。 |
+
+排查「关闭代理后无法直连或仍走节点」时，先核对 `settings.proxy_mode`、`settings.proxy_off_direct`、`settings.lan_sharing` 与 `settings.lan_proxy_when_off`，再对照 `runtime_config.mode` 与 `runtime_config.dns_direct_nameserver_is_system_only` 是否一致。
+
 ## 双栈连接路径
 
 桌面、Android 的诊断导出在 `data.context` 保存 `connection_paths` 和 `outbound_dial_failures`。CLI 使用 `cor diagnose --output cor-diagnose.json`，两个字段位于 `data` 下。从 TUI 可按诊断提示使用同一命令。采样为只读控制器查询，时限为 3 秒，每次最多保留 24 条当时活动的连接，`active` 和 `truncated` 标明覆盖范围。没有运行内核或 CLI 使用 `--offline` 时记为 `not_sampled`，查询失败或超时记为 `unknown`。

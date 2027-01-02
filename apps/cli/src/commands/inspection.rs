@@ -814,10 +814,11 @@ async fn diagnose(args: &Args) -> Result<()> {
                 Err(_) => json!({"state":"unavailable","reason":"timeout"}),
             }
         };
+        let proxy_state = clash_client_core::support::proxy_settings_summary(&meta.settings);
         if !meta.running {
             let ((logs, failures), diagnostics) = tokio::join!(logs, backend_diagnostics);
             return Ok(
-                json!({"backend_error":"当前用户内核未运行","core_logs":logs,
+                json!({"backend_error":"当前用户内核未运行","proxy_state":proxy_state,"core_logs":logs,
             "connection_paths":clash_client_core::api::connection_paths(None).await,
             "outbound_dial_failures":failures,"measurements":meta.measurements,"runtime_diagnostics":diagnostics}),
             );
@@ -845,6 +846,7 @@ async fn diagnose(args: &Args) -> Result<()> {
             backend_diagnostics
         );
         Ok::<_, anyhow::Error>(json!({"runtime_diagnostics":diagnostics,
+            "proxy_state":proxy_state,
             "core_dns":core.map_err(|error|format!("{error:#}")),
             "http":display(http),
             "ipv4":display(v4),
@@ -897,6 +899,7 @@ async fn diagnose(args: &Args) -> Result<()> {
             "all":proxy_environment_set("all_proxy"),
             "no_proxy":proxy_environment_set("no_proxy")
         },
+        "proxy_state":backend["proxy_state"],
         "ipv4":backend["ipv4"],
         "ipv6":backend["ipv6"],
         "core_logs":backend["core_logs"],"runtime_diagnostics":backend["runtime_diagnostics"],

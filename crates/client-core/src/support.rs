@@ -413,7 +413,95 @@ fn json_record(path: &Path) -> Value {
         .unwrap_or_else(failure)
 }
 
-fn tun_configuration(root: &Path) -> Value {
+pub fn proxy_settings_summary(settings: &crate::config::Settings) -> Value {
+    json!({
+        "run_mode": settings.run_mode,
+        "proxy_mode": settings.proxy_mode,
+        "proxy_off_direct": settings.proxy_off_direct,
+        "mixed_port": settings.mixed_port,
+        "lan_sharing": settings.lan_sharing,
+        "lan_proxy_when_off": settings.lan_proxy_when_off,
+        "lan_port": settings.lan_port,
+        "lan_password_required": settings.lan_password_required,
+        "claude_protection": settings.claude_protection.is_some(),
+        "dns_override": settings.dns_override,
+        "fake_ip": settings.fake_ip_enabled(),
+        "effective_routes_direct": settings.routes_direct(),
+        "effective_lan_keeps_proxy": settings.lan_keeps_proxy(),
+        "effective_core_mode": settings.core_mode(),
+    })
+}
+
+fn proxy_settings_configuration(root: &Path) -> Value {
+    match read_json(&root.join("settings.json")) {
+        Ok(value) => match serde_json::from_value::<crate::config::Settings>(value) {
+            Ok(mut settings) => {
+                settings.normalize();
+                let mut summary = proxy_settings_summary(&settings);
+                summary["state"] = json!("collected");
+                summary
+            }
+            Err(_) => json!({"state":"unavailable","reason":"invalid_settings"}),
+        },
+        Err(error) => {
+            let missing = error.chain().any(|cause| {
+                cause
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|cause| cause.kind() == std::io::ErrorKind::NotFound)
+            });
+            if missing {
+                json!({"state":"missing"})
+            } else {
+                json!({"state":"unavailable","reason":"read_failed"})
+            }
+        }
+    }
+}
+
+fn parse_proxy_runtime_configuration(raw: &str) -> Value {
+    let Ok(config) = yaml_serde::from_str::<Value>(raw) else {
+        return json!({"state":"unavailable","reason":"invalid_runtime_config"});
+    };
+    if !config.is_object() {
+        return json!({"state":"unavailable","reason":"invalid_runtime_config"});
+    }
+    let listeners = config["listeners"].as_array();
+    let lan_listener = listeners.and_then(|items| {
+        items
+            .iter()
+            .find(|item| item["name"].as_str() == Some(crate::config::lan::LISTENER))
+    });
+    let direct_download_listener_present = listeners.is_some_and(|items| {
+        items
+            .iter()
+            .any(|item| item["name"].as_str() == Some("cor-download-direct"))
+    });
+    let dns = &config["dns"];
+    let dns_direct_nameserver_is_system_only = dns["direct-nameserver"]
+        .as_array()
+        .is_some_and(|items| items.len() == 1 && items[0].as_str() == Some("system"));
+    json!({
+        "state": "observed",
+        "source": "generated_runtime_config",
+        "mode": config["mode"],
+        "mixed_port": config["mixed-port"],
+        "allow_lan": config["allow-lan"],
+        "bind_address": config["bind-address"],
+        "lan_listener_present": lan_listener.is_some(),
+        "lan_listener_port": lan_listener.and_then(|item| item["port"].as_u64()),
+        "lan_listener_auth_configured": lan_listener.is_some_and(|item| {
+            item["users"]
+                .as_array()
+                .is_some_and(|users| !users.is_empty())
+        }),
+        "direct_download_listener_present": direct_download_listener_present,
+        "dns_use_system_hosts": dns["use-system-hosts"],
+        "dns_direct_nameserver_is_system_only": dns_direct_nameserver_is_system_only,
+        "dns_direct_nameserver_follow_policy": dns["direct-nameserver-follow-policy"],
+    })
+}
+
+fn read_runtime_config_snapshot(root: &Path) -> Result<String, Value> {
     const LIMIT: u64 = 4 * 1024 * 1024;
     let path = root.join("runtime/config.yaml");
     let file = match open_regular(&path) {
@@ -424,27 +512,45 @@ fn tun_configuration(root: &Path) -> Value {
                     .downcast_ref::<std::io::Error>()
                     .is_some_and(|cause| cause.kind() == std::io::ErrorKind::NotFound)
             });
-            return if missing {
+            return Err(if missing {
                 json!({"state":"not_generated"})
             } else {
                 json!({"state":"unavailable","reason":"read_failed"})
-            };
+            });
         }
     };
     if !file
         .metadata()
         .is_ok_and(|metadata| metadata.len() <= LIMIT)
     {
-        return json!({"state":"unavailable","reason":"file_invalid_or_too_large"});
+        return Err(json!({"state":"unavailable","reason":"file_invalid_or_too_large"}));
     }
     let mut raw = String::new();
     if file.take(LIMIT + 1).read_to_string(&mut raw).is_err() {
-        return json!({"state":"unavailable","reason":"read_failed"});
+        return Err(json!({"state":"unavailable","reason":"read_failed"}));
     }
     if raw.len() as u64 > LIMIT {
-        return json!({"state":"unavailable","reason":"file_invalid_or_too_large"});
+        return Err(json!({"state":"unavailable","reason":"file_invalid_or_too_large"}));
     }
-    parse_tun_configuration(&raw)
+    Ok(raw)
+}
+
+fn proxy_configuration(root: &Path) -> Value {
+    let runtime_config = match read_runtime_config_snapshot(root) {
+        Ok(raw) => parse_proxy_runtime_configuration(&raw),
+        Err(state) => state,
+    };
+    json!({
+        "settings": proxy_settings_configuration(root),
+        "runtime_config": runtime_config,
+    })
+}
+
+fn tun_configuration(root: &Path) -> Value {
+    match read_runtime_config_snapshot(root) {
+        Ok(raw) => parse_tun_configuration(&raw),
+        Err(state) => state,
+    }
 }
 
 fn parse_tun_configuration(raw: &str) -> Value {
@@ -492,6 +598,7 @@ pub fn collect(root: &Path, helper_log: Option<&Path>) -> Value {
         "executable":std::env::current_exe().ok(),
         "data_directory":root,
         "local_evidence":evidence(root, helper_log),
+        "proxy_configuration":proxy_configuration(root),
         "tun_configuration":tun_configuration(root)
     })
 }
@@ -849,6 +956,92 @@ mod tests {
         assert_eq!(
             tun_configuration(temporary.path())["reason"],
             "file_invalid_or_too_large"
+        );
+    }
+
+    #[test]
+    fn proxy_configuration_diagnostic_captures_direct_and_lan_state_without_secrets() {
+        let temporary = tempfile::tempdir().unwrap();
+        std::fs::create_dir(temporary.path().join("runtime")).unwrap();
+        let mut settings = crate::config::Settings {
+            run_mode: "rule".into(),
+            proxy_mode: crate::model::ProxyMode::Off,
+            proxy_off_direct: true,
+            secret: "super-secret-controller-key".into(),
+            lan_username: "private-lan-user".into(),
+            lan_password: "private-lan-password".into(),
+            lan_proxy_when_off: true,
+            ..Default::default()
+        };
+        settings.set_lan_sharing(true);
+        std::fs::write(
+            temporary.path().join("settings.json"),
+            serde_json::to_vec_pretty(&settings).unwrap(),
+        )
+        .unwrap();
+        let runtime = crate::config::runtime_config(
+            "proxies: []\ndns:\n  enable: true\n  nameserver: ['https://private-dns.example/dns-query']\n",
+            &settings,
+        )
+        .unwrap();
+        std::fs::write(temporary.path().join("runtime/config.yaml"), runtime).unwrap();
+
+        let report = collect(temporary.path(), None);
+        let proxy = &report["proxy_configuration"];
+        assert_eq!(proxy["settings"]["state"], "collected");
+        assert_eq!(proxy["settings"]["proxy_mode"], "off");
+        assert_eq!(proxy["settings"]["proxy_off_direct"], true);
+        assert_eq!(proxy["settings"]["lan_sharing"], true);
+        assert_eq!(proxy["settings"]["lan_proxy_when_off"], true);
+        assert_eq!(proxy["settings"]["lan_password_required"], true);
+        assert_eq!(proxy["settings"]["effective_routes_direct"], false);
+        assert_eq!(proxy["settings"]["effective_lan_keeps_proxy"], true);
+        assert_eq!(proxy["settings"]["effective_core_mode"], "rule");
+
+        assert_eq!(proxy["runtime_config"]["state"], "observed");
+        assert_eq!(proxy["runtime_config"]["mode"], "rule");
+        assert_eq!(proxy["runtime_config"]["lan_listener_present"], true);
+        assert_eq!(
+            proxy["runtime_config"]["lan_listener_port"],
+            json!(settings.lan_port)
+        );
+        assert_eq!(
+            proxy["runtime_config"]["lan_listener_auth_configured"],
+            true
+        );
+        assert_eq!(
+            proxy["runtime_config"]["dns_direct_nameserver_is_system_only"],
+            false
+        );
+
+        let serialized = report.to_string();
+        for secret in [
+            "super-secret-controller-key",
+            "private-lan-user",
+            "private-lan-password",
+            "private-dns.example",
+        ] {
+            assert!(!serialized.contains(secret), "leaked {secret}");
+        }
+
+        settings.lan_proxy_when_off = false;
+        std::fs::write(
+            temporary.path().join("settings.json"),
+            serde_json::to_vec_pretty(&settings).unwrap(),
+        )
+        .unwrap();
+        let direct_runtime = crate::config::runtime_config("proxies: []\n", &settings).unwrap();
+        std::fs::write(temporary.path().join("runtime/config.yaml"), direct_runtime).unwrap();
+        let direct_report = collect(temporary.path(), None);
+        let direct_proxy = &direct_report["proxy_configuration"];
+        assert_eq!(direct_proxy["settings"]["effective_routes_direct"], true);
+        assert_eq!(direct_proxy["settings"]["effective_lan_keeps_proxy"], false);
+        assert_eq!(direct_proxy["settings"]["effective_core_mode"], "direct");
+        assert_eq!(direct_proxy["runtime_config"]["mode"], "direct");
+        assert_eq!(direct_proxy["runtime_config"]["dns_use_system_hosts"], true);
+        assert_eq!(
+            direct_proxy["runtime_config"]["dns_direct_nameserver_is_system_only"],
+            true
         );
     }
 

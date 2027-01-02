@@ -516,17 +516,20 @@ def root_cli_smoke(downloaded=None):
             invoke('stop')
             assert invoke('start')['running']
             assert not api('configs')['tun']['enable']
-            for proxy_mode in ('off', 'system'):
-                invoke('proxy', proxy_mode)
+            assert api('configs')['mode'] == 'direct', 'Plain cor proxy off must keep the local port direct'
+            assert invoke('status')['port_direct'] is True
+            for proxy_args, label in ((('off', '--keep-ports'), 'off --keep-ports'), (('system',), 'system')):
+                invoke('proxy', *proxy_args)
                 assert not api('configs')['tun']['enable']
                 before_update = invoke('status')
+                assert before_update['port_direct'] is False
                 verify_independent_direct()
                 invoke('profile', 'update', 'direct-fallback')
                 after = invoke('status')
                 assert after['profile'] == previous['profile'], 'Update required changing subscriptions'
                 assert after['mode'] == previous['mode'], 'Update changed the rule mode'
                 assert after['proxy'] == before_update['proxy'], 'Update changed proxy ownership or mode'
-                print(f'PASS: {proxy_mode} mode keeps the failed-node profile and network state '
+                print(f'PASS: {label} mode keeps the failed-node profile and network state '
                       'while subscription updates use independent DIRECT', flush=True)
             invoke('proxy', 'off')
         except Exception:
